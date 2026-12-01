@@ -330,6 +330,7 @@ pub fn compute_install_envelope(
 
 fn install_envelope(host: SkillHost, dry_run: bool, skill_env: &SkillEnv) -> InstallEnvelope {
     let (url, dest_template) = resolve_host(host);
+    let clone_url = skill_env.clone_url.as_deref().unwrap_or(url);
     let host_str = host_envelope_str(host);
 
     // Step 1: resolve the destination. MissingHome surfaces as an envelope error.
@@ -338,7 +339,7 @@ fn install_envelope(host: SkillHost, dry_run: bool, skill_env: &SkillEnv) -> Ins
         Err(InstallError::MissingHome) => {
             // Without a home we cannot show the resolved destination. Surface
             // the template (with its literal `~`) and the matching command.
-            let command_preview = format_clone_command(url, dest_template);
+            let command_preview = format_clone_command(clone_url, dest_template);
             return InstallEnvelope {
                 action: ACTION_INSTALL,
                 host: host_str,
@@ -359,7 +360,7 @@ fn install_envelope(host: SkillHost, dry_run: bool, skill_env: &SkillEnv) -> Ins
     };
 
     let dest_display = dest.display().to_string();
-    let command_preview = format_clone_command(url, &dest_display);
+    let command_preview = format_clone_command(clone_url, &dest_display);
 
     // Step 2: destination check.
     let dest_status = match check_destination(&dest) {
@@ -410,7 +411,7 @@ fn install_envelope(host: SkillHost, dry_run: bool, skill_env: &SkillEnv) -> Ins
     }
 
     // Step 3: spawn `git`.
-    let mut cmd = build_clone_command(url, &dest);
+    let mut cmd = build_clone_command(clone_url, &dest);
     match spawn_git_clone(&mut cmd) {
         Ok(()) => InstallEnvelope {
             action: ACTION_INSTALL,
