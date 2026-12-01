@@ -179,9 +179,6 @@ pub(super) async fn oauth2(
     } else {
         let pending_path =
             xdk::auth::pending::pending_path_for_store(&client.auth().await?.token_store.file_path);
-        // When the user opted into `--no-browser` without an explicit
-        // `--step`, or when auto-engage promoted us here, run step 1
-        // and emit the canonical `awaiting_callback` envelope.
         let effective_step = if step.is_none() && auth_url.is_none() {
             Some(1u8)
         } else {
@@ -192,11 +189,10 @@ pub(super) async fn oauth2(
                 let url = client.auth().await?.remote_oauth2_step1(&pending_path)?;
                 let app = client.auth().await?.app_name().to_string();
                 if out.format.is_structured() {
-                    // Explicit `--no-browser` (no `--step`) and
-                    // the auto-engaged path both emit the canonical
-                    // `awaiting_callback` envelope; the existing
-                    // `--step 1` path keeps its legacy shape so
-                    // agents that pinned against it don't drift.
+                    // Explicit `--no-browser` (no `--step`) and the
+                    // auto-engaged path both emit the canonical
+                    // `awaiting_callback` envelope; `--step 1` keeps a shape
+                    // of its own, since agents pin against it.
                     if step.is_none() {
                         // The awaiting-callback envelope carries its
                         // own status: the flow is not finished, so
@@ -471,11 +467,10 @@ pub(super) fn oauth1(args: Oauth1Args, ctx: AuthCtx<'_>) -> CommandResult<()> {
         secret::resolve_from_process([consumer_secret, access_token, token_secret])
             .map_err(|e| e.report("xr auth oauth1", out, stderr))?
             .map(Option::unwrap_or_default);
-    // Multi-app save: route OAuth1 tokens to the active app
-    // (set by `--app NAME` or default). The no-arg variant fell
-    // back to the default app even with `--app NAME` set, so a
-    // user running `xr auth oauth1 --app NAME …` would silently
-    // overwrite default's OAuth1 instead of populating NAME.
+    // Multi-app save: OAuth1 tokens go to the active app (set by `--app NAME`,
+    // or the default). `save_oauth1_tokens` takes no app name and writes the
+    // default app: saving through it, `xr auth oauth1 --app NAME …` would
+    // silently overwrite the default app's OAuth1 pair instead of populating NAME.
     let candidate = auth.app_name().to_string();
     // Auto-default the first signed-in app so the user does not
     // need an explicit `xr auth default <name>` follow-up.
@@ -518,11 +513,10 @@ pub(super) fn bearer(bearer_token: SecretArg, ctx: AuthCtx<'_>) -> CommandResult
     let [bearer_token] = secret::resolve_from_process([bearer_token])
         .map_err(|e| e.report("xr auth app", out, stderr))?
         .map(Option::unwrap_or_default);
-    // Multi-app save: route the bearer to the active app
-    // (set by `--app NAME` or default). The no-arg variant
-    // silently fell back to the default app even with `--app
-    // NAME` set, so `xr auth app --bearer-token … --app NAME`
-    // would overwrite default's bearer instead of populating
+    // Multi-app save: the bearer goes to the active app (set by `--app NAME`,
+    // or the default). `save_bearer_token` takes no app name and writes the
+    // default app: saving through it, `xr auth app --bearer-token … --app NAME`
+    // would silently overwrite the default app's bearer instead of populating
     // NAME's entry.
     let candidate = auth.app_name().to_string();
     let save = |store: &mut TokenStore| {

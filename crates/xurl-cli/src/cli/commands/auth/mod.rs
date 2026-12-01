@@ -47,11 +47,12 @@ impl From<&GlobalFlags> for AuthGlobalFlags {
 
 /// Per-app status/list entry rendered under `--output json`. It carries no
 /// client secret or token.
-// Built field-by-field from named accessors on `App` and `TokenStore`.
-// `From<&App>` and `Serialize`-on-`App` are forbidden: `App` holds
-// `client_secret`, OAuth2/OAuth1 tokens, and the bearer string, so
-// wholesale-forwarding would leak credentials. A secret-exclusion test asserts
-// no credential field name or value appears in the rendered JSON.
+// Built field-by-field from named accessors on `App` and `TokenStore`, never
+// from a `From<&App>` conversion or `App`'s own `Serialize`, which writes the
+// store file: `App` holds `client_secret`, OAuth2/OAuth1 tokens, and the
+// bearer string, so forwarding it whole would leak credentials. A
+// secret-exclusion test asserts no credential field name or value appears in
+// the rendered JSON.
 #[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub(crate) struct AppStatusEntry {
     /// App name as stored in `~/.xurl`.

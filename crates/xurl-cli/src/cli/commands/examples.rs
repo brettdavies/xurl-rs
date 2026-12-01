@@ -384,7 +384,6 @@ mod tests {
 
     #[test]
     fn examples_block_pairs_text_and_json() {
-        // At least one text invocation followed within 5 lines by --output json.
         let lines: Vec<&str> = EXAMPLES_BLOCK.lines().collect();
         let mut paired = false;
         for (i, line) in lines.iter().enumerate() {

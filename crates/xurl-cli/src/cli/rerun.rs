@@ -128,7 +128,7 @@ const FORMAT_POLICY: &[(NextAction, bool)] = &[
     (NextAction::ReportIssue, true),
     // The invocation with `--force`.
     (NextAction::Confirm, true),
-    // `xr skill install` or `xr skill update`.
+    // `xr skill install`, `xr skill update`, or `xr webhooks replay`.
     (NextAction::RunCommand, true),
 ];
 

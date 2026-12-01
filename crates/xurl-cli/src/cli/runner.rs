@@ -701,8 +701,3 @@ fn matched_path(matches: &clap::ArgMatches) -> String {
     }
     words.join(" ")
 }
-
-// The trait objects `&mut dyn Write` in the entrypoint signature are not
-// `Send` by themselves, but the function-pointer type below is, which is
-// what library consumers need to dispatch the runner from a thread pool.
-xdk::assert_send_sync!(fn() -> i32);

@@ -137,8 +137,8 @@ fn wire_line(fields: &Fields, colour: bool) -> Option<String> {
             })
         }
         "end" => Some(String::new()),
-        // The sentence is the binary's: 3.x printed it with the binary's name,
-        // and the library only reports which header the caller supplied.
+        // The sentence is the binary's, and its wording is stable; the library
+        // only reports which header the caller supplied.
         "note" => fields.header.as_ref().map_or_else(
             || fields.message.clone(),
             |header| {
