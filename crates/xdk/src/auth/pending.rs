@@ -211,7 +211,6 @@ fn read(path: &Path) -> Result<PendingOAuth2State> {
         }
     }
 
-    // On non-Unix, do a simple existence check.
     #[cfg(not(unix))]
     if !path.exists() {
         return Err(Error::auth(PENDING_NOT_FOUND));

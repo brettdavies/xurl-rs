@@ -163,7 +163,6 @@ impl TokenStore {
 
         store.load_backing_file();
 
-        // Backfill credentials into any app that has tokens but no client ID/secret
         for app in store.apps.values_mut() {
             if app.has_tokens() {
                 if app.client_id.is_empty() && !client_id.is_empty() {
@@ -175,7 +174,6 @@ impl TokenStore {
             }
         }
 
-        // Import from .twurlrc if we have no apps or the default app is missing OAuth1/Bearer
         let needs_import = match store.active_app() {
             None => true,
             Some(app) => app.oauth1_token.is_none() || app.bearer_token.is_none(),
