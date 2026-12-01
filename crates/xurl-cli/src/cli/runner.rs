@@ -560,8 +560,9 @@ async fn run_inner(
 }
 
 /// What a recovery hint is chosen from: the store as this run loaded it, the
-/// invocation as given and as [`explicit_invocation`] writes it, and the media
-/// command's credential.
+/// invocation as given and as
+/// [`explicit_invocation`](crate::cli::rerun::explicit_invocation) writes
+/// it, and the media command's credential.
 struct Recovery<'a> {
     snapshot: &'a xdk::store::snapshot::StoreSnapshot,
     args: &'a [OsString],
