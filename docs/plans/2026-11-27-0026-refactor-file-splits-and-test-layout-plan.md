@@ -95,10 +95,10 @@ Linux server because IPv6 times out first. With levers 1 to 3 in, those two case
 suite's tail. A suite that clones github.com fails offline and moves with GitHub's availability. Under cargo-mutants the
 suite runs about 4,350 times, so these two cases alone would make about 8,700 live clones.
 
-**The 2-minute goal is unread.** The latest green PR run, 45944823191 on #645, took 297 s from start to finish, and its
-slowest job, `ci / Tests (1/4)`, took 251 s. The other three `Tests` partitions took 226, 156, and 156 s, and the
-slowest jobs outside them were `ci / Windows check` (102 s) and `Windows program target` (90 s) (Eng review D16). The
-spike projects about 140 s for the slowest `Tests` job once the merged layout lands.
+**The 2-minute goal is unread.** #645's green PR run into `dev` on 2026-11-27, 45944823191, took 297 s from start to
+finish, and its slowest job, `ci / Tests (1/4)`, took 251 s. The other three `Tests` partitions took 226, 156, and 156
+s, and the slowest jobs outside them were `ci / Windows check` (102 s) and `Windows program target` (90 s) (Eng review
+D16). The spike projects about 140 s for the slowest `Tests` job once the merged layout lands.
 
 ### Requirements
 
@@ -2025,6 +2025,8 @@ None.
   target, and the names as code calls it decided. Neither goes to Brett. The plan holds no open decision.
 - 2026-12-01: xurl-plan-prime's confirmation of X2 and X7, sent by message, is recorded in § "Developer Experience
   Review", its completion summary, and § "GSTACK REVIEW REPORT".
+- 2026-12-01: 45944823191 is named as #645's green PR run into `dev`, not the latest green PR run, as the CI speed
+  plan's doc review of its close found for the same sentence there.
 
 ## GSTACK REVIEW REPORT
 
