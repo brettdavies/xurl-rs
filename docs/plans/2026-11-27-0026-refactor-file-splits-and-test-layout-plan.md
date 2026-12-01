@@ -2199,6 +2199,8 @@ None.
   move broke and only a build with private items reports. It is fixed in `bfc9e5b`.
 - 2026-12-01: U7 (#673) `/compound-engineering:ce-code-review` round 1 started on `bfd2f69`, as its own Opus process
   on a clone of that head.
+- 2026-12-01: the U7 review ended on `bfd2f69` (`claude-opus-5-5` only, 39 turns, about 8 minutes): ready to merge,
+  with no findings, so no P0 and no P1. It matched the lines removed from `runner.rs` to `argv_refusal.rs` in order.
 
 ## GSTACK REVIEW REPORT
 
