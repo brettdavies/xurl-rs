@@ -368,9 +368,13 @@ async fn a_response_body_is_read_no_further_than_the_cap() {
 }
 
 /// A server that answers every request 200 with a body of `total` bytes, the
-/// first `at_once` of them straight away and the rest 300 ms later. It counts
+/// first `at_once` of them straight away and the rest after `pause`. It counts
 /// the connections it accepts.
-async fn two_part_body_server(at_once: usize, total: usize) -> (SocketAddr, Arc<AtomicUsize>) {
+async fn two_part_body_server(
+    at_once: usize,
+    total: usize,
+    pause: Duration,
+) -> (SocketAddr, Arc<AtomicUsize>) {
     use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
@@ -408,7 +412,7 @@ async fn two_part_body_server(at_once: usize, total: usize) -> (SocketAddr, Arc<
                     if stream.write_all(&answer).await.is_err() {
                         return;
                     }
-                    tokio::time::sleep(Duration::from_millis(300)).await;
+                    tokio::time::sleep(pause).await;
                     if stream
                         .write_all(&vec![b'x'; total - at_once])
                         .await
@@ -424,8 +428,8 @@ async fn two_part_body_server(at_once: usize, total: usize) -> (SocketAddr, Arc<
 }
 
 /// How many connections two forwards in turn open to such a server.
-async fn connections_for_two_forwards(at_once: usize, total: usize) -> usize {
-    let (address, accepted) = two_part_body_server(at_once, total).await;
+async fn connections_for_two_forwards(at_once: usize, total: usize, pause: Duration) -> usize {
+    let (address, accepted) = two_part_body_server(at_once, total, pause).await;
     let event = signed_event().await;
     let target =
         UrlTarget::new(&format!("http://{address}/hook"), &[] as &[&str]).expect("a valid target");
@@ -436,20 +440,29 @@ async fn connections_for_two_forwards(at_once: usize, total: usize) -> usize {
         assert_eq!(outcome.result, Ok(200));
         // The client hands a connection it has read to the end back to its pool
         // from a task of its own.
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
     }
     accepted.load(Ordering::SeqCst)
 }
 
 #[tokio::test]
 async fn an_answer_within_the_cap_is_read_whole_and_its_connection_reused() {
-    assert_eq!(connections_for_two_forwards(2 * 1024, 32 * 1024).await, 1);
+    // The rest arrives well inside the second a forward reads for, and late
+    // enough that a forward that stops early has let the connection go.
+    let pause = Duration::from_millis(100);
+    assert_eq!(
+        connections_for_two_forwards(2 * 1024, 32 * 1024, pause).await,
+        1
+    );
 }
 
 #[tokio::test]
 async fn an_answer_past_the_cap_gives_its_connection_up() {
+    // The forward has to let the connection go before the rest arrives, or the
+    // client may read what is left and keep it.
+    let pause = Duration::from_millis(300);
     assert_eq!(
-        connections_for_two_forwards(100 * 1024, 200 * 1024).await,
+        connections_for_two_forwards(100 * 1024, 200 * 1024, pause).await,
         2
     );
 }
