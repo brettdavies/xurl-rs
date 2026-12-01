@@ -320,7 +320,8 @@ never the tests.
 - **Shortcut.** A `pub fn` in `crates/xdk/src/api/shortcuts.rs` that reads `endpoints::<NAME>` for its method and path.
   `crates/xdk/tests/all/path_literal_guard.rs` fails on a `/2/` literal in the request layer or the mock.
 - **Typed response.** A struct deriving `JsonSchema`, or an existing one, under `crates/xdk/src/api/response/types/`:
-  in its domain's file, or in `mod.rs` when more than one domain returns it.
+  in the file of the domain it describes, or in `mod.rs` when no one domain owns it, as with `DeletedResult` and
+  `FollowingResult`, which actions in more than one domain return.
   `crates/xdk/tests/all/spec_types_validation.rs` fails when a struct field is not in the spec's schema.
 - **Response fixture.** A key in `crates/xdk/tests/fixtures/openapi/example_responses.json`, with a `spec_*` test and a
   `FIXTURE_ENDPOINTS` row in `crates/xdk/tests/all/spec_validation.rs`. That file fails for a fixture with no test, no

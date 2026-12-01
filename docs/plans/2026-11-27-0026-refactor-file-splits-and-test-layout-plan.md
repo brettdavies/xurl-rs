@@ -375,7 +375,7 @@ Notes on KTD3:
   - `types/mod.rs` declares each domain as a private `mod` and re-exports it with `pub use <domain>::*;`. Rustdoc and
     `cargo semver-checks` then see every item at `xdk::api::response::types::<Item>`, as today. The two re-export lists
     in `response/mod.rs:9-15` and `api/mod.rs:36-53` stay as they are.
-  - `types/mod.rs` also keeps what every domain shares: `ApiResponse`, `Includes`, `ResponseMeta`, `ApiError`,
+  - `types/mod.rs` also keeps what no one domain owns: `ApiResponse`, `Includes`, `ResponseMeta`, `ApiError`,
     `DeletedResult` (returned by 11 shortcuts across eight domains, from `delete_post` to `remove_media_subtitles`),
     `FollowingResult` (returned by `follow_list` and `follow_user` and their inverses),
     `deserialize_response`, `decode`, and `is_page_with_no_results`. `decode` (`types.rs:1980`, `pub(crate)`) keeps its
@@ -391,8 +391,12 @@ Notes on KTD3:
     `ScheduledBroadcast`, `BroadcastChatMessage`, `ChatSentResult`, `ChatMutedResult`, `ChatMute`,
     `ChatModeratorsResult`, the `StreamSource*` types, and `IngestRegion`), `notes.rs` (`Note`, `NoteInfo`,
     `NoteCreated`, `NoteEvaluation`), `articles.rs`, `media.rs` (the seven `Media*` types), `stream_rules.rs`,
-    `spaces.rs`, `bookmark_folders.rs`, `calls.rs`, `webhooks.rs`, and `usage.rs`. A type that more than one domain
-    returns stays in `types/mod.rs`. U8's first step checks the table against `shortcuts.rs`.
+    `spaces.rs`, `bookmark_folders.rs`, `calls.rs`, `webhooks.rs`, and `usage.rs`. A type no one domain owns stays in
+    `types/mod.rs`, as `DeletedResult` and `FollowingResult` do, which actions in more than one domain return. U8's
+    first step checks the table against `shortcuts.rs`.
+  - A section divider that names a file's domain goes, because that file's `//!` line names it. A divider that marks
+    a group inside a file moves with the group, and the dividers over what stays in `types/mod.rs` stay. `rustfmt`
+    re-wraps the test lines that fit once the module's indent goes.
   - The inline tests (lines 2026-2739) move to `types/tests.rs`, declared as the last item of `types/mod.rs`. Their
     `use super::*;` still reaches every type through the glob re-exports. Splitting the tests by domain would edit them,
     so they stay one module.

@@ -246,6 +246,8 @@ pub struct ChatModeratorsResult {
     pub extra: BTreeMap<String, Value>,
 }
 
+// ── Broadcast stream sources ────────────────────────────────────────
+
 /// A persistent RTMP and RTMPS ingest point for the account's broadcasts,
 /// as `/2/sources` lists, reads, and renames one. It carries no stream key. The
 /// answer to creating a source does, and `GET /2/sources/{id}/stream_key` reads
