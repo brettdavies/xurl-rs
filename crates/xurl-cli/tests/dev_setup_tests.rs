@@ -495,11 +495,6 @@ fn a_step_with_a_token_or_no_binstall_passes(#[case] env: Option<&str>, #[case] 
 /// The action that installs cargo-binstall itself.
 const BINSTALL_ACTION: &str = "cargo-bins/cargo-binstall@";
 
-/// The first release of that action that installs its own version when
-/// `with: version:` names none, falling back to the newest release if that
-/// download fails. An earlier one always installs the newest.
-const INSTALLS_ITS_OWN_VERSION: [u64; 3] = [1, 29, 0];
-
 /// The release `text` names, in either spelling the action takes: `1.2.3` or
 /// `v1.2.3`.
 fn release(text: &str) -> Option<[u64; 3]> {
@@ -514,7 +509,10 @@ fn release(text: &str) -> Option<[u64; 3]> {
 
 /// Each step of `workflow` whose binstall action can install a cargo-binstall
 /// other than the release its pin's `# vX.Y.Z` comment names, one message per
-/// step.
+/// step. Each step names that release under `with: version:`, since the pin
+/// alone does not fix the binary: before v1.29.0 the action installs the newest
+/// release, and from v1.29.0 it falls back to the newest when its own version's
+/// download fails.
 fn binstalls_off_their_pin(file: &str, workflow: &str) -> Vec<String> {
     // The YAML parser drops comments, so each pin's tag moves into its value.
     let pin_line = Regex::new(&format!(
@@ -545,11 +543,10 @@ fn binstalls_off_their_pin(file: &str, workflow: &str) -> Vec<String> {
             let [major, minor, patch] = tag;
             let wanted = format!("{major}.{minor}.{patch}");
             match step.with.get("version") {
-                None if tag >= INSTALLS_ITS_OWN_VERSION => {}
                 Some(YamlValue::Text(version)) if release(version) == Some(tag) => {}
                 None => found.push(format!(
                     "binstall-version/unpinned: {place} pins the action at v{wanted} and names no \
-                     `version`, so it installs the newest cargo-binstall release. Add \
+                     `version`, so a run can install another cargo-binstall. Add \
                      `version: {wanted}` under that step's `with:`."
                 )),
                 Some(_) => found.push(format!(
@@ -585,12 +582,9 @@ fn every_binstall_action_installs_the_release_its_pin_names() {
 
 #[rstest]
 #[case::no_version_before_v1_29(" # v1.28.0", None, "binstall-version/unpinned")]
+#[case::no_version_at_v1_29(" # v1.29.0", None, "binstall-version/unpinned")]
 #[case::version_behind_the_pin(" # v1.28.0", Some("1.27.0"), "binstall-version/mismatch")]
-#[case::version_behind_a_self_installing_pin(
-    " # v1.29.0",
-    Some("1.28.0"),
-    "binstall-version/mismatch"
-)]
+#[case::version_behind_a_v1_29_pin(" # v1.29.0", Some("1.28.0"), "binstall-version/mismatch")]
 #[case::latest(" # v1.29.0", Some("latest"), "binstall-version/mismatch")]
 #[case::no_tag_comment("", Some("1.28.0"), "binstall-version/untagged")]
 #[case::comment_on_the_next_line("\n        # v1.29.0", None, "binstall-version/untagged")]
@@ -613,9 +607,7 @@ fn a_binstall_action_off_its_pin_fails_naming_the_step_and_the_file(
 #[rstest]
 #[case::version_equals_the_pin(" # v1.28.0", Some("1.28.0"))]
 #[case::version_spelled_with_v(" # v1.28.0", Some("v1.28.0"))]
-#[case::no_version_at_v1_29(" # v1.29.0", None)]
-#[case::no_version_at_a_numerically_later_pin(" # v1.100.0", None)]
-#[case::version_equals_a_self_installing_pin(" # v1.29.0", Some("1.29.0"))]
+#[case::version_equals_a_v1_29_pin(" # v1.29.0", Some("1.29.0"))]
 fn a_binstall_action_that_installs_its_pin_passes(
     #[case] comment: &str,
     #[case] version: Option<&str>,
