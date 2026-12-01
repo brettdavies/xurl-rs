@@ -113,9 +113,10 @@ against killing tests is the evidence each cut and each gap test rests on.
 **Gap tests and cuts**
 
 - R9. Each area gets one PR of gap tests. A missed mutant gets a test at the public boundary that fails on it, or an
-  `exclude_re` entry naming its file and function with the reason, when it changes no behavior or no deterministic test
-  can show any difference it makes (KTD22, xurl-rs-prime). Every missed mutant is checked against the doctests first.
-  `xdk`'s gap PR for the rest of `xdk` carries the `url_authority.rs` property test.
+  `exclude_re` entry naming its file and function with the reason, when it changes no behavior, no deterministic test
+  can show any difference it makes, or its tests would open the real token store (KTD22, xurl-rs-prime). Every missed
+  mutant is checked against the doctests first. `xdk`'s gap PR for the rest of `xdk` carries the `url_authority.rs`
+  property test.
 - R10. Each area gets one PR of cuts. Its candidates come from the four lists and from discovery classes 1 and 2. Each
   deleted test carries a retirement card (`detects`, `stronger_proof`, `history`, `validation`), and a rerun shows that
   no caught mutant is lost.
@@ -378,8 +379,11 @@ The decisions below settle what the sources leave open.
      cargo-mutants if it hasn't stopped 5 minutes after the bound. `TMPDIR` points cargo-mutants' build directories,
      which it makes with `tempfile` in the system temp directory, at the run's own directory, so cleanup touches nothing
      another session owns. While the run lives, the same shell runs step 3's check every 10 seconds, and below the floor
-     it touches `<run>/disk-floor` and sends the run `SIGINT`. M1 writes the command, proves it in its step-5 scenarios,
-     and quotes it in its PR body.
+     it touches `<run>/disk-floor` and sends the run `SIGINT`. In the same check it compares the real token store's
+     directory, `~/.xurl`, with what it held when the run started (each file's name, size, and modification time), and
+     on any change touches `<run>/store-canary` and sends the run `SIGINT`: KTD22's safety entries keep each known
+     mutant that reaches the real store out of the run, and the canary stops the run after the first write of one they
+     miss. M1 writes the command, proves it in its step-5 scenarios, and quotes it in its PR body.
   6. **Overnight batch size.** A batch's estimate (mutants times the measured per-mutant time, divided by the measured
      `-j` gain) is at most 6 hours, so its bound fits a night. The CLI area splits into shards with `--shard k/n` on one
      commit (KTD23).
@@ -597,7 +601,14 @@ The decisions below settle what the sources leave open.
   but adds a crate to both manifests, and switching to it needs Brett's say-so. A renamed function stops matching its
   entry, and its mutants show up as missed again on the next run, so the drift shows. An entry may also cover a mutant
   whose every difference needs timing or a socket state that no deterministic test can set up, when reading the code
-  confirms it is right and a test catches the other side of the same branch. (xurl-rs-prime.) A struct-field mutant
+  confirms it is right and a test catches the other side of the same branch. (xurl-rs-prime.) An entry may also cover a
+  mutant that only the real home directory reaches, which no test may resolve (`store_isolation_guard.rs`), when reading
+  confirms the code is right and a test of the function it hands off to catches the rest. (xurl-rs-prime.) A mutant
+  whose tests would open the real token store takes an entry whether or not the suite catches it, with a comment that
+  names it a safety entry. `TokenStore::default()` is `TokenStore::new()`, which opens `~/.xurl`, so a store constructor
+  or `Auth::token_store` replaced by `Default::default()` hands every test beside it the real store: the tests write
+  their fixture apps into it and send requests to X under its credentials. Each area's run finds these before its first
+  batch by reading which tests write through a path a mutated function returns. (xurl-rs-prime.) A struct-field mutant
   cannot take an entry, because `exclude_re` never reaches that genre (KTD10). One that changes no behavior goes in the
   accepted list (KTD18) by file, function, and field, with its reason, and the gap PR body quotes it. The script reports
   it apart from list 1 on every later run, and an accepted entry that matches no missed mutant is reported too, so it is
@@ -936,8 +947,8 @@ The keys of `.cargo/mutants.toml`:
        test of a `pub` item where the integration path can't reach it). For a behavior only `xr` shows, the test goes
        through `xr`.
      - **an `exclude_re` entry:** the mutant changes nothing a caller can observe, such as a capacity hint or a check
-       the next line repeats, or every difference it makes needs timing or a socket state no deterministic test can
-       set up (KTD22).
+       the next line repeats, or every difference it makes needs timing or a socket state no deterministic test can set
+       up (KTD22).
      - **a `fix` PR:** the mutant shows the code is wrong.
   3. Each new test is seen failing on its mutant's diff (AE6): apply the diff in a scratch clone with `patch -p0`
      (KTD17), run the test, and quote the failure.
