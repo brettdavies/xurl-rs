@@ -159,16 +159,10 @@ def parse_log(path: Path) -> Log:
     )
 
 
-def load_run(path: Path) -> Run:
-    out = path / "out" / "mutants.out"
-    commit = read_text(path / "commit").strip()
-    try:
-        outcomes = json.loads(read_text(out / "outcomes.json"))["outcomes"]
-        listed = json.loads(read_text(out / "mutants.json"))
-    except (json.JSONDecodeError, KeyError, TypeError) as error:
-        raise BadInput(f"{out}: not a cargo-mutants output ({error})") from error
-    fillers = path / "fillers"
-    skipped = set(read_text(fillers).split()) if fillers.exists() else set()
+def read_records(out: Path, skipped: set[str]) -> tuple[dict[str, Record], Log, bool]:
+    """Each mutant's record, and the baseline's log and success."""
+    outcomes = json.loads(read_text(out / "outcomes.json"))["outcomes"]
+    listed = json.loads(read_text(out / "mutants.json"))
     known = {m["name"]: m for m in listed}
 
     records: dict[str, Record] = {}
@@ -204,7 +198,18 @@ def load_run(path: Path) -> Run:
             any(p["phase"] == "Test" for p in outcome["phase_results"]),
             log.stopped,
         )
+    return records, baseline, baseline_ok
 
+
+def load_run(path: Path) -> Run:
+    out = path / "out" / "mutants.out"
+    commit = read_text(path / "commit").strip()
+    fillers = path / "fillers"
+    skipped = set(read_text(fillers).split()) if fillers.exists() else set()
+    try:
+        records, baseline, baseline_ok = read_records(out, skipped)
+    except (json.JSONDecodeError, AttributeError, KeyError, TypeError) as error:
+        raise BadInput(f"{out}: not a cargo-mutants output ({error!r})") from error
     lists = {
         kind: {
             line
@@ -251,7 +256,7 @@ def merge(runs: list[Run]) -> tuple[Matrix, set[tuple[Path, str]], list[str]]:
             failures.append(file_content(file, "the runs have no newest commit"))
         elif last is None:
             failures.append(file_content(file, "its runs have no newest commit"))
-        elif not git("diff", "--quiet", last, tip, "--", file):
+        elif not git("diff", "--quiet", last, tip, "--", f":(top){file}"):
             failures.append(file_content(file, f"differs between {last} and {tip}"))
         for run in mutating:
             for name, record in run.records.items():
