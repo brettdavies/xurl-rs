@@ -94,11 +94,10 @@ async fn main() -> xdk::Result<()> {
 ```
 
 An `OAuth2Credential` copied from a login in the token store shares that login's refresh token, and X accepts a refresh
-token for one grant only, so only one process may refresh it. When the client and `xr` both refresh the same login, the
-second grant is refused with `invalid_grant`, and when the hook cannot write the rotated pair, the store keeps the
-refresh token X has retired. To share a login with `xr`, build the client over the store with
-`Client::new(&Config, Auth)`: its refresh rereads the store under the store's refresh lock and uses a pair another
-process has already saved.
+token for one grant only, so only one client may refresh it. When the client and `xr` both refresh the same login, the
+second grant is refused, and when no hook writes the rotated pair back, or the hook fails, the store keeps the refresh
+token X has retired. To share a login with `xr`, build the client over the store with `Client::new(&Config, Auth)`: its
+refresh rereads the store under the store's refresh lock and uses a pair another process has already saved.
 
 `Call::auth_preflight()` reports the credential a call would be sent with, without sending it: the scheme, the stored
 OAuth2 user, and whether that user's token has expired. It refreshes nothing, and returns the error a send would stop on

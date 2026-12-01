@@ -83,7 +83,8 @@ reads. Plan M's mutation runs on `auth` and `store` need the fixed code under th
   store paths, one test step per model action, with a control run beside it. A replay counts only once it has been seen
   failing on the unfixed code.
 - R7. A replay that reproduces is a confirmed bug and gets its own `fix(...)` PR with a changelog entry and the replay
-  as its regression test. A replay that does not reproduce means the model is wrong until shown otherwise.
+  as its regression test, unless Brett leaves the bug open by decision (§ "Brett's decisions"). A replay that does not
+  reproduce means the model is wrong until shown otherwise.
 - R8. Each finding of `.context/state-machines-2026-11-26.md` that falls in targets 1 to 3 appears here as a
   counterexample a model must find or as a rule it states (§ "Cross-check").
 
@@ -974,11 +975,11 @@ reads the earlier units' specs and reports there.
 
 ## Definition of Done
 
-- Every rule of every model is listed in its `report.md` as holding, or as a break that U4 replayed and U5 fixed, or as
-  an assumption's consequence; none is "not checked".
+- Every rule of every model is listed in its `report.md` as holding, as a break that U4 replayed and U5 fixed, as a
+  break Brett left open by decision, or as an assumption's consequence; none is "not checked".
 - Every rule was seen failing on its broken variant.
-- Every replay that reproduced is merged in its fix PR, with its failure on the unfixed code quoted there; H2/H4's PR
-  adds the `OnTokenRefreshed` method KD6 settles.
+- Every replay that reproduced is merged in its fix PR, with its failure on the unfixed code quoted there, except one
+  whose bug Brett left open by decision; H2/H4's PR adds the `OnTokenRefreshed` method KD6 settles.
 - Every `auth` and `store` fix but H2/H4's merged before plan M's mutation run reached those areas (KD4).
 - The verify skill exists at `.claude/skills/verify-token-store/`, has passed its own break-and-catch run, and records
   its sync commit.
@@ -1290,3 +1291,7 @@ and not built.
   scope (the second save, after the account lookup) replayed and seen failing on dev. `/cso`: no findings.
 - 2026-12-01: #655, P8 documented in `crates/xdk/README.md` by Brett's decision: `/compound-engineering:ce-code-review`
   and `/cso` started, one round each, as their own Opus processes, on `bfb4a27`.
+- 2026-12-01: #655's reviews ended, each on `claude-opus-5-5` alone. `/compound-engineering:ce-code-review`: ready with
+  fixes (P0 0, P1 0, P2 1, P3 3), all applied: R7 and the Definition of Done now allow a break Brett left open by
+  decision, and the README names the hook-less client, drops the wire code X answers with, and says one client.
+  `/cso`: pass, two P3s, the same as two of the code review's, applied.
