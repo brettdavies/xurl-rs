@@ -1471,6 +1471,15 @@ REPORT".
 - 2026-12-01: at xurl-rs-prime's ask, #688 also fixes the two risks that review named without raising as findings: R9
   now agrees with KTD22, and the within-cap connection test has wider timing margins. R9's clause and KTD22's sentence
   rest on the call of xurl-rs-prime, the coordinating session that took over from xurl-plan-prime. No second round.
+- 2026-12-01: M6's `store` batch at `4f966b3` met four mutants whose tests open the real token store
+  (`TokenStore::default()` is `TokenStore::new()`): two of them ran, wrote fixture apps into it, and sent requests to X
+  under its credentials before the slot stopped the run. xurl-rs-prime restored the store and added KTD22's safety
+  entries and KTD16 step 5's `~/.xurl` canary (`6e28b28`). #690 excludes the four and `with_credentials` (no review: its
+  `--list` diff is its check). The resumed batch ended with the canary never tripped: of 397 mutants, 290 caught, 31
+  missed, 67 unviable, 9 timed out. The four `from_home` backfill mutants need a unit test under `src`, so slot
+  xurl-rs/2 writes them as their own PR, #691.
+- 2026-12-01: `/compound-engineering:ce-code-review` round 1 of M6's PR #691 started, on Opus, as its own process, at
+  `7395c91`.
 
 ## GSTACK REVIEW REPORT
 
