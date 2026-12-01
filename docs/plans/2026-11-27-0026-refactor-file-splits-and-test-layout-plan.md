@@ -1099,26 +1099,65 @@ it. U2's 297 s gate is read on the critical path, which leaves out the wait for 
 | 46620428323 | `51ab4ca` | partial on every Rust job, from `main`'s entries for another lockfile hash           | 400 s   | 99 s       | 301 s         | `Windows program target`, 292 s  |
 | 46621635549 | `4d4aeb6` | full on the `ci /` jobs and `Windows program target`; partial on the `ci-linux` jobs | 479 s   | 305 s      | 174 s         | `Features (all features)`, 168 s |
 | 46624403259 | `a2fcb4b` | as 46621635549                                                                       | 449 s   | 263 s      | 186 s         | `Features (testing)`, 180 s      |
+| 46629324942 | `c432dc6` | as 46621635549                                                                       | 551 s   | 359 s      | 192 s         | `Features (all features)`, 186 s |
 
 Job times against run 45944823191 on #645, whose verdict is 297 s:
 
-| Job                       | 45944823191 | 46621635549 | 46624403259 |
-| ------------------------- | ----------- | ----------- | ----------- |
-| `ci / Tests (1/4)`        | 251 s       | 146 s       | 148 s       |
-| `ci / Tests (2/4)`        | 226 s       | 90 s        | 151 s       |
-| `ci / Tests (3/4)`        | 156 s       | 104 s       | 124 s       |
-| `ci / Tests (4/4)`        | 156 s       | 144 s       | 129 s       |
-| `ci / Windows check`      | 102 s       | 93 s        | 79 s        |
-| `Windows program target`  | 90 s        | 105 s       | 106 s       |
-| `Features (all features)` | 80 s        | 168 s       | 162 s       |
-| `Features (testing)`      | 75 s        | 163 s       | 180 s       |
+| Job                       | 45944823191 | 46621635549 | 46624403259 | 46629324942 |
+| ------------------------- | ----------- | ----------- | ----------- | ----------- |
+| `ci / Tests (1/4)`        | 251 s       | 146 s       | 148 s       | 117 s       |
+| `ci / Tests (2/4)`        | 226 s       | 90 s        | 151 s       | 123 s       |
+| `ci / Tests (3/4)`        | 156 s       | 104 s       | 124 s       | 146 s       |
+| `ci / Tests (4/4)`        | 156 s       | 144 s       | 129 s       | 128 s       |
+| `ci / Windows check`      | 102 s       | 93 s        | 79 s        | 92 s        |
+| `Windows program target`  | 90 s        | 105 s       | 106 s       | 113 s       |
+| `Features (all features)` | 80 s        | 168 s       | 162 s       | 186 s       |
+| `Features (testing)`      | 75 s        | 163 s       | 180 s       | 177 s       |
 
-`Windows program target` runs 20 and 1 tests on the three PR runs and on 45944823191. The `ci-linux` jobs, `Features`
+`Windows program target` runs 20 and 1 tests on the four PR runs and on 45944823191. The `ci-linux` jobs, `Features`
 among them, cannot restore in full on this PR: it changes their key, and only a run outside a PR saves their entry. In
 46621635549 the `Change scope` job starts 87 s after the run is created and the `ci-linux` jobs 124 to 311 s after,
 while a `dev` push run and another PR's run hold runners; in 46624403259 `Change scope` starts 40 s after and the
-`ci / Tests` jobs 277 to 301 s after. `gh cache list` shows all six warm entries on `dev` and on `main` after
-46621635549.
+`ci / Tests` jobs 277 to 301 s after, and in 46629324942 70 s and 283 to 362 s. `gh cache list` shows all six warm
+entries on `dev` and on `main` after 46621635549.
+
+### U3: dependency debug info
+
+Decision: dropped. The setting, `[profile.dev.package."*"] debug = false`, does not make the warm compile phase 5%
+shorter on CI or on the local runs that shared a load, so KTD12's first condition fails and `.cargo/config.toml` stays
+as it is.
+
+Local series, ABBA under the shared measurement lock on the 16-CPU Linux server, on `51ab4ca`: A is the merged layout, B
+adds the setting. Cold is `cargo nextest run --workspace --no-run` into an empty target directory; warm is the same
+command after touching `crates/xdk/src/lib.rs`. Load is the one-minute average at a run's start and end, and builders is
+the count of other cargo, rustc, and nextest processes at the same two points. Times are in seconds.
+
+| Run | Side | Cold wall | Cold CPU | Cold load  | Builders | Warm wall | Warm CPU | Warm load  | Builders | Target bytes  |
+| --- | ---- | --------- | -------- | ---------- | -------- | --------- | -------- | ---------- | -------- | ------------- |
+| 1   | A    | 86.96     | 351.43   | 33.9, 37.1 | 0, 2     | 22.54     | 37.40    | 37.1, 54.9 | 1, 1     | 6,724,569,628 |
+| 2   | B    | 75.59     | 303.25   | 54.5, 39.8 | 1, 3     | 7.14      | 25.07    | 39.8, 35.5 | 3, 3     | 4,908,947,010 |
+| 3   | B    | 57.11     | 285.90   | 35.5, 25.5 | 3, 0     | 6.91      | 24.51    | 25.5, 22.8 | 0, 0     | 4,908,946,995 |
+| 4   | A    | 57.20     | 321.97   | 22.8, 16.2 | 0, 0     | 6.98      | 31.71    | 16.2, 15.3 | 0, 0     | 6,724,569,565 |
+
+Means, B against A: warm CPU 28% lower, cold CPU 13% lower, target directory 27% smaller. Run 1's warm build took
+22.54 s while the load rose from 37 to 55, and the same side took 6.98 s in run 4, so that pair measures the load. Runs
+3 and 4, whose warm builds ran with no other builder, differ by 1% warm and 0.2% cold.
+
+CI, probe #662 on `2d7b450` (`a2fcb4b` plus the setting), run 46625731090. Each figure is a `Tests` partition's build
+time in seconds: its `Tests` step less the nextest run inside it.
+
+| Run                   | Side  | Cache restore                      | Crates compiled | 1/4 | 2/4 | 3/4 | 4/4 | Sum |
+| --------------------- | ----- | ---------------------------------- | --------------- | --- | --- | --- | --- | --- |
+| 46620428323           | base  | partial, from `main`'s entry       | 236             | 130 | 82  | 114 | 122 | 448 |
+| 46625731090 attempt 1 | probe | partial, from `dev`'s entry        | 238             | 125 | 75  | 94  | 69  | 363 |
+| 46621635549           | base  | full                               | 3               | 52  | 31  | 31  | 49  | 163 |
+| 46624403259           | base  | full                               | 3               | 48  | 54  | 44  | 46  | 192 |
+| 46625731090 attempt 2 | probe | full, the entry attempt 1 saved    | 3               | 36  | 51  | 51  | 49  | 187 |
+
+The base commit's own run is 46624403259, and the probe's warm sum is 2.6% under it. Against 46621635549 it is 15% over.
+The two warm base runs compile the same three crates and their partitions range from 31 to 54 s, so the probe's warm
+figures sit inside the spread between runners. Cold, the probe is faster on all four partitions, from a different
+restore entry than the base run's.
 
 ## Engineering Review
 
@@ -2130,6 +2169,12 @@ None.
   takes the value of `--run-ignored` for a test filter. `/devex-review` (40 turns, about 7 minutes) scores the live
   experience 8 of 10, with four findings on the guards' messages and headings. All six are fixed in `cd46330`. GitHub
   restacked the branch onto `dev` after #652 merged, with the same eight patches.
+- 2026-12-01: U5 (#665) `/compound-engineering:ce-code-review` round 1 started on `cb12a14`, as its own Opus process
+  on a clone of that head.
+- 2026-12-01: the U5 review ended on `cb12a14` (`claude-opus-5-5` only, 48 turns, about 14 minutes): ready to merge,
+  with no findings, so no P0 and no P1. It built `xr` at that head and at the base, and every `--help` page, the
+  completions, and the schemas came out byte-identical. Its one residual P3, that the recipe's "Clap command" bullet
+  leaves out the two lines that register a family, is fixed in `c3e9e02`.
 
 ## GSTACK REVIEW REPORT
 

@@ -759,6 +759,7 @@ fn sources_add_region_help_names_the_regions_the_spec_accepts() {
         region_names(&help),
         accepted,
         "`xr broadcasts sources add --region` help and the spec's CreateSourceRequest.region \
-         description name different regions; edit the help in crates/xurl-cli/src/cli/mod.rs"
+         description name different regions; edit the help in \
+         crates/xurl-cli/src/cli/families/broadcasts.rs"
     );
 }
