@@ -756,6 +756,12 @@ pub async fn refresh_oauth2_token(
     if !is_expired(&oauth2) {
         return Ok(oauth2.access_token.clone());
     }
+    // The default app is resolved at the read, so another app made the
+    // default while the grant is out does not move where the pair is stored.
+    let app_name = auth
+        .token_store
+        .get_active_app_name(auth.app_name())
+        .to_string();
 
     let refreshed = refresh_grant(
         auth.token_url(),
@@ -771,7 +777,6 @@ pub async fn refresh_oauth2_token(
         .refresh_token
         .unwrap_or_else(|| oauth2.refresh_token.clone());
 
-    let app_name = auth.app_name().to_string();
     // The new pair replaces the one it was minted from, where that one is
     // stored, and keeps the account id stored with it: a refresh never
     // changes whose token it is.

@@ -1259,3 +1259,81 @@ async fn a_refresh_lookup_answer_is_not_recorded_on_a_login_signed_in_during_it(
         "bob's login keeps bob's token and account"
     );
 }
+
+// ── A refresh stores its pair in the app it read the login from ─────────
+
+/// Another process makes the second app the store's default, as `xr auth
+/// default other-app` does.
+fn make_the_other_app_the_default(store: &Path) {
+    reloaded(store)
+        .set_default_app(OTHER_APP)
+        .expect("the other app becomes the default");
+}
+
+/// The refresh token stored for `work` in the default app after a request
+/// with no app name refreshes it, `change` running while the grant is out.
+/// The login holds its account, so the grant is the refresh's one request.
+async fn refreshed_through_the_default_app(change: fn(&Path)) -> String {
+    let tmp = TempDir::new().expect("tempdir");
+    let store = tmp.path().join("auth.yml");
+    seed(&store, |store| {
+        named(store, "work", true);
+        store
+            .set_oauth2_account_for_app(APP, "work", "42", Some("alice"), Some("Alice"))
+            .expect("alice's account");
+        other_app_with_alice(store);
+    });
+    let server = answering(
+        ("POST", "/token"),
+        ChangeThenAnswer {
+            store: store.clone(),
+            change,
+            body: refreshed_pair(),
+        },
+    )
+    .await;
+    Mock::given(method("GET"))
+        .and(path("/2/users/me"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(alice_answer()))
+        .mount(&server)
+        .await;
+    let overrides = EnvOverrides {
+        api_base_url: Some(server.uri()),
+        token_url: Some(format!("{}/token", server.uri())),
+        info_url: Some(format!("{}/me", server.uri())),
+        ..EnvOverrides::default()
+    };
+    let cfg = Config::from_overrides(&overrides);
+    let auth = Auth::new_with_store_path_and_overrides(&cfg, &store, &overrides);
+    Client::new(&cfg, auth)
+        .expect("client builds")
+        .get_me()
+        .send()
+        .await
+        .expect("the refreshed token is sent");
+
+    reloaded(&store)
+        .get_oauth2_token_for_app(APP, "work")
+        .and_then(|token| token.oauth2.as_ref())
+        .map(|token| token.refresh_token.clone())
+        .expect("work is still stored")
+}
+
+/// X retired the stored refresh token at the grant, so a pair not stored
+/// over it leaves the login holding a token X refuses. Another app becoming
+/// the default while the grant is out does not move where the pair goes.
+#[tokio::test]
+async fn a_refresh_stores_its_pair_in_the_app_it_read_when_the_default_app_changes() {
+    assert_eq!(
+        refreshed_through_the_default_app(make_the_other_app_the_default).await,
+        "REFRESHED-REFRESH"
+    );
+}
+
+#[tokio::test]
+async fn a_refresh_stores_its_pair_in_the_default_app_it_read() {
+    assert_eq!(
+        refreshed_through_the_default_app(|_| {}).await,
+        "REFRESHED-REFRESH"
+    );
+}
