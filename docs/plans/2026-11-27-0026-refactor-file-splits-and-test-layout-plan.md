@@ -424,8 +424,9 @@ Notes on KTD3:
   - The source guards that cut a file at its inline test module (`up_to_inline_tests` in
     `crates/xdk/tests/support/production_source.rs`) and do not skip a declared test file read the moved file as
     production code once it is out of line: `test_help_advertises_every_env_var_the_source_reads`
-    (`agentic_tests.rs:408`) and `status_document_guard`. So do `http_client_guard` and `scripts/lint-stdio.sh` (the
-    `Output discipline` job), which already read the whole file. `parse_path_guard` (`parse_path_guard.rs:57-87`) and
+    (`agentic_tests.rs:408`) and `status_document_guard`. So does `scripts/lint-stdio.sh` (the `Output discipline`
+    job), which reads the whole file. `http_client_guard` reads `crates/xdk/src` alone, so neither hints file reaches
+    it. `parse_path_guard` (`parse_path_guard.rs:57-87`) and
     `port_race_guard` drop every file a `#[cfg(test)] mod x;` declares. The test lines hold one argv parse,
     `crate::cli::Cli::try_parse_from(...)` at `hints.rs:2298`, and `parse_path_guard` skips it once the file is declared
     that way. They hold no `env = "..."`, `env::var(`, print macro, port bind, `Client::new`, `block_on`,
@@ -2212,6 +2213,11 @@ None.
   fixes, with no P0 and no P1. Its three P3s, a rule for placing a response type that misplaced `Post` and `User`, a
   section divider removed from inside `broadcasts.rs`, and the divider edits KTD5 did not state, are fixed in
   `3c3c031`.
+- 2026-12-01: U9 (#677) `/compound-engineering:ce-code-review` round 1 started on `eb4910a`, as its own Opus process
+  on a clone of that head.
+- 2026-12-01: the U9 review ended on `eb4910a` (`claude-opus-5-5` only, 32 turns, about 11 minutes): ready to merge,
+  with no findings, so no P0 and no P1. It matched the moved module body to `hints/tests.rs` token for token. Its note
+  that `http_client_guard` reads only `crates/xdk/src` is corrected in KTD6.
 
 ## GSTACK REVIEW REPORT
 
