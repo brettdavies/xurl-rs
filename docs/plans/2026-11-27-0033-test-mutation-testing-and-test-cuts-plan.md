@@ -501,8 +501,9 @@ The decisions below settle what the sources leave open.
      of its arms fails it. With credit, that catch would mark the behavioral test of the same command redundant, and
      KTD20's rerun would still find the mutant caught, by the guard. `parse_path_guard.rs`
      (`crates/xurl-cli/src/cli/parse.rs`), `http_client_guard.rs` (`crates/xdk/src`), the `spec_validation.rs` tests
-     that read `response/types.rs` by path, and every other test that reads a `src` file are `no-credit` too, chosen at
-     triage by reading. Golden fixture and wire-format tests keep `credit`, because they fail on what the code outputs.
+     that read the `response/types/` files by path, and every other test that reads a `src` file are `no-credit` too,
+     chosen at triage by reading. Golden fixture and wire-format tests keep `credit`, because they fail on what the code
+     outputs.
   2. Cover the mutants in `crates/xdk/src` with `xdk`'s own tests (its `tests/` and its unit tests), greedily: at each
      step keep the test that catches the most mutants not yet covered, with ties going to a walk (a test whose failure
      message carries a `Cause:` line), then by name for a stable order. A CLI test's catches of `xdk` mutants don't
@@ -686,7 +687,7 @@ gap PR reruns its mutants and finds them caught, and the cut PR's rerun finds no
 | A library behavior ends up tested only through the CLI                                                                                             | KTD19's crate-by-crate cover                                                                      |
 | A test guards something no mutant models                                                                                                           | the keep list (KTD7, KTD19) and triage by reading                                                 |
 | A behavior only a doctest checks shows as missed                                                                                                   | KTD17                                                                                             |
-| Spec-refresh PRs change `shortcuts.rs` and `response/types.rs` between the rest of `xdk`'s run and its cut                                         | KTD20's refresh reruns only the changed files                                                     |
+| Spec-refresh PRs change `shortcuts.rs` and the `response/types/` files between the rest of `xdk`'s run and its cut                                 | KTD20's refresh reruns only the changed files                                                     |
 | A source-reading guard catches a mutant by its text, and the cover cuts the behavioral test of the same code                                       | KTD19's `no-credit` mark on every test that reads `src`                                           |
 | A by-name rerun tests nothing, because a name drifted and `-F` matching nothing exits 0                                                            | KTD20's check that the rerun's `outcomes.json` holds every expected name                          |
 | `-F` and `-E` pass every struct-field mutant (124 at 492e187), so a rerun pulls in extra mutants and `exclude_re` can't drop one                   | KTD20's per-file `-f` and judging only the named set; KTD22's accepted list                       |
