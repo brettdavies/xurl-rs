@@ -2192,6 +2192,8 @@ None.
   with no findings, so no P0 and no P1. It built `xr` at that head and at the base, and every `--help` page, the
   completions, and the schemas came out byte-identical. Its one residual P3, that the recipe's "Clap command" bullet
   leaves out the two lines that register a family, is fixed in `c3e9e02`.
+- 2026-12-01: U6 (#667) `/compound-engineering:ce-code-review` round 1 started on `b67e499`, as its own Opus process
+  on a clone of that head.
 
 ## GSTACK REVIEW REPORT
 
