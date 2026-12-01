@@ -1775,7 +1775,8 @@ pub struct AccountActivitySubscriptions {
 
 /// One account subscribed to a webhook.
 ///
-/// The spec closes this object to further properties.
+/// The spec closes this object to further properties, so `user_id` is the
+/// only key it carries.
 // A closed object has nothing for a forward-compatibility bucket to capture.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, JsonSchema)]
 pub struct AccountActivitySubscription {

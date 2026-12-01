@@ -1,7 +1,7 @@
 {
   "$defs": {
     "AccountActivitySubscription": {
-      "description": "One account subscribed to a webhook.\n\nThe spec closes this object to further properties.",
+      "description": "One account subscribed to a webhook.\n\nThe spec closes this object to further properties, so `user_id` is the\nonly key it carries.",
       "properties": {
         "user_id": {
           "description": "The subscribed account's user id.",
