@@ -1295,3 +1295,6 @@ and not built.
   fixes (P0 0, P1 0, P2 1, P3 3), all applied: R7 and the Definition of Done now allow a break Brett left open by
   decision, and the README names the hook-less client, drops the wire code X answers with, and says one client.
   `/cso`: pass, two P3s, the same as two of the code review's, applied.
+- 2026-12-01: #659, model 2's lost writes through a path the layout move retired (Q-L2, Q-L5, and the write and the
+  refresh through `~/.xurl` after a crash between the renames): `/compound-engineering:ce-code-review` and `/cso`
+  started, one round each, as their own Opus processes, on `d7fde23`.
