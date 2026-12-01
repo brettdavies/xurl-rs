@@ -357,9 +357,9 @@ The decisions below settle what the sources leave open.
      (a Claude Code background task is stopped at 2 hours), then reports.
   3. **Disk floor.** The volume holding the run directory has at least 60 GB free, plus one build directory's peak size
      per job. The first job reuses the baseline's directory and each other job copies its own (`src/lab.rs`). The
-     preflight takes 20 GB each, so `-j2` needs 100 GB, about six times the peak the pilot measures (§ "Pilot
-     measurements"). The check is `df --output=avail -BG <run>`. The watcher in step 5's command reads it every 10
-     seconds while the run lives, touches `<run>/disk-floor`, and sends the run `SIGINT` if free space falls below 60G.
+     preflight takes 20 GB each, about six times the peak the pilot measures (§ "Pilot measurements"), so `-j2` needs
+     100 GB. The check is `df --output=avail -BG <run>`. The watcher in step 5's command reads it every 10 seconds while
+     the run lives, touches `<run>/disk-floor`, and sends the run `SIGINT` if free space falls below 60G.
   4. **No shared target directory** (KTD15).
   5. **The run itself, detached, under a bound.** From the workspace root, with `<bound>` 1.5 times the batch's estimate
      in seconds and `<filters>` the area's `-f` and `-e` flags and the fillers', the run starts under `setsid -f`, which
@@ -669,7 +669,7 @@ from its own two suites and other work on the machine, so every `-j2` time here 
   so `-j2` causes none and the config sets no `timeout_multiplier`. Their tests wait with no bound: 10 runs stop with
   2,134 of 3,078 tests never started, and 11 start every test and hang on a few.
 - **Baseline:** 3,078 tests, 36.6 s to build and 44.1 s to test, and a test timeout of 221 s.
-- **Disk:** a build directory peaks at 3.3 GB. `out/` is 150 MiB, 927 KiB per mutant.
+- **Disk:** a build directory peaks at 3.2 GiB (3,322 MiB). `out/` is 150 MiB, 927 KiB per mutant.
 - **Memory:** at least 72.9 GiB stays free at `-j2`.
 - **`--no-fail-fast`:** over ten caught mutants, two from each file, each timed twice both ways (ABBA, load 11 to 52),
   the suite takes a median 40.9 s with it and 17.2 s without. About 23 s more per caught mutant buys every killing test
@@ -1404,11 +1404,14 @@ REPORT".
 - 2026-12-01: `/compound-engineering:ce-code-review` round 1 of M1's PR #679 ended on Opus at `151a23b`: ready with
   fixes, no P0 or P1, three P2 and three P3, all six fixed in the commits that add this line or in the PR body's
   scripts. No second round.
-- 2026-12-01: M2's pilot at `74e456d` exited 3: of `webhooks`' 164 mutants 68 caught, 14 missed, 21 timed out, and
-  61 unviable. Each timeout timed out again at `-j1`. § "Pilot measurements" holds the numbers, and M3's script reads
-  the run.
-- 2026-12-01: `/compound-engineering:ce-code-review` round 1 of M3's PR #687 started, on Opus, as its own process
-  from a clone of the commit that adds this line.
+- 2026-12-01: M2's pilot at `74e456d` exited 3: of `webhooks`' 164 mutants 68 caught, 14 missed, 21 timed out, and 61
+  unviable. Each timeout timed out again at `-j1`. § "Pilot measurements" holds the numbers, and M3's script reads the
+  run.
+- 2026-12-01: `/compound-engineering:ce-code-review` round 1 of M3's PR #687 started, on Opus, as its own process from a
+  clone of the commit that adds this line.
+- 2026-12-01: `/compound-engineering:ce-code-review` round 1 of M3's PR #687 ended on Opus at `49d523a`: ready with
+  fixes, no P0 or P1, one P2 and two P3. All three are fixed: the script's two in `c7851e4`, the plan's disk figure in
+  the commit that adds this line. No second round.
 
 ## GSTACK REVIEW REPORT
 
