@@ -2169,6 +2169,8 @@ None.
   takes the value of `--run-ignored` for a test filter. `/devex-review` (40 turns, about 7 minutes) scores the live
   experience 8 of 10, with four findings on the guards' messages and headings. All six are fixed in `cd46330`. GitHub
   restacked the branch onto `dev` after #652 merged, with the same eight patches.
+- 2026-12-01: U5 (#665) `/compound-engineering:ce-code-review` round 1 started on `cb12a14`, as its own Opus process
+  on a clone of that head.
 
 ## GSTACK REVIEW REPORT
 
