@@ -278,11 +278,10 @@ pub(super) fn set_default(args: SetDefaultArgs, ctx: AuthCtx<'_>) -> CommandResu
         out.print_ok_message(stdout, &default_set_message(&app_name, username.as_deref()));
     } else {
         // Interactive picker — gate on `--no-interactive` AND on
-        // TTY-ness of stdin/stderr (the dialoguer transports). Without
-        // a real terminal the dialoguer state machine would block on
-        // `/dev/null` or panic; emit the canonical `no-tty` envelope
-        // and hand back only the exit code so the runner skips its
-        // generic error path.
+        // TTY-ness of stdin/stderr, which the prompt reads and writes.
+        // Without a real terminal there is nobody to answer it; emit the
+        // canonical `no-tty` envelope and hand back only the exit code so
+        // the runner skips its generic error path.
         if !out.is_interactive_terminal() {
             out.emit_error_envelope(
                 stderr,
@@ -312,10 +311,9 @@ pub(super) fn set_default(args: SetDefaultArgs, ctx: AuthCtx<'_>) -> CommandResu
             None => return Ok(()),
         };
 
-        // Defensive TTY re-check before the second dialoguer prompt
-        // (the user picker). The outer gate already guarantees this in
-        // the current flow; the explicit check keeps the invariant
-        // local to the call site so future refactors can't drop it.
+        // Defensive TTY re-check before the second prompt (the user
+        // picker). The outer gate already guarantees a terminal here; the
+        // explicit check keeps that invariant local to the call site.
         let users = auth.token_store.get_oauth2_usernames_for_app(&app_choice);
         let user_choice = if !users.is_empty() && out.is_interactive_terminal() {
             prompt_select("Select default OAuth2 user", &users)
