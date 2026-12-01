@@ -1483,6 +1483,9 @@ REPORT".
   xurl-rs/2 writes them as their own PR, #691.
 - 2026-12-01: `/compound-engineering:ce-code-review` round 1 of M6's PR #691 started, on Opus, as its own process, at
   `7395c91`.
+- 2026-12-01: `/compound-engineering:ce-code-review` round 1 of M6's PR #691 ended on Opus at `7395c91`: ready to merge,
+  no findings at any severity. The reviewer applied the four mutant diffs again and saw the same failures. No second
+  round. #691 merged as `fb8b1e0`.
 
 ## GSTACK REVIEW REPORT
 
