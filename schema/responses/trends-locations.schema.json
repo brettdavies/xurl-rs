@@ -276,7 +276,7 @@
           ]
         },
         "woeid": {
-          "description": "The place's WOEID, which `get_trends` takes.",
+          "description": "The place's WOEID, which `/2/trends/by/woeid/{woeid}` takes.",
           "format": "uint64",
           "minimum": 0,
           "type": [

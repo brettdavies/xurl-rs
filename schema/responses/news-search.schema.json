@@ -64,7 +64,7 @@
     },
     "NewsClusterPost": {
       "additionalProperties": true,
-      "description": "A post a [`NewsStory`] clusters.",
+      "description": "A post a news story clusters.",
       "properties": {
         "post_id": {
           "description": "Post ID. Either this name or the legacy `tweet_id` fills the field.",

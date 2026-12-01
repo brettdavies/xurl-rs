@@ -106,7 +106,7 @@
     },
     "NextStep": {
       "additionalProperties": false,
-      "description": "The `next_step` object carried by an error envelope.\n\nAt most one of [`Self::command`] and [`Self::template`] is present: a\ncommand is a verbatim invocation safe for a non-TTY caller, while a\ntemplate is one the caller finishes or decides on before running it. It\ncarries angle-bracket placeholders to fill in; under\n[`NextAction::Confirm`], the invocation that destroys once it runs; or,\nafter a 401 or a 429 with no reset on the status read after `xr media\nupload`, the resumed wait to run once the credential works or the window\npasses. A step with neither names an action\nthat is not an `xr` invocation, with `docs` when a page covers it:\n[`NextAction::EnrollApp`], [`NextAction::WaitAndRetry`] except on that\nstatus read, [`NextAction::Retry`], [`NextAction::FixInput`],\n[`NextAction::ReportIssue`], and [`NextAction::InspectStore`] when the\ncommand that failed is the one that reports on the store. Five\n[`NextAction::FixInput`] steps carry an invocation:\n[`Self::listen_on_free_port`], [`Self::fix_input_with`],\n[`Self::fix_input_template`], [`Self::step_two_again`], and the one\n[`resume_after_upload_hint`] gives a 401.",
+      "description": "The `next_step` object carried by an error envelope.\n\nAt most one of `command` and `template` is present: a command is a\nverbatim invocation safe for a non-TTY caller, while a template is one the\ncaller finishes or decides on before running it. It carries angle-bracket\nplaceholders to fill in; under `confirm`, the invocation that destroys once\nit runs; or, after a 401 or a 429 with no reset on the status read after\n`xr media upload`, the resumed wait to run once the credential works or the\nwindow passes. A step with neither names an action that is not an `xr`\ninvocation, with `docs` when a page covers it: `enroll-app`,\n`wait-and-retry` except on that status read, `retry`, `fix-input`,\n`report-issue`, and `inspect-store` when the command that failed is the one\nthat reports on the store. A `fix-input` step can carry an invocation:\n`webhooks listen` again on a free port; the invocation with its input\ncorrected, or `xr auth status`; the invocation with each value only the\ncaller has left as a placeholder; `auth oauth2 --step 2` again with its\nredirect URL left as `<redirect-url>`; and, after a 401 on that status\nread, the resumed wait.",
       "properties": {
         "action": {
           "$ref": "#/$defs/NextAction",
@@ -164,7 +164,7 @@
   "oneOf": [
     {
       "additionalProperties": true,
-      "description": "Success envelope. `payload` holds verb-specific fields; agents\nmerge them flat at the top level for legibility.",
+      "description": "Success envelope. The command's own keys sit at the top level, beside\n`status`.",
       "properties": {
         "status": {
           "const": "ok",
@@ -188,7 +188,7 @@
     },
     {
       "additionalProperties": true,
-      "description": "Dry-run envelope. Its body declares the keys that are the envelope's\nown; any other key is one of the command's inputs. Boxed like the\nerror body, for its size.",
+      "description": "Dry-run envelope. The keys declared here are the envelope's own; any\nother key is one of the command's inputs.",
       "properties": {
         "app": {
           "description": "The app the refusal concerns: the active app on the same refusal,\nand on `confirmation-required` the app the command would act on,\nwhich the `confirm` template names with `--app`.",
@@ -348,7 +348,7 @@
     },
     {
       "additionalProperties": false,
-      "description": "Error envelope. Every field the runtime emits is declared on\n[`ErrorBody`], so an undeclared key cannot reach a caller. Boxed\nbecause that body is much larger than the success variant.",
+      "description": "Error envelope. Every key an error carries is declared here, so no\nother key reaches a caller.",
       "properties": {
         "account": {
           "description": "The handle, without its `@`, a lookup found no account for, under\n`not-found`: the first such handle when the lookup named several.",
@@ -470,7 +470,7 @@
           ]
         },
         "exit_code": {
-          "description": "Structured exit code per the sysexits-inspired matrix in\n`xurl::error`.",
+          "description": "The code the process exits with, one of those under `EXIT CODES` in\n`xr --help`.",
           "format": "int32",
           "type": "integer"
         },
