@@ -1319,3 +1319,5 @@ and not built.
   the fallback's comment; its testing gap, the carry beside the stranded path, has a test. `/cso`: approve, four P3s,
   all applied: the carry takes only a file this user owns and no one else may write, the docs promise no replacing only
   where the file system has hard links, the same comment, and the same test.
+- 2026-12-01: #670, model 3's code exchange the move could take the store from under (F4, `CodeOnlyWhenKept`):
+  `/compound-engineering:ce-code-review` and `/cso` started, one round each, as their own Opus processes, on `e78f3f6`.
