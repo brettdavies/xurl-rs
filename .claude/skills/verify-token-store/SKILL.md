@@ -115,6 +115,11 @@ only in the specs' action comments.
 | `LiveAfterRefresh`   | As in store-writers, across the move                                                      | `refresh_oauth2_token`, `write_oauth2_token`, `write_atomically`           |
 | `KeptUntilSaved`     | While a grant is out, the file the refresh read stays at its path and can take the answer | `adopt_directory_layout`, `finish_interrupted_move`, `move_into_directory` |
 
+A change that drops the refresh's re-read under the refresh lock (`refresh_oauth2_token`) is confirmed in
+`store-writers`. `layout-move` holds no view a refresh read before the lock, so by design it reports `blocked` for such
+a change: give that reason in its result line, take the `store-writers` result as the verdict, and do not escalate the
+`blocked` as a failure.
+
 ### headless-sign-in
 
 | Code                                                                                                                                                         | Actions                                   |
