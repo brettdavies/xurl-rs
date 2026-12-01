@@ -54,6 +54,37 @@ exclude_re = [
     # overflows. `from_home`, which it hands the directory to, is the function a
     # test can reach with a temporary one.
     'crates/xdk/src/store/mod\.rs:[0-9]+:[0-9]+: replace TokenStore::with_credentials -> Self with Default::default\(\)',
+    # `default_store_path` is `store_path_under` of the home directory, a function
+    # whose own mutants a test catches. No test may resolve the real home
+    # directory (`store_isolation_guard.rs`), so none calls it, and its callers
+    # (`Auth::new`, `xr` without `XURL_TOKEN_STORE`) are the ones the tests keep
+    # off the real store.
+    'crates/xdk/src/store/layout\.rs:[0-9]+:[0-9]+: replace default_store_path -> PathBuf with Default::default\(\)',
+    # `finish_interrupted_move` runs only when a regular file holds the store
+    # directory's place or a store is stranded beside it. With `&&` for `||` the
+    # one input that differs is both at once. The finish then takes the stranded
+    # store's locks, fails to create the directory over the file, and returns
+    # with nothing changed, and the move that follows takes the same locks and
+    # keeps the stranded store as a `.bak` either way.
+    'crates/xdk/src/store/layout\.rs:[0-9]+:[0-9]+: replace \|\| with && in finish_interrupted_move',
+    # `carry_pending` falls back to a rename only when `hard_link` fails with
+    # something other than `AlreadyExists` while nothing sits at the target. In a
+    # temporary directory the link succeeds or reports that the target exists,
+    # and the source and the target share a file system, so no test can make it
+    # fail otherwise. Each of these four differs only on that failure, and the
+    # `&&` one also on an `AlreadyExists` with nothing there.
+    'crates/xdk/src/store/layout\.rs:[0-9]+:[0-9]+: replace match guard e\.kind\(\) != io::ErrorKind::AlreadyExists && !carried\.exists\(\) with false in carry_pending',
+    'crates/xdk/src/store/layout\.rs:[0-9]+:[0-9]+: replace != with == in carry_pending',
+    'crates/xdk/src/store/layout\.rs:[0-9]+:[0-9]+: replace && with \|\| in carry_pending',
+    'crates/xdk/src/store/layout\.rs:[0-9]+:63: delete ! in carry_pending',
+    # `sync_parent` makes a completed rename durable. A test reads the renamed
+    # file whether or not its directory was synced, so none can tell `Ok(())`, or
+    # the working directory synced in place of the parent, from the original.
+    # The two guard mutants differ only for a file system whose directory sync
+    # fails: swallowing every error, or returning the unsupported ones.
+    'crates/xdk/src/store/atomic\.rs:[0-9]+:[0-9]+: replace sync_parent -> io::Result<\(\)> with Ok\(\(\)\)',
+    'crates/xdk/src/store/atomic\.rs:[0-9]+:[0-9]+: replace match guard !p\.as_os_str\(\)\.is_empty\(\) with false in sync_parent',
+    'crates/xdk/src/store/atomic\.rs:[0-9]+:[0-9]+: replace match guard matches!\( e\.kind\(\), io::ErrorKind::Unsupported \| io::ErrorKind::InvalidInput \) with (true|false) in sync_parent',
 ]
 
 # The default is `mutants.out` in the workspace root. The path is used as
