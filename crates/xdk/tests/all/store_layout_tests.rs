@@ -2,7 +2,7 @@
 //! written while or after that move runs.
 //!
 //! Each test lays the files out as a run of `adopt_directory_layout` leaves
-//! them, a crash between its two renames included, and drives the handle
+//! them, a crash between or after its two renames included, and drives the handle
 //! and the move in the order the model of the move found. A handle whose
 //! file the move took away has its saves refused, with the refusal naming
 //! where the store is now; no test passes on a write that went into a file
@@ -18,6 +18,7 @@ use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 use xdk::api::Client;
 use xdk::auth::Auth;
+use xdk::auth::pending::{self, PendingOAuth2State, pending_path_for_store};
 use xdk::config::{Config, EnvOverrides};
 use xdk::store::{TokenStore, adopt_directory_layout, locate_store};
 
@@ -62,6 +63,14 @@ impl Layout {
     /// `~/.xurl` aside and renaming it into the directory.
     fn crash_between_the_renames(&self) {
         fs::rename(&self.single, &self.aside).expect("rename aside");
+    }
+
+    /// The files a move leaves when its process dies after renaming the file
+    /// into the directory and before carrying its pending sign-in state.
+    fn crash_after_the_renames(&self) {
+        fs::rename(&self.single, &self.aside).expect("rename aside");
+        fs::create_dir(&self.single).expect("create the directory");
+        fs::rename(&self.aside, &self.store).expect("rename into the directory");
     }
 
     /// A handle located as `TokenStore::new` locates the store.
@@ -545,4 +554,130 @@ fn the_move_waits_for_a_write_through_the_stranded_file() {
     let (during, after) = move_during_a_write_through_the_stranded_file();
     assert!(!during, "the move waits while the update is open");
     assert!(after, "the move finishes once the update closes");
+}
+
+/// A flow step 1 saved beside `path`, its state named `state`.
+fn save_flow(path: &Path, state: &str) {
+    let flow = PendingOAuth2State {
+        code_verifier: format!("{state}-verifier"),
+        state: state.into(),
+        client_id: "CLIENT-ID".into(),
+        app_name: "work".into(),
+        created_at: SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock is past the epoch")
+            .as_secs(),
+        scopes: vec!["offline.access".into()],
+    };
+    pending::save(&flow, &pending_path_for_store(path)).expect("save the flow");
+}
+
+/// The state of the flow a step 2 reads beside `path`, if any.
+fn flow_beside(path: &Path) -> Option<String> {
+    pending::load(&pending_path_for_store(path))
+        .ok()
+        .map(|flow| flow.state)
+}
+
+#[test]
+fn a_pending_sign_in_a_crash_left_beside_the_old_path_reaches_step_2() {
+    let layout = Layout::single_file(false);
+    save_flow(&layout.single, "before-the-move");
+    layout.crash_after_the_renames();
+
+    let _ = layout.xr_call();
+    assert_eq!(
+        flow_beside(&layout.store).as_deref(),
+        Some("before-the-move"),
+        "step 2 reads the flow step 1 saved"
+    );
+    assert!(!pending_path_for_store(&layout.single).exists());
+}
+
+#[test]
+fn a_pending_sign_in_reaches_step_2_across_a_finished_move() {
+    let layout = Layout::single_file(false);
+    save_flow(&layout.single, "before-the-move");
+
+    let _ = layout.xr_call();
+    assert_eq!(
+        flow_beside(&layout.store).as_deref(),
+        Some("before-the-move")
+    );
+}
+
+#[test]
+fn a_pending_sign_in_a_crash_left_gives_way_to_one_saved_since() {
+    let layout = Layout::single_file(false);
+    save_flow(&layout.single, "before-the-move");
+    layout.crash_after_the_renames();
+    save_flow(&layout.store, "after-the-move");
+
+    let _ = layout.xr_call();
+    assert_eq!(
+        flow_beside(&layout.store).as_deref(),
+        Some("after-the-move")
+    );
+    assert!(
+        !pending_path_for_store(&layout.single).exists(),
+        "the older flow's verifier is not left on disk"
+    );
+}
+
+#[test]
+fn a_pending_sign_in_a_crashed_finish_left_beside_the_stranded_path_reaches_step_2() {
+    let layout = Layout::single_file(false);
+    layout.crash_after_the_renames();
+    save_flow(&layout.aside, "while-stranded");
+
+    let _ = layout.xr_call();
+    assert_eq!(
+        flow_beside(&layout.store).as_deref(),
+        Some("while-stranded")
+    );
+    assert!(!pending_path_for_store(&layout.aside).exists());
+}
+
+#[test]
+fn a_directory_at_the_old_pending_path_is_not_carried() {
+    let layout = Layout::single_file(false);
+    layout.crash_after_the_renames();
+    fs::create_dir(pending_path_for_store(&layout.single)).expect("a directory");
+
+    let _ = layout.xr_call();
+    assert!(!pending_path_for_store(&layout.store).exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_at_the_old_pending_path_is_not_carried() {
+    let layout = Layout::single_file(false);
+    layout.crash_after_the_renames();
+    std::os::unix::fs::symlink(
+        layout.single.join("nowhere"),
+        pending_path_for_store(&layout.single),
+    )
+    .expect("a dangling link");
+
+    let _ = layout.xr_call();
+    assert!(
+        fs::symlink_metadata(pending_path_for_store(&layout.store)).is_err(),
+        "no link reaches auth.yml.pending"
+    );
+}
+
+#[test]
+fn the_flow_beside_the_stranded_store_wins_the_finished_move() {
+    let layout = Layout::single_file(false);
+    save_flow(&layout.single, "before-the-move");
+    layout.crash_between_the_renames();
+    save_flow(&layout.aside, "while-stranded");
+
+    let _ = layout.xr_call();
+    assert_eq!(
+        flow_beside(&layout.store).as_deref(),
+        Some("while-stranded")
+    );
+    assert!(!pending_path_for_store(&layout.single).exists());
+    assert!(!pending_path_for_store(&layout.aside).exists());
 }
