@@ -703,9 +703,10 @@ pub fn resume_wait_hint(error: &Error, credential: &MediaCredential) -> Option<H
 ///   command does: `fix-input`, with the resumed wait as a template to run
 ///   once the credential works.
 /// - A refresh the wait ran meets a token endpoint answer that is no OAuth
-///   refusal, a 403 or any status but a 404, a 408, a 429, or a 5xx, the same
-///   way, until `TOKEN_URL` or the proxy in front of the endpoint is fixed:
-///   `fix-input` with the page on both, and the resumed wait as a template.
+///   refusal, a 403 or any other status outside 2xx but a 404, a 408, a 429,
+///   or a 5xx, the same way, until `TOKEN_URL` or the proxy in front of the
+///   endpoint is fixed: `fix-input` with the page on both, and the resumed
+///   wait as a template.
 #[must_use]
 pub fn resume_after_upload_hint(
     error: &Error,
@@ -1145,7 +1146,7 @@ pub fn show_help_hint(help: &str) -> Hint {
 
 /// The status of a token endpoint answer that is no OAuth refusal and that the
 /// library reports as one the token URL or a proxy in front of it caused: a
-/// 403, or any status but a 404, a 408, a 429, or a 5xx.
+/// 403, or any other status outside 2xx but a 404, a 408, a 429, or a 5xx.
 fn token_endpoint_in_the_way(error: &Error) -> Option<u16> {
     match error {
         Error::TokenEndpointForbidden { .. } => Some(403),
@@ -1173,9 +1174,9 @@ fn unread_answer(status: u16) -> String {
 ///
 /// A method, a URL, or a path value `xr` refused is an argument, so it
 /// takes the help of the command it was given to, as `help` names it. The
-/// token endpoint's 403, and any answer of it that is no OAuth refusal and no
-/// 404, 408, 429, or 5xx, names where to look: `TOKEN_URL` and the proxy in
-/// front of the endpoint.
+/// token endpoint's 403, and any failure answer of it, a status outside 2xx,
+/// that is no OAuth refusal and no 404, 408, 429, or 5xx, names where to
+/// look: `TOKEN_URL` and the proxy in front of the endpoint.
 #[must_use]
 pub fn general_hint(error: &Error, help: &str) -> Option<Hint> {
     if matches!(
