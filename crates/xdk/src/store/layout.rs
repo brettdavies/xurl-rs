@@ -98,10 +98,11 @@ pub fn locate_store(store_path: &Path) -> PathBuf {
 /// saved since. When it cannot be made, the file is put back and its path is
 /// returned, so the caller keeps working against it.
 ///
-/// The call waits while another process writes or refreshes through the
-/// single-file store or its `.migrating` path, a refresh for as long as its
-/// token request takes. Make it holding none of the store's locks, and off
-/// an async runtime's threads.
+/// The call waits while another process writes, refreshes, or exchanges a
+/// sign-in's code through the single-file store or its `.migrating` path, a
+/// refresh or an exchange for as long as its requests to X take, the account
+/// lookup after the token request included. Make it holding none of the
+/// store's locks, and off an async runtime's threads.
 #[must_use]
 pub fn adopt_directory_layout(store_path: &Path) -> PathBuf {
     let Some(dir) = directory_of(store_path) else {
