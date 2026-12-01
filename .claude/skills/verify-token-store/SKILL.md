@@ -50,8 +50,9 @@ The diff reads the working tree, so uncommitted changes count.
 **Rerunning an unchanged spec proves nothing about the change.** A spec describes the code it was written from, so it
 passes whatever the code does now. Compare each changed function with its actions first. Where the code changed shape (a
 check moved or removed, a step split or merged, a lock taken or dropped, a new branch or writer), edit the spec so one
-action is again one indivisible step of the code, re-pin the action comment's lines, and then rerun that model. A change
-to comments, formatting, or a path no action follows alters nothing.
+action is again one indivisible step of the code, re-pin the action comment's lines, relabel the step in `view.mjs`
+where its words no longer say what the code does, and then rerun that model. A change to comments, formatting, or a path
+no action follows alters nothing.
 
 ## 2. Coverage record
 
