@@ -29,13 +29,21 @@
 //! directory, and the store loads as unreadable: every save it makes is
 //! refused with an error naming where the store is now, so no write lands in
 //! a file no later call reads.
+//!
+//! The move takes each path's refresh lock before its store lock, as a
+//! refresh does, and `<dir>`'s before `<dir>.migrating`'s, holding both of a
+//! path until no rename of it is left, the rename that keeps a stranded file
+//! as `.bak` included. A refresh through either path holds its refresh lock
+//! from its read to its save, so the move never takes the file from under a
+//! grant X is answering: the rotated pair lands in the file the move then
+//! carries or keeps, and no later refresh sends the spent token again.
 
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::lock::StoreLock;
+use super::lock::{RefreshLock, StoreLock};
 
 /// The `tracing` target of every event the store emits.
 pub const STORE_TARGET: &str = "xdk::store";
@@ -83,10 +91,15 @@ pub fn locate_store(store_path: &Path) -> PathBuf {
 /// (`kind = "layout-moved"`, with `from` and `to`) reports the move. A path
 /// with any other file name is returned as given.
 ///
-/// The move is two renames under the single-file store's own lock, so two
+/// The move is two renames under the single-file store's own locks, so two
 /// processes cannot interleave it, and one interrupted between the renames is
 /// finished by the next call. When it cannot be made, the file is put back
 /// and its path is returned, so the caller keeps working against it.
+///
+/// The call waits while another process writes or refreshes through the
+/// single-file store or its `.migrating` path, a refresh for as long as its
+/// token request takes. Make it holding none of the store's locks, and off
+/// an async runtime's threads.
 #[must_use]
 pub fn adopt_directory_layout(store_path: &Path) -> PathBuf {
     let Some(dir) = directory_of(store_path) else {
@@ -97,8 +110,11 @@ pub fn adopt_directory_layout(store_path: &Path) -> PathBuf {
         return path_to_open(dir, store_path);
     }
 
-    // The lock is the single-file store's own, so a release that still reads
-    // that layout waits here too.
+    // The locks are the single-file store's own, so a release that still
+    // reads that layout waits here too.
+    let Ok(_refresh) = RefreshLock::acquire(dir) else {
+        return path_to_open(dir, store_path);
+    };
     let Ok(_lock) = StoreLock::acquire(dir) else {
         return path_to_open(dir, store_path);
     };
@@ -109,6 +125,7 @@ pub fn adopt_directory_layout(store_path: &Path) -> PathBuf {
     match move_into_directory(dir, &aside, store_path) {
         Ok(()) => {
             move_sidecars(dir, store_path);
+            remove_lock_files(&aside);
             tracing::info!(
                 target: STORE_TARGET,
                 kind = "layout-moved",
@@ -209,6 +226,16 @@ fn is_regular_file(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file())
 }
 
+/// Whether `path` is a symbolic link. A link at the `.migrating` path holds
+/// no store a reader opens ([`is_own_stranded_store`]), so no reader holds
+/// its locks, and a lock taken through it resolves to the file it names:
+/// when that is the single-file store, to the refresh lock the move already
+/// holds, which is not reentrant. The finish takes no lock on a link, and
+/// the move sets it aside before it takes that path's locks.
+fn is_link(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
+}
+
 fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut os = path.as_os_str().to_os_string();
     os.push(suffix);
@@ -222,15 +249,27 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
 /// that store's content any more. It is kept under a `.bak` name, so it stops
 /// sending every later call down the locked path.
 ///
-/// The move waits for a write through the stranded path, which holds that
-/// path's lock, so the write lands in the file that moves. The single-file
-/// layout's pending sign-in state goes the way [`move_sidecars`] takes it on
-/// a move that was not interrupted, and so do the pending state and lock
-/// files a reader of the stranded file kept beside it.
+/// The finish waits for a write or a refresh through the stranded path, which
+/// holds that path's locks, so what it saves lands in the file that moves or
+/// is kept. The single-file layout's pending sign-in state goes the way
+/// [`move_sidecars`] takes it on a move that was not interrupted, and so do
+/// the pending state and lock files a reader of the stranded file kept
+/// beside it.
 fn finish_interrupted_move(dir: &Path, aside: &Path, store_path: &Path) {
     if !aside.exists() || is_regular_file(dir) {
         return;
     }
+    let locks = if is_link(aside) {
+        None
+    } else {
+        let Ok(refresh) = RefreshLock::acquire(aside) else {
+            return;
+        };
+        let Ok(writer) = StoreLock::acquire(aside) else {
+            return;
+        };
+        Some((refresh, writer))
+    };
     if store_path.exists() {
         keep_as_backup(aside, store_path);
         return;
@@ -238,9 +277,8 @@ fn finish_interrupted_move(dir: &Path, aside: &Path, store_path: &Path) {
     if create_store_dir(dir).is_err() {
         return;
     }
-    let writer = StoreLock::acquire(aside);
     let moved = fs::rename(aside, store_path).is_ok();
-    drop(writer);
+    drop(locks);
     if moved {
         move_sidecars(dir, store_path);
         move_sidecars(aside, store_path);
@@ -257,6 +295,20 @@ fn finish_interrupted_move(dir: &Path, aside: &Path, store_path: &Path) {
 /// Renames the file at `dir` aside, creates the directory, and renames the
 /// file into it. Each failure undoes the steps before it.
 fn move_into_directory(dir: &Path, aside: &Path, store_path: &Path) -> io::Result<()> {
+    if is_link(aside) {
+        keep_as_backup(aside, dir);
+        if is_link(aside) {
+            return Err(io::Error::other(format!(
+                "{} is a symbolic link",
+                aside.display()
+            )));
+        }
+    }
+    // A reader that located `aside`, an older stranded file or this one
+    // between the renames below, writes and refreshes it under these locks;
+    // held until the file is in the directory, its next read finds it gone.
+    let _refresh = RefreshLock::acquire(aside).map_err(io::Error::other)?;
+    let _writer = StoreLock::acquire(aside).map_err(io::Error::other)?;
     if aside.exists() {
         // A stranded file from an attempt that could not be finished is kept,
         // not overwritten.
@@ -300,8 +352,13 @@ fn move_sidecars(dir: &Path, store_path: &Path) {
     if pending.exists() {
         let _ = fs::rename(pending, with_suffix(store_path, ".pending"));
     }
+    remove_lock_files(dir);
+}
+
+/// Drops the two lock files beside `path`.
+fn remove_lock_files(path: &Path) {
     for lock in [".lock", ".refresh.lock"] {
-        let _ = fs::remove_file(with_suffix(dir, lock));
+        let _ = fs::remove_file(with_suffix(path, lock));
     }
 }
 
@@ -591,6 +648,69 @@ mod tests {
         for gone in [".pending", ".lock", ".refresh.lock"] {
             assert!(!with_suffix(&dir, gone).exists(), "{gone} is left behind");
         }
+        let aside = with_suffix(&dir, ".migrating");
+        for gone in [".lock", ".refresh.lock"] {
+            assert!(
+                !with_suffix(&aside, gone).exists(),
+                ".migrating{gone} is left behind"
+            );
+        }
+    }
+
+    /// Runs the move on another thread and returns the path it opens, or
+    /// `None` when it has not returned within five seconds.
+    #[cfg(unix)]
+    fn adopt_within_bound(store: &Path) -> Option<PathBuf> {
+        let (done, finished) = std::sync::mpsc::channel();
+        let store = store.to_path_buf();
+        std::thread::spawn(move || {
+            let _ = done.send(adopt_directory_layout(&store));
+        });
+        finished
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .ok()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_at_the_aside_path_is_kept_and_the_move_goes_on() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, store) = paths(&tmp);
+        fs::write(&dir, STORE).unwrap();
+        let aside = with_suffix(&dir, ".migrating");
+        std::os::unix::fs::symlink(&dir, &aside).unwrap();
+
+        assert_eq!(adopt_within_bound(&store), Some(store.clone()));
+        assert_eq!(fs::read(&store).unwrap(), STORE);
+        let backup = fs::symlink_metadata(with_suffix(&aside, ".bak")).unwrap();
+        assert!(backup.file_type().is_symlink());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_at_the_aside_path_beside_a_moved_store_is_kept() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, store) = paths(&tmp);
+        fs::create_dir(&dir).unwrap();
+        fs::write(&store, STORE).unwrap();
+        let aside = with_suffix(&dir, ".migrating");
+        std::os::unix::fs::symlink(&dir, &aside).unwrap();
+
+        assert_eq!(adopt_within_bound(&store), Some(store.clone()));
+        let backup = fs::symlink_metadata(with_suffix(&aside, ".bak")).unwrap();
+        assert!(backup.file_type().is_symlink());
+    }
+
+    #[test]
+    fn a_move_that_cannot_lock_the_aside_path_leaves_the_file() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, store) = paths(&tmp);
+        fs::write(&dir, STORE).unwrap();
+        fs::create_dir(with_suffix(&dir, ".migrating.refresh.lock")).unwrap();
+
+        assert_eq!(adopt_directory_layout(&store), dir);
+        assert_eq!(fs::read(&dir).unwrap(), STORE);
+        assert!(!store.exists());
     }
 
     #[cfg(unix)]

@@ -820,7 +820,8 @@ reads the earlier units' specs and reports there.
     app's write is refused there, W3), and its write is missing from the store a fresh `locate_store` opens (Q-L2). The
     control is a handle located after the move, whose write is in `auth.yml`.
   - A refresh through `~/.xurl` and one through `~/.xurl/auth.yml` send one refresh token in two grants, counted by the
-    stateful responder (Q-L4). The control holds both refreshes on one path, and the responder sees one grant.
+    stateful responder (Q-L4). The control runs the refresh through `~/.xurl` with no `xr` call, and the responder sees
+    one grant.
   - A handle on `~/.xurl.migrating` writes twice under the default app after the move, with an `adopt_directory_layout`
     call after each write, and the second `.bak` replaces the first, so the first write is in no file (Q-L5). The
     control writes once, and its write is in `~/.xurl.migrating.bak`.
@@ -1303,3 +1304,11 @@ and not built.
   handle on the stranded path after a failed move put the file back, and the refresh replay asserting the token it
   keeps. The other P3, `xr`'s read-side wording for a moved store, is in `crates/xurl-cli/src/` and needs `moved_to`
   public, so it is out of scope. `/cso`: approve, two P3s, applied: the same doc, and `strip_suffix` in `moved_to`.
+- 2026-12-01: #661, model 2's refresh sent twice across the layout move and the move's missing locks on the aside path
+  (Q-L3, Q-L4): `/compound-engineering:ce-code-review` and `/cso` started, one round each, as their own Opus processes,
+  on `1600b08`.
+- 2026-12-01: #661's reviews ended, each on `claude-opus-5-5` alone. `/compound-engineering:ce-code-review`: ready with
+  fixes, one P2 and two P3s, all applied: the aside's locks around the finish's backup, with a replay and its control;
+  the call's wait in the doc of `adopt_directory_layout`; and U4's Q-L4 control line matched to the controls built.
+  `/cso`: approve, five P3s, all applied: two are the code review's, and the others are a link at `~/.xurl.migrating`
+  that hung the move, a failed aside lock the move went past, and a test of the aside's lock files going.

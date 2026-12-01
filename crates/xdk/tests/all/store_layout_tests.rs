@@ -10,8 +10,8 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tempfile::TempDir;
 use wiremock::matchers::{method, path};
@@ -350,4 +350,199 @@ async fn a_refresh_through_the_old_path_with_no_move_stores_the_rotated_pair() {
         refreshed_through_the_old_path(false).await.as_deref(),
         Some("ROTATED-RT")
     );
+}
+
+// ── A refresh through a path the move takes, with an `xr` call during its grant ──
+
+/// What sits on disk when the handle locates the store: the single file, a
+/// store a move left between its renames, or that stranded store with
+/// `~/.xurl` written again as a single file, as `xr` 4.3.0 and earlier
+/// write it, or with `~/.xurl/auth.yml` written after the handle located
+/// it, by a client that never runs the move, such as Go xurl 1.3.0 and
+/// later.
+#[derive(Clone, Copy)]
+enum Disk {
+    SingleFile,
+    Stranded,
+    StrandedAndSingleFileAgain,
+    StrandedBesideADirectoryStore,
+}
+
+impl Layout {
+    fn on_disk(disk: Disk) -> (Self, PathBuf) {
+        let layout = Layout::single_file(true);
+        if !matches!(disk, Disk::SingleFile) {
+            layout.crash_between_the_renames();
+        }
+        let located = locate_store(&layout.store);
+        if matches!(disk, Disk::StrandedBesideADirectoryStore) {
+            TokenStore::new_with_path(&layout.store.to_string_lossy())
+                .add_app("work", "CLIENT-ID", "CLIENT-SECRET")
+                .expect("write ~/.xurl/auth.yml");
+        }
+        if matches!(disk, Disk::StrandedAndSingleFileAgain) {
+            let elsewhere = layout.single.with_file_name("old-xr.yml");
+            TokenStore::new_with_path(&elsewhere.to_string_lossy())
+                .add_app("work", "CLIENT-ID", "CLIENT-SECRET")
+                .expect("add work");
+            fs::copy(&elsewhere, &layout.single).expect("write ~/.xurl again");
+        }
+        (layout, located)
+    }
+
+    /// Whether a file the store has been in holds alice's rotated pair.
+    fn keeps_the_rotated_pair(&self) -> bool {
+        [&self.single, &self.store, &self.aside, &self.backup()]
+            .iter()
+            .filter(|path| path.is_file())
+            .any(|path| {
+                TokenStore::new_with_path(&path.to_string_lossy())
+                    .get_oauth2_token_for_app("work", "alice")
+                    .and_then(|token| token.oauth2.as_ref())
+                    .is_some_and(|token| token.refresh_token == "ROTATED-RT")
+            })
+    }
+}
+
+/// An `xr` call that moves the store and refreshes alice through the path
+/// it opens, against its own X.
+fn xr_refresh(store: &Path, server_uri: &str) {
+    let opened = adopt_directory_layout(store);
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(request_as_alice(&opened, server_uri));
+}
+
+/// The refresh tokens X saw, and whether a file keeps the pair X rotated.
+struct Across {
+    spent: Vec<String>,
+    kept: bool,
+}
+
+/// Refreshes alice through the handle `disk` locates; while X holds that
+/// grant, an `xr` call moves the store and refreshes alice too, when
+/// `with_xr`.
+async fn refresh_across_the_move(disk: Disk, with_xr: bool) -> Across {
+    let (layout, located) = Layout::on_disk(disk);
+    let spent = Arc::new(Mutex::new(Vec::new()));
+    let xr_side = x(&spent, None).await;
+    let xr_call = Arc::new(Mutex::new(None));
+    let during = with_xr.then(|| {
+        let store = layout.store.clone();
+        let uri = xr_side.uri();
+        let xr_call = Arc::clone(&xr_call);
+        Box::new(move || {
+            let (done, finished) = mpsc::channel();
+            let call = std::thread::spawn(move || {
+                xr_refresh(&store, &uri);
+                let _ = done.send(());
+            });
+            // X answers the handle's grant once the call ends, or after the
+            // bound when the call waits for the handle's refresh to finish.
+            let _ = finished.recv_timeout(Duration::from_secs(2));
+            *xr_call.lock().expect("xr call") = Some(call);
+        }) as Box<dyn FnOnce() + Send>
+    });
+    let handle_side = x(&spent, during).await;
+
+    request_as_alice(&located, &handle_side.uri()).await;
+    let call = xr_call.lock().expect("xr call").take();
+    if let Some(call) = call {
+        call.join().expect("the xr call ends");
+    }
+    let spent = spent.lock().expect("spent").clone();
+    Across {
+        spent,
+        kept: layout.keeps_the_rotated_pair(),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refresh_through_the_old_path_across_the_move_sends_its_token_once() {
+    let across = refresh_across_the_move(Disk::SingleFile, true).await;
+    assert_eq!(across.spent, ["ALICE-RT"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refresh_through_the_old_path_alone_sends_its_token_once() {
+    let across = refresh_across_the_move(Disk::SingleFile, false).await;
+    assert_eq!(across.spent, ["ALICE-RT"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refresh_through_the_stranded_file_across_the_finished_move_sends_its_token_once() {
+    let across = refresh_across_the_move(Disk::Stranded, true).await;
+    assert_eq!(across.spent, ["ALICE-RT"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refresh_through_the_stranded_file_alone_sends_its_token_once() {
+    let across = refresh_across_the_move(Disk::Stranded, false).await;
+    assert_eq!(across.spent, ["ALICE-RT"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refresh_through_the_stranded_file_across_its_backup_keeps_the_rotated_pair() {
+    let across = refresh_across_the_move(Disk::StrandedAndSingleFileAgain, true).await;
+    assert!(across.kept, "a file keeps the pair X rotated");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refresh_through_the_stranded_file_with_no_move_keeps_the_rotated_pair() {
+    let across = refresh_across_the_move(Disk::StrandedAndSingleFileAgain, false).await;
+    assert!(across.kept, "a file keeps the pair X rotated");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refresh_of_a_file_stranded_beside_auth_yml_across_its_backup_keeps_the_rotated_pair() {
+    let across = refresh_across_the_move(Disk::StrandedBesideADirectoryStore, true).await;
+    assert!(across.kept, "a file keeps the pair X rotated");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refresh_of_a_file_stranded_beside_auth_yml_with_no_move_keeps_the_rotated_pair() {
+    let across = refresh_across_the_move(Disk::StrandedBesideADirectoryStore, false).await;
+    assert!(across.kept, "a file keeps the pair X rotated");
+}
+
+// ── A write through the stranded file while the move runs ──
+
+/// Opens an update through a handle on the stranded file with `~/.xurl`
+/// written again, starts an `xr` call's move, and reports whether the move
+/// finished while the update was open, then whether it finished once the
+/// update closed.
+fn move_during_a_write_through_the_stranded_file() -> (bool, bool) {
+    let (layout, located) = Layout::on_disk(Disk::StrandedAndSingleFileAgain);
+    let (inside, entered) = mpsc::channel();
+    let (release, released) = mpsc::channel::<()>();
+    let writer = std::thread::spawn(move || {
+        let mut handle = TokenStore::new_with_path(&located.to_string_lossy());
+        handle.update(|_| {
+            let _ = inside.send(());
+            let _ = released.recv();
+            Err::<(), _>(xdk::Error::token_store("the write is abandoned"))
+        })
+    });
+    entered.recv().expect("the update is open");
+
+    let store = layout.store.clone();
+    let (done, finished) = mpsc::channel();
+    let call = std::thread::spawn(move || {
+        let _ = adopt_directory_layout(&store);
+        let _ = done.send(());
+    });
+    let during = finished.recv_timeout(Duration::from_millis(500)).is_ok();
+    release.send(()).expect("release the update");
+    let _ = writer.join().expect("the writer ends");
+    call.join().expect("the xr call ends");
+    (during, layout.single.is_dir() && layout.store.is_file())
+}
+
+#[test]
+fn the_move_waits_for_a_write_through_the_stranded_file() {
+    let (during, after) = move_during_a_write_through_the_stranded_file();
+    assert!(!during, "the move waits while the update is open");
+    assert!(after, "the move finishes once the update closes");
 }
