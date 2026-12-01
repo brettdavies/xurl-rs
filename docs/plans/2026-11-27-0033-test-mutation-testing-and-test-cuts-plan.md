@@ -1449,6 +1449,8 @@ REPORT".
   takes judgment is reading a run's timeouts and load, deciding each missed mutant, and the guardrails; KTD16's scripts
   exist only as text in #679's body. The decision is Brett's and open: xurl-rs-prime has recorded the recommendation for
   him, and M6 runs from #679's quoted steps unless his answer comes first.
+- 2026-12-01: `/compound-engineering:ce-code-review` round 1 of M5's PR #688 started, on Opus, as its own process from a
+  clone of the commit that adds this line.
 
 ## GSTACK REVIEW REPORT
 
