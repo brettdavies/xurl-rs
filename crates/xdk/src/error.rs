@@ -57,8 +57,10 @@ pub enum NextAction {
     Confirm,
     /// One other command repairs this; run it.
     // `xr` reaches this alone: its skill envelopes
-    // (`crates/xurl-cli/src/cli/skill_install/mod.rs`) carry it, and no
-    // library error returns it.
+    // (`crates/xurl-cli/src/cli/skill_install/mod.rs`) carry it, as does a
+    // `webhooks listen` `forward-failed` record, whose step is the replay
+    // template from `NextStep::replay_window`
+    // (`crates/xurl-cli/src/cli/hints.rs`). No library error returns it.
     #[doc(hidden)]
     RunCommand,
 }
