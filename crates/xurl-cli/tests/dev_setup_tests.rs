@@ -47,14 +47,17 @@ struct Step {
     #[serde(rename = "if")]
     condition: Option<String>,
     #[serde(default)]
-    env: BTreeMap<String, EnvValue>,
+    env: BTreeMap<String, YamlValue>,
+    #[serde(default)]
+    with: BTreeMap<String, YamlValue>,
 }
 
-/// A value under `env:`. YAML reads an unquoted `1` or `true` as a number or a
-/// boolean, and a workflow's other variables must not stop the file parsing.
+/// A value under `env:` or `with:`. YAML reads an unquoted `1` or `true` as a
+/// number or a boolean, and a workflow's other values must not stop the file
+/// parsing.
 #[derive(Deserialize)]
 #[serde(untagged)]
-enum EnvValue {
+enum YamlValue {
     Text(String),
     Other(serde::de::IgnoredAny),
 }
@@ -379,7 +382,7 @@ fn binstalls_without_a_token(file: &str, workflow: &str) -> Vec<String> {
             }
             let has_token = matches!(
                 step.env.get(TOKEN),
-                Some(EnvValue::Text(value)) if !value.trim().is_empty()
+                Some(YamlValue::Text(value)) if !value.trim().is_empty()
             );
             if !has_token {
                 let name = step.name.as_deref().unwrap_or("?");
@@ -409,14 +412,19 @@ fn workflows() -> Vec<(String, String)> {
         })
         .collect();
     files.sort();
-    files
+    let workflows: Vec<(String, String)> = files
         .iter()
         .map(|path| {
             let text = std::fs::read_to_string(path)
                 .unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
             (common::workspace_name(path), text)
         })
-        .collect()
+        .collect();
+    assert!(
+        workflows.iter().any(|(file, _)| file == CI),
+        "the walk of .github/workflows/ must reach {CI}"
+    );
+    workflows
 }
 
 /// A workflow holding one step that runs `script`, under `env` entries when
@@ -438,12 +446,7 @@ fn seed_workflow_with_env(env: Option<&str>, script: &str) -> String {
 
 #[test]
 fn every_binstall_step_in_every_workflow_carries_a_github_token() {
-    let workflows = workflows();
-    assert!(
-        workflows.iter().any(|(file, _)| file == CI),
-        "the walk of .github/workflows/ must reach {CI}"
-    );
-    let found: Vec<String> = workflows
+    let found: Vec<String> = workflows()
         .iter()
         .flat_map(|(file, text)| binstalls_without_a_token(file, text))
         .collect();
@@ -487,6 +490,138 @@ fn a_binstall_step_with_no_token_fails_naming_the_step_and_the_file(#[case] env:
 fn a_step_with_a_token_or_no_binstall_passes(#[case] env: Option<&str>, #[case] script: &str) {
     let found = binstalls_without_a_token("seeded.yml", &seed_workflow_with_env(env, script));
     assert!(found.is_empty(), "{script:?} must pass, got {found:#?}");
+}
+
+/// The action that installs cargo-binstall itself.
+const BINSTALL_ACTION: &str = "cargo-bins/cargo-binstall@";
+
+/// The first release of that action that installs its own version when
+/// `with: version:` names none, falling back to the newest release if that
+/// download fails. An earlier one always installs the newest.
+const INSTALLS_ITS_OWN_VERSION: [u64; 3] = [1, 29, 0];
+
+/// The release `text` names, in either spelling the action takes: `1.2.3` or
+/// `v1.2.3`.
+fn release(text: &str) -> Option<[u64; 3]> {
+    let parts: Vec<u64> = text
+        .strip_prefix('v')
+        .unwrap_or(text)
+        .split('.')
+        .map(|part| part.parse().ok())
+        .collect::<Option<_>>()?;
+    parts.try_into().ok()
+}
+
+/// Each step of `workflow` whose binstall action can install a cargo-binstall
+/// other than the release its pin's `# vX.Y.Z` comment names, one message per
+/// step.
+fn binstalls_off_their_pin(file: &str, workflow: &str) -> Vec<String> {
+    // The YAML parser drops comments, so each pin's tag moves into its value.
+    let pin_line = Regex::new(&format!(
+        r"(?m)^([ \t]*(?:-[ \t]+)?uses:[ \t]*)({BINSTALL_ACTION}\S+)[ \t]+#[ \t]*(\S+).*$"
+    ))
+    .expect("valid pattern");
+    let tagged = pin_line.replace_all(workflow, r#"${1}"${2} ${3}""#);
+    let parsed: Workflow =
+        serde_saphyr::from_str(&tagged).unwrap_or_else(|e| panic!("{file} is YAML: {e}"));
+
+    let mut found = Vec::new();
+    for (job_id, job) in &parsed.jobs {
+        for step in &job.steps {
+            let Some(uses) = &step.uses else { continue };
+            let Some(pin) = uses.strip_prefix(BINSTALL_ACTION) else {
+                continue;
+            };
+            let name = step.name.as_deref().unwrap_or(uses);
+            let place = format!("step `{name}` of job `{job_id}` in {file}");
+            let Some(tag) = pin.split_once(' ').and_then(|(_, tag)| release(tag)) else {
+                found.push(format!(
+                    "binstall-version/untagged: {place} pins the binstall action with no \
+                     `# vX.Y.Z` comment on its `uses:` line, so the release it installs cannot \
+                     be checked. Add the pinned commit's release tag as that comment."
+                ));
+                continue;
+            };
+            let [major, minor, patch] = tag;
+            let wanted = format!("{major}.{minor}.{patch}");
+            match step.with.get("version") {
+                None if tag >= INSTALLS_ITS_OWN_VERSION => {}
+                Some(YamlValue::Text(version)) if release(version) == Some(tag) => {}
+                None => found.push(format!(
+                    "binstall-version/unpinned: {place} pins the action at v{wanted} and names no \
+                     `version`, so it installs the newest cargo-binstall release. Add \
+                     `version: {wanted}` under that step's `with:`."
+                )),
+                Some(_) => found.push(format!(
+                    "binstall-version/mismatch: {place} pins the action at v{wanted} and asks for \
+                     another cargo-binstall. Set `version: {wanted}` under that step's `with:`."
+                )),
+            }
+        }
+    }
+    found
+}
+
+/// A workflow holding one step that uses the binstall action, with `comment`
+/// after its pin and `version` under `with:` when given.
+fn seed_binstall_action(comment: &str, version: Option<&str>) -> String {
+    let with = version.map_or_else(String::new, |version| {
+        format!("        with:\n          version: {version}\n")
+    });
+    format!(
+        "jobs:\n  seeded:\n    steps:\n      - name: Seeded step\n        \
+         uses: {BINSTALL_ACTION}0000000000000000000000000000000000000000{comment}\n{with}"
+    )
+}
+
+#[test]
+fn every_binstall_action_installs_the_release_its_pin_names() {
+    let found: Vec<String> = workflows()
+        .iter()
+        .flat_map(|(file, text)| binstalls_off_their_pin(file, text))
+        .collect();
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+#[rstest]
+#[case::no_version_before_v1_29(" # v1.28.0", None, "binstall-version/unpinned")]
+#[case::version_behind_the_pin(" # v1.28.0", Some("1.27.0"), "binstall-version/mismatch")]
+#[case::version_behind_a_self_installing_pin(
+    " # v1.29.0",
+    Some("1.28.0"),
+    "binstall-version/mismatch"
+)]
+#[case::latest(" # v1.29.0", Some("latest"), "binstall-version/mismatch")]
+#[case::no_tag_comment("", Some("1.28.0"), "binstall-version/untagged")]
+#[case::comment_on_the_next_line("\n        # v1.29.0", None, "binstall-version/untagged")]
+fn a_binstall_action_off_its_pin_fails_naming_the_step_and_the_file(
+    #[case] comment: &str,
+    #[case] version: Option<&str>,
+    #[case] code: &str,
+) {
+    let found = binstalls_off_their_pin("seeded.yml", &seed_binstall_action(comment, version));
+    let [message] = found.as_slice() else {
+        panic!("expected one finding for {comment:?} and {version:?}, got {found:#?}");
+    };
+    assert!(
+        message.starts_with(code)
+            && message.contains("step `Seeded step` of job `seeded` in seeded.yml"),
+        "expected {code} naming the step and the file, got {message}"
+    );
+}
+
+#[rstest]
+#[case::version_equals_the_pin(" # v1.28.0", Some("1.28.0"))]
+#[case::version_spelled_with_v(" # v1.28.0", Some("v1.28.0"))]
+#[case::no_version_at_v1_29(" # v1.29.0", None)]
+#[case::no_version_at_a_numerically_later_pin(" # v1.100.0", None)]
+#[case::version_equals_a_self_installing_pin(" # v1.29.0", Some("1.29.0"))]
+fn a_binstall_action_that_installs_its_pin_passes(
+    #[case] comment: &str,
+    #[case] version: Option<&str>,
+) {
+    let found = binstalls_off_their_pin("seeded.yml", &seed_binstall_action(comment, version));
+    assert!(found.is_empty(), "{comment:?} {version:?}: got {found:#?}");
 }
 
 #[test]

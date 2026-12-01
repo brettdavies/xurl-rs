@@ -553,6 +553,9 @@ jobs:
       - name: Install cargo-binstall
         timeout-minutes: 1 # slowest healthy run: 1 s
         uses: cargo-bins/cargo-binstall@4b6fa09d0d1ef9740a0c332e31b9ae336f97efa0 # v1.28.0
+        # The pinned commit fixes the action's script; `version` fixes the binary.
+        with:
+          version: 1.28.0
       # This step and Install anc install a prebuilt binary only, and pass the
       # job token. binstall looks the release up on api.github.com. Without a
       # token that lookup shares the runner's per-IP rate limit, and its 403
@@ -659,6 +662,9 @@ jobs:
       - name: Install cargo-binstall
         timeout-minutes: 1 # slowest healthy run: 2 s
         uses: cargo-bins/cargo-binstall@4b6fa09d0d1ef9740a0c332e31b9ae336f97efa0 # v1.28.0
+        # The pinned commit fixes the action's script; `version` fixes the binary.
+        with:
+          version: 1.28.0
       # Same deadline, single attempt, and token as Install cargo-hack.
       - name: Install anc
         timeout-minutes: 1 # slowest healthy run: 2 s
