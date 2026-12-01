@@ -1278,3 +1278,6 @@ and not built.
   U5 to U7, the Definition of Done, and § "Brett's decisions" carry them.
 - 2026-12-01: each of the three reviews above ran on Opus only: plan-f, the slot that ran them, reported each review's
   `modelUsage` as `claude-opus-5-5` alone.
+- 2026-12-01: #653, model 1's default-app break of `SingleSpend` (a refresh saving in the app made default during the
+  grant): `/compound-engineering:ce-code-review` and `/cso` started, one round each, as their own Opus processes, on
+  `a44fcea`.
