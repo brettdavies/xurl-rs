@@ -54,6 +54,9 @@ pub struct Auth {
     /// Counterpart to [`Self::client_id_from_env`] for client_secret.
     client_secret_from_env: bool,
     app_name: String,
+    /// The app [`Self::client_id`] was read with, a sign-in's login is stored
+    /// under: see [`client_app`].
+    client_app: String,
     /// The `REDIRECT_URI` value supplied at construction, retained raw.
     ///
     /// [`Self::with_app_name`] re-runs the three-level resolution against the
@@ -107,6 +110,20 @@ impl std::fmt::Debug for Auth {
                 &self.bearer_token_override.as_ref().map(|_| REDACTED),
             )
             .finish_non_exhaustive()
+    }
+}
+
+/// The app a sign-in on an `Auth` named `app_name` stores its login under,
+/// read when the `Auth` reads its client: the app `app_name` names, or with
+/// none named the store's default when the store holds it. A reload of the
+/// store since, or a default another sign-in sets meanwhile, does not move
+/// it. Empty for a default the store does not hold, which the save creates.
+fn client_app(store: &TokenStore, app_name: &str) -> String {
+    let active = store.get_active_app_name(app_name);
+    if store.get_app(active).is_some() {
+        active.to_string()
+    } else {
+        app_name.to_string()
     }
 }
 
@@ -171,6 +188,7 @@ impl Auth {
         let app_name = cfg.app_name.clone();
 
         let app = ts.resolve_app(&app_name);
+        let client_app = client_app(&ts, &app_name);
         if !client_id_from_env {
             client_id.clone_from(&app.client_id);
         }
@@ -195,6 +213,7 @@ impl Auth {
             client_id_from_env,
             client_secret_from_env,
             app_name,
+            client_app,
             redirect_uri_override: overrides.redirect_uri.clone(),
             bearer_token_override: overrides.bearer_token.clone(),
             oauth2_scopes: None,
@@ -267,6 +286,7 @@ impl Auth {
     /// is that check on its own.
     pub fn with_app_name(&mut self, app_name: &str) {
         self.app_name = app_name.to_string();
+        self.client_app = client_app(&self.token_store, app_name);
         let app = self.token_store.resolve_app(app_name);
         if !self.client_id_from_env {
             self.client_id = app.client_id.clone();
@@ -428,11 +448,13 @@ impl Auth {
     /// or a 401 with no RFC 6749 section 5.2 error code and a redirect among
     /// them, [`Error::InvalidUrl`] when the token URL is not one a request can
     /// go to, and [`Error::Auth`] when it refuses the code or the client with
-    /// such a code. A store file that exists but cannot be loaded, or that holds no
-    /// app by the name set with [`Self::with_app_name`], is
-    /// [`Error::TokenStore`], and a store the save cannot write is
-    /// [`Error::Io`] as the save would return it, each met before the listener
-    /// binds and again before the code is sent. A refresh lock beside the
+    /// such a code. A store file that exists but cannot be loaded is
+    /// [`Error::TokenStore`]; one that holds no app by the name set with
+    /// [`Self::with_app_name`], or with none set no longer holds the default
+    /// app this `Auth` read its client with, is [`Error::AppNotFound`]; and a
+    /// store the save cannot write is [`Error::Io`] as the save would return
+    /// it, each met before the listener binds and again before the code is
+    /// sent. A refresh lock beside the
     /// store that cannot be opened or locked is [`Error::Io`], before the code
     /// is sent.
     pub async fn oauth2_flow<F>(
@@ -613,6 +635,7 @@ impl Auth {
     #[must_use]
     pub fn with_token_store(mut self, token_store: TokenStore) -> Self {
         let new_app = token_store.resolve_app(&self.app_name);
+        self.client_app = client_app(&token_store, &self.app_name);
         if !self.client_id_from_env {
             self.client_id = new_app.client_id.clone();
         }
@@ -640,6 +663,9 @@ impl Auth {
     #[must_use]
     pub fn client_id(&self) -> &str {
         &self.client_id
+    }
+    pub(crate) fn client_app(&self) -> &str {
+        &self.client_app
     }
     /// Returns the active `OAuth2` client secret (env-supplied or store-derived).
     #[must_use]

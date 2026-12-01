@@ -150,14 +150,15 @@ pub(crate) fn build_auth_url(auth: &Auth, state: &str, challenge: &str) -> Resul
 ///
 /// Performs the full post-authorization pipeline: POST to token endpoint,
 /// parse response, resolve the storage key, compute expiration, and save to
-/// the token store. The storage key is resolved in three branches:
+/// the token store under `app_name`, the app `auth` read its client with. The
+/// storage key is resolved in three branches:
 ///
 /// - caller supplied non-empty `username` -> save under that name, with no
 ///   `/2/users/me` lookup;
 /// - caller supplied empty `username` and the lookup succeeds -> save under
 ///   the username X answered with, with the account's id beside the token;
-/// - caller supplied empty `username` and the lookup fails -> save into the
-///   active app's unnamed (`/me`-failed salvage) slot and warn with a
+/// - caller supplied empty `username` and the lookup fails -> save into
+///   `app_name`'s unnamed (`/me`-failed salvage) slot and warn with a
 ///   `tracing` warning, so the access token isn't discarded along with the
 ///   lookup failure.
 ///
@@ -179,12 +180,13 @@ pub(crate) async fn exchange_code_for_token(
     code: &str,
     verifier: &str,
     username: &str,
+    app_name: &str,
     pending_path: Option<&std::path::Path>,
 ) -> Result<String> {
     // A code is single-use: the store refuses before the code is spent on
     // tokens it could not keep.
     auth.token_store.reload();
-    refuse_unless_store_keeps(auth)?;
+    refuse_unless_store_keeps(auth, app_name)?;
     // Held to the save, so a move of the store waits for the exchange rather
     // than take the path the tokens are saved through. A store not written
     // yet takes it too, since another writer can create the file meanwhile;
@@ -193,7 +195,7 @@ pub(crate) async fn exchange_code_for_token(
     let _refresh_lock = if store_dir.is_some_and(std::path::Path::is_dir) {
         let lock = RefreshLock::acquire_off_runtime(auth.token_store.file_path.clone()).await?;
         auth.token_store.reload();
-        refuse_unless_store_keeps(auth)?;
+        refuse_unless_store_keeps(auth, app_name)?;
         Some(lock)
     } else {
         None
@@ -231,8 +233,6 @@ pub(crate) async fn exchange_code_for_token(
 
     let expiration_time = epoch_secs(SystemTime::now()) + expires_in;
 
-    let app_name = auth.app_name().to_string();
-
     let mut token = OAuth2Token {
         access_token: access_token.clone(),
         refresh_token,
@@ -246,7 +246,7 @@ pub(crate) async fn exchange_code_for_token(
             Ok(identity) => {
                 identity.record_on(&mut token);
                 auth.token_store.put_answered_oauth2_token(
-                    &app_name,
+                    app_name,
                     Some(&identity.username),
                     token,
                     false,
@@ -258,12 +258,12 @@ pub(crate) async fn exchange_code_for_token(
                     "token exchange succeeded but /2/users/me lookup failed; token stored under unnamed slot"
                 );
                 auth.token_store
-                    .put_oauth2_token(&app_name, None, token, false)?;
+                    .put_oauth2_token(app_name, None, token, false)?;
             }
         }
     } else {
         auth.token_store
-            .put_oauth2_token(&app_name, Some(username), token, false)?;
+            .put_oauth2_token(app_name, Some(username), token, false)?;
     }
 
     // First-signed-in-app auto-default: if the user authenticated against a
@@ -273,7 +273,7 @@ pub(crate) async fn exchange_code_for_token(
     // when the user has already configured a credentialed default.
     let _ = auth
         .token_store
-        .promote_to_default_if_first_credentialed(&app_name)?;
+        .promote_to_default_if_first_credentialed(app_name)?;
 
     // Before the lock goes, so a move waiting for it has no spent flow to
     // carry into the directory.
@@ -349,10 +349,11 @@ async fn run_flow<F>(
 where
     F: Fn(&str) -> std::io::Result<()> + Send + Sync + 'static,
 {
+    let app_name = auth.client_app().to_string();
     // The person's consent is asked for only when the store can keep the
     // tokens it buys.
     auth.token_store.reload();
-    refuse_unless_store_keeps(auth)?;
+    refuse_unless_store_keeps(auth, &app_name)?;
     let state = new_state();
 
     let (verifier, challenge) = generate_code_verifier_and_challenge();
@@ -403,7 +404,7 @@ where
     }
 
     let code = code_result?;
-    exchange_code_for_token(auth, http, &code, &verifier, username, None).await
+    exchange_code_for_token(auth, http, &code, &verifier, username, &app_name, None).await
 }
 
 /// Runs step 1 of the remote `OAuth2` PKCE flow (headless machines).
@@ -482,17 +483,18 @@ pub async fn run_remote_step2(
     username: &str,
     pending_path: &std::path::Path,
 ) -> Result<String> {
+    let app_name = auth.client_app().to_string();
     let pending_state = pending::load(pending_path)?;
     check_flow(auth, &pending_state)?;
     let code = redirect_code(&pending_state, redirect_url)?;
 
-    // Exchange code for token
     let access_token = exchange_code_for_token(
         auth,
         http,
         &code,
         &pending_state.code_verifier,
         username,
+        &app_name,
         Some(pending_path),
     )
     .await?;
@@ -508,7 +510,7 @@ pub async fn run_remote_step2(
 ///
 /// As [`run_remote_step1`], up to the save.
 pub(crate) fn check_remote_step1(auth: &Auth, pending_path: &std::path::Path) -> Result<()> {
-    refuse_unless_store_keeps(auth)?;
+    refuse_unless_store_keeps(auth, auth.app_name())?;
     authorize_url(auth)?;
     pending::check_save_target(pending_path)?;
     if std::fs::symlink_metadata(pending_path).is_ok_and(|meta| meta.is_file()) {
@@ -533,14 +535,14 @@ pub(crate) fn check_remote_step2(
     if let Some(redirect_url) = redirect_url {
         redirect_code(&pending_state, redirect_url)?;
     }
-    refuse_unless_store_keeps(auth)
+    refuse_unless_store_keeps(auth, auth.client_app())
 }
 
 /// The store's refusal of the tokens a sign-in would buy: the file cannot be
-/// loaded or written, or holds no app by the name the sign-in is for.
-fn refuse_unless_store_keeps(auth: &Auth) -> Result<()> {
+/// loaded or written, or holds no app named `app_name`.
+fn refuse_unless_store_keeps(auth: &Auth, app_name: &str) -> Result<()> {
     auth.token_store.refuse_unless_writable()?;
-    auth.token_store.refuse_if_app_missing(auth.app_name())
+    auth.token_store.refuse_if_app_missing(app_name)
 }
 
 /// Refuses a saved flow that belongs to another client or names other scopes

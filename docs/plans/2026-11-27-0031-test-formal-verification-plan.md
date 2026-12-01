@@ -850,6 +850,28 @@ reads the earlier units' specs and reports there.
 - **Test scenarios:** the replay and its control, from U4.
 - **Verification:** the replay fails on the PR's base and passes on its head, with both outputs quoted; CI is green;
   every `auth` and `store` fix PR but H2/H4's is merged before plan M's mutation run reaches those areas (KD4).
+- **Model 3's limits:** what model 3 confirms and no fix PR changes, each with its rule, its cost to the user, and the
+  config that shows it, a file in `cfg/` of model 3's folder (U1's Files). `OwnFlowDeleted` is a diagnostic the model
+  checks beside the four rules of its table. Fix P's no-replace carry closes the other path of the first limit's
+  finding, an embedder's flow saved at `auth.yml.pending` between the move's rename into the directory and its carry.
+  - `FlowSurvivesMove`: a step 1 that saves its flow between its check of the store and its save, while another call
+    moves the store, leaves the flow beside `~/.xurl`, where no carry looks (`code-one-nocrash`). The step 2 that
+    follows is refused for its state, and the user runs step 1 again. A replay needs a pause inside one call (KTD6).
+  - `RefusalRestarts`: the user runs step 1 again while a step 2 for the earlier flow runs, and that step 2 is refused
+    (`fixed-one`, `fixed-emb`). The step 2 rerun it hands out is refused for its state, and that refusal hands out step
+    1, which succeeds: two hops. With one flow the rule holds (`fixed-one-oneFlow`, `fixed-emb-oneFlow`).
+  - `SavedUnderStep1App`: a client id that ties a flow to no one app, as two apps sharing one do, lets step 2 on A's
+    flow pass `check_flow`, which compares the client id, and store under B, the app its `Auth` reads its client with:
+    B named with `--app B` (`code-shared`, `fixed-shared`), or with no `--app` B made the default since step 1. The
+    login lands under B, where `--app A` does not find it. `CLIENT_ID` from the environment is such a client id too,
+    with no `--app` and a default that moves between step 1 and step 2.
+  - `OwnFlowDeleted`, a diagnostic: `pending::load` removes an expired file in a step of its own, and `pending::delete`
+    after a finished step 2 removes whatever the path holds, so either can remove a newer flow saved in between (most
+    configs; it holds with one flow). The user runs step 1 again.
+  - Outside the model, a sign-in with no `--app` on a store that does not hold its default app (a store with no apps,
+    or a `default_app` naming none) names no app, and the save resolves the default, creating it when the store still
+    holds none. An app another process adds and signs in meanwhile becomes the default and takes the login, whose next
+    refresh goes out under that app's client, which X refuses, so both apps sign in again.
 
 ### U6. The verify skill
 
@@ -1321,9 +1343,18 @@ and not built.
   where the file system has hard links, the same comment, and the same test.
 - 2026-12-01: #670, model 3's code exchange the move could take the store from under (F4, `CodeOnlyWhenKept`):
   `/compound-engineering:ce-code-review` and `/cso` started, one round each, as their own Opus processes, on `e78f3f6`.
+- 2026-12-01: #671, model 3's sign-in stored under an app that became the default meanwhile (F1, `SavedUnderStep1App`),
+  and model 3's limits in U5: `/compound-engineering:ce-code-review` and `/cso` started, one round each, as their own
+  Opus processes, on `d8bfa78`.
 - 2026-12-01: #670's reviews ended, each on `claude-opus-5-5` alone. `/compound-engineering:ce-code-review`: ready with
   fixes, three P3s, all applied: a test of the check after the lock, the move's wait naming the account lookup, and the
   refresh lock's error in `Auth::oauth2_flow`'s docs; its two residual risks, a spent flow a waiting move carries and a
   store not written yet taking no lock, are fixed too. `/cso`: approve, three P3s, all applied: the same test, the flow
   deleted before the lock goes, and the lock taken whenever the store's directory exists. Deleting the flow under the
   lock has no failing test; the end-state assertion passed 20 of 20 stress runs with the delete after the lock.
+- 2026-12-01: #671's reviews ended, each on `claude-opus-5-5` alone. `/compound-engineering:ce-code-review`: ready with
+  fixes, two P2s and a P3, all applied: `Auth` records the app it reads its client with, so a long-lived `Auth` that
+  read the store again stores a sign-in under that app; a replay of the browser sign-in; and `Error::AppNotFound` in
+  `Auth::oauth2_flow`'s `# Errors`; its testing gap, a removed default with no app named, has a test. `/cso`: partial
+  (three files outside the diff skipped), four P3s, all applied: the same `Auth` change, and U5's limits naming a client
+  id that ties a flow to no one app, a default the store does not hold, and where model 3's configs are.
