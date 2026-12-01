@@ -130,11 +130,10 @@ against killing tests is the evidence each cut and each gap test rests on.
   printing exactly three lines first, passes its baseline in the copied tree over all three workspace packages, tests
   the three mutants, and writes `mutants.out` under the output directory (`/tmp/xurl-rs-mutants` for a plain run), with
   nothing new inside the checkout. Its `outcomes.json` holds the baseline and those three: an `-F` that matches nothing
-  exits 0 having tested nothing, so the exit code alone proves no mutant ran. An unescaped name is such a miss: at
-  492e187,
+  exits 0 having tested nothing, so the exit code alone proves no mutant ran. An unescaped name is such a miss:
   `-F 'crates/xdk/src/webhooks/signing.rs:68:9: replace SigningSecrets::crc_secret -> Option<&str> with Some("")'` lists
-  nothing, because `("")` reads as a regex group. `signing.rs` holds no struct-field mutant, which `-F` would not filter
-  out (KTD10), so the run tests exactly one of its mutants.
+  nothing at 492e187, because `("")` reads as a regex group. `signing.rs` holds no struct-field mutant, which `-F` would
+  not filter out (KTD10), so the run tests exactly one of its mutants.
 - AE3. `cargo build -p anstyle-parse --profile mutants -v` shows `-C opt-level=3` and `-C strip=debuginfo` on the
   `anstyle_parse` compile line, and no `-C debuginfo`.
 - AE4. On the pilot's output, the script's missed list equals `missed.txt` line for line, and every mutant in
@@ -392,7 +391,9 @@ The decisions below settle what the sources leave open.
        `v27.1.0`), and Rust exits 1 for an `Err` from `main`. When `<run>/disk-floor` exists the floor tripped: step 8,
        free space, then step 11. When the log's last lines name `interrupted`: step 8, then step 11. Otherwise stop and
        read the log.
-     - **75:** the lock is held by another run, and nothing started. Back to step 2; the lock is never removed by hand.
+     - **75:** the lock is held by another run, and nothing started. A run directory is launched once, so once the lock
+       is free a new one is made (steps 1 to 4, or step 11's seeding for a resume) and launched; the lock is never
+       removed by hand.
      - **124:** the bound was reached. Step 8, then step 11, with the per-mutant time read again from `outcomes.json`
        before the rest is sized.
      - **137:** cargo-mutants was killed 5 minutes after the bound. Step 8 with its leftover scan, then step 11.
@@ -430,11 +431,12 @@ The decisions below settle what the sources leave open.
       mutant, so the resumed run mutates the fillers again and its baseline stays whole. `<next>` takes the first run's
       `fillers` and `jobs`. Before anything runs,
       `cargo mutants --workspace --list --iterate <filters> --output <next>/out | wc -l` prints the batch's count less
-      the finished ones other than the fillers': seeding three `webhooks` names at 492e187 took the list from 151 to
-      148. Then step 5 runs with `--iterate` added and `<next>` for `<run>`, and the script reads both run directories.
-           `--iterate` on the same `--output` is never used: it moves the first attempt to `mutants.out.old`, and a
-           second resume deletes that, with the logs the matrix needs. M1 writes the seeding, checks it with that
-           `--list` count, and quotes it in its PR body.
+      the finished ones other than the fillers': seeding three `webhooks` names at 492e187 cut the list from 151 names
+      to 148 names. Seeding refuses unless `HEAD` is the commit in `<run>/commit`, the tree is clean, and cargo-mutants'
+      version is the batch's. Then step 5 runs with `--iterate` added and `<next>` for `<run>`, and the script reads
+      both run directories. `--iterate` on the same `--output` is never used: it moves the first attempt to
+      `mutants.out.old`, and a second resume deletes that, with the logs the matrix needs. M1 writes the seeding, checks
+      it with that `--list` count, and quotes it in its PR body.
 
 - KTD17. **Every missed mutant is checked against the doctests before it counts as a gap.** nextest doesn't run
   doctests, so a bug that only a doctest catches shows as missed. Only a doctest that runs can catch a mutant that
@@ -1371,6 +1373,9 @@ REPORT".
   s timeout, and its mutants' test phases took 54 to 67 s. The `--shard` gap for M8 is noted in KTD16 and left to M8.
 - 2026-12-01: `/compound-engineering:ce-code-review` round 1 of M1's PR #679 started, on Opus, as its own process from a
   clone of the commit that adds this line.
+- 2026-12-01: `/compound-engineering:ce-code-review` round 1 of M1's PR #679 ended on Opus at `151a23b`: ready with
+  fixes, no P0 or P1, three P2 and three P3, all six fixed in the commits that add this line or in the PR body's
+  scripts. No second round.
 
 ## GSTACK REVIEW REPORT
 
