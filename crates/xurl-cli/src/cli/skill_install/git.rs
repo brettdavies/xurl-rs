@@ -38,6 +38,11 @@ pub const GIT_HARDEN_ENV_REMOVE: &[&str] = &[
     "GIT_CONFIG_COUNT",
     "GIT_CONFIG_PARAMETERS",
     "GIT_TEMPLATE_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_COMMON_DIR",
+    "GIT_SSL_NO_VERIFY",
 ];
 
 /// Environment variables *set* on the spawned process. The `GIT_CONFIG_*` pair
@@ -167,13 +172,15 @@ mod tests {
         }
     }
 
-    /// A `git` that ignores any repository a hook runner names in the
-    /// environment.
+    /// A `git` that reads no user or system config and ignores any repository
+    /// a hook runner names in the environment.
     fn detached_git() -> Command {
         let mut git = Command::new("git");
         for var in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"] {
             git.env_remove(var);
         }
+        git.env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_SYSTEM", "/dev/null");
         git
     }
 
@@ -201,11 +208,17 @@ mod tests {
         const REMOTE: &str = "xurl-test://bundle";
         let tmp = tempfile::tempdir().expect("tempdir");
         let planted = tmp.path().join("planted");
-        let init = detached_git()
-            .args(["init", "--quiet"])
-            .arg(&planted)
-            .status();
-        assert!(init.expect("run git").success(), "git init");
+        // A clone writes an index only for a source that has a commit.
+        let commit = "-c user.name=planted -c user.email=planted@example.invalid \
+                      commit --quiet --allow-empty -m planted";
+        std::fs::create_dir(&planted).expect("planted dir");
+        for args in ["init --quiet", commit] {
+            let status = detached_git()
+                .args(args.split_whitespace())
+                .current_dir(&planted)
+                .status();
+            assert!(status.expect("run git").success(), "git {args}");
+        }
         let planted = format!("file://{}", planted.display());
         let template = tmp.path().join("template");
         std::fs::create_dir_all(template.join("hooks")).expect("template hooks");
@@ -242,18 +255,41 @@ mod tests {
         }
 
         // `protocol.file.allow` stands in for HTTPS, which needs a network.
+        let allow_file = ["-c", "protocol.file.allow=always"];
         let dest = tmp.path().join("GIT_TEMPLATE_DIR");
+        let caller = [("GIT_TEMPLATE_DIR", template.as_str())];
         assert!(
-            clone_succeeds(
-                &[("GIT_TEMPLATE_DIR", &template)],
-                &["-c", "protocol.file.allow=always"],
-                &planted,
-                &dest,
-            ),
+            clone_succeeds(&caller, &allow_file, &planted, &dest),
             "the clone the template check reads",
         );
         if dest.join(".git/hooks/post-checkout").exists() {
             loosened.push("GIT_TEMPLATE_DIR");
+        }
+
+        for name in [
+            "GIT_WORK_TREE",
+            "GIT_INDEX_FILE",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_COMMON_DIR",
+        ] {
+            let outside = tmp.path().join(format!("{name}.outside"));
+            let caller = [(name, &*outside.display().to_string())];
+            let cloned = clone_succeeds(&caller, &allow_file, &planted, &tmp.path().join(name));
+            if outside.exists() {
+                loosened.push(name);
+            } else {
+                assert!(cloned, "the clone the {name} check reads");
+            }
+        }
+
+        // Unverified TLS shows only against a server, so this one is read off
+        // the command.
+        let hardened = build_clone_command(&planted, tmp.path());
+        if !hardened
+            .get_envs()
+            .any(|(key, value)| key == "GIT_SSL_NO_VERIFY" && value.is_none())
+        {
+            loosened.push("GIT_SSL_NO_VERIFY");
         }
 
         assert_eq!(
