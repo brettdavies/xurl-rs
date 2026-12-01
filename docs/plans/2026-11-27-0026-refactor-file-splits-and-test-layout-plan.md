@@ -512,6 +512,10 @@ Notes on KTD3:
 - `cargo_inputs_tests` ×3 and `build_info` fail only outside a git checkout, so they do not fail in place.
 - The inventory dates from the spike's base (#634). U2 first runs the merged layout with `--no-fail-fast` on a scratch
   branch, then works from the failures it shows, and records any test that has joined the list.
+- The merged `xdk` binary compiles `crates/xdk/codegen/vocabulary.rs` once: `tests/all/main.rs` declares it, and
+  `spec_validation` and `vocabulary_table` read it with `use crate::vocabulary;`, since clippy's `duplicate_mod` refuses
+  two declarations of one file under `--all-targets`. The scratch run at the base shows the table's 21 failures and no
+  other (decided by xurl-rs-prime).
 - KTD10. **Two guards close the two silent failures, with the CI plan's KTD14 codes** (CI plan KTD8 and KTD14).
   - `test_layout_guard` walks `crates/xdk/tests/` and `crates/xurl-cli/tests/` by name. The consumer check's
     `crates/xdk-consumer-check/tests/read.rs` is a target of its own that stays as it is (KTD8), and
@@ -547,6 +551,12 @@ Notes on KTD3:
     headings do. Each guard holds its codes to those headings, and its messages to that ending, the way
     `nextest_config_guard.rs:159` (`each_code_has_a_heading_in_agents_md`) does.
   - Neither guard's message carries `Cause:`. `recipe_guard` reserves that marker for the command-family recipe's walks.
+  - `test_invocation_guard` spells out each root document it reads, `RELEASES.md`, `RELEASES-PREFLIGHT.md`,
+    `RELEASES-RATIONALE.md`, and `KNOWN_DIFFERENCES.md` among them, and finds none by listing a directory.
+    `scripts/cargo-inputs.sh` counts a document a Rust source names as a cargo input, so a change to one of these runs
+    the Rust jobs, and `fixtures/cargo_inputs/paths.tsv` holds those the fixture lists as inputs. A read by directory
+    listing is one the filter cannot see: a docs-only change to such a file would skip the guard that reads it (decided
+    by xurl-rs-prime).
   - Both live in `crates/xurl-cli/tests/all/`, beside `nextest_config_guard`, and walk both members.
 - KTD11. **The new commands a developer runs.** Every documented command changes in U2's docs commit:
 
@@ -602,6 +612,11 @@ Notes on KTD3:
 
   U2 recounts both patterns over `crates/` at its base, as it recounts AGENTS.md. Editing a comment on its own lines
   moves no line, so it keeps plan M's line-keyed baselines whole (KD3).
+- The comment on `AppStatusEntry` (`commands/auth/mod.rs:55`) keeps `tests/cli_tests.rs`: it is a doc comment that
+  `schema/responses/auth-status.schema.json` and `auth-apps-list.schema.json` publish as the type's description, so
+  changing it changes what `xr schema` prints (R1, R10). The two comments in `crates/xdk/codegen/` and the one in
+  `crates/xurl-cli/Cargo.toml` change with the rest.
+- `ci.yml` quotes the program-target `run:` value, since a colon followed by a space ends a plain YAML scalar.
 - `scripts/release/preflight.sh` carries a canonical-version header. Its live-smoke gate is one of the gates the header
   calls this project's own (lines 63-65), so `preflight.sh canon-drift` keeps passing. U2 runs that gate once to
   confirm.
@@ -812,13 +827,14 @@ name test files at `492e187`'s paths, which hold only when the unit lands before
      table in this plan.
   3. Commit 1, the guard rework that passes on today's layout: the `module_path!()` filters, the `file!()` read, and the
      allowlist move into `common`. Run the suite.
-  4. Commit 2, the moves alone, with `git mv`. It does not build alone. That is the price of keeping each file's history
-     in `git log --follow`.
+  4. Commit 2, the moves with `git mv`, and the removal of the `mock_endpoint_coverage` `[[test]]` entry: the manifest
+     does not load once that file moves, and the pre-commit `cargo fmt` reads it. The commit does not build alone. That
+     is the price of keeping each file's history in `git log --follow`.
   5. Commit 3, the edits: the two `main.rs` files, `mod common;` to `use crate::common;`, the nine relative paths, the
-     `Cargo.toml` entry, the split of `auth_tests`, `api_tests`, and `config_tests` between the binaries, and the
-     allowlist paths. A helper that both halves of a split file call moves, unchanged, into a submodule of `xdk`'s
-     `tests/common/` that both binaries declare (KTD8), such as `empty_config`, `create_temp_token_store`, and
-     `write_store_with_redirect_uri` from `auth_tests.rs` (lines 51, 64, and 488). None is copied.
+     split of `auth_tests`, `api_tests`, and `config_tests` between the binaries, and the allowlist paths. A helper that
+     both halves of a split file call moves, unchanged, into a submodule of `xdk`'s `tests/common/` that both binaries
+     declare (KTD8), such as `empty_config`, `create_temp_token_store`, and `write_store_with_redirect_uri` from
+     `auth_tests.rs` (lines 51, 64, and 488). None is copied.
   6. Commit 4, the two guards and their AGENTS.md headings.
   7. Commit 5, every command and doc path in KTD11.
   8. Record the list and the timings again, and run a plain `cargo test --workspace` once.
