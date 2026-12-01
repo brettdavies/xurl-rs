@@ -322,7 +322,7 @@ where
 
 /// [`send_to_account`] for a request that destroys something: once the
 /// inputs and the credentials of the lookup and the request check out, and
-/// before the lookup goes out, it asks as [`send_confirmed`] does.
+/// before the lookup goes out, it asks as [`send_confirmed`](super::send_confirmed) does.
 pub(super) async fn send_confirmed_to_account<T>(
     run: Run<'_>,
     ctx: serde_json::Value,
