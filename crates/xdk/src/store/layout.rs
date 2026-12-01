@@ -94,9 +94,9 @@ pub fn locate_store(store_path: &Path) -> PathBuf {
 /// The move is two renames under the single-file store's own locks, so two
 /// processes cannot interleave it, and one interrupted between the renames is
 /// finished by the next call, as is the carry of pending sign-in state a move
-/// left behind, which never replaces state saved since. When it cannot be
-/// made, the file is put back and its path is returned, so the caller keeps
-/// working against it.
+/// left behind, which on a file system with hard links never replaces state
+/// saved since. When it cannot be made, the file is put back and its path is
+/// returned, so the caller keeps working against it.
 ///
 /// The call waits while another process writes or refreshes through the
 /// single-file store or its `.migrating` path, a refresh for as long as its
@@ -174,7 +174,7 @@ fn path_to_open(dir: &Path, store_path: &Path) -> PathBuf {
         return dir.to_path_buf();
     }
     let aside = with_suffix(dir, ".migrating");
-    if !store_path.exists() && is_own_stranded_store(&aside) {
+    if !store_path.exists() && is_own_file(&aside) {
         aside
     } else {
         store_path.to_path_buf()
@@ -206,15 +206,15 @@ pub(crate) fn moved_to(path: &Path) -> Option<PathBuf> {
         return Some(store_path);
     }
     let aside = with_suffix(&dir, ".migrating");
-    (aside != path && is_own_stranded_store(&aside)).then_some(aside)
+    (aside != path && is_own_file(&aside)).then_some(aside)
 }
 
-/// Whether `aside` can be a store this user's move stranded: a regular file,
-/// which on Unix the current user owns and no one else may write. A file
-/// another user placed beside a store path in a shared directory is not
-/// opened as the store.
-fn is_own_stranded_store(aside: &Path) -> bool {
-    let Ok(meta) = fs::symlink_metadata(aside) else {
+/// Whether `path` is a file this user's own runs can have left: a regular
+/// file, which on Unix the current user owns and no one else may write. A
+/// file another user placed beside a store path in a shared directory is
+/// neither opened as a stranded store nor carried as a pending sign-in.
+fn is_own_file(path: &Path) -> bool {
+    let Ok(meta) = fs::symlink_metadata(path) else {
         return false;
     };
     #[cfg(unix)]
@@ -233,7 +233,7 @@ fn is_regular_file(path: &Path) -> bool {
 }
 
 /// Whether `path` is a symbolic link. A link at the `.migrating` path holds
-/// no store a reader opens ([`is_own_stranded_store`]), so no reader holds
+/// no store a reader opens ([`is_own_file`]), so no reader holds
 /// its locks, and a lock taken through it resolves to the file it names:
 /// when that is the single-file store, to the refresh lock the move already
 /// holds, which is not reentrant. The finish takes no lock on a link, and
@@ -362,10 +362,14 @@ fn move_sidecars(from: &Path, store_path: &Path) {
 
 /// Moves the pending sign-in state beside `from` to the one beside
 /// `store_path`. State already there was saved after it, so that state is
-/// kept and this one dropped.
+/// kept and this one dropped. Where the file system has no hard links, the
+/// move is a rename once the target is found missing, and a step 1 that
+/// saves in between is replaced.
 fn carry_pending(from: &Path, store_path: &Path) {
     let pending = with_suffix(from, ".pending");
-    if fs::symlink_metadata(&pending).is_err() {
+    // Only a file this user's step 1 can have saved is a flow; a link or a
+    // directory at `auth.yml.pending` would refuse every step 1 after.
+    if !is_own_file(&pending) {
         return;
     }
     let carried = with_suffix(store_path, ".pending");
@@ -373,7 +377,8 @@ fn carry_pending(from: &Path, store_path: &Path) {
     // beside `store_path` meanwhile keeps its state.
     match fs::hard_link(&pending, &carried) {
         Err(e) if e.kind() != io::ErrorKind::AlreadyExists && !carried.exists() => {
-            // A file system with no hard links.
+            // The link failed with nothing there, as on a file system with
+            // no hard links.
             let _ = fs::rename(&pending, &carried);
         }
         _ => {

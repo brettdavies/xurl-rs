@@ -625,6 +625,48 @@ fn a_pending_sign_in_a_crash_left_gives_way_to_one_saved_since() {
 }
 
 #[test]
+fn a_pending_sign_in_a_crashed_finish_left_beside_the_stranded_path_reaches_step_2() {
+    let layout = Layout::single_file(false);
+    layout.crash_after_the_renames();
+    save_flow(&layout.aside, "while-stranded");
+
+    let _ = layout.xr_call();
+    assert_eq!(
+        flow_beside(&layout.store).as_deref(),
+        Some("while-stranded")
+    );
+    assert!(!pending_path_for_store(&layout.aside).exists());
+}
+
+#[test]
+fn a_directory_at_the_old_pending_path_is_not_carried() {
+    let layout = Layout::single_file(false);
+    layout.crash_after_the_renames();
+    fs::create_dir(pending_path_for_store(&layout.single)).expect("a directory");
+
+    let _ = layout.xr_call();
+    assert!(!pending_path_for_store(&layout.store).exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_at_the_old_pending_path_is_not_carried() {
+    let layout = Layout::single_file(false);
+    layout.crash_after_the_renames();
+    std::os::unix::fs::symlink(
+        layout.single.join("nowhere"),
+        pending_path_for_store(&layout.single),
+    )
+    .expect("a dangling link");
+
+    let _ = layout.xr_call();
+    assert!(
+        fs::symlink_metadata(pending_path_for_store(&layout.store)).is_err(),
+        "no link reaches auth.yml.pending"
+    );
+}
+
+#[test]
 fn the_flow_beside_the_stranded_store_wins_the_finished_move() {
     let layout = Layout::single_file(false);
     save_flow(&layout.single, "before-the-move");
