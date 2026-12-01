@@ -35,6 +35,25 @@ exclude_re = [
     # that produces it. `an_untaken_delivery_frees_its_slot_once_x_stops_waiting`
     # catches the guard replaced by `false`.
     'crates/xdk/src/webhooks/mod\.rs:[0-9]+:[0-9]+: replace match guard claim\.end\(\) with true in receive_event',
+    # Safety entry. `TokenStore::default()` is `TokenStore::new()`, which opens the
+    # store under the real home directory. With its body replaced by
+    # `Default::default()`, each of these constructors ignores its path, so a test
+    # beside it reads and saves the token store of whoever runs the mutation, and
+    # one that starts no mock server sends its requests to X under that store's
+    # credentials. The only difference a test can see is the store's contents,
+    # and seeing it takes the real one.
+    'crates/xdk/src/store/mod\.rs:[0-9]+:[0-9]+: replace TokenStore::(new_with_path|new_with_credentials_and_path|load_from_path) -> Self with Default::default\(\)',
+    # Safety entry. With its body replaced by a leaked `Default::default()`,
+    # `Auth::token_store` hands every caller the real store, and a test that
+    # overwrites the `file_path` it returns (`auth_remote_tests.rs`) overwrites
+    # that store.
+    'crates/xdk/src/auth/mod\.rs:[0-9]+:[0-9]+: replace Auth::token_store -> &TokenStore with Box::leak\(Box::new\(Default::default\(\)\)\)',
+    # `with_credentials` resolves the real home directory, which no test may do
+    # (`store_isolation_guard.rs`), so no test calls it. With its body replaced by
+    # `Default::default()` it calls `new()`, which calls it again until the stack
+    # overflows. `from_home`, which it hands the directory to, is the function a
+    # test can reach with a temporary one.
+    'crates/xdk/src/store/mod\.rs:[0-9]+:[0-9]+: replace TokenStore::with_credentials -> Self with Default::default\(\)',
 ]
 
 # The default is `mutants.out` in the workspace root. The path is used as
