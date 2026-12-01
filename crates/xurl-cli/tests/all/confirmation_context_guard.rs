@@ -147,7 +147,7 @@ fn unpinned_app(path: &str, planned: &Value, refusal: &Value) -> Vec<String> {
          template `{template}`\n  \
          Cause: the stop leaves out the app the credential belongs to, so the template acts on \
          whichever app the next run selects.\n  \
-         Fix: confirm through `Confirm::gate` in crates/xurl-cli/src/cli/commands/mod.rs, which \
+         Fix: confirm through `Confirm::gate` in crates/xurl-cli/src/cli/commands/sending.rs, which \
          adds the credential's app to the stop.",
         refusal["app"]
     )]

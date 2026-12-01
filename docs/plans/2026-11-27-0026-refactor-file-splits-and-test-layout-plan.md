@@ -1159,6 +1159,23 @@ The two warm base runs compile the same three crates and their partitions range 
 figures sit inside the spread between runners. Cold, the probe is faster on all four partitions, from a different
 restore entry than the base run's.
 
+### U4: first verdict reading
+
+Read at 2026-12-01 11:22 UTC (KTD13), on U2's last green pull request run and the next two that check out the merged
+layout and are green on their first attempt. Runs 46630343015, 46630930973, and 46631050169 start before #657 merges
+and check out the earlier layout, and run 46632712841 is green only on its second attempt.
+
+| Run         | PR and head     | Dependency cache        | Verdict | Critical path | Queue | Slowest job                      |
+| ----------- | --------------- | ----------------------- | ------- | ------------- | ----- | -------------------------------- |
+| 46629324942 | #657, `c432dc6` | 8 jobs full, 12 partial | 551 s   | 192 s         | 359 s | `Features (all features)`, 186 s |
+| 46632087670 | #665, `08f6603` | 8 jobs full, 12 partial | 284 s   | 171 s         | 113 s | `Features (rustls only)`, 166 s  |
+| 46632950617 | #664, `2477259` | all 20 jobs full        | 216 s   | 148 s         | 68 s  | `ci / Tests (4/4)`, 143 s        |
+
+The partial restores are the 12 jobs that share the `ci-linux` cache. Median verdict: 284 s, against the 2-minute goal.
+No run meets it, and no critical path does either: the shortest is 148 s. The goal also counts the pre-push hook (KD5
+in the CI speed plan), which this reading leaves out. At the time of the reading `gh cache list` shows all six warm
+entries on `dev` and on `main`.
+
 ## Engineering Review
 
 `/plan-eng-review` round 1, on Opus, over this plan at `d7a04d3`. `origin/dev` is the same commit, and its code equals
@@ -2175,6 +2192,11 @@ None.
   with no findings, so no P0 and no P1. It built `xr` at that head and at the base, and every `--help` page, the
   completions, and the schemas came out byte-identical. Its one residual P3, that the recipe's "Clap command" bullet
   leaves out the two lines that register a family, is fixed in `c3e9e02`.
+- 2026-12-01: U6 (#667) `/compound-engineering:ce-code-review` round 1 started on `b67e499`, as its own Opus process
+  on a clone of that head.
+- 2026-12-01: the U6 review ended on `b67e499` (`claude-opus-5-5` only, 12 turns, about 7 minutes): ready to merge,
+  with no P0 and no P1. Its one finding, a P3, is a doc link in `commands/accounts.rs` to `send_confirmed` that the
+  move broke and only a build with private items reports. It is fixed in `bfc9e5b`.
 
 ## GSTACK REVIEW REPORT
 

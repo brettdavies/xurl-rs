@@ -193,9 +193,9 @@ resolves the caller's id); a new id drops the names, and a credential that repla
 cannot name another account. An answer's names are also written onto every other credential the store holds for the same
 id, in any app, since the id is the account's for good; a refresh that asks X nothing keeps the names the store holds
 when it writes. `xr whoami --cached` and `xr auth status` read them. `resolve_my_user_id` in
-`crates/xurl-cli/src/cli/commands/mod.rs` reads the id through `Call::auth_preflight` and sends the lookup only when it
-is absent. A refresh replaces the token where it is stored: the key is the caller's label for the login, which `xr auth
-oauth2 NAME` lets them choose. Another user's handle is never cached, since a handle can pass to another account.
+`crates/xurl-cli/src/cli/commands/accounts.rs` reads the id through `Call::auth_preflight` and sends the lookup only
+when it is absent. A refresh replaces the token where it is stored: the key is the caller's label for the login, which
+`xr auth oauth2 NAME` lets them choose. Another user's handle is never cached, since a handle can pass to another account.
 
 `xr auth status` is the operator-facing surface. Programmatic access uses `xdk::store::TokenStore`.
 
@@ -226,7 +226,7 @@ kebab-case `reason` from a closed set, an `exit_code`, a human `message`, and th
 is the sentence for that rule, from the one function in `crates/xurl-cli/src/cli/output/validation.rs` that text output
 and any help stating the rule also call. When the rule names the offending input, `value` carries it as given, always a
 string: a validator's closure answers `Result<(), Invalid>`, and `checked` and `checked_each` in
-`crates/xurl-cli/src/cli/commands/mod.rs` build the refusal with the input, the first one a batch refused. A rule no
+`crates/xurl-cli/src/cli/commands/checks.rs` build the refusal with the input, the first one a batch refused. A rule no
 single input broke (`too-many-ids`, `mixed-ids-and-handles`, `no-list-changes`) carries none, and so does a blank input
 to those two builders, which has nothing to name. For `--forward` and `webhooks add`, `value` never repeats a URL with
 an `@` in it, and a dry run's `url` and `forward.url` drop its username and password, since it may hold a credential. It
@@ -332,7 +332,9 @@ never the tests.
   `crates/xurl-cli/tests/all/golden_tests.rs` demands a `help-<command>.golden` fixture for every command.
 - **Dispatch arm.** An arm in the group's module beside `crates/xurl-cli/src/cli/commands/mod.rs` (posts, reads,
   engagement, the social graph, DMs, or the family's own), and the variant on that group's line in `run_subcommand` in
-  that file. A verb that acts on one account or on a post from the caller's account goes through `act_from_me_on_user`,
+  that file. The helpers an arm calls sit beside it too: input checks in `checks.rs`, single requests, dry runs, and
+  confirmations in `sending.rs`, paged lists in `paging.rs`, and accounts in `accounts.rs`. A verb that acts on one
+  account or on a post from the caller's account goes through `act_from_me_on_user`,
   `act_on_user` (`act_on_user_with` when other inputs ride along, as `lists members add` takes a list), or
   `act_from_me_on_post`, and any other write from the caller's account through `act_from_me`. A paged list that belongs
   to one user goes through `list_for_user`, or `list_owned_by` when the command's own inputs pick the list out, the
@@ -431,10 +433,11 @@ The repository is a Cargo workspace with two members: `crates/xdk` (package `xdk
   (`shortcuts.rs`), media upload (`media.rs`), and typed responses (`response/`).
 - `crates/xdk/src/auth/`: OAuth1 (HMAC-SHA1 per RFC 5849), OAuth2 PKCE (interactive + headless via callback handler),
   Bearer token. PKCE pending-state is in `pending.rs`; the callback HTTP server is `callback.rs`.
-- `crates/xurl-cli/src/cli/`: clap-based CLI. `commands/mod.rs` routes each command to its group and holds what the
-  groups share; the files beside it hold one group each (posts, reads, engagement, the social graph, DMs, usage,
-  broadcasts, calls, webhooks, media), the tooling commands (schema, skill, validate, examples), streaming, and
-  `commands/auth/`, where `mod.rs` routes to `signin.rs`, `session.rs`, and `apps.rs` and owns `AppStatusEntry`, while
+- `crates/xurl-cli/src/cli/`: clap-based CLI. `commands/mod.rs` builds the client, runs raw mode, and routes each
+  command to its group; `checks.rs`, `sending.rs`, `paging.rs`, and `accounts.rs` beside it hold what the groups share,
+  and the other files hold one group each (posts, reads, engagement, the social graph, DMs, usage, broadcasts, calls,
+  webhooks, media), the tooling commands (schema, skill, validate, examples), streaming, and `commands/auth/`, where
+  `mod.rs` routes to `signin.rs`, `session.rs`, and `apps.rs` and owns `AppStatusEntry`, while
   `types.rs` holds the bearer-source enum and the redirect-URI shapes.
 - `crates/xdk/src/webhooks/`: the webhook receiver. It binds an address, answers X's CRC check, and yields each event
   whose signature verifies, on hyper's HTTP/1 server; `xr webhooks listen` prints what it yields.
