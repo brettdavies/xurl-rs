@@ -453,10 +453,9 @@ Notes on KTD3:
     The hardening refuses it before git opens a connection or reads a repository. `GIT_HARDEN_FLAGS` sets
     `protocol.allow=never` and allows only `protocol.https.allow=always` (`skill_install/git.rs:12-23`), and
     `GIT_HARDEN_ENV_SET` points `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_SYSTEM` at `/dev/null` (`git.rs:42-44`), so no other
-    config allows `file`. The run answers `git-clone-failed`. Its step is `NextStep::retry(None)`
-    (`skill_install/mod.rs:197`), which carries no command, so `rerun_walk` has nothing new to check, and U1's test
-    checks that nothing lands in the skill home. A URL that names no repository still fails if the hardening ever allows
-    `file`.
+    config allows `file`. The run answers `git-clone-failed` at git's exit code. Its step is `NextStep::retry(None)`
+    (`skill_install/mod.rs:197`), which carries no command, so `rerun_walk` has nothing new to check. A URL that names
+    no repository still fails if the hardening ever allows `file`.
   - Considered and not chosen:
     - A local bare repository that the clone succeeds against. The hardening would have to allow `file` on the seam's
       path, which changes the security-relevant flags for a test.
@@ -760,8 +759,8 @@ name test files at `492e187`'s paths, which hold only when the unit lands before
     `skill_install/mod.rs` (`install_envelope`), `skill_install/update.rs` (`update_envelope`), and
     `crates/xurl-cli/src/cli/env.rs` (`skill_from_process`);
   - modify `crates/xurl-cli/tests/common/invoke.rs` (`run_xr` sets the field);
-  - modify `crates/xurl-cli/tests/walk_tests.rs` (the three tests below, and its `//!` line naming `run_xr` beside
-    `walk`).
+  - modify `crates/xurl-cli/tests/walk_tests.rs` (the dry-run and real-run tests below, and its `//!` line naming
+    `run_xr` beside `walk`), and add the update scenario's unit test to `skill_install/update.rs`.
 - **Approach:**
   1. Add the field and resolve the URL once in each envelope builder, for the clone and for `command_preview`.
   2. Set `clone_url: None` in `skill_from_process`, and set the refused `file://` URL in `run_xr`.
@@ -772,9 +771,11 @@ name test files at `492e187`'s paths, which hold only when the unit lands before
 - **Test scenarios:**
   - A dry run of `skill install claude_code` through `run_xr` names the seam's URL in `command_preview`. With the
     envelope change stashed it names `https://github.com/brettdavies/xurl-rs-skill.git`, the failure recorded in step 3.
-  - A real run through `run_xr` answers `git-clone-failed` at git's own exit code, 128 for the refused transport, and
-    leaves the skill home empty. `spawn_git_clone` (`skill_install/git.rs:79-80`) passes git's code through.
-  - `skill update claude_code` over an installed bundle answers the same through `run_xr`.
+  - A real run through `run_xr` answers `git-clone-failed` at git's own exit code, 128 for the refused transport.
+    `spawn_git_clone` (`skill_install/git.rs:79-80`) passes git's code through. Git creates the destination's leading
+    directories (`.claude/skills/`) before it refuses the transport and leaves them in the skill home.
+  - `skill update claude_code` over an installed bundle answers the same, and the bundle stays in place. A unit test in
+    `skill_install/update.rs` holds it, because `run_xr` makes a fresh, empty skill home on every run.
   - The golden fixtures for `skill install`, which spawn the binary, still show the manifest's URL.
 - **Verification:**
   - The suite passes.
@@ -1030,7 +1031,22 @@ name test files at `492e187`'s paths, which hold only when the unit lands before
 
 ## Measurements
 
-None yet. U1, U2, U3, U4, and U11 record here.
+U1, U2, U3, U4, and U11 record here. Local figures come from the 16-CPU Linux server, which also runs other builds, so
+each carries the load average at its start.
+
+### U1: skill clones stay on the machine
+
+On `b5b31238`, `cargo nextest run -p xurl-rs --test rerun_walk` with its binary already built, load average 18.45,
+26.94, 25.15:
+
+| `rerun_walk` case (`every_step_keeps_what_the_run_it_answers_asked_for`) | Time, live clone (spike) | Time, refused clone |
+| ------------------------------------------------------------------------ | ------------------------ | ------------------- |
+| `case_1_first`                                                           | about 28.5 s             | 4.447 s             |
+| `case_4_fourth`                                                          | about 28.5 s             | 4.489 s             |
+
+Under `strace -f --seccomp-bpf -e trace=execve` over the same command, 15 `git` processes start. Each runs
+`git ... clone --depth 1 file://<tmp>/no-skill-repo`, no `git-remote` or `ssh` helper starts, and no traced command
+names `github.com`.
 
 ## Engineering Review
 
