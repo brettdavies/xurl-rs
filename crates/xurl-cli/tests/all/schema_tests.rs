@@ -956,12 +956,13 @@ fn every_registry_response_type_has_a_validator_or_a_declared_exemption() {
 }
 
 /// Wording that only someone reading the Rust source can act on: crate, type,
-/// and trait names, source file paths, and rustdoc links, which a schema
-/// prints as bracketed text (``[`Name`]``).
+/// and trait names, "the library" behind `xr`, source file paths, and rustdoc
+/// links, which a schema prints as bracketed text (``[`Name`]``).
 const RUST_LIBRARY_WORDING: &[&str] = &[
     "serde",
     "Serde",
     "this crate",
+    "the library",
     "ApiResponse<",
     "Vec<",
     "[`",
@@ -990,11 +991,8 @@ fn descriptions(value: &serde_json::Value, found: &mut Vec<String>) {
     }
 }
 
-/// The committed schemas describe the wire, not the Rust library behind it:
-/// `xr schema` output and the schemas an embedder hands an MCP tool
-/// definition are read by agents that never see serde or this crate's types.
-#[test]
-fn committed_schema_descriptions_carry_no_rust_library_wording() {
+/// The envelope schema and every committed response schema, as paths.
+fn committed_schema_files() -> Vec<String> {
     let root = concat!(env!("CARGO_WORKSPACE_DIR"), "/schema");
     let mut files = vec![format!("{root}/output.schema.json")];
     for entry in
@@ -1009,14 +1007,23 @@ fn committed_schema_descriptions_carry_no_rust_library_wording() {
         );
     }
     files.sort();
+    files
+}
 
+fn read_schema(file: &str) -> serde_json::Value {
+    let raw = std::fs::read_to_string(file).unwrap_or_else(|e| panic!("read {file}: {e}"));
+    serde_json::from_str(&raw).unwrap_or_else(|e| panic!("parse {file}: {e}"))
+}
+
+/// The committed schemas describe the wire, not the Rust library behind it:
+/// `xr schema` output and the schemas an embedder hands an MCP tool
+/// definition are read by agents that never see serde or this crate's types.
+#[test]
+fn committed_schema_descriptions_carry_no_rust_library_wording() {
     let mut hits = Vec::new();
-    for file in &files {
-        let raw = std::fs::read_to_string(file).unwrap_or_else(|e| panic!("read {file}: {e}"));
-        let schema: serde_json::Value =
-            serde_json::from_str(&raw).unwrap_or_else(|e| panic!("parse {file}: {e}"));
+    for file in &committed_schema_files() {
         let mut found = Vec::new();
-        descriptions(&schema, &mut found);
+        descriptions(&read_schema(file), &mut found);
         for text in found {
             for word in RUST_LIBRARY_WORDING
                 .iter()
@@ -1032,9 +1039,42 @@ fn committed_schema_descriptions_carry_no_rust_library_wording() {
     assert!(
         hits.is_empty(),
         "schema descriptions written for the Rust library rather than the wire ({} hits):\n{}\n\
-         Give the type or field a `#[schemars(description = \"...\")]` that describes what X \
-         sends, keep the Rust detail in its rustdoc, then run ./scripts/generate-response-schemas.sh.",
+         Give the type or field a `#[schemars(description = \"...\")]` that describes the \
+         JSON, keep the Rust detail in its rustdoc, then regenerate: \
+         ./scripts/generate-response-schemas.sh writes schema/responses/, and `cargo run --bin \
+         xr -- schema --envelope --output json > schema/output.schema.json` writes the envelope.",
         hits.len(),
         hits.iter().take(12).cloned().collect::<Vec<_>>().join("\n")
+    );
+}
+
+/// A schema reader cannot follow a link to the constant, so the
+/// `built-in-default` description spells the redirect URI out.
+#[test]
+fn the_built_in_default_description_spells_the_default_redirect_uri() {
+    let default = xdk::config::DEFAULT_REDIRECT_URI;
+    let mut checked = 0usize;
+    for file in committed_schema_files() {
+        let schema = read_schema(&file);
+        let sources = schema["$defs"]["ResolveSource"]["oneOf"].as_array();
+        for source in sources
+            .into_iter()
+            .flatten()
+            .filter(|source| source["const"] == "built-in-default")
+        {
+            let text = source["description"].as_str().unwrap_or_default();
+            assert!(
+                text.contains(default),
+                "{file}: the `built-in-default` description does not name {default}: {text:?}\n\
+                 Spell DEFAULT_REDIRECT_URI's value in the doc comment on \
+                 ResolveSource::BuiltInDefault in crates/xdk/src/config/mod.rs, then run \
+                 ./scripts/generate-response-schemas.sh."
+            );
+            checked += 1;
+        }
+    }
+    assert!(
+        checked > 0,
+        "no committed schema carries the `built-in-default` redirect-URI source"
     );
 }
