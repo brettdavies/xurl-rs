@@ -820,7 +820,8 @@ reads the earlier units' specs and reports there.
     app's write is refused there, W3), and its write is missing from the store a fresh `locate_store` opens (Q-L2). The
     control is a handle located after the move, whose write is in `auth.yml`.
   - A refresh through `~/.xurl` and one through `~/.xurl/auth.yml` send one refresh token in two grants, counted by the
-    stateful responder (Q-L4). The control holds both refreshes on one path, and the responder sees one grant.
+    stateful responder (Q-L4). The control runs the refresh through `~/.xurl` with no `xr` call, and the responder sees
+    one grant.
   - A handle on `~/.xurl.migrating` writes twice under the default app after the move, with an `adopt_directory_layout`
     call after each write, and the second `.bak` replaces the first, so the first write is in no file (Q-L5). The
     control writes once, and its write is in `~/.xurl.migrating.bak`.
