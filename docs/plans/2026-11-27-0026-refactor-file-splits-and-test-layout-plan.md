@@ -2208,6 +2208,10 @@ None.
   with no findings, so no P0 and no P1. It matched the lines removed from `runner.rs` to `argv_refusal.rs` in order.
 - 2026-12-01: U8 (#675) `/compound-engineering:ce-code-review` round 1 started on `d937cb9`, as its own Opus process
   on a clone of that head.
+- 2026-12-01: the U8 review ended on `d937cb9` (`claude-opus-5-5` only, 46 turns, about 15 minutes): ready with
+  fixes, with no P0 and no P1. Its three P3s, a rule for placing a response type that misplaced `Post` and `User`, a
+  section divider removed from inside `broadcasts.rs`, and the divider edits KTD5 did not state, are fixed in
+  `3c3c031`.
 
 ## GSTACK REVIEW REPORT
 
