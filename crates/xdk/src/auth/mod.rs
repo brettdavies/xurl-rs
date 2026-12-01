@@ -29,8 +29,8 @@ use crate::store::{OAuth2Token, TokenStore};
 ///
 /// Holds the credential matrix (env-supplied vs store-derived `client_id` /
 /// `client_secret`), the active app name, and the [`TokenStore`] that
-/// persists tokens to disk. Constructed via [`Auth::new`] (legacy
-/// `~/.xurl` path) or [`Auth::new_with_store_path`] (test-friendly explicit
+/// persists tokens to disk. Constructed via [`Auth::new`] (the default
+/// store path) or [`Auth::new_with_store_path`] (test-friendly explicit
 /// path).
 pub struct Auth {
     /// Token store backing this `Auth` instance.
@@ -569,8 +569,8 @@ impl Auth {
     /// Production code reads `XURL_BEARER_TOKEN` from the process environment.
     /// The resolution logic is factored into [`resolve_bearer_token`] so unit
     /// tests can exercise every precedence path without mutating the global
-    /// environment (the project policy in MEMORY: no env mutation in tests,
-    /// no `#[serial]`).
+    /// environment, which tests never set or remove: a test that did would
+    /// race every test beside it that reads the process.
     ///
     /// # Errors
     ///
@@ -715,7 +715,7 @@ impl Auth {
 /// `app_name` scopes the store lookup so multi-app callers reading a bearer
 /// via `xr <cmd> --app NAME --auth app` correctly target NAME's stored
 /// bearer rather than the default app's. Pass an empty string to fall back
-/// to the default app (the legacy no-arg behavior).
+/// to the default app.
 ///
 /// # Errors
 ///
