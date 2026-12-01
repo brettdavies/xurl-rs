@@ -432,7 +432,7 @@ pub struct PostAnalytics {
     pub extra: BTreeMap<String, Value>,
 }
 
-/// The metrics for one bucket of a [`PostAnalytics`] window.
+/// The metrics for one bucket of a post's analytics window.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, JsonSchema)]
 pub struct AnalyticsBucket {
     /// Start of the bucket, as an ISO 8601 date-time.
@@ -524,7 +524,7 @@ pub struct Trend {
 /// A place X reports trends for, as `/2/trends/locations` describes it.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, JsonSchema)]
 pub struct TrendLocation {
-    /// The place's WOEID, which `get_trends` takes.
+    /// The place's WOEID, which `/2/trends/by/woeid/{woeid}` takes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub woeid: Option<u64>,
     /// The place's name.
@@ -616,7 +616,7 @@ pub struct NewsStory {
     pub extra: BTreeMap<String, Value>,
 }
 
-/// A post a [`NewsStory`] clusters.
+/// A post a news story clusters.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, JsonSchema)]
 pub struct NewsClusterPost {
     /// Post ID. Either this name or the legacy `tweet_id` fills the field.
@@ -1010,7 +1010,7 @@ pub struct MediaAnalytics {
     pub extra: BTreeMap<String, Value>,
 }
 
-/// The video metrics for one bucket of a [`MediaAnalytics`] window.
+/// The video metrics for one bucket of a media analytics window.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, JsonSchema)]
 pub struct MediaAnalyticsBucket {
     /// Start of the bucket.
@@ -1775,8 +1775,8 @@ pub struct AccountActivitySubscriptions {
 
 /// One account subscribed to a webhook.
 ///
-/// The spec closes this object to further properties, so it carries no
-/// forward-compatibility bucket.
+/// The spec closes this object to further properties.
+// A closed object has nothing for a forward-compatibility bucket to capture.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, JsonSchema)]
 pub struct AccountActivitySubscription {
     /// The subscribed account's user id.

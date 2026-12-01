@@ -45,24 +45,22 @@ impl From<&GlobalFlags> for AuthGlobalFlags {
     }
 }
 
-/// Per-app status/list entry rendered under `--output json`.
-///
-/// Built field-by-field from named accessors on `App` and `TokenStore`.
-/// `From<&App>` and `Serialize`-on-`App` are forbidden: `App` holds
-/// `client_secret`, OAuth2/OAuth1 tokens, and the bearer string, so
-/// wholesale-forwarding would leak credentials.
-///
-/// A secret-exclusion test asserts no credential field name or value appears
-/// in the rendered JSON.
+/// Per-app status/list entry rendered under `--output json`. It carries no
+/// client secret or token.
+// Built field-by-field from named accessors on `App` and `TokenStore`.
+// `From<&App>` and `Serialize`-on-`App` are forbidden: `App` holds
+// `client_secret`, OAuth2/OAuth1 tokens, and the bearer string, so
+// wholesale-forwarding would leak credentials. A secret-exclusion test asserts
+// no credential field name or value appears in the rendered JSON.
 #[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub(crate) struct AppStatusEntry {
     /// App name as stored in `~/.xurl`.
     name: String,
     /// First 8 characters of `client_id` (never the full value, never `client_secret`).
     client_id_hint: String,
-    /// Effective `OAuth2` redirect URI from the resolver.
+    /// The `OAuth2` redirect URI in effect for the app.
     redirect_uri: String,
-    /// Precedence layer that produced [`Self::redirect_uri`].
+    /// Precedence layer that produced `redirect_uri`.
     redirect_uri_source: ResolveSource,
     /// Stored per-app redirect URI; only present when the env var overrides it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -86,10 +84,10 @@ pub(crate) struct AppStatusEntry {
     bearer_source: Option<BearerSource>,
     /// Whether this app is the default.
     default: bool,
-    /// Whether the app has an unnamed (`/me`-failed salvage) `OAuth2` token.
+    /// Whether the app holds an `OAuth2` login stored without a username,
+    /// because `/2/users/me` failed.
     ///
-    /// Omitted from JSON output when `false`; a `true` value signals
-    /// that `App.unnamed_oauth2_token.is_some()`.
+    /// Omitted from JSON output when `false`.
     #[serde(skip_serializing_if = "is_false")]
     oauth2_unnamed: bool,
 }

@@ -354,7 +354,7 @@ pub enum ResolveSource {
     EnvVar,
     /// Resolved from the per-app value stored in `~/.xurl`.
     AppConfig,
-    /// Fell through to [`DEFAULT_REDIRECT_URI`].
+    /// Fell through to the built-in default, `http://localhost:8080/callback`.
     BuiltInDefault,
 }
 

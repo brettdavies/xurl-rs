@@ -29,8 +29,8 @@ use crate::cli::rerun::CarriedStep;
 #[serde(tag = "status", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Envelope {
-    /// Success envelope. `payload` holds verb-specific fields; agents
-    /// merge them flat at the top level for legibility.
+    /// Success envelope. The command's own keys sit at the top level, beside
+    /// `status`.
     Ok {
         /// What the library warned about during the run, on the document a
         /// successful run writes on stderr when a warning fired. Stdout's
@@ -42,13 +42,13 @@ pub enum Envelope {
         #[serde(flatten)]
         payload: Value,
     },
-    /// Dry-run envelope. Its body declares the keys that are the envelope's
-    /// own; any other key is one of the command's inputs. Boxed like the
-    /// error body, for its size.
+    /// Dry-run envelope. The keys declared here are the envelope's own; any
+    /// other key is one of the command's inputs.
+    // Boxed like the error body, for its size.
     DryRun(Box<DryRunBody>),
-    /// Error envelope. Every field the runtime emits is declared on
-    /// [`ErrorBody`], so an undeclared key cannot reach a caller. Boxed
-    /// because that body is much larger than the success variant.
+    /// Error envelope. Every key an error carries is declared here, so no
+    /// other key reaches a caller.
+    // Boxed because `ErrorBody` is much larger than the success variant.
     Error(Box<ErrorBody>),
     /// Sign-in envelope: `xr auth oauth2 --no-browser` has printed the
     /// authorization URL and waits for the redirect URL to come back through
@@ -389,8 +389,8 @@ pub struct ErrorBody {
     // release's schema reject a reason a later release adds.
     #[schemars(with = "String")]
     pub reason: Reason,
-    /// Structured exit code per the sysexits-inspired matrix in
-    /// `xurl::error`.
+    /// The code the process exits with, one of those under `EXIT CODES` in
+    /// `xr --help`.
     pub exit_code: i32,
     /// Human-readable message. Omitted entirely (not `null`) when absent.
     #[serde(skip_serializing_if = "Option::is_none")]

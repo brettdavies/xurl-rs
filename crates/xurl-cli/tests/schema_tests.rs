@@ -955,8 +955,24 @@ fn every_registry_response_type_has_a_validator_or_a_declared_exemption() {
     );
 }
 
-/// Wording that only a caller of the Rust library can act on.
-const RUST_LIBRARY_WORDING: &[&str] = &["serde", "Serde", "this crate", "ApiResponse<", "Vec<"];
+/// Wording that only someone reading the Rust source can act on: crate, type,
+/// and trait names, source file paths, and rustdoc links, which a schema
+/// prints as bracketed text (``[`Name`]``).
+const RUST_LIBRARY_WORDING: &[&str] = &[
+    "serde",
+    "Serde",
+    "this crate",
+    "ApiResponse<",
+    "Vec<",
+    "[`",
+    "Debug",
+    "From<",
+    "Serialize",
+    ".rs",
+    "crates/",
+    "src/",
+    "tests/",
+];
 
 /// Every `description` string anywhere under `value`.
 fn descriptions(value: &serde_json::Value, found: &mut Vec<String>) {

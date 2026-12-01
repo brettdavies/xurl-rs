@@ -24,23 +24,22 @@ use crate::cli::classify::{ROOT_COMMAND, requested_login};
 
 /// The `next_step` object carried by an error envelope.
 ///
-/// At most one of [`Self::command`] and [`Self::template`] is present: a
-/// command is a verbatim invocation safe for a non-TTY caller, while a
-/// template is one the caller finishes or decides on before running it. It
-/// carries angle-bracket placeholders to fill in; under
-/// [`NextAction::Confirm`], the invocation that destroys once it runs; or,
-/// after a 401 or a 429 with no reset on the status read after `xr media
-/// upload`, the resumed wait to run once the credential works or the window
-/// passes. A step with neither names an action
-/// that is not an `xr` invocation, with `docs` when a page covers it:
-/// [`NextAction::EnrollApp`], [`NextAction::WaitAndRetry`] except on that
-/// status read, [`NextAction::Retry`], [`NextAction::FixInput`],
-/// [`NextAction::ReportIssue`], and [`NextAction::InspectStore`] when the
-/// command that failed is the one that reports on the store. Five
-/// [`NextAction::FixInput`] steps carry an invocation:
-/// [`Self::listen_on_free_port`], [`Self::fix_input_with`],
-/// [`Self::fix_input_template`], [`Self::step_two_again`], and the one
-/// [`resume_after_upload_hint`] gives a 401.
+/// At most one of `command` and `template` is present: a command is a
+/// verbatim invocation safe for a non-TTY caller, while a template is one the
+/// caller finishes or decides on before running it. It carries angle-bracket
+/// placeholders to fill in; under `confirm`, the invocation that destroys once
+/// it runs; or, after a 401 or a 429 with no reset on the status read after
+/// `xr media upload`, the resumed wait to run once the credential works or the
+/// window passes. A step with neither names an action that is not an `xr`
+/// invocation, with `docs` when a page covers it: `enroll-app`,
+/// `wait-and-retry` except on that status read, `retry`, `fix-input`,
+/// `report-issue`, and `inspect-store` when the command that failed is the one
+/// that reports on the store. A `fix-input` step can carry an invocation:
+/// `webhooks listen` again on a free port; the invocation with its input
+/// corrected, or `xr auth status`; the invocation with each value only the
+/// caller has left as a placeholder; `auth oauth2 --step 2` again with its
+/// redirect URL left as `<redirect-url>`; and, after a 401 on that status
+/// read, the resumed wait.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NextStep {
@@ -75,6 +74,10 @@ pub(crate) const PRECEDENCE_DOCS: &str = "https://github.com/brettdavies/xurl-rs
 /// The README section on a token store that could not be loaded.
 pub(crate) const STORE_DOCS: &str = "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#token-store-could-not-be-read";
 
+/// A [`NextAction::FixInput`] step with an invocation comes from
+/// [`Self::listen_on_free_port`], [`Self::fix_input_with`],
+/// [`Self::fix_input_template`], [`Self::step_two_again`], or
+/// [`resume_after_upload_hint`].
 impl NextStep {
     /// The help page that answers a mistyped command or a usage error, run
     /// as given.
