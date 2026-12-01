@@ -71,9 +71,17 @@ takes 251 s. The refactor plan reads the verdict twice more against the same goa
 
 **Not filed:** U1's upstream wiremock-rs issue. Brett dropped it.
 
-**Open, Brett's to decide:** KTD3's cache-eviction check. It reads `gh cache list` after a PR that changes `Cargo.lock`,
-and no reading is recorded for the lockfile PRs that merged (#618, #625, #634), whose cache state is gone. The options
-are to drop the check, or to read `gh cache list` on the next PR that changes `Cargo.lock`.
+**KTD3's cache-eviction check is closed on one reading (Brett).** `gh cache list` at about 06:55 UTC on 2026-11-27 held
+10.03 GiB, at the 10 GB limit: `dev` 6 entries, 2.14 GiB, last used 06:47 UTC, so its warm set survived; `main` 13
+entries, 3.51 GiB; PR scopes 4.35 GiB. #645, based on `dev`, saved one 0 MiB entry, so a PR into `dev` reuses `dev`'s
+cache. #646, #647, and #648, each stacked on another PR's branch, saved a full 1.45 GiB set each, since a PR run reads
+caches only from its own branch, its base branch, and `main`. The eviction pressure is real, and it comes from stacked
+PRs, not from lockfile changes. The lockfile PRs that merged (#618, #625, #634) have no reading.
+
+**Parked finding (Brett):** a stacked PR builds cold and saves its own set of about 1.45 GiB, which pushes out the least
+recently used entries, likely `main`'s, since only a release uses them. The sets go when each PR closes (#509), and the
+cost of losing `main`'s falls at a release. Setting `save-if` to non-PR events would stop the eviction, but stacked PRs
+would stay cold, and a PR that changes `Cargo.lock` would get no cache of its own across reruns. No work is planned.
 
 ## Goal Capsule
 
@@ -292,9 +300,9 @@ caught nothing (Appendix).
   warm run in the Appendix logged `Cache up-to-date.`), so a PR whose lockfile and toolchain match `dev` writes no
   entry. Only a PR that changes them saves its own set, and #408's `cache-on-failure` keeps that useful. One full set of
   this repo's caches is about 4.3 GiB (Appendix), so the `dev` and `main` warm sets hold about 8.7 GiB of the 10 GB
-  budget, and a PR that saves its own set evicts the least recently used entries, likely `main`'s. U1 reads
-  `gh cache list` after the first PR that changes `Cargo.lock`: if a current warm entry was evicted, PR runs stop saving
-  (`save-if` on non-PR events).
+  budget, and a PR that saves its own set evicts the least recently used entries, likely `main`'s. The check after the
+  first lockfile PR closed on the 2026-11-27 reading in § Status: `dev`'s warm set survived, the eviction pressure comes
+  from stacked PRs saving full sets, and PR runs keep saving (Brett).
 - KTD4. **cargo-nextest runs the tests, behind an opt-in reusable input.** It runs every test in its own process across
   all binaries at once, where `cargo test` runs binaries one at a time. It does not run doc tests, so the job adds
   `cargo test --doc` (R5). The CI profile in `.config/nextest.toml` sets `retries = 1` with `flaky-result = "fail"`
@@ -469,7 +477,7 @@ flowchart TB
 | Risk                                                                                                  | Decision                                                                                                                                                             |
 | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A warm run's cache key differs from a PR run's, so nothing restores                                   | Same job ids, inputs, and environment by construction (KTD2); U1's verification reads the PR test job's log for dependency compilation                               |
-| Warm entries push the repository past 10 GB and eviction thrashes                                     | The two warm sets hold about 8.7 GiB, and PR runs that match one save nothing; U1's check after the first lockfile change decides whether PR runs stop saving (KTD3) |
+| Warm entries push the repository past 10 GB and eviction thrashes                                     | The two warm sets hold about 8.7 GiB, and PR runs that match one save nothing; the 2026-11-27 reading kept `dev`'s set, and PR runs keep saving (KTD3)               |
 | Push runs spend Actions minutes, the convention doc's main concern                                    | Accepted: the repository is public, so standard GitHub-hosted runners cost nothing; pushes to `dev` and `main` are a few a day                                       |
 | Running tests in parallel exposes tests that depend on each other or on a shared port or file         | A test that fails only some of the time is labeled flaky and still fails the run; each is fixed or put in a nextest test group, never retried into silence (KTD4)    |
 | A change class skips a job that the change can break                                                  | Unknown paths, workflows, and the classifier run everything (KD4); paths the library's source names are `lib` (KTD9); U7's fixture holds every rule                  |
@@ -518,8 +526,8 @@ Each xurl-rs PR targets `dev`, stacked on the one before it where it depends on 
 
 ### U1. Warm dependency caches from push runs
 
-- **Status:** done: #501, #509 (PR caches deleted on close), #551, and #553. KTD3's cache-eviction check is open, Brett's
-  to decide (§ Status). U1's upstream wiremock-rs issue is not filed: Brett dropped it.
+- **Status:** done: #501, #509 (PR caches deleted on close), #551, and #553. KTD3's cache-eviction check is closed on
+  the 2026-11-27 reading (§ Status). U1's upstream wiremock-rs issue is not filed: Brett dropped it.
 - **Goal:** PRs into `dev`, and stacked PRs, restore dependencies built by push runs instead of building them cold.
 - **Requirements:** R1, R2, R9, R11; KD1, KTD2, KTD3, KTD11.
 - **Dependencies:** none.
@@ -1851,6 +1859,11 @@ Verdict: no dimension below 7. The open risk is the free-runner gap to the 2-min
 measure.
 
 Unresolved decisions: none.
+
+## Review log
+
+- 2026-12-01: Brett decided KTD3's cache-eviction check: closed on the 2026-11-27 06:55 UTC reading; and the full cache
+  sets stacked PRs save: parked as a finding, with no work. § Status, KTD3, U1's Status, and the risk table carry both.
 
 ## GSTACK REVIEW REPORT
 
