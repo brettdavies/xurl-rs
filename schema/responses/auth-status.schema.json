@@ -1,7 +1,7 @@
 {
   "$defs": {
     "AppStatusEntry": {
-      "description": "Per-app status/list entry rendered under `--output json`.\n\nBuilt field-by-field from named accessors on `App` and `TokenStore`.\n`From<&App>` and `Serialize`-on-`App` are forbidden: `App` holds\n`client_secret`, OAuth2/OAuth1 tokens, and the bearer string, so\nwholesale-forwarding would leak credentials.\n\nA secret-exclusion test in `tests/cli_tests.rs` asserts no credential\nfield name or value appears in the rendered JSON.",
+      "description": "Per-app status/list entry rendered under `--output json`.\n\nBuilt field-by-field from named accessors on `App` and `TokenStore`.\n`From<&App>` and `Serialize`-on-`App` are forbidden: `App` holds\n`client_secret`, OAuth2/OAuth1 tokens, and the bearer string, so\nwholesale-forwarding would leak credentials.\n\nA secret-exclusion test asserts no credential field name or value appears\nin the rendered JSON.",
       "properties": {
         "bearer": {
           "description": "Whether a bearer credential is available for the app: stored on it,\nor supplied by `XURL_BEARER_TOKEN` for the active app (presence only).",
