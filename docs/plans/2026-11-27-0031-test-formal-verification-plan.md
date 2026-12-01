@@ -1358,3 +1358,5 @@ and not built.
   `Auth::oauth2_flow`'s `# Errors`; its testing gap, a removed default with no app named, has a test. `/cso`: partial
   (three files outside the diff skipped), four P3s, all applied: the same `Auth` change, and U5's limits naming a client
   id that ties a flow to no one app, a default the store does not hold, and where model 3's configs are.
+- 2026-12-01: #680, U6, the `verify-token-store` skill: `/compound-engineering:ce-code-review` started, one round, as
+  its own Opus process, on `fc4d4cd`. No `/devex-review`: it adds no `xr` command, flag, output, or setup step.
