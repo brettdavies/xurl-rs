@@ -58,16 +58,17 @@ bearer order. Four paths:
 
 - **Bearer (app-only)**: `Client::builder().bearer(token)`. Public reads and search.
 - **OAuth2 user context**: an `OAuth2Credential` carrying the app's client ID and secret, the access token, and the
-  optional refresh token and expiry. The client refreshes an expired token on the next call and hands the rotated pair
-  to the `OnTokenRefreshed` hook registered with `on_token_refreshed`. X rotates the refresh token on every refresh, so
-  the hook is where the new pair gets persisted; a hook that returns an error fails the call that triggered the refresh.
+  optional refresh token and expiry. The client refreshes an expired token on the next call and hands the rotated pair,
+  with the refresh token it spent, to the `OnTokenRefreshed` hook registered with `on_token_refreshed`. X rotates the
+  refresh token on every refresh, so the hook is where the new pair gets persisted; a hook that returns an error fails
+  the call that triggered the refresh.
 - **OAuth1 HMAC-SHA1**: an `OAuth1Credential` with the consumer pair and the user's access pair, for legacy v1.1
   endpoints and some v2 write paths.
 - **The token store**: `Client::new(&Config, Auth)` or `Client::from_env()` builds a client over the `~/.xurl/auth.yml`
   store the `xr` CLI writes, so a program can reuse a sign-in done with `xr auth oauth2` with nothing exported;
   `from_env` also reads `CLIENT_ID`, `CLIENT_SECRET`, `REDIRECT_URI`, `AUTH_URL`, `TOKEN_URL`, `API_BASE_URL`,
   `INFO_URL`, and `XURL_BEARER_TOKEN` when they are set. `TokenStore::refresh_hook_for` is the reference implementation
-  of the refresh hook.
+  of the refresh hook: it writes the pair only over the login that holds the spent refresh token.
 
 ```rust,no_run
 use std::time::{Duration, SystemTime};

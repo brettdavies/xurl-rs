@@ -827,7 +827,7 @@ impl MintedFrom<'_> {
     /// username meanwhile by a `/2/users/me` answer under the same login, and
     /// the pair replaces it there. One still unnamed moves under `name` only
     /// while that label is free.
-    fn destination(
+    pub(super) fn destination(
         &self,
         app: &super::App,
         name: Option<&str>,

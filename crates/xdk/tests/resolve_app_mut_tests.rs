@@ -78,3 +78,22 @@ fn the_empty_name_and_a_held_name_resolve_as_they_did() {
         .expect("the empty name is the default app, created when none exists");
     assert_eq!(empty.list_apps(), ["default"]);
 }
+
+#[test]
+fn the_empty_name_under_an_empty_default_keeps_the_app_named_default() {
+    let tmp = TempDir::new().expect("tempdir");
+    let path = tmp.path().join("auth.yml");
+    std::fs::write(
+        &path,
+        "apps:\n  default:\n    client_id: KEPT\n    client_secret: ''\n    oauth2_tokens: {}\ndefault_app: ''\n",
+    )
+    .expect("write the store");
+    let mut store = TokenStore::new_with_path(&path.to_string_lossy());
+
+    let app = store.resolve_app_mut("").expect("the default app");
+
+    assert_eq!(
+        app.client_id, "KEPT",
+        "the app named default keeps its client"
+    );
+}
