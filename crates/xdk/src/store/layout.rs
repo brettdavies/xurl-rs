@@ -93,8 +93,10 @@ pub fn locate_store(store_path: &Path) -> PathBuf {
 ///
 /// The move is two renames under the single-file store's own locks, so two
 /// processes cannot interleave it, and one interrupted between the renames is
-/// finished by the next call. When it cannot be made, the file is put back
-/// and its path is returned, so the caller keeps working against it.
+/// finished by the next call, as is the carry of pending sign-in state a move
+/// left behind, which never replaces state saved since. When it cannot be
+/// made, the file is put back and its path is returned, so the caller keeps
+/// working against it.
 ///
 /// The call waits while another process writes or refreshes through the
 /// single-file store or its `.migrating` path, a refresh for as long as its
@@ -107,6 +109,10 @@ pub fn adopt_directory_layout(store_path: &Path) -> PathBuf {
     };
     let aside = with_suffix(dir, ".migrating");
     if !is_regular_file(dir) && !aside.exists() {
+        // A move that died after its renames left its pending sign-in state
+        // behind, and no later call reaches the carry below.
+        carry_pending(&aside, store_path);
+        carry_pending(dir, store_path);
         return path_to_open(dir, store_path);
     }
 
@@ -280,8 +286,10 @@ fn finish_interrupted_move(dir: &Path, aside: &Path, store_path: &Path) {
     let moved = fs::rename(aside, store_path).is_ok();
     drop(locks);
     if moved {
-        move_sidecars(dir, store_path);
+        // State beside the stranded store was saved while it was stranded,
+        // after any beside `dir`, and the carry keeps the first it finds.
         move_sidecars(aside, store_path);
+        move_sidecars(dir, store_path);
         tracing::info!(
             target: STORE_TARGET,
             kind = "layout-moved",
@@ -345,14 +353,33 @@ fn keep_as_backup(aside: &Path, current: &Path) {
 }
 
 /// Carries the pending sign-in state across and drops the two lock files the
-/// single-file layout kept beside the store. Each is recreated on demand at
-/// its new path, so a failure here costs nothing.
-fn move_sidecars(dir: &Path, store_path: &Path) {
-    let pending = with_suffix(dir, ".pending");
-    if pending.exists() {
-        let _ = fs::rename(pending, with_suffix(store_path, ".pending"));
+/// single-file layout kept beside the store, which are recreated on demand at
+/// their new path.
+fn move_sidecars(from: &Path, store_path: &Path) {
+    carry_pending(from, store_path);
+    remove_lock_files(from);
+}
+
+/// Moves the pending sign-in state beside `from` to the one beside
+/// `store_path`. State already there was saved after it, so that state is
+/// kept and this one dropped.
+fn carry_pending(from: &Path, store_path: &Path) {
+    let pending = with_suffix(from, ".pending");
+    if fs::symlink_metadata(&pending).is_err() {
+        return;
     }
-    remove_lock_files(dir);
+    let carried = with_suffix(store_path, ".pending");
+    // A hard link is the move that replaces nothing, so a step 1 that saves
+    // beside `store_path` meanwhile keeps its state.
+    match fs::hard_link(&pending, &carried) {
+        Err(e) if e.kind() != io::ErrorKind::AlreadyExists && !carried.exists() => {
+            // A file system with no hard links.
+            let _ = fs::rename(&pending, &carried);
+        }
+        _ => {
+            let _ = fs::remove_file(&pending);
+        }
+    }
 }
 
 /// Drops the two lock files beside `path`.
