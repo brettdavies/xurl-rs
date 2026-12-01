@@ -1321,3 +1321,9 @@ and not built.
   where the file system has hard links, the same comment, and the same test.
 - 2026-12-01: #670, model 3's code exchange the move could take the store from under (F4, `CodeOnlyWhenKept`):
   `/compound-engineering:ce-code-review` and `/cso` started, one round each, as their own Opus processes, on `e78f3f6`.
+- 2026-12-01: #670's reviews ended, each on `claude-opus-5-5` alone. `/compound-engineering:ce-code-review`: ready with
+  fixes, three P3s, all applied: a test of the check after the lock, the move's wait naming the account lookup, and the
+  refresh lock's error in `Auth::oauth2_flow`'s docs; its two residual risks, a spent flow a waiting move carries and a
+  store not written yet taking no lock, are fixed too. `/cso`: approve, three P3s, all applied: the same test, the flow
+  deleted before the lock goes, and the lock taken whenever the store's directory exists. Deleting the flow under the
+  lock has no failing test; the end-state assertion passed 20 of 20 stress runs with the delete after the lock.
