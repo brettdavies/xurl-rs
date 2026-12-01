@@ -594,11 +594,14 @@ The decisions below settle what the sources leave open.
   meant), with a TOML comment giving the reason. It adds no dependency. The attribute form
   (`#[cfg_attr(test, mutants::skip)]` with `mutants` as a dev-dependency, `attrs.md`) keeps the reason beside the code
   but adds a crate to both manifests, and switching to it needs Brett's say-so. A renamed function stops matching its
-  entry, and its mutants show up as missed again on the next run, so the drift shows. A struct-field mutant cannot take
-  an entry, because `exclude_re` never reaches that genre (KTD10). One that changes no behavior goes in the accepted
-  list (KTD18) by file, function, and field, with its reason, and the gap PR body quotes it. The script reports it apart
-  from list 1 on every later run, and an accepted entry that matches no missed mutant is reported too, so it is dropped
-  once a test catches it or the field goes.
+  entry, and its mutants show up as missed again on the next run, so the drift shows. An entry may also cover a mutant
+  whose difference shows only under a cross-thread interleaving no deterministic test can schedule, when reading the
+  code confirms it is right and a test catches the other side of the same branch (xurl-rs-prime, the coordinating
+  session that took over from xurl-plan-prime). A struct-field mutant cannot take an entry, because `exclude_re` never
+  reaches that genre (KTD10). One that changes no behavior goes in the accepted list (KTD18) by file, function, and
+  field, with its reason, and the gap PR body quotes it. The script reports it apart from list 1 on every later run, and
+  an accepted entry that matches no missed mutant is reported too, so it is dropped once a test catches it or the field
+  goes.
 - KTD23. **The areas and their sizes,** with `-E` as in KTD10, at 492e187. "Serial" estimates 46 s per viable mutant: a
   build of about 6 s once R's merged test layout lands (the spike measured the rebuild of every test target after an
   `xdk` edit falling from 66.7 s and 56.5 s to 5.9 s and 6.0 s) plus a full suite of about 40 s (39.3 s locally after
@@ -689,6 +692,11 @@ from its own two suites and other work on the machine, so every `-j2` time here 
   in place of the first.
 - **Result lines:** `START`, `PASS`, `FAIL`, `SLOW`, and `SIGTERM`, the last on the tests the time limit stops. No line
   reads `TIMEOUT`, since the suite's own limit is longer than cargo-mutants'.
+- **Spurious catches:** each of the 15 list-4 mutants, rerun at `-j1`, is caught again by the same single test, so no
+  later area repeats the check.
+- **Doctests:** `crates/xdk` holds 4 that run, all over `xdk::webhooks`, 17 `no_run`, and 1 `compile_fail`. None catches
+  a missed mutant: those of `checkpoint.rs` and `mod.rs`, applied, leave every doctest passing, and no running doctest
+  reaches the code of `forward.rs`'s.
 
 ### Assumptions
 
@@ -1436,6 +1444,11 @@ REPORT".
 - 2026-12-01: at xurl-rs-prime's ask, #687 also fixes the four residual risks that review named, in `c4eb765`: deleted
   tests leave the matrix (`baseline-partial` guards the rule), two runs at one commit holding the same mutant and a
   `commit` file without a full SHA exit 2, and a `file-content` line says what clears it. No second round.
+- 2026-12-01: M4, the skill decision: recommended yes, a project-local skill, as its own task before M6, holding KTD16's
+  scripts, the exit codes, and the per-mutant decision rules, pointing here for the reasons. What repeats per area and
+  takes judgment is reading a run's timeouts and load, deciding each missed mutant, and the guardrails; KTD16's scripts
+  exist only as text in #679's body. The decision is Brett's and open: xurl-rs-prime has recorded the recommendation for
+  him, and M6 runs from #679's quoted steps unless his answer comes first.
 
 ## GSTACK REVIEW REPORT
 
