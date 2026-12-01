@@ -142,7 +142,6 @@ impl Client {
 
         let mut form = multipart::Form::new();
 
-        // Add file from path or data
         if !options.file_field.is_empty() && !options.file_path.is_empty() {
             let part = multipart::Part::file(&options.file_path)
                 .await
@@ -154,7 +153,6 @@ impl Client {
             form = form.part(options.file_field.clone(), part);
         }
 
-        // Add form fields
         for (key, value) in &options.form_fields {
             form = form.text(key.clone(), value.clone());
         }
