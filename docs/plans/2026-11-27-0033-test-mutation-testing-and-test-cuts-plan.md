@@ -936,7 +936,8 @@ The keys of `.cargo/mutants.toml`:
        test of a `pub` item where the integration path can't reach it). For a behavior only `xr` shows, the test goes
        through `xr`.
      - **an `exclude_re` entry:** the mutant changes nothing a caller can observe, such as a capacity hint or a check
-       the next line repeats.
+       the next line repeats, or every difference it makes needs timing or a socket state no deterministic test can
+       set up (KTD22).
      - **a `fix` PR:** the mutant shows the code is wrong.
   3. Each new test is seen failing on its mutant's diff (AE6): apply the diff in a scratch clone with `patch -p0`
      (KTD17), run the test, and quote the failure.
