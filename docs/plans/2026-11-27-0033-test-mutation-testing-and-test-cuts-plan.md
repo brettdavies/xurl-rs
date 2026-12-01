@@ -113,8 +113,9 @@ against killing tests is the evidence each cut and each gap test rests on.
 **Gap tests and cuts**
 
 - R9. Each area gets one PR of gap tests. A missed mutant gets a test at the public boundary that fails on it, or an
-  `exclude_re` entry naming its file and function with the reason when it changes no behavior. Every missed mutant is
-  checked against the doctests first. `xdk`'s gap PR for the rest of `xdk` carries the `url_authority.rs` property test.
+  `exclude_re` entry naming its file and function with the reason, when it changes no behavior or no deterministic test
+  can show any difference it makes (KTD22, xurl-rs-prime). Every missed mutant is checked against the doctests first.
+  `xdk`'s gap PR for the rest of `xdk` carries the `url_authority.rs` property test.
 - R10. Each area gets one PR of cuts. Its candidates come from the four lists and from discovery classes 1 and 2. Each
   deleted test carries a retirement card (`detects`, `stronger_proof`, `history`, `validation`), and a rerun shows that
   no caught mutant is lost.
@@ -1455,6 +1456,9 @@ REPORT".
   mutant makes, and KTD22's credit takes the form of the others. xurl-rs-prime asked for the former too, and for a test
   of the stop case if one can be deterministic: a paused-clock probe, run with the mutant and without it, found the two
   alike, so the entry stays (PR body). No second round.
+- 2026-12-01: at xurl-rs-prime's ask, #688 also fixes the two risks that review named without raising as findings: R9
+  now agrees with KTD22, and the within-cap connection test has wider timing margins. R9's clause and KTD22's sentence
+  rest on the call of xurl-rs-prime, the coordinating session that took over from xurl-plan-prime. No second round.
 
 ## GSTACK REVIEW REPORT
 
