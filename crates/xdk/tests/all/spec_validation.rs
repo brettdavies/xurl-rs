@@ -14,6 +14,7 @@ use crate::common;
 use crate::vocabulary;
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use common::{ReplyKind, check, fixture_schema, load_spec};
 use serde_json::Value;
@@ -35,8 +36,8 @@ use xdk::api::response::types::{
     WebhookReplayJob, WebhookStreamLink, WebhookValidation, XCall,
 };
 
-/// The response types, read as source by the alias guards below.
-const TYPES_PATH: &str = "src/api/response/types.rs";
+/// The directory of response types, read as source by the alias guards below.
+const TYPES_DIR: &str = "src/api/response/types";
 
 /// The module that declares `VOCABULARY_TARGET`, read as source by the
 /// docs-alias guard below.
@@ -104,6 +105,22 @@ fn spec_user_single_wire_reads_tweet_count_into_post_count() {
     assert!(out_metrics.get("tweet_count").is_none());
 }
 
+/// The source of every `.rs` file in `TYPES_DIR`, in name order.
+fn types_source() -> String {
+    let unreadable = |e: std::io::Error| -> ! { panic!("read {TYPES_DIR}: {e}") };
+    let mut files: Vec<PathBuf> = std::fs::read_dir(TYPES_DIR)
+        .unwrap_or_else(|e| unreadable(e))
+        .map(|entry| entry.unwrap_or_else(|e| unreadable(e)).path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "rs"))
+        .collect();
+    files.sort();
+    files
+        .iter()
+        .map(|path| std::fs::read_to_string(path).unwrap_or_else(|e| unreadable(e)))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// Every item declaration in `source`: its name, and the doc comments and
 /// attributes above it.
 fn declarations(source: &str) -> Vec<(String, String)> {
@@ -136,8 +153,7 @@ fn doc_aliases(attributes: &str) -> Vec<String> {
 #[test]
 fn every_declared_post_vocabulary_field_aliases_its_legacy_spelling() {
     let table = vocabulary::derive(&load_spec()).expect("the vendored spec derives");
-    let source =
-        std::fs::read_to_string(TYPES_PATH).unwrap_or_else(|e| panic!("read {TYPES_PATH}: {e}"));
+    let source = types_source();
 
     let mut checked = Vec::new();
     let mut missing = Vec::new();
@@ -169,7 +185,7 @@ fn every_declared_post_vocabulary_field_aliases_its_legacy_spelling() {
         missing.is_empty(),
         "response fields declared under a current post-vocabulary name without an alias for the legacy spelling: {missing:?}\n\
          Cause: a direct serde caller reading the legacy spelling leaves the field empty.\n\
-         Fix: add `alias = \"<legacy>\"` to the field's #[serde(...)] attribute in {TYPES_PATH}."
+         Fix: add `alias = \"<legacy>\"` to the field's #[serde(...)] attribute in {TYPES_DIR}."
     );
 }
 
@@ -181,8 +197,7 @@ fn every_declared_post_vocabulary_field_aliases_its_legacy_spelling() {
 #[test]
 fn every_legacy_spelling_is_a_docs_search_alias() {
     let table = vocabulary::derive(&load_spec()).expect("the vendored spec derives");
-    let types =
-        std::fs::read_to_string(TYPES_PATH).unwrap_or_else(|e| panic!("read {TYPES_PATH}: {e}"));
+    let types = types_source();
     let emitter = std::fs::read_to_string(VOCABULARY_PATH)
         .unwrap_or_else(|e| panic!("read {VOCABULARY_PATH}: {e}"));
     let fields = declarations(&types);
@@ -203,7 +218,7 @@ fn every_legacy_spelling_is_a_docs_search_alias() {
             for attributes in declared {
                 if !doc_aliases(attributes).contains(&pair.legacy) {
                     missing.push(format!(
-                        "{TYPES_PATH}: field {} (alias {})",
+                        "{TYPES_DIR}: field {} (alias {})",
                         pair.current, pair.legacy
                     ));
                 }

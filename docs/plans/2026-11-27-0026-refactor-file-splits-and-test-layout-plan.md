@@ -377,6 +377,7 @@ Notes on KTD3:
     in `response/mod.rs:9-15` and `api/mod.rs:36-53` stay as they are.
   - `types/mod.rs` also keeps what every domain shares: `ApiResponse`, `Includes`, `ResponseMeta`, `ApiError`,
     `DeletedResult` (returned by 11 shortcuts across eight domains, from `delete_post` to `remove_media_subtitles`),
+    `FollowingResult` (returned by `follow_list` and `follow_user` and their inverses),
     `deserialize_response`, `decode`, and `is_page_with_no_results`. `decode` (`types.rs:1980`, `pub(crate)`) keeps its
     path, because `crates/xdk/src/api/request/call.rs:10` imports it as `crate::api::response::types::decode` (Eng
     review D7). The `use crate::auth::credentials::REDACTED;` line goes with the two `Debug` impls that read it
@@ -384,7 +385,7 @@ Notes on KTD3:
   - The domain files, from the file's own section markers and the shortcuts that return each type: `posts.rs` (`Post`,
     `PostPublicMetrics`, `ReferencedPost`, `PostCount`, `PostAnalytics`, `AnalyticsBucket`, `AnalyticsMetrics`,
     `LikedResult`, `HiddenResult`, `RepostedResult`, `BookmarkedResult`), `drafts.rs` (the five `PostDraft*` types),
-    `users.rs` (`User`, `UserPublicMetrics`, `FollowingResult`, `BlockingResult`, `MutingResult`), `dms.rs` (`DmEvent`,
+    `users.rs` (`User`, `UserPublicMetrics`, `BlockingResult`, `MutingResult`), `dms.rs` (`DmEvent`,
     `DmSentResult`, `DmBlockResult`), `trends.rs`, `news.rs`, `communities.rs`, `lists.rs` (`List`, `ListUpdatedResult`,
     `ListMemberResult`, `PinnedResult`), `broadcasts.rs` (`Broadcast`, `BroadcastUpdated`, `BroadcastEnded`,
     `ScheduledBroadcast`, `BroadcastChatMessage`, `ChatSentResult`, `ChatMutedResult`, `ChatMute`,

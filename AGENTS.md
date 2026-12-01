@@ -299,9 +299,9 @@ is rewritten as the current YAML (§ "Token store").
 `crates/xdk/src/api/shortcuts.rs` ships `pub fn` wrappers over the X API endpoints documented in
 `crates/xdk/vendor/x-api-openapi.json`; the file is the list. Each shortcut names its endpoint through the constants
 `crates/xdk/build.rs` generates from its `SHORTCUT_TEMPLATES` rows (`auth_matrix::endpoints`), maps to one CLI command
-via `crates/xurl-cli/src/cli/`, and returns a typed response via `crates/xdk/src/api/response/types.rs`. The build
-script also generates the auth matrix from the vendored spec and fails the build if a declared endpoint is absent from
-it; `crates/xdk/src/api/auth_matrix.rs` wraps the generated table for runtime lookup.
+via `crates/xurl-cli/src/cli/`, and returns a typed response from `crates/xdk/src/api/response/types/`. The build script
+also generates the auth matrix from the vendored spec and fails the build if a declared endpoint is absent from it;
+`crates/xdk/src/api/auth_matrix.rs` wraps the generated table for runtime lookup.
 
 ### Adding a command family
 
@@ -319,7 +319,8 @@ never the tests.
   endpoint needs a scope the sign-in leaves out, and for a requested scope the vendored spec does not declare.
 - **Shortcut.** A `pub fn` in `crates/xdk/src/api/shortcuts.rs` that reads `endpoints::<NAME>` for its method and path.
   `crates/xdk/tests/all/path_literal_guard.rs` fails on a `/2/` literal in the request layer or the mock.
-- **Typed response.** A struct in `crates/xdk/src/api/response/types.rs` deriving `JsonSchema`, or an existing one.
+- **Typed response.** A struct deriving `JsonSchema`, or an existing one, under `crates/xdk/src/api/response/types/`:
+  in its domain's file, or in `mod.rs` when more than one domain returns it.
   `crates/xdk/tests/all/spec_types_validation.rs` fails when a struct field is not in the spec's schema.
 - **Response fixture.** A key in `crates/xdk/tests/fixtures/openapi/example_responses.json`, with a `spec_*` test and a
   `FIXTURE_ENDPOINTS` row in `crates/xdk/tests/all/spec_validation.rs`. That file fails for a fixture with no test, no

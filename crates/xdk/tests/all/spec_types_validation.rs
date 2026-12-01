@@ -3,7 +3,7 @@
 //!
 //! A spec refresh lands only vendored artifacts; the auth-method matrix
 //! regenerates at build time, but nothing regenerates the hand-written
-//! structs in `src/api/response/types.rs`. This gate fails when the spec
+//! structs in `src/api/response/types/`. This gate fails when the spec
 //! renames or removes a field (or a whole component schema) those structs
 //! still declare, so a refresh PR stays red until the types get their
 //! review pass.
@@ -469,7 +469,7 @@ fn typed_responses_match_vendored_spec() {
 
     if !failures.is_empty() {
         let mut report = String::from(
-            "typed responses diverge from the vendored spec; fix src/api/response/types.rs or \
+            "typed responses diverge from the vendored spec; fix src/api/response/types/ or \
              extend ALLOWED_DIVERGENCES with a documented reason:\n",
         );
         for f in &failures {
