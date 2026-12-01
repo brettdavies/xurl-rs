@@ -257,7 +257,12 @@ impl TokenStore {
                     LoadState::Unparseable
                 }
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => LoadState::Fresh,
+            Err(e)
+                if e.kind() == std::io::ErrorKind::NotFound
+                    && layout::moved_to(&self.file_path).is_none() =>
+            {
+                LoadState::Fresh
+            }
             Err(_) => LoadState::Unreadable,
         };
     }
@@ -859,7 +864,8 @@ impl TokenStore {
 }
 
 impl TokenStore {
-    /// Whether the backing file existed but could not be read or parsed.
+    /// Whether the backing file existed but could not be read or parsed, or a
+    /// move into the directory layout took it from this store's path.
     #[must_use]
     pub fn load_failed(&self) -> bool {
         matches!(
@@ -889,15 +895,23 @@ impl TokenStore {
     ///
     /// Returns a token-store error naming the path when the file exists but
     /// could not be loaded, so a store the loader did not understand is
-    /// never overwritten.
+    /// never overwritten, or naming where the store is now when a move into
+    /// the directory layout took the file from this path.
     pub(crate) fn refuse_if_load_failed(&self) -> Result<()> {
-        if self.load_failed() {
+        if !self.load_failed() {
+            return Ok(());
+        }
+        if let Some(now) = layout::moved_to(&self.file_path) {
             return Err(Error::token_store(format!(
-                "refusing to write {}: the file exists but could not be loaded; fix or move it, then retry",
-                self.file_path.display()
+                "refusing to write {}: the token store moved to {}; open it there, then retry",
+                self.file_path.display(),
+                now.display()
             )));
         }
-        Ok(())
+        Err(Error::token_store(format!(
+            "refusing to write {}: the file exists but could not be loaded; fix or move it, then retry",
+            self.file_path.display()
+        )))
     }
 
     /// The refusals a save meets that do not depend on what it writes, met

@@ -10,6 +10,7 @@
 //! ```text
 //! file missing        -> Fresh       apps empty; saves allowed; hint: register
 //! file read fails     -> Unreadable  apps empty; saves refused; hint: inspect
+//! file a move took    -> Unreadable  apps empty; saves refused; hint: inspect
 //! file parsed         -> Loaded      apps as stored; saves allowed
 //! neither parser ok   -> Unparseable apps empty; saves refused; hint: inspect
 //! ```
@@ -172,7 +173,8 @@ impl StoreSnapshot {
             .collect()
     }
 
-    /// Whether the file existed but could not be read or parsed.
+    /// Whether the file existed but could not be read or parsed, or a move
+    /// into the directory layout took it from the store's path.
     #[must_use]
     pub fn load_failed(&self) -> bool {
         matches!(
