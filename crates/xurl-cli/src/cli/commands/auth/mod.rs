@@ -52,8 +52,8 @@ impl From<&GlobalFlags> for AuthGlobalFlags {
 /// `client_secret`, OAuth2/OAuth1 tokens, and the bearer string, so
 /// wholesale-forwarding would leak credentials.
 ///
-/// A secret-exclusion test in `tests/cli_tests.rs` asserts no credential
-/// field name or value appears in the rendered JSON.
+/// A secret-exclusion test asserts no credential field name or value appears
+/// in the rendered JSON.
 #[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub(crate) struct AppStatusEntry {
     /// App name as stored in `~/.xurl`.

@@ -2137,8 +2137,10 @@ fn a_stranded_store_kept_as_a_backup_is_named_in_a_warning() {
             );
         }
         let stranded = tmp.path().join(".xurl.migrating");
-        let mut old = TokenStore::new_with_path(&stranded.to_string_lossy());
+        let elsewhere = tmp.path().join("old.yml");
+        let mut old = TokenStore::new_with_path(&elsewhere.to_string_lossy());
         old.add_app("old", "OLD-ID", "OLD-SECRET").expect("add app");
+        fs::copy(&elsewhere, &stranded).expect("strand the old store");
         let backup = tmp.path().join(".xurl.migrating.bak");
 
         let assert = common::xr_with_store(&in_directory)
