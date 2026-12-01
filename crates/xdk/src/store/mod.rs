@@ -649,7 +649,9 @@ impl TokenStore {
     /// Returns the active app; creates "default" if none exist.
     pub(crate) fn active_app_or_create(&mut self) -> &mut App {
         if !self.apps.contains_key(&self.default_app) {
-            self.apps.insert("default".to_string(), App::new());
+            self.apps
+                .entry("default".to_string())
+                .or_insert_with(App::new);
             if self.default_app.is_empty() {
                 self.default_app = "default".to_string();
             }
