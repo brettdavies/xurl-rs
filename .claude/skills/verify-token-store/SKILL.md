@@ -33,19 +33,20 @@ From the repository root:
 
 ```bash
 git diff --stat a091ab1cf8fc242be58038bf42718a6cd0f79835 -- \
-  crates/xdk/src/auth/oauth2.rs crates/xdk/src/auth/pending.rs crates/xdk/src/auth/credentials.rs \
-  crates/xdk/src/auth/mod.rs crates/xdk/src/store/mod.rs crates/xdk/src/store/tokens.rs \
-  crates/xdk/src/store/hook.rs crates/xdk/src/store/lock.rs crates/xdk/src/store/layout.rs \
-  crates/xdk/src/store/atomic.rs crates/xdk/src/store/snapshot.rs crates/xurl-cli/src/cli/runner.rs \
+  crates/xdk/src/auth crates/xdk/src/store crates/xurl-cli/src/cli/runner.rs \
   crates/xurl-cli/src/cli/hints.rs crates/xurl-cli/src/cli/commands/auth/signin.rs
 ```
 
 The diff reads the working tree, so uncommitted changes count.
 
-- **No output:** report all three models as `in sync, no covered file changed since a091ab1` and stop.
+- **No output, exit status 0:** report all three models as `in sync, no covered file changed since a091ab1` and stop.
+  The command reads product code only, so after an edit to a spec or config here, run sections 5 and 7 for that model
+  whatever it prints.
+- **A git error,** as in a clone without that commit: `blocked`.
 - **Output:** read each changed hunk, name the function it changes, and find that function in the coverage record. Every
   model and action naming it needs checking. A function that moved, split, or was renamed is still covered. So is new
-  code that writes, reads, locks, or moves the store or the pending flow, or picks a sign-in step: add it to the record.
+  code that writes, reads, locks, or moves the store or the pending flow, or picks a sign-in step: add it to the record,
+  and its file to this command when no listed path holds it.
 
 **Rerunning an unchanged spec proves nothing about the change.** A spec describes the code it was written from, so it
 passes whatever the code does now. Compare each changed function with its actions first. Where the code changed shape (a
@@ -61,46 +62,48 @@ only in the specs' action comments.
 
 ### store-writers
 
-| Code                                                                                             | Actions                         |
-| ------------------------------------------------------------------------------------------------ | ------------------------------- |
-| `auth/oauth2.rs`: `refresh_oauth2_token`                                                         | `P1` to `P7`                    |
-| `auth/oauth2.rs`: `refresh_grant`                                                                | `P4*`, `H1FindsExpired`         |
-| `auth/oauth2.rs`: `stored_oauth2_user`; `store/tokens.rs`: `first_oauth2_user_for_app`           | `P3Rereads`                     |
-| `auth/oauth2.rs`: `exchange_code_for_token`; `store/tokens.rs`: `put_answered_oauth2_token`      | `Q1SignsIn`                     |
-| `auth/credentials.rs`: `refresh_oauth2`                                                          | `H1FindsExpired`, `H2HookSaves` |
-| `store/hook.rs`: `on_token_rotated`, `on_token_refreshed`, `hook_app`, `refresh_target_user`     | `H2HookSaves`                   |
-| `store/tokens.rs`: `put_refreshed_oauth2_token`, `write_oauth2_token`, `MintedFrom::destination` | `P5`, `P7`, `H2`                |
-| `store/mod.rs`: `update`, `update_at`, `refuse_if_app_missing`, `active_app_or_create`           | `P5`, `P7`, `H2`                |
-| `store/mod.rs`: `refuse_unless_writable`, `refuse_if_load_failed`                                | `P2`, `P3`, `E1`                |
-| `store/mod.rs`: `load_backing_file`                                                              | `P3`, `Q4DeletesFile`           |
-| `store/tokens.rs`: `clear_oauth2_token_for_app`, `clear_all_for_app`                             | `Q2Clears`, `Q4ClearsApp`       |
-| `store/mod.rs`: `remove_app`, `set_default_user`, `set_default_app`                              | `Q3`, `Q6`, `Q7`                |
-| `store/lock.rs`: `RefreshLock`                                                                   | `P2`, `RefreshLockHolds`        |
+| Code                                                                                                                                              | Actions                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `auth/oauth2.rs`: `refresh_oauth2_token`                                                                                                          | `P1` to `P7`                         |
+| `auth/oauth2.rs`: `refresh_grant`                                                                                                                 | `P4*`, `H1FindsExpired`              |
+| `auth/token_endpoint.rs`: `post`, `answer`                                                                                                        | `P4*`, `H1FindsExpired`, `Q1SignsIn` |
+| `auth/oauth2.rs`: `stored_oauth2_user`; `store/tokens.rs`: `first_oauth2_user_for_app`                                                            | `P3Rereads`                          |
+| `auth/oauth2.rs`: `exchange_code_for_token`; `store/tokens.rs`: `put_answered_oauth2_token`                                                       | `Q1SignsIn`                          |
+| `auth/credentials.rs`: `refresh_oauth2`                                                                                                           | `H1FindsExpired`, `H2HookSaves`      |
+| `store/hook.rs`: `on_token_rotated`, `on_token_refreshed`, `hook_app`, `refresh_target_user`                                                      | `H2HookSaves`                        |
+| `store/tokens.rs`: `put_refreshed_oauth2_token`, `write_oauth2_token`, `MintedFrom::destination`; `store/account_names.rs`: `share_account_names` | `P5`, `P7`, `H2`                     |
+| `store/mod.rs`: `update`, `update_at`, `refuse_if_app_missing`, `active_app_or_create`                                                            | `P5`, `P7`, `H2`                     |
+| `store/mod.rs`: `refuse_unless_writable`, `refuse_if_load_failed`                                                                                 | `P2`, `P3`, `E1`                     |
+| `store/mod.rs`: `load_backing_file`                                                                                                               | `P3`, `Q4DeletesFile`                |
+| `store/tokens.rs`: `clear_oauth2_token_for_app`, `clear_all_for_app`                                                                              | `Q2Clears`, `Q4ClearsApp`            |
+| `store/mod.rs`: `remove_app`, `set_default_user`, `set_default_app`                                                                               | `Q3`, `Q6`, `Q7`                     |
+| `store/lock.rs`: `RefreshLock`                                                                                                                    | `P2`, `RefreshLockHolds`             |
 
-| Rule                    | Holds when                                                                                          | Code it rests on                                                                                          |
-| ----------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `SingleSpend`           | No refresh token goes out in two grants, apart from one whose new pair never reached the store (A1) | `refresh_oauth2_token`, `RefreshLock`, `exchange_code_for_token`, `refresh_oauth2`                        |
-| `LandsWhereRead`        | A rotated pair and a `/2/users/me` answer land only on the login they came from                     | `refresh_oauth2_token`, `put_refreshed_oauth2_token`, `MintedFrom::destination`, `on_token_rotated`       |
-| `PeerWriteStands`       | What another process signed in, cleared, removed, or emptied during a grant stays                   | `update`, `update_at`, `write_oauth2_token`, `MintedFrom::destination`, `remove_app`, `clear_all_for_app` |
-| `NoGrantWithoutKeep`    | No grant goes out while the store cannot keep the pair                                              | `refresh_oauth2_token`, `refuse_unless_writable`, `refresh_oauth2`                                        |
-| `RotatedPairSavedFirst` | No other request goes out between X's answer and the save                                           | `refresh_oauth2_token`                                                                                    |
-| `LiveAfterRefresh`      | A refresh that returns success leaves a refresh token X accepts, for that login                     | `refresh_oauth2_token`, `put_refreshed_oauth2_token`, `on_token_rotated`                                  |
+| Rule                    | Holds when                                                                                          | Code it rests on                                                                                           |
+| ----------------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `SingleSpend`           | No refresh token goes out in two grants, apart from one whose new pair never reached the store (A1) | `refresh_oauth2_token`, `RefreshLock`, `exchange_code_for_token`, `refresh_oauth2`, `token_endpoint::post` |
+| `LandsWhereRead`        | A rotated pair and a `/2/users/me` answer land only on the login they came from                     | `refresh_oauth2_token`, `put_refreshed_oauth2_token`, `MintedFrom::destination`, `on_token_rotated`        |
+| `PeerWriteStands`       | What another process signed in, cleared, removed, or emptied during a grant stays                   | `update`, `update_at`, `write_oauth2_token`, `MintedFrom::destination`, `remove_app`, `clear_all_for_app`  |
+| `NoGrantWithoutKeep`    | No grant goes out while the store cannot keep the pair                                              | `refresh_oauth2_token`, `refuse_unless_writable`, `refresh_oauth2`                                         |
+| `RotatedPairSavedFirst` | No other request goes out between X's answer and the save                                           | `refresh_oauth2_token`                                                                                     |
+| `LiveAfterRefresh`      | A refresh that returns success leaves a refresh token X accepts, for that login                     | `refresh_oauth2_token`, `put_refreshed_oauth2_token`, `on_token_rotated`                                   |
 
 ### layout-move
 
-| Code                                                                              | Actions                                     |
-| --------------------------------------------------------------------------------- | ------------------------------------------- |
-| `cli/runner.rs`: the `adopt_directory_layout` call                                | When `M` runs                               |
-| `store/layout.rs`: `adopt_directory_layout`                                       | `M1`, `MTakes`, `M9` to `M11`               |
-| `store/layout.rs`: `finish_interrupted_move`                                      | `MChecksStranded`, `M3`, `M4MakesDir`, `M5` |
-| `store/layout.rs`: `move_into_directory`                                          | `StartsMove`, `M6` to `M9`                  |
-| `store/layout.rs`: `keep_as_backup`, `move_sidecars`, `remove_lock_files`         | `M3`, `M5`, `M6`, `M10`                     |
-| `store/layout.rs`: `create_store_dir`, `ensure_store_dir`                         | `M4`, `M7`, `W2`, `RefreshStarts`           |
-| `store/layout.rs`: `locate_store`, `path_to_open`, `moved_to`                     | `Locates`, `MovedFrom`                      |
-| `store/mod.rs`: `update`, `load_backing_file`, `refuse_if_load_failed`            | `W2`, `W3`, `RefreshSaves`                  |
-| `store/lock.rs`: `StoreLock`, `RefreshLock`                                       | `MTakes`, `W3Reads`, `RefreshRereads`       |
-| `store/atomic.rs`: `write_atomically`                                             | `W3Saves`                                   |
-| `auth/oauth2.rs`: `refresh_oauth2_token`; `store/tokens.rs`: `write_oauth2_token` | `RefreshStarts` to `RefreshSaves`           |
+| Code                                                                              | Actions                                      |
+| --------------------------------------------------------------------------------- | -------------------------------------------- |
+| `cli/runner.rs`: the `adopt_directory_layout` call                                | When `M` runs                                |
+| `store/layout.rs`: `adopt_directory_layout`                                       | `M1`, `MTakes`, `M9` to `M11`                |
+| `store/layout.rs`: `finish_interrupted_move`                                      | `MChecksStranded`, `M3`, `M4MakesDir`, `M5`  |
+| `store/layout.rs`: `move_into_directory`                                          | `StartsMove`, `M6` to `M9`                   |
+| `store/layout.rs`: `keep_as_backup`, `move_sidecars`, `remove_lock_files`         | `M3`, `M5`, `M6`, `M10`                      |
+| `store/layout.rs`: `create_store_dir`, `ensure_store_dir`                         | `M4`, `M7`, `W2`, `RefreshStarts`            |
+| `store/layout.rs`: `locate_store`, `path_to_open`, `moved_to`                     | `Locates`, `MovedFrom`                       |
+| `store/mod.rs`: `update`, `load_backing_file`, `refuse_if_load_failed`            | `W2`, `W3`, `RefreshSaves`                   |
+| `store/lock.rs`: `StoreLock`, `RefreshLock`                                       | `MTakes`, `W3Reads`, `RefreshRereads`        |
+| `store/atomic.rs`: `write_atomically`                                             | `W3Saves`                                    |
+| `auth/oauth2.rs`: `refresh_oauth2_token`; `store/tokens.rs`: `write_oauth2_token` | `RefreshStarts` to `RefreshSaves`            |
+| `auth/oauth2.rs`: `refresh_grant`; `auth/token_endpoint.rs`: `post`, `answer`     | `GrantAnswered`, `GrantLost`, `GrantRefused` |
 
 | Rule                 | Holds when                                                                                | Code it rests on                                                           |
 | -------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
@@ -114,22 +117,23 @@ only in the specs' action comments.
 
 ### headless-sign-in
 
-| Code                                                                                                     | Actions                                   |
-| -------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| `cli/runner.rs`: `adopt_directory_layout`; `auth/mod.rs`: `client_app`                                   | `S1Locates`, `S2Locates`                  |
-| `cli/commands/auth/signin.rs`: the headless steps and their pending path                                 | `S1*`, `S2*`                              |
-| `auth/oauth2.rs`: `run_remote_step1`, `check_remote_step1`, `refuse_unless_store_keeps`                  | `S1Checks`, `S1Saves`                     |
-| `auth/pending.rs`: `save`                                                                                | `S1Saves`                                 |
-| `auth/pending.rs`: `load`                                                                                | `S2Loads`, `S2DeletesExpired`             |
-| `auth/oauth2.rs`: `run_remote_step2`, `check_flow`, `redirect_code`                                      | `S2Checks`                                |
-| `auth/oauth2.rs`: `exchange_code_for_token`                                                              | `S2Sends` to `S2Deletes`                  |
-| `store/tokens.rs`: `put_oauth2_token`, `put_answered_oauth2_token`                                       | `S2Saves`                                 |
-| `store/mod.rs`: `promote_to_default_if_first_credentialed`, `default_app_is_uninitialized`               | `S2Promotes`                              |
-| `auth/pending.rs`: `delete`                                                                              | `S2Deletes`                               |
-| `store/layout.rs`: the move, `carry_pending`, `locate_store`, `moved_to`                                 | `M*`, `XrCarriesLeftover`, `FreshPending` |
-| `store/mod.rs`: `refuse_unless_writable`, `refuse_if_load_failed`                                        | `Keeps`                                   |
-| `cli/hints.rs`: `sign_in_again_hint`, `redirect_url_again_hint`, `pending_app_hint`; `store/snapshot.rs` | The `hint` an `S2` refusal sets           |
-| `cli/runner.rs`: the order hints are tried in                                                            | The same                                  |
+| Code                                                                                                                                                         | Actions                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- |
+| `cli/runner.rs`: `adopt_directory_layout`; `auth/mod.rs`: `client_app`                                                                                       | `S1Locates`, `S2Locates`                  |
+| `cli/commands/auth/signin.rs`: the headless steps and their pending path                                                                                     | `S1*`, `S2*`                              |
+| `auth/oauth2.rs`: `run_remote_step1`, `check_remote_step1`, `refuse_unless_store_keeps`                                                                      | `S1Checks`, `S1Saves`                     |
+| `auth/pending.rs`: `save`; `store/layout.rs`: `ensure_store_dir`; `store/atomic.rs`: `write_atomically`                                                      | `S1Saves`                                 |
+| `auth/pending.rs`: `load`                                                                                                                                    | `S2Loads`, `S2DeletesExpired`             |
+| `auth/oauth2.rs`: `run_remote_step2`, `check_flow`, `redirect_code`                                                                                          | `S2Checks`                                |
+| `auth/oauth2.rs`: `exchange_code_for_token`                                                                                                                  | `S2Sends` to `S2Deletes`                  |
+| `auth/token_endpoint.rs`: `post`, `answer`                                                                                                                   | `S2Sends`                                 |
+| `store/tokens.rs`: `put_oauth2_token`, `put_answered_oauth2_token`; `store/account_names.rs`: `share_account_names`                                          | `S2Saves`                                 |
+| `store/mod.rs`: `promote_to_default_if_first_credentialed`, `default_app_is_uninitialized`, `default_lacks_credentials`; `store/types.rs`: `App::has_tokens` | `S2Promotes`                              |
+| `auth/pending.rs`: `delete`                                                                                                                                  | `S2Deletes`                               |
+| `store/layout.rs`: the move, `carry_pending`, `locate_store`, `moved_to`                                                                                     | `M*`, `XrCarriesLeftover`, `FreshPending` |
+| `store/mod.rs`: `refuse_unless_writable`, `refuse_if_load_failed`                                                                                            | `Keeps`                                   |
+| `cli/hints.rs`: `sign_in_again_hint`, `redirect_url_again_hint`, `pending_app_hint`; `store/snapshot.rs`                                                     | The `hint` an `S2` refusal sets           |
+| `cli/runner.rs`: the order hints are tried in                                                                                                                | The same                                  |
 
 | Rule                 | Holds when                                                                     | Code it rests on                                                                 |
 | -------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
@@ -165,22 +169,24 @@ sign-in with no `--app` on a store with no default app; `CLIENT_ID` overriding a
 earlier as a writer. Bounds: two registered apps, two logins and the unnamed one, and at most two peer writes
 (`store-writers`); three runs of the move, two writes, and one write by an outside client (`layout-move`); two runs of
 each step, one crash, and one failed `mkdir` (`headless-sign-in`). The finish of an interrupted move never fails to make
-its directory.
+its directory. A verdict is per rule, so a second way to break a rule that a config already records as broken goes
+unseen. Under the code's guards no `layout-move` run reaches the move's first rename with a stranded file, so dropping
+`keep_as_backup` there breaks no rule: judge a change to it by reading it. `StrandedKept` is seen failing on
+`variant-noMoveLock`, and `RefusalRestarts` on `variant-noClientCheck`.
 
 ## 4. Prerequisites
 
 Each failure here makes the outcome `blocked` for every model.
 
 1. Java 11 or later: `java -version`.
-2. The pinned TLC, `tla2tools.jar` v1.7.4, in a cache folder outside the repository. A mismatched checksum: delete the
-   file and fetch it once more.
+2. The pinned TLC, `tla2tools.jar` v1.7.4, in a cache folder outside the repository. Section 5's command checks its
+   sha256 before any run and stops on a mismatch: delete the file and fetch it once more.
 
    ```bash
    cache="${XDG_CACHE_HOME:-$HOME/.cache}/verify-token-store"
    mkdir -p "$cache"
    test -f "$cache/tla2tools.jar" || curl -fsSL -o "$cache/tla2tools.jar" \
      https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
-   echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  $cache/tla2tools.jar" | sha256sum -c
    ```
 
 3. pstack, for `/statechart`. Claude Code reads a pstack skill by file, as pstack's `docs/harness/claude-code.md` maps
@@ -197,6 +203,7 @@ bash <<'SH'
 export JAR="${XDG_CACHE_HOME:-$HOME/.cache}/verify-token-store/tla2tools.jar"
 export SKILL="$(git rev-parse --show-toplevel)/.claude/skills/verify-token-store"
 export OUT="$(mktemp -d)"
+echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  $JAR" | sha256sum -c --quiet || exit 2
 check_one() {
   src="$SKILL/$1/cfg/$2.cfg" dir="$OUT/$1/$2/$3"
   mkdir -p "$dir" && cp "$SKILL/$1"/*.tla "$dir/" || return
@@ -215,7 +222,8 @@ for model in ${@:-store-writers layout-move headless-sign-in}; do
   for src in "$SKILL/$model"/cfg/*.cfg; do
     cfg=$(basename "$src" .cfg)
     rules=$(sed '1,/^INVARIANTS/d' "$src" | tr -d ' ')
-    for named in $(sed -n 's/^\\\* breaks: \([A-Za-z]*\) .*/\1/p' "$src"); do
+    [ -n "$rules" ] || { echo "$src lists no rule under INVARIANTS" >&2; exit 2; }
+    for named in $(sed -n 's/^\\\* breaks: \([A-Za-z0-9_]*\) .*/\1/p' "$src"); do
       grep -qx "$named" <<<"$rules" || { echo "$src records a break of $named and does not check it" >&2; exit 2; }
     done
     for rule in $rules; do echo "$model $cfg $rule"; done
@@ -256,15 +264,16 @@ TLC it runs (its scripts name the setting for a jar).
   fix it and say what was wrong. Every step happening means a bug: name the commit, tell the steps in the code's words
   and the harm, and keep the repro out of the product tree. A step that needs a pause the code gives no way to make is
   unconfirmed: `blocked`.
-- **A rule holds that its config says breaks.** Confirm that a change to the code closed that path, then remove the
-  `breaks:` line and its row in section 3.
+- **A rule holds that its config says breaks.** On a code config, confirm that a change to the code closed that path,
+  then remove the `breaks:` line and its row in section 3. On a `variant-*.cfg` the line stays: the spec no longer lets
+  that rule fail, so fix the spec until it does, or report `blocked`.
 - **After any spec or config edit**, rerun that model's variants. Each must still break its rule: a check that cannot
   fail proves nothing. A new safeguard in the code gets its own variant.
 - **An `exit-N` verdict** is TLC or Java failing (`exit-150`: the spec does not parse; `exit-11`: a state with no step,
   so the spec lacks an end action; `exit-124`: the run timed out): `blocked`, with that output as the trace.
 
-Move the sync commit, here and in the command in section 1, only after all three specs describe the code at the new
-commit and their line pins match it.
+Move the sync commit everywhere this file names it, with section 5's run count and time, only after all three specs
+describe the code at the new commit and their line pins match it.
 
 ## 8. Result
 

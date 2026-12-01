@@ -24,6 +24,7 @@ const labels = {
   MCarries: "it carries ~/.xurl.pending across",
   MReleases: "it releases its locks",
   MCrash: "the moving xr call dies",
+  XrCarriesLeftover: "an xr call carries a leftover pending file",
   S1Locates: "step 1 locates the store",
   S1Checks: "step 1 checks the store keeps tokens",
   S1Saves: "step 1 saves the flow beside the store",
