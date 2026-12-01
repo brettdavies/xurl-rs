@@ -1781,7 +1781,7 @@ approved contracts, recorded with their evidence.
 
 None. No X-entry touches scope, a public surface, a name, a breaking change, or a version: the guard codes and binary
 names come from the CI plan's approved CI-U6 and KTD14, and every change here is a message, a scan list, a doc
-paragraph, or a measurement rule. X2 and X7 are code calls for xurl-plan-prime to confirm or overrule.
+paragraph, or a measurement rule. X2 and X7 are code calls, and xurl-plan-prime confirmed both.
 
 ### NOT in scope
 
@@ -1864,7 +1864,7 @@ DX IMPLEMENTATION CHECKLIST
 - Step 0: product type, persona, clock, target, vehicle, and mode answered under the brief (X0)
 - Passes: 8 of 8 run; findings in Passes 2, 3, 4, and 8; Passes 1, 5, 6, and 7 found nothing beyond residuals
 - Findings: 7 (X1 to X7), all applied to the plan text
-- Unresolved decisions: 0 for Brett; X2 and X7 for xurl-plan-prime to confirm
+- Unresolved decisions: 0 for Brett; X2 and X7 confirmed by xurl-plan-prime
 - Outside voice: skipped (caller instruction)
 - Not persisted: the gstack review log and the task JSONL (edit-only-this-file brief)
 
@@ -2023,6 +2023,8 @@ None.
   verdict reading also records the cache entries it finds missing, as xurl-plan-prime asked.
 - 2026-11-27: xurl-plan-prime settles both deferred items: B2 under the documented policy on the CLI crate's library
   target, and the names as code calls it decided. Neither goes to Brett. The plan holds no open decision.
+- 2026-12-01: xurl-plan-prime's confirmation of X2 and X7, sent by message, is recorded in § "Developer Experience
+  Review", its completion summary, and § "GSTACK REVIEW REPORT".
 
 ## GSTACK REVIEW REPORT
 
@@ -2043,6 +2045,6 @@ None.
 **UNRESOLVED DECISIONS:**
 
 - None for Brett from either review.
-- X2 and X7 are code calls sent to xurl-plan-prime to confirm or overrule. The plan text carries them until then.
+- X2 and X7 are code calls, and xurl-plan-prime confirmed both.
 - B1 to B5 are settled (§ "Engineering Review", the disposition): B2 from AGENTS.md, B3 and B4 under "Not in R", and B1
   and B5 kept by xurl-plan-prime's decision.
