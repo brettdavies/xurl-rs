@@ -2043,6 +2043,8 @@ None.
   Review", its completion summary, and § "GSTACK REVIEW REPORT".
 - 2026-12-01: 45944823191 is named as #645's green PR run into `dev`, not the latest green PR run, as the CI speed
   plan's doc review of its close found for the same sentence there.
+- 2026-12-01: U1 (#652) `/compound-engineering:ce-code-review` round 1 and `/cso` round 1 started on `b5b3123`, each as
+  its own Opus process on a clone of that head.
 
 ## GSTACK REVIEW REPORT
 
