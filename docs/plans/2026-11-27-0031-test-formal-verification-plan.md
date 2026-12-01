@@ -1312,3 +1312,5 @@ and not built.
   the call's wait in the doc of `adopt_directory_layout`; and U4's Q-L4 control line matched to the controls built.
   `/cso`: approve, five P3s, all applied: two are the code review's, and the others are a link at `~/.xurl.migrating`
   that hung the move, a failed aside lock the move went past, and a test of the aside's lock files going.
+- 2026-12-01: #666, model 3's pending sign-in a crashed move left behind (F2, `FlowSurvivesMove`):
+  `/compound-engineering:ce-code-review` and `/cso` started, one round each, as their own Opus processes, on `da712b9`.
