@@ -2045,6 +2045,12 @@ None.
   plan's doc review of its close found for the same sentence there.
 - 2026-12-01: U1 (#652) `/compound-engineering:ce-code-review` round 1 and `/cso` round 1 started on `b5b3123`, each as
   its own Opus process on a clone of that head.
+- 2026-12-01: both U1 reviews ended on `b5b3123` (`claude-opus-5-5` only), with no P0 and no P1. `ce-code-review` (29
+  turns, about 3 minutes) says ready to merge, with one P3 left out: it asks the real-run walk test to assert an empty
+  skill home, and git leaves `.claude/skills/` there. `/cso --diff` (23 turns, about 3 minutes) finds no supported
+  finding, and names a gap outside U1: `GIT_HARDEN_ENV_REMOVE` in `skill_install/git.rs` leaves `GIT_ALLOW_PROTOCOL`,
+  `GIT_CONFIG_COUNT`, `GIT_CONFIG_PARAMETERS`, and `GIT_TEMPLATE_DIR` set, which xurl-rs-prime takes to Brett as its own
+  change.
 
 ## GSTACK REVIEW REPORT
 
