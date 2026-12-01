@@ -1064,6 +1064,29 @@ Under `strace -f --seccomp-bpf -e trace=execve` over the same command, 15 `git` 
 `git ... clone --depth 1 file://<tmp>/no-skill-repo`, no `git-remote` or `ssh` helper starts, and no traced command
 names `github.com`.
 
+### U2: one integration-test binary per crate
+
+`cargo test --workspace --no-run --timings` after `cargo clean -p xurl-rs -p xdk-rs -p xdk-consumer-check`, with every
+dependency already built, on `d2ad0dc` (head) and `6543a24` (base), alternating under the shared measurement lock, local
+default build settings:
+
+| Run | Side | Wall    | User CPU | System CPU | Load at start | Other cargo and rustc at start, end |
+| --- | ---- | ------- | -------- | ---------- | ------------- | ----------------------------------- |
+| 1   | base | 99.8 s  | 596 s    | 150 s      | 48.32         | 0, 0                                |
+| 2   | head | 91.6 s  | 159 s    | 25 s       | 48.37         | 0, 1                                |
+| 3   | head | 88.1 s  | 161 s    | 25 s       | 73.56         | 1, 18                               |
+| 4   | base | 152.7 s | 612 s    | 160 s      | 55.77         | 1, 2                                |
+
+The compile phase takes 73% less user CPU and 84% less system CPU. The wall time moves with load: 99.8 and 152.7 s at
+base against 91.6 and 88.1 s at head.
+
+`cargo nextest list --workspace` at the move matches the base one for one once each file maps to its module (2990 and
+2990 tests, none missing and none extra). At head the 30 added tests are all in `test_layout_guard` and
+`test_invocation_guard`.
+
+A plain `cargo test --workspace` on `d2ad0dc` passes 3043 tests, doc tests included, with 2 ignored.
+`scripts/release/preflight.sh canon-drift` passes: the 19 copies it compares match agent-skills `main` at `4cf047d`.
+
 ## Engineering Review
 
 `/plan-eng-review` round 1, on Opus, over this plan at `d7a04d3`. `origin/dev` is the same commit, and its code equals
