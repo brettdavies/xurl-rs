@@ -15,18 +15,18 @@ status: completed
 
 ## Status
 
-The plan is completed. Its goal, a green PR verdict in under 2 minutes with the hook included (KD5), is not met: the
-latest green PR run, 45944823191 on #645, takes 297 s from start to finish, and its slowest job, `ci / Tests (1/4)`,
-takes 251 s. The refactor plan reads the verdict twice more against the same goal:
+The plan is completed. Its goal, a green PR verdict in under 2 minutes with the hook included (KD5), is not met: #645's
+green PR run into `dev` on 2026-11-27, 45944823191, takes 297 s from start to finish, and its slowest job, `ci / Tests
+(1/4)`, takes 251 s. The refactor plan reads the verdict twice more against the same goal:
 `docs/plans/2026-11-27-0026-refactor-file-splits-and-test-layout-plan.md`.
 
 | Unit                                               | State       | Evidence                                                                                                                                                   |
 | -------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Shared-workflow inputs (merge order 1)             | Done        | `ci.yml:145` passes `warm_cache: true`; `brettdavies/.github#105` sets line tables in the reusable                                                         |
 | U1. Warm caches from push runs                     | Done        | #501, #509 (PR caches deleted on close), #551, #553                                                                                                        |
-| U2. Audit the tests first                          | Done        | 21 removals in three batches, merged as #482, #484, and #485; #486 cuts the hard-stop test from 42.9 s to 0.5 s                                            |
+| U2. Audit the tests first                          | Done        | three batches: #482 (15 test removals), #484 (6), #485 (two tests moved onto the shipped import); #486 cuts the hard-stop test from 42.9 s to 0.5 s        |
 | U3. nextest                                        | Done        | #519; `Tests` runs as four `--partition hash:k/4` jobs, the count #627 sets                                                                                |
-| U4. Shorten the real waits                         | Partly done | #486, the concurrent guard walks (#505, #506, and #516, which carries the hang fix), #507, #631, #633; step 1 is dropped                                   |
+| U4. Shorten the real waits                         | Partly done | #486, the concurrent guard walks (#505, #506, and #516, which carries the hang fix), #507 (undone by #579), #631, #633; step 1 is dropped                  |
 | U5. Lighter debug info                             | Partly done | line tables (#431, `brettdavies/.github#105`), #641's opt-level list for ten dependency crates, and `opt-level = 3` for all dropped (#632); the rest moves |
 | U6. Merged test layout                             | Moved       | the refactor plan's U2                                                                                                                                     |
 | U7, U8, U9, U10                                    | Dropped     | below                                                                                                                                                      |
@@ -56,9 +56,9 @@ takes 251 s. The refactor plan reads the verdict twice more against the same goa
   binaries that hold 68% of CI test time in the spike's baseline.
 - **U7, U8, U9, and U10**, the job table, the classifier, the tiers, the slow tier's own jobs, and their docs. The PR
   verdict waits on `Tests`, 251 s, and the next slowest jobs, about 100 s, run beside it. Tiers would cut the job count
-  from 30 to about 11 and the runner minutes, but not the verdict, until `Tests` falls below about 100 s. The spike
+  from 30 to at most 13 and the runner minutes, but not the verdict, until `Tests` falls below about 100 s. The spike
   projects about 140 s after the merged layout and lever 2. The tiers would cost a classifier, a job table, a guard,
-  renamed required checks, and a canon template change for U10. Dropping them costs about 19 extra jobs per PR, on free
+  renamed required checks, and a canon template change for U10. Dropping them costs about 17 extra jobs per PR, on free
   runners. The agent-skills completions template (merge order 11) goes with U10.
 - **Lever 5**, seeding the store test in one update: −35% on a test that leaves the critical path once lever 1 is in.
   The test-cutting work can take it if `store_tests` is reworked anyway.
@@ -112,8 +112,8 @@ would stay cold, and a PR that changes `Cargo.lock` would get no cache of its ow
 ### Summary
 
 A push to a PR into `dev` runs a fast tier: format, clippy, nextest in parallel jobs, the guards, and whatever lint the
-change's paths call for, 10 jobs at most with one `Tests` job (13 with its four partitions). The slow checks (release build
-and size ceiling, Windows, Go parity, MSRV, the library's feature matrix, semver, packaging, the consumer check,
+change's paths call for, 10 jobs at most with one `Tests` job (13 with its four partitions). The slow checks (release
+build and size ceiling, Windows, Go parity, MSRV, the library's feature matrix, semver, packaging, the consumer check,
 completions) run after each merge to `dev` and gate the release PR into `main`. One job table says why each job exists
 and which paths trigger it; CI, the pre-push hook, and a `--jobs` preview all read it. Push runs keep dependency caches
 warm, and the tests build and run faster after an audit.
@@ -299,10 +299,11 @@ caught nothing (Appendix).
 - KTD3. **PR runs keep saving their caches.** `Swatinem/rust-cache` saves nothing after restoring an exact match (the
   warm run in the Appendix logged `Cache up-to-date.`), so a PR whose lockfile and toolchain match `dev` writes no
   entry. Only a PR that changes them saves its own set, and #408's `cache-on-failure` keeps that useful. One full set of
-  this repo's caches is about 4.3 GiB (Appendix), so the `dev` and `main` warm sets hold about 8.7 GiB of the 10 GB
-  budget, and a PR that saves its own set evicts the least recently used entries, likely `main`'s. The check after the
-  first lockfile PR closed on the 2026-11-27 reading in § Status: `dev`'s warm set survived, the eviction pressure comes
-  from stacked PRs saving full sets, and PR runs keep saving (Brett).
+  this repo's caches was about 4.3 GiB before #551 moved CI's Linux jobs to one shared entry (Appendix); the 2026-11-27
+  reading in § Status held 2.14 GiB for `dev`'s warm set and 3.51 GiB for `main`'s, of the 10 GB budget, and a PR that
+  saves its own set (about 1.45 GiB) evicts the least recently used entries, likely `main`'s. The check after the first
+  lockfile PR closed on the 2026-11-27 reading in § Status: `dev`'s warm set survived, the eviction pressure comes from
+  stacked PRs saving full sets, and PR runs keep saving (Brett).
 - KTD4. **cargo-nextest runs the tests, behind an opt-in reusable input.** It runs every test in its own process across
   all binaries at once, where `cargo test` runs binaries one at a time. It does not run doc tests, so the job adds
   `cargo test --doc` (R5). The CI profile in `.config/nextest.toml` sets `retries = 1` with `flaky-result = "fail"`
@@ -477,7 +478,7 @@ flowchart TB
 | Risk                                                                                                  | Decision                                                                                                                                                             |
 | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A warm run's cache key differs from a PR run's, so nothing restores                                   | Same job ids, inputs, and environment by construction (KTD2); U1's verification reads the PR test job's log for dependency compilation                               |
-| Warm entries push the repository past 10 GB and eviction thrashes                                     | The two warm sets hold about 8.7 GiB, and PR runs that match one save nothing; the 2026-11-27 reading kept `dev`'s set, and PR runs keep saving (KTD3)               |
+| Warm entries push the repository past 10 GB and eviction thrashes                                     | The two warm sets held 5.65 GiB on 2026-11-27, and PR runs that match one save nothing; that reading kept `dev`'s set, and PR runs keep saving (KTD3)                |
 | Push runs spend Actions minutes, the convention doc's main concern                                    | Accepted: the repository is public, so standard GitHub-hosted runners cost nothing; pushes to `dev` and `main` are a few a day                                       |
 | Running tests in parallel exposes tests that depend on each other or on a shared port or file         | A test that fails only some of the time is labeled flaky and still fails the run; each is fixed or put in a nextest test group, never retried into silence (KTD4)    |
 | A change class skips a job that the change can break                                                  | Unknown paths, workflows, and the classifier run everything (KD4); paths the library's source names are `lib` (KTD9); U7's fixture holds every rule                  |
@@ -568,8 +569,8 @@ Each xurl-rs PR targets `dev`, stacked on the one before it where it depends on 
 
 ### U2. Audit the test suites before changing how they run
 
-- **Status:** done. The audit proposed 21 removals in three batches, merged as #482, #484, and #485, and #486 cuts the
-  hard-stop test from 42.9 s to 0.5 s.
+- **Status:** done. The audit's three batches merged as #482 (15 test removals), #484 (6 test removals), and #485 (two
+  `.twurlrc` tests moved onto the shipped import), and #486 cuts the hard-stop test from 42.9 s to 0.5 s.
 - **Goal:** know which tests are duplicate, low-value, or slow, and what each costs, before parallelizing or subsetting
   them.
 - **Requirements:** R4; KD2, KTD5.
@@ -647,8 +648,9 @@ Each xurl-rs PR targets `dev`, stacked on the one before it where it depends on 
 ### U4. Shorten the real waits in the slowest tests
 
 - **Status:** partly done, and closed. Done: #486, the concurrent guard walks (#505, #506, and #516, which carries the
-  hang fix), #507, #631, and #633. Step 1, an overridable forward retry schedule, is dropped (§ Status). The unit's
-  verification, each of the four binaries finishing in a few seconds, is not measured.
+  hang fix), #507, #631, and #633. #579's canon re-vendor of `scripts/check-surface-bump.sh` undoes #507's one `jq` per
+  tree, which lever 2 carries (§ Status). Step 1, an overridable forward retry schedule, is dropped (§ Status). The
+  unit's verification, each of the four binaries finishing in a few seconds, is not measured.
 - **Goal:** `webhooks_forward_tests`, `dry_run_guard`, `surface_bump_tests`, and `webhooks_program_tests` stop spending
   their time waiting.
 - **Requirements:** R3, R4; KTD6.
@@ -817,8 +819,8 @@ Each xurl-rs PR targets `dev`, stacked on the one before it where it depends on 
 
 - **Status:** dropped, with U7 to U10 (§ Status).
 - **Goal:** a PR into `dev` runs only the PR-tier jobs its diff triggers (10 at most, 13 with the four test partitions,
-  2 for docs only), the slow tier runs after each merge and in full on the release PR, and both rulesets require the right
-  jobs, with no merge into `dev` left unchecked on the agent-native score (R18).
+  2 for docs only), the slow tier runs after each merge and in full on the release PR, and both rulesets require the
+  right jobs, with no merge into `dev` left unchecked on the agent-native score (R18).
 - **Requirements:** R6, R7, R8, R9, R11, R15, R18; KD1, KD6, KD8, KTD4, KTD10, KTD11, KTD16.
 - **Dependencies:** U7, U1 (the push trigger), U3 (the split PR-tier jobs), and U11 (`anc`'s version in
   `.github/tool-versions`).
@@ -1867,6 +1869,14 @@ Unresolved decisions: none.
 - 2026-12-01: `/compound-engineering:ce-doc-review mode:non-interactive` round 1 started, on the close in `3100a5c` (§
   Status, the unit statuses, and the claims it corrected), as its own Opus process on a clone of the commit that adds
   this line. The close had no review: each of plan R's reviews targeted plan R's file only.
+- 2026-12-01: `/compound-engineering:ce-doc-review` round 1 ended (`claude-opus-5-5` only, 375 s, 51 turns), a lite
+  review run inline: 1 P2 and 5 P3, and one FYI, each checked against `git log` and `gh`. Applied: #579's re-vendor
+  undid #507's one `jq` per tree (U4); 45944823191 is #645's run into `dev`, not the latest green PR run; #485 moved two
+  tests and removed none (U2); the dropped tiers would have cut the jobs to at most 13, for about 17 extra; KTD3 and its
+  risk row give the 2026-11-27 sizes in place of the estimate from before #551; and two long lines are rewrapped.
+  Recorded with no change: the FYI that § Status names no lever 3 (#642), and two items outside the close, the KTD3
+  reading's parts summing to 10.00 GiB against its 10.03 GiB total, and KTD4 against U3's Verification on whether
+  `Tests` runs `anc`.
 
 ## GSTACK REVIEW REPORT
 
