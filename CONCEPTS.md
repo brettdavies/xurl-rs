@@ -108,6 +108,18 @@ A missing or blank file is a fresh store with no apps; no placeholder app stands
 appears only when a sign-in or token save needs one. A file that exists but cannot be read or parsed also loads with no
 apps, and every write to it is refused, so a damaged store is reported rather than overwritten.
 
+### Layout move
+
+The one-time move of a single-file token store, a file at the path the store's directory takes (`~/.xurl`), into the
+directory layout (`~/.xurl/auth.yml`). The binary makes it on the first command that opens such a store and reports it
+in text output; a library constructor opens the store where it sits and moves nothing.
+
+The move is two renames under the single-file store's own locks, the file set aside at `<dir>.migrating` and then
+renamed into the new directory, so it waits for a write, a refresh, or a sign-in's code exchange through the old path.
+The next call finishes a move a crash stopped between the renames, and carries a headless sign-in's pending state to its
+new path, on a file system with hard links without replacing state saved there since. A write through the old path once
+the store has moved is refused, naming where the store now is.
+
 ### Spawn seam
 
 The single door through which the test suite runs the built binary. It strips every variable the binary reads from the
