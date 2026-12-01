@@ -41,6 +41,7 @@ fn compute_update_envelope(
 
 fn update_envelope(host: SkillHost, dry_run: bool, skill_env: &SkillEnv) -> InstallEnvelope {
     let (url, dest_template) = resolve_host(host);
+    let clone_url = skill_env.clone_url.as_deref().unwrap_or(url);
     let host_str = host_envelope_str(host);
 
     let dest = match skill_env.destination(host) {
@@ -52,7 +53,7 @@ fn update_envelope(host: SkillHost, dry_run: bool, skill_env: &SkillEnv) -> Inst
                 action: ACTION_UPDATE,
                 host: host_str,
                 install_dir: dest_template.to_string(),
-                command_preview: format_clone_command(url, dest_template),
+                command_preview: format_clone_command(clone_url, dest_template),
                 destination_status: DestinationStatus::Absent.as_envelope_str(),
                 status: refused_status(dry_run),
                 would_succeed: if dry_run { Some(false) } else { None },
@@ -73,7 +74,7 @@ fn update_envelope(host: SkillHost, dry_run: bool, skill_env: &SkillEnv) -> Inst
     let base = InstallEnvelope {
         action: ACTION_UPDATE,
         host: host_str,
-        command_preview: format_clone_command(url, &dest_display),
+        command_preview: format_clone_command(clone_url, &dest_display),
         install_dir: dest_display,
         destination_status: occupant.status().as_envelope_str(),
         status: STATUS_OK,
@@ -115,9 +116,9 @@ fn update_envelope(host: SkillHost, dry_run: bool, skill_env: &SkillEnv) -> Inst
     }
 
     let replaced = if occupant == Occupant::Bundle {
-        replace_with_clone(url, &dest)
+        replace_with_clone(clone_url, &dest)
     } else {
-        spawn_git_clone(&mut build_clone_command(url, &dest))
+        spawn_git_clone(&mut build_clone_command(clone_url, &dest))
     };
     match replaced.and_then(|()| remove_legacy_copy(legacy.as_deref())) {
         Ok(()) => base,
@@ -319,6 +320,35 @@ mod tests {
         assert_eq!(env.reason, Some("home-not-set"));
         assert_eq!(env.exit_code, Some(1));
         assert_eq!(env.would_succeed, Some(false));
+    }
+
+    #[test]
+    fn an_update_that_clones_elsewhere_still_reads_the_installed_bundle_as_xrs() {
+        let home = TempDir::new().expect("tempdir");
+        let host = first_host();
+        let (url, dest_template) = resolve_host(host);
+        let dest = expand_tilde_with(dest_template, home.path().to_str())
+            .expect("home is set in the test");
+        let git_dir = dest.join(".git");
+        std::fs::create_dir_all(&git_dir).expect("create the bundle");
+        std::fs::write(
+            git_dir.join("config"),
+            format!("[remote \"origin\"]\n\turl = {url}\n"),
+        )
+        .expect("write the bundle's origin");
+        let skill_env = SkillEnv {
+            clone_url: Some(format!(
+                "file://{}",
+                home.path().join("no-skill-repo").display()
+            )),
+            ..at(&home)
+        };
+
+        let env = compute_update_envelope(host, false, &skill_env, &plain());
+
+        assert_eq!(env.reason, Some("git-clone-failed"));
+        assert_eq!(env.exit_code, Some(128));
+        assert!(git_dir.join("config").exists(), "the bundle stays in place");
     }
 
     #[test]
