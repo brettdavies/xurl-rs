@@ -10,9 +10,9 @@ CONCEPTS.md	input
 crates/xdk/README.md	input
 crates/xurl-cli/CHANGELOG.md	input
 crates/xurl-cli/tests/fixtures/media/README.md	input
-RELEASES.md	inert
-RELEASES-PREFLIGHT.md	inert
-KNOWN_DIFFERENCES.md	inert
+RELEASES.md	input
+RELEASES-PREFLIGHT.md	input
+KNOWN_DIFFERENCES.md	input
 docs/plans/a-plan.md	inert
 docs/migrating/v3.0.0.md	inert
 Cargo.toml	input

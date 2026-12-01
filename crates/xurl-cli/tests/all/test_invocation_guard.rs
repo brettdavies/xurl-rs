@@ -20,13 +20,19 @@ const UNKNOWN: &str = "test-invocation/unknown-target";
 const THIS_FILE: &str = "crates/xurl-cli/tests/all/test_invocation_guard.rs";
 /// The binaries a module filter selects within.
 const MERGED: [&str; 2] = ["all", "isolated"];
-const DOCUMENTS: [&str; 6] = [
+/// Each document is spelled out so `scripts/cargo-inputs.sh` sees the read and
+/// runs these tests for a change to it; a file found by listing a directory
+/// would change without them.
+const DOCUMENTS: [&str; 9] = [
     ".config/nextest.toml",
     "AGENTS.md",
     "CONCEPTS.md",
     "CONTRIBUTING.md",
     "KNOWN_DIFFERENCES.md",
     "README.md",
+    "RELEASES-PREFLIGHT.md",
+    "RELEASES-RATIONALE.md",
+    "RELEASES.md",
 ];
 /// The flags of `cargo test` and `cargo nextest run` whose value is the next
 /// word, so that word is not read as a test-name filter.
@@ -273,13 +279,6 @@ fn problem(invocation: &Invocation, packages: &[Package]) -> Option<String> {
 /// The files that hand a reader or a job a command to run.
 fn scanned(root: &Path) -> Vec<PathBuf> {
     let mut files: BTreeSet<PathBuf> = DOCUMENTS.iter().map(|file| root.join(file)).collect();
-    for entry in std::fs::read_dir(root).expect("the root is readable") {
-        let path = entry.expect("dir entry").path();
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-        if name.starts_with("RELEASES") && name.ends_with(".md") {
-            files.insert(path);
-        }
-    }
     for dir in [".github/workflows", "scripts"] {
         if root.join(dir).is_dir() {
             files.extend(common::files_under(&root.join(dir)));
@@ -454,8 +453,8 @@ fn a_command_naming_nothing_fails(
 #[case::another_flag("AGENTS.md", "cargo test -- {FLAG}-threads=1\n")]
 #[case::another_tool("scripts/run.sh", "node {FLAG} suite\n")]
 #[case::a_variable("scripts/run.sh", "cargo test {FLAG} \"$target\"\n")]
-#[case::a_plan("docs/plans/a-plan.md", "cargo test {FLAG} golden_tests\n")]
-#[case::a_changelog("crates/xurl-cli/CHANGELOG.md", "cargo test {FLAG} golden_tests\n")]
+#[case::a_plan("docs/plans/seeded.md", "cargo test {FLAG} golden_tests\n")]
+#[case::a_changelog("crates/xurl-cli/CHANGES.md", "cargo test {FLAG} golden_tests\n")]
 fn a_command_within_the_rule_passes(#[case] file: &str, #[case] contents: &str) {
     let found = violations(seeded(file, &contents.replace("{FLAG}", FLAG)).path());
     assert!(found.is_empty(), "{found:#?}");
