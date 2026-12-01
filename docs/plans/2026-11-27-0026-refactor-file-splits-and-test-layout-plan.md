@@ -1120,6 +1120,44 @@ while a `dev` push run and another PR's run hold runners; in 46624403259 `Change
 `ci / Tests` jobs 277 to 301 s after. `gh cache list` shows all six warm entries on `dev` and on `main` after
 46621635549.
 
+### U3: dependency debug info
+
+Decision: dropped. The setting, `[profile.dev.package."*"] debug = false`, does not make the warm compile phase 5%
+shorter on CI or on the local runs that shared a load, so KTD12's first condition fails and `.cargo/config.toml` stays
+as it is.
+
+Local series, ABBA under the shared measurement lock on the 16-CPU Linux server, on `51ab4ca`: A is the merged layout, B
+adds the setting. Cold is `cargo nextest run --workspace --no-run` into an empty target directory; warm is the same
+command after touching `crates/xdk/src/lib.rs`. Load is the one-minute average at a run's start and end, and builders is
+the count of other cargo, rustc, and nextest processes at the same two points. Times are in seconds.
+
+| Run | Side | Cold wall | Cold CPU | Cold load  | Builders | Warm wall | Warm CPU | Warm load  | Builders | Target bytes  |
+| --- | ---- | --------- | -------- | ---------- | -------- | --------- | -------- | ---------- | -------- | ------------- |
+| 1   | A    | 86.96     | 351.43   | 33.9, 37.1 | 0, 2     | 22.54     | 37.40    | 37.1, 54.9 | 1, 1     | 6,724,569,628 |
+| 2   | B    | 75.59     | 303.25   | 54.5, 39.8 | 1, 3     | 7.14      | 25.07    | 39.8, 35.5 | 3, 3     | 4,908,947,010 |
+| 3   | B    | 57.11     | 285.90   | 35.5, 25.5 | 3, 0     | 6.91      | 24.51    | 25.5, 22.8 | 0, 0     | 4,908,946,995 |
+| 4   | A    | 57.20     | 321.97   | 22.8, 16.2 | 0, 0     | 6.98      | 31.71    | 16.2, 15.3 | 0, 0     | 6,724,569,565 |
+
+Means, B against A: warm CPU 28% lower, cold CPU 13% lower, target directory 27% smaller. Run 1's warm build took
+22.54 s while the load rose from 37 to 55, and the same side took 6.98 s in run 4, so that pair measures the load. Runs
+3 and 4, whose warm builds ran with no other builder, differ by 1% warm and 0.2% cold.
+
+CI, probe #662 on `2d7b450` (`a2fcb4b` plus the setting), run 46625731090. Each figure is a `Tests` partition's build
+time in seconds: its `Tests` step less the nextest run inside it.
+
+| Run                   | Side  | Cache restore                      | Crates compiled | 1/4 | 2/4 | 3/4 | 4/4 | Sum |
+| --------------------- | ----- | ---------------------------------- | --------------- | --- | --- | --- | --- | --- |
+| 46620428323           | base  | partial, from `main`'s entry       | 236             | 130 | 82  | 114 | 122 | 448 |
+| 46625731090 attempt 1 | probe | partial, from `dev`'s entry        | 238             | 125 | 75  | 94  | 69  | 363 |
+| 46621635549           | base  | full                               | 3               | 52  | 31  | 31  | 49  | 163 |
+| 46624403259           | base  | full                               | 3               | 48  | 54  | 44  | 46  | 192 |
+| 46625731090 attempt 2 | probe | full, the entry attempt 1 saved    | 3               | 36  | 51  | 51  | 49  | 187 |
+
+The base commit's own run is 46624403259, and the probe's warm sum is 2.6% under it. Against 46621635549 it is 15% over.
+The two warm base runs compile the same three crates and their partitions range from 31 to 54 s, so the probe's warm
+figures sit inside the spread between runners. Cold, the probe is faster on all four partitions, from a different
+restore entry than the base run's.
+
 ## Engineering Review
 
 `/plan-eng-review` round 1, on Opus, over this plan at `d7a04d3`. `origin/dev` is the same commit, and its code equals
