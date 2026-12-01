@@ -1303,3 +1303,6 @@ and not built.
   handle on the stranded path after a failed move put the file back, and the refresh replay asserting the token it
   keeps. The other P3, `xr`'s read-side wording for a moved store, is in `crates/xurl-cli/src/` and needs `moved_to`
   public, so it is out of scope. `/cso`: approve, two P3s, applied: the same doc, and `strip_suffix` in `moved_to`.
+- 2026-12-01: #661, model 2's refresh sent twice across the layout move and the move's missing locks on the aside path
+  (Q-L3, Q-L4): `/compound-engineering:ce-code-review` and `/cso` started, one round each, as their own Opus processes,
+  on `1600b08`.
