@@ -6,6 +6,8 @@
 //! Every target is a local mock or a local socket; nothing here reaches X.
 
 use std::net::SocketAddr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
@@ -200,6 +202,22 @@ async fn a_redirect_is_a_final_failure_that_follows_nowhere(#[case] status: u16)
     );
 }
 
+#[test]
+fn only_a_3xx_is_described_as_a_redirect() {
+    assert_eq!(
+        ForwardFailure::Status(503).to_string(),
+        "the target answered 503"
+    );
+    assert!(ForwardFailure::Status(302).to_string().contains("redirect"));
+}
+
+#[test]
+fn a_target_names_the_url_it_forwards_to() {
+    let target = UrlTarget::new("https://example.com/hook", &[] as &[&str]).expect("a valid URL");
+
+    assert_eq!(target.url(), "https://example.com/hook");
+}
+
 #[tokio::test]
 async fn a_204_is_delivered() {
     let server = MockServer::start().await;
@@ -257,7 +275,7 @@ async fn a_closed_port_is_retried_and_its_cause_never_names_the_url() {
     let Err(ForwardFailure::Connection(cause)) = &outcome.result else {
         panic!("a connection failure: {outcome:?}");
     };
-    assert!(!cause.is_empty());
+    assert!(cause.contains("connect"), "the cause says why: {cause}");
     let shown = format!("{outcome:?} {}", outcome.result.clone().unwrap_err());
     assert!(!shown.contains(&url), "{shown}");
     assert!(!shown.contains(CLOSED_PORT), "{shown}");
@@ -267,6 +285,8 @@ async fn a_closed_port_is_retried_and_its_cause_never_names_the_url() {
 #[case::not_http("ftp://127.0.0.1/hook")]
 #[case::not_a_url("127.0.0.1/hook")]
 #[case::credentials("http://user:s3cr3t@127.0.0.1:9/hook")]
+#[case::username_alone("http://user@127.0.0.1:9/hook")]
+#[case::password_alone("http://:s3cr3t@127.0.0.1:9/hook")]
 fn a_url_that_cannot_be_forwarded_to_is_refused_before_any_request(#[case] url: &str) {
     let err = UrlTarget::new(url, &[] as &[&str]).expect_err("refused");
     assert_eq!(err.kind(), "validation", "{err}");
@@ -344,6 +364,93 @@ async fn a_response_body_is_read_no_further_than_the_cap() {
         started.elapsed() < Duration::from_secs(5),
         "the endless body was read past the cap: {:?}",
         started.elapsed()
+    );
+}
+
+/// A server that answers every request 200 with a body of `total` bytes, the
+/// first `at_once` of them straight away and the rest 300 ms later. It counts
+/// the connections it accepts.
+async fn two_part_body_server(at_once: usize, total: usize) -> (SocketAddr, Arc<AtomicUsize>) {
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("a port");
+    let address = listener.local_addr().expect("its address");
+    let accepted = Arc::new(AtomicUsize::new(0));
+    let connections = Arc::clone(&accepted);
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            connections.fetch_add(1, Ordering::SeqCst);
+            tokio::spawn(async move {
+                let mut stream = BufReader::new(stream);
+                loop {
+                    let mut length = 0;
+                    loop {
+                        let mut line = String::new();
+                        if !matches!(stream.read_line(&mut line).await, Ok(read) if read > 0) {
+                            return;
+                        }
+                        if line == "\r\n" {
+                            break;
+                        }
+                        let line = line.to_ascii_lowercase();
+                        if let Some(value) = line.strip_prefix("content-length:") {
+                            length = value.trim().parse().expect("a length");
+                        }
+                    }
+                    let mut body = vec![0_u8; length];
+                    if stream.read_exact(&mut body).await.is_err() {
+                        return;
+                    }
+                    let mut answer =
+                        format!("HTTP/1.1 200 OK\r\ncontent-length: {total}\r\n\r\n").into_bytes();
+                    answer.resize(answer.len() + at_once, b'x');
+                    if stream.write_all(&answer).await.is_err() {
+                        return;
+                    }
+                    tokio::time::sleep(Duration::from_millis(300)).await;
+                    if stream
+                        .write_all(&vec![b'x'; total - at_once])
+                        .await
+                        .is_err()
+                    {
+                        return;
+                    }
+                }
+            });
+        }
+    });
+    (address, accepted)
+}
+
+/// How many connections two forwards in turn open to such a server.
+async fn connections_for_two_forwards(at_once: usize, total: usize) -> usize {
+    let (address, accepted) = two_part_body_server(at_once, total).await;
+    let event = signed_event().await;
+    let target =
+        UrlTarget::new(&format!("http://{address}/hook"), &[] as &[&str]).expect("a valid target");
+    for _ in 0..2 {
+        let outcome = target
+            .forward(&event, &quick(Duration::from_secs(10)))
+            .await;
+        assert_eq!(outcome.result, Ok(200));
+        // The client hands a connection it has read to the end back to its pool
+        // from a task of its own.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    accepted.load(Ordering::SeqCst)
+}
+
+#[tokio::test]
+async fn an_answer_within_the_cap_is_read_whole_and_its_connection_reused() {
+    assert_eq!(connections_for_two_forwards(2 * 1024, 32 * 1024).await, 1);
+}
+
+#[tokio::test]
+async fn an_answer_past_the_cap_gives_its_connection_up() {
+    assert_eq!(
+        connections_for_two_forwards(100 * 1024, 200 * 1024).await,
+        2
     );
 }
 
