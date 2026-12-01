@@ -142,6 +142,22 @@ fn a_handle_located_after_the_move_writes_into_the_store() {
     assert!(holds(&layout.xr_call(), "bob"));
 }
 
+/// A move that could not make the directory puts the file back at `~/.xurl`.
+#[test]
+fn a_handle_on_the_stranded_path_after_the_file_went_back_loses_no_write() {
+    let layout = Layout::single_file(false);
+    layout.crash_between_the_renames();
+    let mut handle = layout.handle();
+    fs::rename(&layout.aside, &layout.single).expect("put the file back");
+
+    let wrote = write(&mut handle, "bob");
+
+    assert!(
+        wrote.is_ok() && holds(&layout.xr_call(), "bob") || refused_naming(&wrote, &layout.single),
+        "the write is in the store xr opens, or refused naming it: {wrote:?}"
+    );
+}
+
 // ── Strandings, each kept as a backup by the next call ──
 
 /// The handle on the stranded path writes each login in turn, with an `xr`
@@ -321,9 +337,10 @@ async fn refreshed_through_the_old_path(crash: bool) -> Option<String> {
 
 #[tokio::test]
 async fn a_refresh_through_the_old_path_across_an_interrupted_move_keeps_the_login() {
-    assert!(
-        refreshed_through_the_old_path(true).await.is_some(),
-        "the store xr opens holds alice's login"
+    assert_eq!(
+        refreshed_through_the_old_path(true).await.as_deref(),
+        Some("ALICE-RT"),
+        "the store xr opens holds alice's login as the refresh read it"
     );
 }
 

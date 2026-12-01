@@ -167,11 +167,13 @@ pub(crate) fn moved_to(path: &Path) -> Option<PathBuf> {
     if is_regular_file(path) {
         return None;
     }
-    let dir = match path.file_name().and_then(OsStr::to_str) {
-        Some(name) if name.ends_with(".migrating") => {
-            path.with_file_name(name.trim_end_matches(".migrating"))
-        }
-        _ => path.to_path_buf(),
+    let dir = match path
+        .file_name()
+        .and_then(OsStr::to_str)
+        .and_then(|name| name.strip_suffix(".migrating"))
+    {
+        Some(stem) => path.with_file_name(stem),
+        None => path.to_path_buf(),
     };
     if dir != path && is_regular_file(&dir) {
         return Some(dir);

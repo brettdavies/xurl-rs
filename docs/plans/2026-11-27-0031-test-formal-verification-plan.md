@@ -1298,3 +1298,8 @@ and not built.
 - 2026-12-01: #659, model 2's lost writes through a path the layout move retired (Q-L2, Q-L5, and the write and the
   refresh through `~/.xurl` after a crash between the renames): `/compound-engineering:ce-code-review` and `/cso`
   started, one round each, as their own Opus processes, on `d7fde23`.
+- 2026-12-01: #659's reviews ended, each on `claude-opus-5-5` alone. `/compound-engineering:ce-code-review`: ready,
+  two P3s and two testing gaps; applied are the load-state table and `load_failed` doc in `snapshot.rs`, a replay of a
+  handle on the stranded path after a failed move put the file back, and the refresh replay asserting the token it
+  keeps. The other P3, `xr`'s read-side wording for a moved store, is in `crates/xurl-cli/src/` and needs `moved_to`
+  public, so it is out of scope. `/cso`: approve, two P3s, applied: the same doc, and `strip_suffix` in `moved_to`.
