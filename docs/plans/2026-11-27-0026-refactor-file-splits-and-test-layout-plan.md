@@ -2171,6 +2171,10 @@ None.
   restacked the branch onto `dev` after #652 merged, with the same eight patches.
 - 2026-12-01: U5 (#665) `/compound-engineering:ce-code-review` round 1 started on `cb12a14`, as its own Opus process
   on a clone of that head.
+- 2026-12-01: the U5 review ended on `cb12a14` (`claude-opus-5-5` only, 48 turns, about 14 minutes): ready to merge,
+  with no findings, so no P0 and no P1. It built `xr` at that head and at the base, and every `--help` page, the
+  completions, and the schemas came out byte-identical. Its one residual P3, that the recipe's "Clap command" bullet
+  leaves out the two lines that register a family, is fixed in `c3e9e02`.
 
 ## GSTACK REVIEW REPORT
 
