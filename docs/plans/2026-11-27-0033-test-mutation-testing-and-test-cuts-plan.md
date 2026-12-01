@@ -1369,6 +1369,8 @@ REPORT".
   with a separate baseline, and over `--baseline=skip`. KTD16, KTD18, KTD20, AE2, M1, M3, the Verification Contract, and
   the risk table carry it. The run with both fillers had a baseline over all three crates (3,078 tests, 45 s) and a 226
   s timeout, and its mutants' test phases took 54 to 67 s. The `--shard` gap for M8 is noted in KTD16 and left to M8.
+- 2026-12-01: `/compound-engineering:ce-code-review` round 1 of M1's PR #679 started, on Opus, as its own process from a
+  clone of the commit that adds this line.
 
 ## GSTACK REVIEW REPORT
 
