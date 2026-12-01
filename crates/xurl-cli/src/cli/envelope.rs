@@ -8,7 +8,7 @@
 //!
 //! The `#[derive(JsonSchema)]` here is the source of truth for the
 //! `schema/output.schema.json` committed at the repo root. The drift guard
-//! at `tests/schema_tests.rs` asserts byte-equality between the file and
+//! at `tests/all/schema_tests.rs` asserts byte-equality between the file and
 //! the runtime-emitted schema; regenerate via:
 //!
 //! ```text

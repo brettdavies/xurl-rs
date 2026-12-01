@@ -39,7 +39,7 @@ regex = "1"
 # Cargo reads profiles from the workspace root only, so this table builds every
 # workspace binary and the release archives. `cargo install xurl-rs` builds the
 # published crate as its own root and reads the copy in crates/xurl-cli/Cargo.toml
-# instead; crates/xurl-cli/tests/release_profile_guard.rs holds the two equal.
+# instead; crates/xurl-cli/tests/all/release_profile_guard.rs holds the two equal.
 #
 # Of the profiles measured on 4 cores, thin LTO over 4 units at opt-level "z"
 # builds fastest (44 s cold) and gives the smallest `xr` (9.2 MB). CPU-bound

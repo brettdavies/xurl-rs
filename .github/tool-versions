@@ -1,6 +1,6 @@
 # The version of every tool CI installs by binstall or download, and of every tool
 # the git hooks run. CI's install steps and scripts/dev-setup.sh read this file
-# through scripts/tool-version.sh, and crates/xurl-cli/tests/dev_setup_tests.rs
+# through scripts/tool-version.sh, and crates/xurl-cli/tests/all/dev_setup_tests.rs
 # fails for a ci.yml step that installs anything else.
 #
 # One `name=version` per line: the crate or Homebrew formula, and an exact release

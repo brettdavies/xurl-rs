@@ -1102,7 +1102,7 @@ pub(crate) fn without_rendered_url(error: &Error) -> Option<Error> {
 }
 
 /// The reason for a library error: its `kind()`, which the set spells the
-/// same way. `tests/golden_tests.rs` reads every kind the library declares
+/// same way. `tests/all/golden_tests.rs` reads every kind the library declares
 /// and fails for one the set does not hold, so no released build takes the
 /// `internal` fallback.
 fn reason_of(error: &Error) -> Reason {
