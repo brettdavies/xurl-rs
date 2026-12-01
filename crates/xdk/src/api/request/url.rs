@@ -122,6 +122,7 @@ pub(crate) fn render_template_path(
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'{' {
+            // Find matching closing brace
             if let Some(end) = template[i + 1..].find('}') {
                 let name = &template[i + 1..i + 1 + end];
                 let value = path_params.get(name).ok_or_else(|| {
