@@ -460,6 +460,7 @@ async fn an_upload_whose_file_changes_size_after_init_sends_no_finalize() {
             "a file resized to {len} bytes after INIT declared 16 was finalized: {result:?}"
         );
         let error = result.expect_err("the upload stops");
+        assert!(matches!(error, Error::Io { .. }), "{error:?}");
         assert!(
             error.to_string().contains("photo.png"),
             "the error names the file: {error}"
