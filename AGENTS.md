@@ -327,7 +327,8 @@ never the tests.
   it. `crates/xdk/tests/all/mock_endpoint_coverage.rs` fails for a declared endpoint the running mock does not answer.
 - **Clap command.** A `Commands` variant in `crates/xurl-cli/src/cli/mod.rs` with its `after_help`. A family also has a
   file under `crates/xurl-cli/src/cli/families/` holding its subcommand enums, and, when it has several verbs, its
-  declaration in the shape `crates/xurl-cli/src/cli/family_help.rs` gives.
+  declaration in the shape `crates/xurl-cli/src/cli/family_help.rs` gives. That file is declared with `pub mod` in
+  `crates/xurl-cli/src/cli/families/mod.rs`, and `crates/xurl-cli/src/cli/mod.rs` re-exports its enums with `pub use`.
   `crates/xurl-cli/tests/all/golden_tests.rs` demands a `help-<command>.golden` fixture for every command.
 - **Dispatch arm.** An arm in the group's module beside `crates/xurl-cli/src/cli/commands/mod.rs` (posts, reads,
   engagement, the social graph, DMs, or the family's own), and the variant on that group's line in `run_subcommand` in
