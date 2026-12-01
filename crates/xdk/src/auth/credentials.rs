@@ -111,7 +111,9 @@ pub trait OnTokenRefreshed: Send + Sync + 'static {
     /// hands `credential` to [`Self::on_token_refreshed`].
     ///
     /// A hook that keeps several logins can write the pair only where
-    /// `spent_refresh_token` is stored, the login it rotates.
+    /// `spent_refresh_token` is stored, the login it rotates. A hook that
+    /// wraps another reaches that check only by forwarding this method, since
+    /// the default drops `spent_refresh_token`.
     fn on_token_rotated<'a>(
         &'a self,
         credential: &'a OAuth2Credential,

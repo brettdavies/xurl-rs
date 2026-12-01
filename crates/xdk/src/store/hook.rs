@@ -37,6 +37,9 @@ pub struct StoreRefreshHook {
 }
 
 impl OnTokenRefreshed for StoreRefreshHook {
+    /// Writes the pair under the app's default user, else its first `OAuth2`
+    /// login, with no check of which login minted it. The client calls
+    /// [`Self::on_token_rotated`], which makes that check.
     fn on_token_refreshed<'a>(
         &'a self,
         credential: &'a OAuth2Credential,
@@ -59,9 +62,9 @@ impl OnTokenRefreshed for StoreRefreshHook {
     }
 
     /// Writes the pair over the login in the app that holds
-    /// `spent_refresh_token`. An app that holds no `OAuth2` login takes it
-    /// unnamed. Any other app refuses it with [`Error::TokenStore`]: the
-    /// login that minted it is gone, and the write would replace another.
+    /// `spent_refresh_token`. An app where no login holds it refuses the pair
+    /// with [`Error::TokenStore`] and changes nothing: the login that minted
+    /// it was cleared, or belongs to another app.
     fn on_token_rotated<'a>(
         &'a self,
         credential: &'a OAuth2Credential,
@@ -78,20 +81,16 @@ impl OnTokenRefreshed for StoreRefreshHook {
                     slot: None,
                     refresh_token: &spent,
                 };
-                let target = store.resolve_app(&app);
-                let minted_here = from.destination(target, None, false).is_some();
-                let holds_a_login =
-                    !target.oauth2_tokens.is_empty() || target.unnamed_oauth2_token.is_some();
-                if minted_here {
-                    store.put_refreshed_oauth2_token(&app, &from, None, token, false, false)
-                } else if holds_a_login {
-                    Err(Error::token_store(format!(
+                if from
+                    .destination(store.resolve_app(&app), None, false)
+                    .is_none()
+                {
+                    return Err(Error::token_store(format!(
                         "app '{app}' holds no login with the refresh token the rotated pair was \
-                         minted from; the pair is not written over another login"
-                    )))
-                } else {
-                    store.put_oauth2_token(&app, None, token, false)
+                         minted from, so the pair is not stored"
+                    )));
                 }
+                store.put_refreshed_oauth2_token(&app, &from, None, token, false, false)
             })
             .await
             .map_err(BoxError::from)

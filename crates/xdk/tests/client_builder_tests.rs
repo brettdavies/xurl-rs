@@ -1084,10 +1084,11 @@ async fn the_store_hook_writes_where_a_request_with_no_user_reads() {
     );
 }
 
-/// A client built from a credential held in code, over an app that holds no
-/// login yet: the store keeps the first rotated pair unnamed.
+/// Another process clears the app's only login while a client built from it
+/// runs. The pair rotated from the cleared login's token does not bring it
+/// back, under its name or unnamed.
 #[tokio::test]
-async fn the_store_hook_keeps_a_pair_unnamed_in_an_app_with_no_login() {
+async fn the_store_hook_leaves_a_cleared_login_cleared() {
     let server = MockServer::start().await;
     mount_refresh(&server, 1).await;
     mount_me(&server, "new-at").await;
@@ -1095,6 +1096,9 @@ async fn the_store_hook_keeps_a_pair_unnamed_in_an_app_with_no_login() {
     let store_path = tmp.path().join(".xurl");
     let mut store = TokenStore::new_with_path(store_path.to_str().unwrap());
     store.add_app("main", "cid", "csec").unwrap();
+    store
+        .save_oauth2_token_for_app("main", "alice", "old-at", "old-rt", 0)
+        .unwrap();
     let client = Client::builder()
         .oauth2(expired_oauth2())
         .on_token_refreshed(store.refresh_hook_for("main"))
@@ -1102,23 +1106,20 @@ async fn the_store_hook_keeps_a_pair_unnamed_in_an_app_with_no_login() {
         .token_url(format!("{}/2/oauth2/token", server.uri()))
         .build()
         .unwrap();
+    TokenStore::new_with_path(store_path.to_str().unwrap())
+        .clear_oauth2_token_for_app("main", "alice")
+        .unwrap();
 
-    client
-        .get_me()
-        .send()
-        .await
-        .expect("the refreshed read completes");
+    let result = client.get_me().send().await;
 
     let reloaded = TokenStore::new_with_path(store_path.to_str().unwrap());
-    let unnamed = reloaded
-        .get_oauth2_token_unnamed_for_app("main")
-        .and_then(|t| t.oauth2.clone())
-        .expect("the pair is stored unnamed");
-    assert_eq!(
-        (
-            unnamed.access_token.as_str(),
-            unnamed.refresh_token.as_str()
-        ),
-        ("new-at", "new-rt")
+    let main = reloaded.resolve_app("main");
+    assert!(
+        main.oauth2_tokens.is_empty() && main.unnamed_oauth2_token.is_none(),
+        "the cleared login stays cleared"
+    );
+    assert!(
+        matches!(result, Err(Error::TokenStore { .. })),
+        "the unwritten pair fails the request: {result:?}"
     );
 }
