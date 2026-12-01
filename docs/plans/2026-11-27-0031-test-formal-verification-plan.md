@@ -1288,3 +1288,5 @@ and not built.
 - 2026-12-01: #653's reviews ended, each on `claude-opus-5-5` alone. `/compound-engineering:ce-code-review`: ready, one
   finding (P0 0, P1 0, P3 1, the replay's outputs quoted in the PR body), applied, with the test gap it listed out of
   scope (the second save, after the account lookup) replayed and seen failing on dev. `/cso`: no findings.
+- 2026-12-01: #655, P8 documented in `crates/xdk/README.md` by Brett's decision: `/compound-engineering:ce-code-review`
+  and `/cso` started, one round each, as their own Opus processes, on `bfb4a27`.
