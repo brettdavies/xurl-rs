@@ -292,14 +292,14 @@ impl Receiver {
     /// has been cancelled.
     ///
     /// X's delivery of an event is answered 200 when this returns it. An
-    /// event still waiting when the receiver stops is answered 503, or its
-    /// connection closes unanswered, so X is never told an event arrived
-    /// that the caller did not take, and such an event is never returned
-    /// afterwards. X waits ten seconds for its answer,
-    /// and every event behind one the caller is still working on waits
-    /// unanswered, so a caller that does slow work on an event, such as a
-    /// forward, hands the event to a task or a channel before it calls this
-    /// again.
+    /// event the caller has not taken within ten seconds, X's own wait for an
+    /// answer, or that is still waiting when the receiver stops, is answered
+    /// 503, or its connection closes unanswered, so X is never told an event
+    /// arrived that the caller did not take, and such an event is never
+    /// returned afterwards. Every event behind one the caller is still
+    /// working on waits, so a caller that does slow work on an event, such
+    /// as a forward, hands the event to a task or a channel before it calls
+    /// this again.
     pub async fn next_event(&mut self) -> Option<Event> {
         loop {
             let delivery = tokio::select! {
@@ -338,17 +338,17 @@ struct Shared {
 }
 
 /// A verified event on its way to the caller. `answer` wakes the request
-/// waiting to answer X; `claim` settles a race a stop starts, between the
-/// caller taking the event and the stop ending its connection.
+/// waiting to answer X; `claim` settles the race between the caller taking
+/// the event and a stop, or the end of X's wait, ending its delivery.
 struct Delivery {
     event: Event,
     answer: oneshot::Sender<()>,
     claim: Arc<Claim>,
 }
 
-/// Whether the caller took a delivery's event or a stop ended its
-/// connection, whichever came first: X is answered 200 exactly when the
-/// caller has the event, on any runtime.
+/// Whether the caller took a delivery's event or a stop or the end of X's
+/// wait ended its delivery, whichever came first: X is answered 200 exactly
+/// when the caller has the event, on any runtime.
 #[derive(Default)]
 struct Claim(AtomicU8);
 
@@ -357,12 +357,12 @@ impl Claim {
     const TAKEN: u8 = 1;
     const ENDED: u8 = 2;
 
-    /// Whether the caller took the event before a stop ended the connection.
+    /// Whether the caller took the event before its delivery ended.
     fn take(&self) -> bool {
         self.settle(Self::TAKEN)
     }
 
-    /// Whether a stop ended the connection before the caller took the event.
+    /// Whether the delivery ended before the caller took its event.
     fn end(&self) -> bool {
         self.settle(Self::ENDED)
     }
@@ -546,13 +546,23 @@ async fn receive_event(
         headers,
         received_at,
     };
-    let (answer, answered) = oneshot::channel();
+    let (answer, mut answered) = oneshot::channel();
     let delivery = Delivery {
         event,
         answer,
-        claim,
+        claim: Arc::clone(&claim),
     };
-    if shared.sender.send(delivery).await.is_err() || answered.await.is_err() {
+    let taken =
+        async { shared.sender.send(delivery).await.is_ok() && (&mut answered).await.is_ok() };
+    // X has stopped waiting by the end of `REQUEST_TIMEOUT`, so an event the
+    // caller has not taken by then is dropped and its connection slot freed.
+    let waited = tokio::time::timeout(REQUEST_TIMEOUT, taken).await;
+    let taken = match waited {
+        Ok(taken) => taken,
+        Err(_) if claim.end() => false,
+        Err(_) => answered.await.is_ok(),
+    };
+    if !taken {
         return plain(StatusCode::SERVICE_UNAVAILABLE, "Service Unavailable");
     }
     Response::new(Full::new(Bytes::new()))

@@ -704,3 +704,36 @@ async fn an_event_whose_delivery_the_stop_ended_is_not_handed_out() {
         "the caller was handed an event X was not answered for"
     );
 }
+
+/// X stops waiting for its answer after ten seconds. A delivery the caller has
+/// not taken by then is answered 503 and never handed out, which frees its
+/// connection slot, so a caller that stops taking events still answers X's
+/// CRC check.
+#[tokio::test]
+async fn an_untaken_delivery_frees_its_slot_once_x_stops_waiting() {
+    let mut config = ReceiverConfig::new(loopback(), both_secrets());
+    config.max_connections = 1;
+    let mut receiver = Receiver::bind(config, CancellationToken::new())
+        .await
+        .expect("the receiver binds");
+    let delivery = tokio::spawn(deliver_signed(url(&receiver, "/webhook")));
+    // The delivery holds the only slot before the check arrives.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    let crc = reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .build()
+        .expect("a client")
+        .get(url(&receiver, &format!("/webhook?crc_token={CRC_TOKEN}")))
+        .send()
+        .await
+        .map(|response| response.status().as_u16())
+        .map_err(|e| e.to_string());
+
+    assert_eq!(crc, Ok(200), "the untaken delivery kept the only slot");
+    assert_eq!(delivery.await.expect("the delivery task"), Some(503));
+    assert!(
+        nothing_was_yielded(&mut receiver).await,
+        "the caller was handed an event X had stopped waiting for"
+    );
+}
