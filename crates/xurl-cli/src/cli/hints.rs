@@ -28,18 +28,21 @@ use crate::cli::classify::{ROOT_COMMAND, requested_login};
 /// verbatim invocation safe for a non-TTY caller, while a template is one the
 /// caller finishes or decides on before running it. It carries angle-bracket
 /// placeholders to fill in; under `confirm`, the invocation that destroys once
-/// it runs; or, after a 401 or a 429 with no reset on the status read after
-/// `xr media upload`, the resumed wait to run once the credential works or the
-/// window passes. A step with neither names an action that is not an `xr`
-/// invocation, with `docs` when a page covers it: `enroll-app`,
-/// `wait-and-retry` except on that status read, `retry`, `fix-input`,
-/// `report-issue`, and `inspect-store` when the command that failed is the one
-/// that reports on the store. A `fix-input` step can carry an invocation:
-/// `webhooks listen` again on a free port; the invocation with its input
-/// corrected, or `xr auth status`; the invocation with each value only the
-/// caller has left as a placeholder; `auth oauth2 --step 2` again with its
-/// redirect URL left as `<redirect-url>`; and, after a 401 on that status
-/// read, the resumed wait.
+/// it runs; or, on the status read after `xr media upload`, the resumed wait,
+/// to run once the credential works (after a 401), once `TOKEN_URL` and any
+/// proxy in front of the token endpoint are fixed (after a token endpoint
+/// answer with a status outside 2xx, other than 404, 408, 429, or 5xx, whose
+/// body names none of the error codes of RFC 6749 section 5.2), or once the
+/// window passes (after a 429 with no reset). A step with neither names an
+/// action that is not an `xr` invocation, with `docs` when a page covers it:
+/// `enroll-app`, `wait-and-retry` except on that status read, `retry`,
+/// `fix-input`, `report-issue`, and `inspect-store` when the command that
+/// failed is the one that reports on the store. A `fix-input` step can carry an
+/// invocation: `webhooks listen` again on a free port; the invocation with its
+/// input corrected, or `xr auth status`; the invocation with each value only
+/// the caller has left as a placeholder; `auth oauth2 --step 2` again with its
+/// redirect URL left as `<redirect-url>`; and, after a 401 or such a token
+/// endpoint answer on that status read, the resumed wait.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NextStep {

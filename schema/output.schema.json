@@ -89,7 +89,7 @@
         },
         {
           "const": "report-issue",
-          "description": "The tool or the library is at fault; report it.",
+          "description": "The fault is in this software; report it.",
           "type": "string"
         },
         {
@@ -106,7 +106,7 @@
     },
     "NextStep": {
       "additionalProperties": false,
-      "description": "The `next_step` object carried by an error envelope.\n\nAt most one of `command` and `template` is present: a command is a\nverbatim invocation safe for a non-TTY caller, while a template is one the\ncaller finishes or decides on before running it. It carries angle-bracket\nplaceholders to fill in; under `confirm`, the invocation that destroys once\nit runs; or, after a 401 or a 429 with no reset on the status read after\n`xr media upload`, the resumed wait to run once the credential works or the\nwindow passes. A step with neither names an action that is not an `xr`\ninvocation, with `docs` when a page covers it: `enroll-app`,\n`wait-and-retry` except on that status read, `retry`, `fix-input`,\n`report-issue`, and `inspect-store` when the command that failed is the one\nthat reports on the store. A `fix-input` step can carry an invocation:\n`webhooks listen` again on a free port; the invocation with its input\ncorrected, or `xr auth status`; the invocation with each value only the\ncaller has left as a placeholder; `auth oauth2 --step 2` again with its\nredirect URL left as `<redirect-url>`; and, after a 401 on that status\nread, the resumed wait.",
+      "description": "The `next_step` object carried by an error envelope.\n\nAt most one of `command` and `template` is present: a command is a\nverbatim invocation safe for a non-TTY caller, while a template is one the\ncaller finishes or decides on before running it. It carries angle-bracket\nplaceholders to fill in; under `confirm`, the invocation that destroys once\nit runs; or, on the status read after `xr media upload`, the resumed wait,\nto run once the credential works (after a 401), once `TOKEN_URL` and any\nproxy in front of the token endpoint are fixed (after a token endpoint\nanswer with a status outside 2xx, other than 404, 408, 429, or 5xx, whose\nbody names none of the error codes of RFC 6749 section 5.2), or once the\nwindow passes (after a 429 with no reset). A step with neither names an\naction that is not an `xr` invocation, with `docs` when a page covers it:\n`enroll-app`, `wait-and-retry` except on that status read, `retry`,\n`fix-input`, `report-issue`, and `inspect-store` when the command that\nfailed is the one that reports on the store. A `fix-input` step can carry an\ninvocation: `webhooks listen` again on a free port; the invocation with its\ninput corrected, or `xr auth status`; the invocation with each value only\nthe caller has left as a placeholder; `auth oauth2 --step 2` again with its\nredirect URL left as `<redirect-url>`; and, after a 401 or such a token\nendpoint answer on that status read, the resumed wait.",
       "properties": {
         "action": {
           "$ref": "#/$defs/NextAction",
@@ -141,10 +141,10 @@
     },
     "Warning": {
       "additionalProperties": false,
-      "description": "A diagnostic the library raised during a run, as a structured document\ncarries it. It did not end the run: a failure is the envelope itself.",
+      "description": "A diagnostic `xr` raised during a run, as a structured document carries it.\nIt did not end the run: a failure is the envelope itself.",
       "properties": {
         "message": {
-          "description": "What the library reported, in its own words. The wording is not\ncontract; branch on `target`.",
+          "description": "What was reported, in free text. The wording is not contract; branch on\n`target`.",
           "type": "string"
         },
         "target": {
@@ -171,7 +171,7 @@
           "type": "string"
         },
         "warnings": {
-          "description": "What the library warned about during the run, on the document a\nsuccessful run writes on stderr when a warning fired. Stdout's\ndocument never carries it.",
+          "description": "What `xr` warned about during the run, on the document a successful\nrun writes on stderr when a warning fired. Stdout's document never\ncarries it.",
           "items": {
             "$ref": "#/$defs/Warning"
           },
@@ -587,7 +587,7 @@
               "type": "null"
             }
           ],
-          "description": "What the caller should do next, when a recovery step exists.\n\n`action` is closed: `register-app`, `sign-in`, `select-app`,\n`inspect-store`, `enroll-app`, `show-help`, `resume-wait`,\n`wait-and-retry`, `retry`, `fix-input`, `report-issue`, `confirm`,\n`run-command`. A newer release can add an action, so treat one you\ndo not recognize as your default branch. A step carries either a\n`command`, runnable verbatim by a non-TTY caller, or a `template`\nthe caller finishes or decides on first, never both: a template\nholds angle-bracket placeholders only the caller can fill; under\n`confirm`, the invocation that destroys once it runs; or, after a\n401 or a 429 with no reset on the status read after `xr media\nupload`, the resumed wait to run once the credential works or the\nwindow passes. One whose recovery is not an `xr`\ninvocation carries neither, and `docs` when a page covers it:\n`enroll-app`, `wait-and-retry`, `retry`, `fix-input`,\n`report-issue`, and `inspect-store` when a store command is what\nfailed. After `xr media upload` finished, a `wait-and-retry` on the\nstatus read carries the resumed wait: a command that waits out the\nreset X named under `--wait-on-rate-limit`, or a template when X named\nnone or the media command was given `-H`. A `fix-input` step carries\nan invocation: `listen` again on a free port, under `address-in-use`;\nunder `invalid-args`, the invocation with `-u`, `--auth`, or `-t`\nmoved after the command word it came before, and the `xr schema`\ninvocation that works for an old name or a scope word; under\n`auth-required` and `auth-method-mismatch`, the invocation rerun under\nthe `--auth` scheme the app holds; and `xr auth status`, under\n`token-store`. A step carries a template for: the `xr schema --path`\ninvocation with the segment that named nothing left as `<property>`,\nunder `invalid-args`; under `auth-required`, the command that stores\nthe secret `webhooks listen` lacks, `auth oauth2 --step 2` again with\nits redirect URL left as `<redirect-url>`, and the resumed wait after\na 401 on the status read after `xr media upload`, to run once the\ncredential works; under `auth-required` and `auth-method-mismatch`, the\ncommand that stores a credential the endpoint accepts, each secret\nleft as a placeholder, and a `fix-input` or `select-app` rerun whose\ninvocation held a `-H` header; `resume-wait` when the media command was\ngiven `-H`; and `wait-and-retry` when X named no reset or under `-H`.\nEach `-H` header keeps its name in a template and has its value left as\n`<value>`."
+          "description": "What the caller should do next, when a recovery step exists.\n\n`action` is closed: `register-app`, `sign-in`, `select-app`,\n`inspect-store`, `enroll-app`, `show-help`, `resume-wait`,\n`wait-and-retry`, `retry`, `fix-input`, `report-issue`, `confirm`,\n`run-command`. A newer release can add an action, so treat one you\ndo not recognize as your default branch. A step carries either a\n`command`, runnable verbatim by a non-TTY caller, or a `template`\nthe caller finishes or decides on first, never both: a template\nholds angle-bracket placeholders only the caller can fill; under\n`confirm`, the invocation that destroys once it runs; or, on the status\nread after `xr media upload`, the resumed wait, to run once the\ncredential works (after a 401), once `TOKEN_URL` and any proxy in front\nof the token endpoint are fixed (after a token endpoint answer with a\nstatus outside 2xx, other than 404, 408, 429, or 5xx, whose body names\nnone of the error codes of RFC 6749 section 5.2), or once the window\npasses (after a 429 with no reset). One whose recovery is not an `xr`\ninvocation carries neither, and `docs` when a page covers it:\n`enroll-app`, `wait-and-retry`, `retry`, `fix-input`, `report-issue`,\nand `inspect-store` when a store command is what failed. After `xr\nmedia upload` finished, a `wait-and-retry` on the status read carries\nthe resumed wait: a command that waits out the reset X named under\n`--wait-on-rate-limit`, or a template when X named none or the media\ncommand was given `-H`. A `fix-input` step carries an invocation:\n`listen` again on a free port, under `address-in-use`;\nunder `invalid-args`, the invocation with `-u`, `--auth`, or `-t`\nmoved after the command word it came before, and the `xr schema`\ninvocation that works for an old name or a scope word; under\n`auth-required` and `auth-method-mismatch`, the invocation rerun under\nthe `--auth` scheme the app holds; and `xr auth status`, under\n`token-store`. A step carries a template for: the `xr schema --path`\ninvocation with the segment that named nothing left as `<property>`,\nunder `invalid-args`; under `auth-required`, the command that stores\nthe secret `webhooks listen` lacks, `auth oauth2 --step 2` again with\nits redirect URL left as `<redirect-url>`, and the resumed wait after\na 401 on the status read after `xr media upload`, to run once the\ncredential works; under `forbidden`, `invalid-request`, and\n`api-error`, the resumed wait in a `fix-input` step that carries\n`docs`, when a token refresh on that status read got such a token\nendpoint answer, to run once `TOKEN_URL` and any proxy are fixed; under\n`auth-required` and `auth-method-mismatch`, the command that stores a\ncredential the endpoint accepts, each secret left as a placeholder, and\na `fix-input` or `select-app` rerun whose invocation held a `-H`\nheader; `resume-wait` when the media command was given `-H`; and\n`wait-and-retry` when X named no reset or under `-H`. Each `-H` header\nkeeps its name in a template and has its value left as `<value>`."
         },
         "note_id": {
           "description": "Community Note `notes remove` targeted.",
@@ -783,7 +783,7 @@
           ]
         },
         "warnings": {
-          "description": "What the library warned about before the run failed, each distinct\nwarning once. Omitted when none fired.",
+          "description": "What `xr` warned about before the run failed, each distinct warning\nonce. Omitted when none fired.",
           "items": {
             "$ref": "#/$defs/Warning"
           },
@@ -868,7 +868,7 @@
           "type": "string"
         },
         "warnings": {
-          "description": "What the library warned about before the run stopped, each\ndistinct warning once. Omitted when none fired.",
+          "description": "What `xr` warned about before the run stopped, each distinct\nwarning once. Omitted when none fired.",
           "items": {
             "$ref": "#/$defs/Warning"
           },

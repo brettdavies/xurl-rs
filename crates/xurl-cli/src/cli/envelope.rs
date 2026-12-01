@@ -32,9 +32,9 @@ pub enum Envelope {
     /// Success envelope. The command's own keys sit at the top level, beside
     /// `status`.
     Ok {
-        /// What the library warned about during the run, on the document a
-        /// successful run writes on stderr when a warning fired. Stdout's
-        /// document never carries it.
+        /// What `xr` warned about during the run, on the document a successful
+        /// run writes on stderr when a warning fired. Stdout's document never
+        /// carries it.
         #[serde(skip_serializing_if = "Option::is_none")]
         warnings: Option<Vec<Warning>>,
         /// Verb-specific payload fields. Encoded as additional top-level
@@ -80,8 +80,8 @@ pub enum Envelope {
         /// The command's context keys, flattened at the top level.
         #[serde(flatten)]
         context: serde_json::Map<String, Value>,
-        /// What the library warned about before the run stopped, each
-        /// distinct warning once. Omitted when none fired.
+        /// What `xr` warned about before the run stopped, each distinct
+        /// warning once. Omitted when none fired.
         #[serde(skip_serializing_if = "Option::is_none")]
         warnings: Option<Vec<Warning>>,
     },
@@ -343,13 +343,13 @@ impl Reason {
     }
 }
 
-/// A diagnostic the library raised during a run, as a structured document
-/// carries it. It did not end the run: a failure is the envelope itself.
+/// A diagnostic `xr` raised during a run, as a structured document carries it.
+/// It did not end the run: a failure is the envelope itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Warning {
-    /// What the library reported, in its own words. The wording is not
-    /// contract; branch on `target`.
+    /// What was reported, in free text. The wording is not contract; branch on
+    /// `target`.
     pub message: String,
     /// The part of `xr` that raised it, such as `xdk::config` or `xdk::store`.
     pub target: String,
@@ -424,18 +424,21 @@ pub struct ErrorBody {
     /// `command`, runnable verbatim by a non-TTY caller, or a `template`
     /// the caller finishes or decides on first, never both: a template
     /// holds angle-bracket placeholders only the caller can fill; under
-    /// `confirm`, the invocation that destroys once it runs; or, after a
-    /// 401 or a 429 with no reset on the status read after `xr media
-    /// upload`, the resumed wait to run once the credential works or the
-    /// window passes. One whose recovery is not an `xr`
+    /// `confirm`, the invocation that destroys once it runs; or, on the status
+    /// read after `xr media upload`, the resumed wait, to run once the
+    /// credential works (after a 401), once `TOKEN_URL` and any proxy in front
+    /// of the token endpoint are fixed (after a token endpoint answer with a
+    /// status outside 2xx, other than 404, 408, 429, or 5xx, whose body names
+    /// none of the error codes of RFC 6749 section 5.2), or once the window
+    /// passes (after a 429 with no reset). One whose recovery is not an `xr`
     /// invocation carries neither, and `docs` when a page covers it:
-    /// `enroll-app`, `wait-and-retry`, `retry`, `fix-input`,
-    /// `report-issue`, and `inspect-store` when a store command is what
-    /// failed. After `xr media upload` finished, a `wait-and-retry` on the
-    /// status read carries the resumed wait: a command that waits out the
-    /// reset X named under `--wait-on-rate-limit`, or a template when X named
-    /// none or the media command was given `-H`. A `fix-input` step carries
-    /// an invocation: `listen` again on a free port, under `address-in-use`;
+    /// `enroll-app`, `wait-and-retry`, `retry`, `fix-input`, `report-issue`,
+    /// and `inspect-store` when a store command is what failed. After `xr
+    /// media upload` finished, a `wait-and-retry` on the status read carries
+    /// the resumed wait: a command that waits out the reset X named under
+    /// `--wait-on-rate-limit`, or a template when X named none or the media
+    /// command was given `-H`. A `fix-input` step carries an invocation:
+    /// `listen` again on a free port, under `address-in-use`;
     /// under `invalid-args`, the invocation with `-u`, `--auth`, or `-t`
     /// moved after the command word it came before, and the `xr schema`
     /// invocation that works for an old name or a scope word; under
@@ -447,17 +450,20 @@ pub struct ErrorBody {
     /// the secret `webhooks listen` lacks, `auth oauth2 --step 2` again with
     /// its redirect URL left as `<redirect-url>`, and the resumed wait after
     /// a 401 on the status read after `xr media upload`, to run once the
-    /// credential works; under `auth-required` and `auth-method-mismatch`, the
-    /// command that stores a credential the endpoint accepts, each secret
-    /// left as a placeholder, and a `fix-input` or `select-app` rerun whose
-    /// invocation held a `-H` header; `resume-wait` when the media command was
-    /// given `-H`; and `wait-and-retry` when X named no reset or under `-H`.
-    /// Each `-H` header keeps its name in a template and has its value left as
-    /// `<value>`.
+    /// credential works; under `forbidden`, `invalid-request`, and
+    /// `api-error`, the resumed wait in a `fix-input` step that carries
+    /// `docs`, when a token refresh on that status read got such a token
+    /// endpoint answer, to run once `TOKEN_URL` and any proxy are fixed; under
+    /// `auth-required` and `auth-method-mismatch`, the command that stores a
+    /// credential the endpoint accepts, each secret left as a placeholder, and
+    /// a `fix-input` or `select-app` rerun whose invocation held a `-H`
+    /// header; `resume-wait` when the media command was given `-H`; and
+    /// `wait-and-retry` when X named no reset or under `-H`. Each `-H` header
+    /// keeps its name in a template and has its value left as `<value>`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_step: Option<CarriedStep>,
-    /// What the library warned about before the run failed, each distinct
-    /// warning once. Omitted when none fired.
+    /// What `xr` warned about before the run failed, each distinct warning
+    /// once. Omitted when none fired.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub warnings: Option<Vec<Warning>>,
     /// The offending value, echoed verbatim.

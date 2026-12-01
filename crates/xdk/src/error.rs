@@ -45,7 +45,7 @@ pub enum NextAction {
     /// The input, or the local state the command read, is what failed, and
     /// no other command repairs it; change it before another try.
     FixInput,
-    /// The tool or the library is at fault; report it.
+    /// The fault is in this software; report it.
     ReportIssue,
     /// The command destroys something and ran without its confirmation;
     /// run it again with the flag that confirms it.
