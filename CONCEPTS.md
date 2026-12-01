@@ -276,6 +276,25 @@ release: once that release moves the baseline past the change, the break it was 
 record stands and would reclassify the next break of the same kind, so the release's backport removes it. Recording a
 break is not silencing it. The gate still names the item and still refuses any release below the recorded level.
 
+## Webhooks
+
+### Checkpoint
+
+The file `xr webhooks listen --checkpoint <path>` keeps: the arrival time of the oldest event some forward target has
+not finished, where finished means delivered or reported `forward-failed`, or of the newest event when nothing is
+pending. `xr webhooks replay --from-checkpoint <path>` reads it to ask X again for what a stop missed, so a hard stop
+with a backlog replays the backlog.
+
+## Mutation testing
+
+### Filler mutant
+
+The one mutant a filtered mutation run takes from each crate it does not otherwise mutate
+(`crates/xurl-cli/src/cli/commands/examples.rs` and `crates/xdk-consumer-check/src/main.rs`), so the run's baseline
+tests every package: cargo-mutants 27.1.0 runs the baseline over only the packages that hold the run's mutants
+(sourcefrog/cargo-mutants#662). Nothing judges a filler's outcome, and `scripts/mutants-matrix.py` ignores the files a
+run lists in `<run>/fillers`.
+
 ## Release flow
 
 ### Backport
