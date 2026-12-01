@@ -17,7 +17,7 @@ use xdk::error::{Error, Result};
 
 /// Returns true when the active session is a real interactive terminal.
 ///
-/// Used to gate dialoguer prompts so they never fire under `--no-interactive`,
+/// Used to gate the confirmation prompt so it never fires under `--no-interactive`,
 /// when stdin/stderr are not TTYs (piped runs, CI), or when `--quiet` is set.
 fn is_interactive(no_interactive: bool, quiet: bool) -> bool {
     !no_interactive && !quiet && std::io::stdin().is_terminal() && std::io::stderr().is_terminal()
