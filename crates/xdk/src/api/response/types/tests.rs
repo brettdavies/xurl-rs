@@ -272,7 +272,6 @@ fn extra_is_empty_when_no_unknown_fields() {
         serde_json::from_value(json).expect("minimal Post response must deserialize");
     assert!(resp.extra.is_empty());
     assert!(resp.data.extra.is_empty());
-    // Verify serialization produces no extra keys
     let out = serde_json::to_value(&resp).expect("Post response must serialize");
     let data = out["data"]
         .as_object()
@@ -326,7 +325,6 @@ fn chat_moderators_result_reads_the_moderator_ids() {
 
 #[test]
 fn all_action_types_default_and_deserialize() {
-    // Verify all 7 action types work
     let _: LikedResult = Default::default();
     let _: FollowingResult = Default::default();
     let _: DeletedResult = Default::default();
@@ -345,7 +343,6 @@ fn all_action_types_default_and_deserialize() {
         ("muting", "MutingResult"),
     ] {
         let json = json!({"data": {field: true}});
-        // Verify they all parse — use a match to dispatch
         match ty {
             "LikedResult" => {
                 let r: ApiResponse<LikedResult> = serde_json::from_value(json)
@@ -391,7 +388,6 @@ fn all_action_types_default_and_deserialize() {
 
 #[test]
 fn invalid_json_missing_required_field() {
-    // Missing required `id` field
     let json = json!({"data": {"text": "no id"}});
     let result = serde_json::from_value::<ApiResponse<Post>>(json);
     assert!(result.is_err());
@@ -492,7 +488,6 @@ fn tweets_under_includes_fills_posts() {
 
 #[test]
 fn adversarial_array_where_object_expected() {
-    // data is an array but we expect a single Post
     let json = json!({"data": [{"id": "1", "text": "oops"}]});
     let result = serde_json::from_value::<ApiResponse<Post>>(json);
     assert!(result.is_err(), "Should fail: array where object expected");
@@ -514,7 +509,6 @@ fn adversarial_null_data_field() {
 
 #[test]
 fn adversarial_numeric_overflow_u64() {
-    // u64::MAX + 1 would overflow — serde should error, not panic
     let json = json!({
         "data": {
             "id": "123",
@@ -543,7 +537,6 @@ fn adversarial_numeric_overflow_u64() {
 
 #[test]
 fn adversarial_negative_count() {
-    // Negative number in a u64 field — should error
     let json = json!({
         "data": {
             "id": "123",
@@ -656,7 +649,6 @@ fn adversarial_extra_top_level_on_action() {
 
 #[test]
 fn adversarial_wrong_bool_type_for_action() {
-    // String "true" instead of boolean true
     let json = json!({"data": {"liked": "true"}});
     let result = serde_json::from_value::<ApiResponse<LikedResult>>(json);
     assert!(result.is_err(), "Should fail: string instead of bool");
@@ -664,7 +656,6 @@ fn adversarial_wrong_bool_type_for_action() {
 
 #[test]
 fn adversarial_partial_errors_with_valid_data() {
-    // 200 response with both data and errors (partial failure)
     let json = json!({
         "data": {"id": "123", "text": "partial"},
         "errors": [{"message": "some field unavailable", "title": "Partial Error"}]
@@ -679,7 +670,6 @@ fn adversarial_partial_errors_with_valid_data() {
 
 #[test]
 fn adversarial_huge_array_in_data() {
-    // Large but valid list
     let posts: Vec<Value> = (0..1000)
         .map(|i| json!({"id": i.to_string(), "text": format!("post {i}")}))
         .collect();
@@ -691,7 +681,6 @@ fn adversarial_huge_array_in_data() {
 
 #[test]
 fn adversarial_completely_wrong_shape() {
-    // Total garbage for data
     let json = json!({"data": 42});
     let result = serde_json::from_value::<ApiResponse<Post>>(json);
     assert!(result.is_err());

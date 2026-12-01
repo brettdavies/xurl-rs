@@ -23,10 +23,6 @@ pub use media::{
     handle_media_append_request, is_media_append_request, media_status_auth_preflight,
     media_upload_preflight,
 };
-// The cut of a URL around its authority, which `validate_webhook_url` reads
-// the userinfo and port from and `xr webhooks add` and `xr webhooks listen
-// --forward` print their URL without the userinfo of; an embedder reads a URL
-// with `url::Url`.
 pub(crate) use request::api_error;
 pub use request::{
     AuthPreflight, Call, Client, ClientBuilder, DEFAULT_TIMEOUT_SECS, MultipartOptions,
@@ -54,5 +50,9 @@ pub use response::types::{
 };
 pub use response::vocabulary::VOCABULARY_TARGET;
 pub use shortcuts::{VideoCategory, resolve_post_id, resolve_username};
+// The cut of a URL around its authority, which `validate_webhook_url` reads
+// the userinfo and port from and `xr webhooks add` and `xr webhooks listen
+// --forward` print their URL without the userinfo of; an embedder reads a URL
+// with `url::Url`.
 #[doc(hidden)]
 pub use url_authority::{UrlParts, split_special_url};

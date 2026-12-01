@@ -551,7 +551,6 @@ pub fn extract_media_id(url: &str) -> String {
         return String::new();
     }
 
-    // Extract media ID from path for append/finalize endpoints
     if let Some(rest) = url
         .split(MEDIA_ENDPOINT)
         .nth(1)
@@ -564,7 +563,6 @@ pub fn extract_media_id(url: &str) -> String {
         }
     }
 
-    // Try query parameters
     if let Some(query) = url.split('?').nth(1) {
         for param in query.split('&') {
             if let Some(value) = param.strip_prefix("media_id=") {

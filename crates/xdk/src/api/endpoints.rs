@@ -21,7 +21,6 @@ pub fn is_streaming_endpoint(endpoint: &str) -> bool {
         endpoint.to_string()
     };
 
-    // Remove query parameters if present
     let path = match path.find('?') {
         Some(idx) => &path[..idx],
         None => &path,
