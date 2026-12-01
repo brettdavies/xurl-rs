@@ -23,6 +23,12 @@
 //! A `<dir>.migrating` file is a store a move left between its two renames.
 //! Until `<dir>/auth.yml` exists it is the only copy of the store, so a reader
 //! opens it and a write lands in it.
+//!
+//! A store opened at `<dir>` or `<dir>.migrating` keeps that path after a
+//! move takes the file away. Its file is then missing, or `<dir>` is a
+//! directory, and the store loads as unreadable: every save it makes is
+//! refused with an error naming where the store is now, so no write lands in
+//! a file no later call reads.
 
 use std::ffi::OsStr;
 use std::fs;
@@ -150,6 +156,32 @@ fn path_to_open(dir: &Path, store_path: &Path) -> PathBuf {
     } else {
         store_path.to_path_buf()
     }
+}
+
+/// Where the store sits now, when `path` is a single-file store path or its
+/// `.migrating` path that a move into the directory layout has taken the file
+/// from: `<dir>/auth.yml` once it exists, or the stranded `<dir>.migrating`
+/// before then. `None` when nothing shows such a move, so a missing file
+/// at any other path stays a fresh store.
+pub(crate) fn moved_to(path: &Path) -> Option<PathBuf> {
+    if is_regular_file(path) {
+        return None;
+    }
+    let dir = match path.file_name().and_then(OsStr::to_str) {
+        Some(name) if name.ends_with(".migrating") => {
+            path.with_file_name(name.trim_end_matches(".migrating"))
+        }
+        _ => path.to_path_buf(),
+    };
+    if dir != path && is_regular_file(&dir) {
+        return Some(dir);
+    }
+    let store_path = dir.join(AUTH_FILE_NAME);
+    if is_regular_file(&store_path) {
+        return Some(store_path);
+    }
+    let aside = with_suffix(&dir, ".migrating");
+    (aside != path && is_own_stranded_store(&aside)).then_some(aside)
 }
 
 /// Whether `aside` can be a store this user's move stranded: a regular file,
