@@ -18,8 +18,8 @@ execution: code
   tests. Missed mutants become gap tests at the public boundary. Redundant and inert tests become cuts, and each cut PR
   is confirmed by a rerun that loses no caught mutant.
 - **Authority:** KTD1 to KTD8 and KTD21 are Brett's decisions and are not reopened. KTD9, KTD10, and KTD22 are decisions
-  of xurl-plan-prime, the coordinating session, which owns the code calls. The rest are this plan's own, each with its
-  evidence.
+  of xurl-plan-prime, the coordinating session, which owns the code calls, and KTD16's filler rule is one of
+  xurl-rs-prime's, which coordinates the implementing slots. The rest are this plan's own, each with its evidence.
 - **Execution profile:** a run of pull requests to `dev`, each from a `feat/` or `fix/` branch cut from `dev`, under the
   branch, commit, and review rules in `AGENTS.md` and the contributor's global instructions. Mutation runs happen on the
   16-CPU Linux server, never in CI.
@@ -126,13 +126,14 @@ against killing tests is the evidence each cut and each gap test rests on.
 - AE1. In a fresh clone at M1's merge commit, `cargo mutants --workspace --list | wc -l` prints the count M1's PR body
   records (4,473 at 492e187), and `git status --porcelain` prints nothing afterwards.
 - AE2. In that clone, `cargo mutants --workspace -f crates/xdk/src/webhooks/signing.rs -F '^<escaped name>$'`, with the
-  name escaped as KTD20 says and the same filters under `--list` printing exactly one line first, passes its baseline in
-  the copied tree, tests the one mutant, and writes `/tmp/xurl-rs-mutants/mutants.out`, with nothing new inside the
-  checkout. Its `outcomes.json` holds the baseline and one mutant: an `-F` that matches nothing exits 0 having tested
-  nothing, so the exit code alone proves no mutant ran. An unescaped name is such a miss: at 492e187,
+  name escaped as KTD20 says, KTD16's two filler files added with a `-F` each, and the same filters under `--list`
+  printing exactly three lines first, passes its baseline in the copied tree over all three workspace packages, tests
+  the three mutants, and writes `mutants.out` under the output directory (`/tmp/xurl-rs-mutants` for a plain run), with
+  nothing new inside the checkout. Its `outcomes.json` holds the baseline and those three: an `-F` that matches nothing
+  exits 0 having tested nothing, so the exit code alone proves no mutant ran. An unescaped name is such a miss:
   `-F 'crates/xdk/src/webhooks/signing.rs:68:9: replace SigningSecrets::crc_secret -> Option<&str> with Some("")'` lists
-  nothing, because `("")` reads as a regex group. `signing.rs` holds no struct-field mutant, which `-F` would not filter
-  out (KTD10), so the run tests exactly one.
+  nothing at 492e187, because `("")` reads as a regex group. `signing.rs` holds no struct-field mutant, which `-F` would
+  not filter out (KTD10), so the run tests exactly one of its mutants.
 - AE3. `cargo build -p anstyle-parse --profile mutants -v` shows `-C opt-level=3` and `-C strip=debuginfo` on the
   `anstyle_parse` compile line, and no `-C debuginfo`.
 - AE4. On the pilot's output, the script's missed list equals `missed.txt` line for line, and every mutant in
@@ -316,16 +317,33 @@ The decisions below settle what the sources leave open.
   as the checkout's own `target`, which catches a config file setting as well.
 - KTD16. **The run procedure.** Each guardrail of KTD8 is a step. A run is one cargo-mutants invocation over one area or
   one shard of an area (a batch).
+
+  **Filler mutants** (xurl-rs-prime). cargo-mutants 27.1.0's baseline tests only the packages that hold the run's
+  mutants, whatever `test_workspace` says (`run_baseline` in `src/lab.rs`; sourcefrog/cargo-mutants#662, open, and
+  `main` still does it), while each mutant's test phase runs `--workspace`. A run filtered to one crate then takes its
+  test list from, proves the copy with, and sets its test timeout by that crate's tests alone: at a091ab1 with M1's
+  config, one `webhooks` mutant's baseline ran 971 `xdk-rs` tests in 12 s, its test phase ran 3,078 in 51 s, and the
+  timeout came out at 60 s. So every filtered run also takes one file from each crate it does not otherwise mutate, with
+  as few mutants as the crate offers: `crates/xurl-cli/src/cli/commands/examples.rs` and
+  `crates/xdk-consumer-check/src/main.rs`, one mutant each. The run lists them in `<run>/fillers`, one path per line,
+  step 5 adds each to its filters with `-f`, and a run that filters by name also adds a `-F '^<escaped path>:'` for
+  each, since `-F` would drop its mutant otherwise. Nothing judges a filler's mutant (KTD18, KTD20). A plain unfiltered
+  run needs none, and the rule retires once a release fixes #662 and a filtered run's `baseline.log` names every
+  package. Two limits fall to a run that mutates no `xdk-rs` file or splits into shards (M8): `xdk-rs` has no one-mutant
+  file (the fewest is `crates/xdk/src/testing/webhooks.rs`, with 2), and `--shard` splits the filtered list, so a filler
+  lands in one shard only.
+
   1. **Clean start.** `git status --porcelain` prints nothing. The run directory is
      `~/.cache/xurl-rs-mutants/<area>-<short sha>-<YYYYMMDD-HHMM>/` (`<run>` below), made with `mkdir -p <run>/tmp`
      before anything writes into it: `TMPDIR` must name a directory that exists, and cargo-mutants creates `--output`'s
      directory only when its parent exists (`OutputDir::new`, `src/output.rs`). The run writes `git rev-parse HEAD` to
-     `<run>/commit` and `cargo mutants --version` to `<run>/cargo-mutants-version`, and stops unless the version is
-     27.1.0: KTD10, KTD14, KTD18, and KTD20 rest on that version's source, and another version means reading those
-     points again first (install: `cargo install --locked cargo-mutants --version 27.1.0`). cargo-mutants copies
-     untracked and ignored files as well (`gitignore` filtering is off by default since 25.0.2, and only the top-level
-     `target` is skipped, `src/copy_tree.rs`), so a dirty tree would be mutated as found; the ignored files in the prime
-     (`.context/`, `.claude/`, `.gstack/`, `TODO.md`, and the `docs/solutions` link) come to 23 MB and change no test.
+     `<run>/commit`, `cargo mutants --version` to `<run>/cargo-mutants-version`, its fillers to `<run>/fillers`, and its
+     job count to `<run>/jobs`, and stops unless the version is 27.1.0: KTD10, KTD14, KTD18, and KTD20 rest on that
+     version's source, and another version means reading those points again first (install:
+     `cargo install --locked cargo-mutants --version 27.1.0`). cargo-mutants copies untracked and ignored files as well
+     (`gitignore` filtering is off by default since 25.0.2, and only the top-level `target` is skipped,
+     `src/copy_tree.rs`), so a dirty tree would be mutated as found; the ignored files in the prime (`.context/`,
+     `.claude/`, `.gstack/`, `TODO.md`, and the `docs/solutions` link) come to 23 MB and change no test.
   2. **Idle machine.** `pgrep -a -x 'cargo|rustc|cargo-nextest'` prints nothing (it exits 1 then, and 0 when something
      is building). The run holds `~/dev/xurl-rs/.context/perf-measure.lock`, the lock the spike's measurements held, for
      its whole length (step 5), so two runs started at once can't both pass the check: the second ends at once with
@@ -344,22 +362,23 @@ The decisions below settle what the sources leave open.
      touches `<run>/disk-floor`, and sends the run `SIGINT` if free space falls below 60G.
   4. **No shared target directory** (KTD15).
   5. **The run itself, detached, under a bound.** From the workspace root, with `<bound>` 1.5 times the batch's estimate
-     in seconds and `<filters>` the area's `-f` and `-e` flags, the run starts under `setsid -f`, which returns at once
-     and leaves the run outside the caller's shell and session. A Claude Code background task is stopped at 2 hours,
-     shorter than a batch, and a stopped task's shell dies while what it started runs on, reparented (solutions:
-     "Stopping a Claude Code background task leaves the processes it started running"), so a run started as a background
-     task would lose its exit code past 2 hours and keep running unseen. The detached shell unsets `CARGO_TARGET_DIR`
-     and `CARGO_BUILD_TARGET_DIR` (KTD15) and runs `TMPDIR=<run>/tmp flock -n -E 75 -F
-     ~/dev/xurl-rs/.context/perf-measure.lock timeout -s INT -k 300 <bound> cargo mutants --workspace -j2 <filters>
-     --output <run>/out`, with its output going to `<run>/cargo-mutants.log`. It writes that command's PID to
-     `<run>/pid` and, once it ends, its exit status to `<run>/exit-code`. `flock -F` execs `timeout` in place of forking
-     it, so `<run>/pid` is `timeout`'s PID, and `kill -INT "$(cat <run>/pid)"` is how anything stops the run: `timeout`
-     passes the signal on, and cargo-mutants stops cleanly and deletes its build directories (it handles Ctrl-C,
-     `src/interrupt.rs`). `-k 300` kills cargo-mutants if it hasn't stopped 5 minutes after the bound. `TMPDIR` points
-     cargo-mutants' build directories, which it makes with `tempfile` in the system temp directory, at the run's own
-     directory, so cleanup touches nothing another session owns. While the run lives, the same shell runs step 3's check
-     every 10 seconds, and below the floor it touches `<run>/disk-floor` and sends the run `SIGINT`. M1 writes the
-     command, proves it in its step-5 scenarios, and quotes it in its PR body.
+     in seconds and `<filters>` the area's `-f` and `-e` flags and the fillers', the run starts under `setsid -f`, which
+     returns at once and leaves the run outside the caller's shell and session. A Claude Code background task is stopped
+     at 2 hours, shorter than a batch, and a stopped task's shell dies while what it started runs on, reparented
+     (solutions: "Stopping a Claude Code background task leaves the processes it started running"), so a run started as
+     a background task would lose its exit code past 2 hours and keep running unseen. The detached shell unsets
+     `CARGO_TARGET_DIR` and `CARGO_BUILD_TARGET_DIR` (KTD15) and runs `TMPDIR=<run>/tmp flock -n -E 75 -F
+     ~/dev/xurl-rs/.context/perf-measure.lock timeout -s INT -k 300 <bound> cargo mutants --workspace -j<jobs> <filters>
+     --output <run>/out`, with `<jobs>` read from `<run>/jobs` (step 9) and its output going to
+     `<run>/cargo-mutants.log`. It writes that command's PID to `<run>/pid` and, once it ends, its exit status to
+     `<run>/exit-code`. `flock -F` execs `timeout` in place of forking it, so `<run>/pid` is `timeout`'s PID, and
+     `kill -INT "$(cat <run>/pid)"` is how anything stops the run: `timeout` passes the signal on, and cargo-mutants
+     stops cleanly and deletes its build directories (it handles Ctrl-C, `src/interrupt.rs`). `-k 300` kills
+     cargo-mutants if it hasn't stopped 5 minutes after the bound. `TMPDIR` points cargo-mutants' build directories,
+     which it makes with `tempfile` in the system temp directory, at the run's own directory, so cleanup touches nothing
+     another session owns. While the run lives, the same shell runs step 3's check every 10 seconds, and below the floor
+     it touches `<run>/disk-floor` and sends the run `SIGINT`. M1 writes the command, proves it in its step-5 scenarios,
+     and quotes it in its PR body.
   6. **Overnight batch size.** A batch's estimate (mutants times the measured per-mutant time, divided by the measured
      `-j` gain) is at most 6 hours, so its bound fits a night. The CLI area splits into shards with `--shard k/n` on one
      commit (KTD23).
@@ -372,7 +391,9 @@ The decisions below settle what the sources leave open.
        `v27.1.0`), and Rust exits 1 for an `Err` from `main`. When `<run>/disk-floor` exists the floor tripped: step 8,
        free space, then step 11. When the log's last lines name `interrupted`: step 8, then step 11. Otherwise stop and
        read the log.
-     - **75:** the lock is held by another run, and nothing started. Back to step 2; the lock is never removed by hand.
+     - **75:** the lock is held by another run, and nothing started. A run directory is launched once, so once the lock
+       is free a new one is made (steps 1 to 4, or step 11's seeding for a resume) and launched; the lock is never
+       removed by hand.
      - **124:** the bound was reached. Step 8, then step 11, with the per-mutant time read again from `outcomes.json`
        before the rest is sized.
      - **137:** cargo-mutants was killed 5 minutes after the bound. Step 8 with its leftover scan, then step 11.
@@ -406,13 +427,16 @@ The decisions below settle what the sources leave open.
       `caught.txt`, `unviable.txt`, and `previously_caught.txt` of the `--output` directory's `mutants.out`
       (`load_previously_caught`, `src/output.rs:272`, called from `src/main.rs:578`, at `v27.1.0`). So `<next>/tmp` and
       `<next>/out/mutants.out` are made first, and the first run's `caught.txt`, `missed.txt`, `timeout.txt`, and
-      `unviable.txt` are concatenated into `<next>/out/mutants.out/previously_caught.txt`. Before anything runs,
+      `unviable.txt` are concatenated into `<next>/out/mutants.out/previously_caught.txt`, less every name of a filler's
+      mutant, so the resumed run mutates the fillers again and its baseline stays whole. `<next>` takes the first run's
+      `fillers` and `jobs`. Before anything runs,
       `cargo mutants --workspace --list --iterate <filters> --output <next>/out | wc -l` prints the batch's count less
-      the finished ones: seeding three `webhooks` names at 492e187 took the list from 151 to 148. Then step 5 runs with
-      `--iterate` added and `<next>` for `<run>`, and the script reads both run directories. `--iterate` on the same
-      `--output` is never used: it moves the first attempt to `mutants.out.old`, and a second resume deletes that, with
-      the logs the matrix needs. M1 writes the seeding, checks it with that `--list` count, and quotes it in its PR
-      body.
+      the finished ones other than the fillers': seeding three `webhooks` names at 492e187 cut the list from 151 names
+      to 148 names. Seeding refuses unless `HEAD` is the commit in `<run>/commit`, the tree is clean, and cargo-mutants'
+      version is the batch's. Then step 5 runs with `--iterate` added and `<next>` for `<run>`, and the script reads
+      both run directories. `--iterate` on the same `--output` is never used: it moves the first attempt to
+      `mutants.out.old`, and a second resume deletes that, with the logs the matrix needs. M1 writes the seeding, checks
+      it with that `--list` count, and quotes it in its PR body.
 
 - KTD17. **Every missed mutant is checked against the doctests before it counts as a gap.** nextest doesn't run
   doctests, so a bug that only a doctest catches shows as missed. Only a doctest that runs can catch a mutant that
@@ -447,12 +471,14 @@ The decisions below settle what the sources leave open.
     per-phase durations), `caught.txt`, `missed.txt`, `timeout.txt`, `unviable.txt`, and `log/`. The log directory is
     `log/` (`src/output.rs:139`), not the `logs/` the book names. The scenarios come from `outcomes.json`, so an
     interrupted run is read as far as it got, and a log with no outcome, the mutant in flight at the interrupt, is
-    skipped. Each run's baseline log supplies the full test list. An optional keep list names tests that are never cut,
-    one per line as `credit` or `no-credit`, a tab, and nextest's `<binary-id> <test-name>` (KTD19). An optional
-    accepted list names missed struct-field mutants a gap PR accepted (KTD22), one per line as file, function, field,
-    and reason, tab-separated, which list 1 reports apart. In both, a line starting with `#` is a comment. Both lists
-    are plain text in `~/.cache/xurl-rs-mutants/lists/`, beside the runs they serve, and each PR that relies on them
-    quotes the entries it adds.
+    skipped. The mutants of the files `<run>/fillers` names (KTD16) are dropped from that run before any list or
+    self-check, so a filler that ends missed or timed out fails nothing and appears nowhere. Each run's baseline log
+    supplies the full test list. An optional keep list names tests that are never cut, one per line as `credit` or
+    `no-credit`, a tab, and nextest's `<binary-id> <test-name>` (KTD19). An optional accepted list names missed
+    struct-field mutants a gap PR accepted (KTD22), one per line as file, function, field, and reason, tab-separated,
+    which list 1 reports apart. In both, a line starting with `#` is a comment. Both lists are plain text in
+    `~/.cache/xurl-rs-mutants/lists/`, beside the runs they serve, and each PR that relies on them quotes the entries it
+    adds.
   - **Parsing:** in each mutant's log, every nextest result line that ends a test unsuccessfully (`FAIL`, `TIMEOUT`, a
     signal, or whatever else the pilot's logs show) counts as a kill by that test, keyed by nextest's
     `<binary-id> <test-name>`. The pilot's logs fix the exact line shapes. The script is written from them, not from
@@ -471,13 +497,14 @@ The decisions below settle what the sources leave open.
   - **Self-checks, which fail the script and name the mutant:** the missed list must equal `missed.txt` (`missed-list`);
     every mutant in `caught.txt` must show at least one killing test (`caught-without-killer`); no missed mutant's log
     may show one (`missed-with-killer`); the baseline log must show no failure (`baseline-failed`); every mutant log
-    that ran tests must list as many tests as the baseline, timeouts excepted (`test-count`); and each mutated file's
-    mutants are read from the newest run that mutated it, which must hold the file's content at the newest commit given,
-    the one every other run's commit is an ancestor of (`git merge-base --is-ancestor`, then `git diff --quiet`), or the
-    file fails (`file-content`, R4). So a per-file refresh (KTD20) passed beside the run it refreshes supersedes that
-    run's records of the file, runs at one commit (shards, a batch and its resume) are read together, and a set of runs
-    with no such newest commit fails on every file. The other self-checks compare against cargo-mutants' lists less the
-    superseded records.
+    that ran tests must list as many tests as the baseline, timeouts excepted (`test-count`), which fails a run that
+    took no fillers, since its baseline lists only the mutated crates' tests; and each mutated file's mutants are read
+    from the newest run that mutated it, which must hold the file's content at the newest commit given, the one every
+    other run's commit is an ancestor of (`git merge-base --is-ancestor`, then `git diff --quiet`), or the file fails
+    (`file-content`, R4). So a per-file refresh (KTD20) passed beside the run it refreshes supersedes that run's records
+    of the file, runs at one commit (shards, a batch and its resume) are read together, and a set of runs with no such
+    newest commit fails on every file. The other self-checks compare against cargo-mutants' lists less the superseded
+    and filler records.
   - **Exit codes and what follows them.** 0: every file above is written. 1: a self-check failed, and no list is
     written, so no stale list survives beside a failed check. Each failure is one stderr line,
     `self-check <name>: <mutant or file>: <what disagrees>`, under the names above. Running the script again on the same
@@ -527,14 +554,15 @@ The decisions below settle what the sources leave open.
   `-F` that matches nothing exits 0 having tested nothing (`--list -F '^no such mutant$'` exits 0), so a name that
   drifted (a rebase onto a base whose `src` moved) would pass the rerun silently: before the rerun counts, the sorted
   names in its `outcomes.json` must include every expected name (`comm -13` of the two lists prints nothing), and a
-  missing name sends the cut back to the per-file refresh below. Deleting a unit test moves no mutant today: in each of
-  the 51 `src` files with `#[cfg(test)]`, the test module sits after every mutated line or in its own file. Deleting a
-  test can't change the outcome of a mutant whose catchers were all kept: nextest runs each test in its own process, so
-  a kept test that failed on a mutant fails on it again. A full rerun of the area would add only mutants that can't
-  change. Before choosing cuts, every file whose content changed since its run
-  (`git diff --quiet <run sha> <base> -- <file>`) is run again at the base, so every name in the matrix exists at the
-  base (R4). A rerun mutant that ends missed means a deleted test was needed: restore one that caught it, rerun that
-  mutant, and record it on the card. After a cut PR merges, its deleted tests leave the matrix.
+  missing name sends the cut back to the per-file refresh below. The rerun's filters also take KTD16's fillers, which
+  are neither among the expected names nor judged. Deleting a unit test moves no mutant today: in each of the 51 `src`
+  files with `#[cfg(test)]`, the test module sits after every mutated line or in its own file. Deleting a test can't
+  change the outcome of a mutant whose catchers were all kept: nextest runs each test in its own process, so a kept test
+  that failed on a mutant fails on it again. A full rerun of the area would add only mutants that can't change. Before
+  choosing cuts, every file whose content changed since its run (`git diff --quiet <run sha> <base> -- <file>`) is run
+  again at the base, so every name in the matrix exists at the base (R4). A rerun mutant that ends missed means a
+  deleted test was needed: restore one that caught it, rerun that mutant, and record it on the card. After a cut PR
+  merges, its deleted tests leave the matrix.
 - KTD21. **When a cut PR may open: `xdk`'s cut PRs once all three `xdk` areas have run, and the CLI's once the CLI has
   run.** (Brett: option C, chosen over B and A below.) A cut in one area can delete the only test that catches a mutant
   in an area not yet run, and that cut's rerun can't see it, because a run records catches only in the files it mutates.
@@ -676,7 +704,8 @@ gap PR reruns its mutants and finds them caught, and the cut PR's rerun finds no
 
 | Risk                                                                                                                                               | Mitigation                                                                                        |
 | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| The baseline fails in the copied tree, on a file or a state the copy lacks                                                                         | M1's one-mutant run (AE2) proves the baseline before any overnight batch                          |
+| The baseline fails in the copied tree, on a file or a state the copy lacks                                                                         | M1's AE2 run, with its fillers, proves the baseline before any overnight batch                    |
+| A filtered run's baseline covers only the crates it mutates, so its timeout is short and its test list partial                                     | KTD16's fillers, and KTD18's `test-count` check fails a run without them                          |
 | Jobs share a target directory and run each other's binaries                                                                                        | KTD15's unset and `cargo metadata` check                                                          |
 | The disk fills: one build directory per job plus the baseline                                                                                      | KTD16's floor, the 10-second watcher, `cargo clean` before `trash`, and the pilot's measured peak |
 | Other slots build during a run and skew its timing or cause spurious timeouts                                                                      | KTD16's idle check and lock, the recorded load, and KTD24's `-j1` rerun of timeouts               |
@@ -695,7 +724,7 @@ gap PR reruns its mutants and finds them caught, and the cut PR's rerun finds no
 | An interrupted run reads as exit 1, the same code as a usage error, and a run that hits its bound reads as 124, a code cargo-mutants never returns | KTD16 step 7's table, the `disk-floor` marker, and the `interrupted` line in the log              |
 | The `-k` kill reaches cargo-mutants alone, and its cargo, nextest, and test processes run on, each in its own process group                        | KTD16 step 8's scan by working directory and the kill of each group it names                      |
 | A stopped batch is started again from the top, or `--iterate` on the same `--output` deletes the first attempt's logs                              | KTD16 step 11's seeded resume into a new run directory, checked first with `--list --iterate`     |
-| An unescaped mutant name matches nothing under `-F`, and the run exits 0 having tested nothing                                                     | KTD20's escape, AE2's `--list` check and its one-mutant `outcomes.json`                           |
+| An unescaped mutant name matches nothing under `-F`, and the run exits 0 having tested nothing                                                     | KTD20's escape, AE2's `--list` check and its `outcomes.json`                                      |
 | A mutant's diff is applied with `git apply`, which refuses it                                                                                      | KTD17's `patch -p0`                                                                               |
 | A cargo-mutants version other than 27.1.0 changes a behavior KTD10, KTD14, KTD18, or KTD20 rests on                                                | KTD16 step 1 stops on any other version                                                           |
 
@@ -755,9 +784,11 @@ The keys of `.cargo/mutants.toml`:
   - `cargo mutants --workspace --list -f 'crates/xdk/src/webhooks/**'` lists 151 at 492e187, or the base's count, which
     the PR body records.
   - AE3's compile-line check, against the committed table.
-  - AE2's one-mutant plain run, with the output landing in `/tmp/xurl-rs-mutants/mutants.out`: the baseline passes in
-    the copy, which proves KTD9, `outcomes.json` holds one mutant, and `git status --porcelain` stays empty. Its wall
-    time, from a fresh clone to the outcome, goes in the PR body as the first measure of what a run costs to start.
+  - AE2's run, one named mutant with KTD16's fillers: the baseline passes in the copy over all three packages with the
+    full test count, which proves KTD9 for every crate's tests, the test timeout comes out at five times the baseline's
+    test time, `outcomes.json` holds the baseline and three mutants, and `git status --porcelain` stays empty. A plain
+    run of the one mutant writes `/tmp/xurl-rs-mutants/mutants.out`, and its wall time, from a fresh clone to the
+    outcome, goes in the PR body as the first measure of what a run costs to start.
   - The same filters through KTD16's step-5 command, which M1 writes: with a 30-minute bound it writes `pid`, `commit`,
     `cargo-mutants-version`, and an `exit-code` of 0 or 2; a second start while it runs writes 75 and starts nothing;
     and with a 60-second bound it writes 124, after which step 8's scan, run until it lists nothing, leaves no process
@@ -815,6 +846,10 @@ The keys of `.cargo/mutants.toml`:
     guard-only part, and a test whose only catches are shared with that test is not called redundant on its strength.
   - An accepted-list entry shows apart from list 1 while its mutant is missed, and is reported as stale once it matches
     no missed mutant.
+  - A copy of M2's output whose baseline log lists `xdk-rs`'s tests alone, as a run without its fillers leaves it, fails
+    `test-count`.
+  - A filler mutant that ends missed, and one that ends timed out (both edited into a copy of M2's output), fail no
+    self-check and appear in no list.
 - **Verification:** the four lists for `webhooks` go in the PR body as counts, with list 1 in full.
 
 ### M4. The skill decision
@@ -933,7 +968,7 @@ The keys of `.cargo/mutants.toml`:
 | --------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------- |
 | Mutant list           | `cargo mutants --workspace --list` (with `-f` per area), counted, and `git status --porcelain` empty afterwards | M1, every run             |
 | Profile               | `cargo build -p anstyle-parse --profile mutants -v`, read for `-C opt-level=3` and `-C strip=debuginfo`         | M1                        |
-| Baseline in the copy  | AE2's one-mutant run                                                                                            | M1                        |
+| Baseline in the copy  | AE2's run, with its fillers                                                                                     | M1                        |
 | Run procedure         | KTD16's steps, each logged with its result                                                                      | M2, M6 to M8, every rerun |
 | Script self-checks    | `scripts/mutants-matrix.py` over the run's `out` directories exits 0                                            | M3 onwards                |
 | Doctests              | KTD17's check on every list-1 mutant                                                                            | M5 to M8                  |
@@ -1330,6 +1365,17 @@ REPORT".
 - 2026-12-01: Brett decided KTD21: C, so `xdk`'s cut PRs open once all three `xdk` areas have run and the CLI's once the
   CLI has run. He also chose, in plan F's KD4, that M6 does not wait for the H2/H4 fix. The Authority line, KTD21,
   KTD24, the risk table, M6, M9, and § "GSTACK REVIEW REPORT" carry both.
+- 2026-12-01: M1's one-mutant run showed cargo-mutants 27.1.0's baseline testing only the mutated crate
+  (sourcefrog/cargo-mutants#662, open), so a `webhooks` mutant got a 60 s test timeout against a 51 s test phase.
+  xurl-rs-prime's call: every filtered run takes KTD16's filler mutants, chosen over a committed `minimum_test_timeout`
+  with a separate baseline, and over `--baseline=skip`. KTD16, KTD18, KTD20, AE2, M1, M3, the Verification Contract, and
+  the risk table carry it. The run with both fillers had a baseline over all three crates (3,078 tests, 45 s) and a 226
+  s timeout, and its mutants' test phases took 54 to 67 s. The `--shard` gap for M8 is noted in KTD16 and left to M8.
+- 2026-12-01: `/compound-engineering:ce-code-review` round 1 of M1's PR #679 started, on Opus, as its own process from a
+  clone of the commit that adds this line.
+- 2026-12-01: `/compound-engineering:ce-code-review` round 1 of M1's PR #679 ended on Opus at `151a23b`: ready with
+  fixes, no P0 or P1, three P2 and three P3, all six fixed in the commits that add this line or in the PR body's
+  scripts. No second round.
 
 ## GSTACK REVIEW REPORT
 

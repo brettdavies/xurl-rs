@@ -51,3 +51,11 @@ lto = "thin"
 codegen-units = 4
 opt-level = "z"
 panic = "abort"
+
+# cargo-mutants builds each mutant under this profile (`profile` in
+# .cargo/mutants.toml). Debug info costs build time and disk in every build
+# directory. Inheriting `test` keeps the dependency opt-levels in
+# .cargo/config.toml.
+[profile.mutants]
+inherits = "test"
+debug = "none"

@@ -1,0 +1,29 @@
+# cargo-mutants runs `cargo test` unless told otherwise. The suite is built for
+# nextest, which runs each test in its own process.
+test_tool = "nextest"
+
+# By default only the package that holds a mutant is tested, so no `xr` test
+# would run against a mutated `xdk`.
+test_workspace = true
+
+# nextest stops at the first failing test, which would leave every later test
+# that also fails on a mutant out of its log.
+additional_cargo_test_args = ["--no-fail-fast"]
+
+# `[profile.mutants]` in the root Cargo.toml: no debug info.
+profile = "mutants"
+
+# The copied tree has no `.git` by default. Tests that read the commit or list
+# tracked files fail without it, and a failed baseline tests no mutant.
+copy_vcs = true
+
+# `with Call::` is a constructor guess that cannot compile: `Call::new` takes a
+# client and a request, and `Call` has no `From` or `FromIterator`. A
+# hand-written `Debug` impl's only mutant prints nothing, and the impls are
+# developer diagnostics. Neither pattern, nor any other entry here, reaches a
+# struct-field mutant: https://github.com/sourcefrog/cargo-mutants/issues/666
+exclude_re = ["with Call::", "<impl (std::)?fmt::Debug for"]
+
+# The default is `mutants.out` in the workspace root. The path is used as
+# written, so only an absolute one is outside every clone from any directory.
+output = "/tmp/xurl-rs-mutants"
