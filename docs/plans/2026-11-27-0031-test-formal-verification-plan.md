@@ -83,7 +83,8 @@ reads. Plan M's mutation runs on `auth` and `store` need the fixed code under th
   store paths, one test step per model action, with a control run beside it. A replay counts only once it has been seen
   failing on the unfixed code.
 - R7. A replay that reproduces is a confirmed bug and gets its own `fix(...)` PR with a changelog entry and the replay
-  as its regression test. A replay that does not reproduce means the model is wrong until shown otherwise.
+  as its regression test, unless Brett leaves the bug open by decision (§ "Brett's decisions"). A replay that does not
+  reproduce means the model is wrong until shown otherwise.
 - R8. Each finding of `.context/state-machines-2026-11-26.md` that falls in targets 1 to 3 appears here as a
   counterexample a model must find or as a rule it states (§ "Cross-check").
 
@@ -115,9 +116,9 @@ reads. Plan M's mutation runs on `auth` and `store` need the fixed code under th
   in CI that never blocks a merge, and (c), keeping them local) Governs R11.
 - KD6. The store refresh hook writing a rotated pair over the wrong login (H2/H4 in the 2026-11-26 audit) is modelled,
   and fixed through a new provided method on the public `OnTokenRefreshed` trait that also carries the spent refresh
-  token and defaults to `on_token_refreshed`, so the store hook writes only where that token sits. P8's fix uses the
-  same method if it needs one. The method is an additive `xdk-rs` change. (Brett: chosen over leaving H2/H4 open as a
-  known bug) Governs R7, R8.
+  token and defaults to `on_token_refreshed`, so the store hook writes only where that token sits. P8 is documented,
+  not fixed (§ "Brett's decisions"). The method is an additive `xdk-rs` change. (Brett: chosen over leaving H2/H4 open
+  as a known bug) Governs R7, R8.
 
 ### Scope Boundaries
 
@@ -549,7 +550,7 @@ model that reaches it, and with whether it appears as a counterexample TLC must 
 | H4: the hook writes under a default user whose login was cleared (open, Issue 1b)                                         | 1, `Writer = "hook"`           | Counterexample of `LandsWhereRead` and of `PeerWriteStands`: H1, then Q2 of the default user, then H2 writes under the cleared label and brings it back.                                                                                                                   |
 | Issue 1b, the login picked by read precedence (`first_oauth2_user_for_app`), one of the two rules the reverted fix tried  | 1, `Writer = "hook"`           | A broken variant of H2. Its counterexample is a Q2 of the login the client was built from, after which H2 writes over the next login.                                                                                                                                      |
 | Issue 1b, refusing an app whose stored client id differs from the credential's, the other rule                            | none                           | Left out: the model carries no client id, and a `CLIENT_ID` that overrides a stored one is outside it (§ "What the models leave out"). Its harm, a spent token left stored when the hook refuses, is the harm of `NoGrantWithoutKeep`, which the hook path already breaks. |
-| P8: `Credentials::refresh_oauth2` takes no refresh lock, so a library client and `xr` can spend one refresh token at once | 1, `Writer = "hook"`           | Counterexample of `SingleSpend`: H1 and Q5 send the same refresh token. `NoGrantWithoutKeep` also breaks, since H1 checks nothing before the grant.                                                                                                                        |
+| P8: `Credentials::refresh_oauth2` takes no refresh lock, so a library client and `xr` can spend one refresh token at once | 1, `Writer = "hook"`           | Counterexample of `SingleSpend`: H1 and Q5 send the same refresh token. `NoGrantWithoutKeep` also breaks, since H1 checks nothing before the grant. Replayed on dev and #651's head; open by decision, documented in the README.                                           |
 | P1, P2: a grant that times out or is killed after X rotated leaves the stored token spent                                 | 1                              | Rule `LiveAfterRefresh`, which covers only a refresh that returned success. P4L and a Crash after P4 reach the path, and the model allows it: the answer never arrived, so no client-side fix exists (A1).                                                                 |
 | `exchange_code_for_token` asks `/2/users/me` before it saves the new login                                                | 3                              | Rule `RefusalRestarts`, over a Crash between S2c and S2d. The flow is still saved and the code is spent (A3), so the step a second step 2 hands out must be the sign-in from step 1.                                                                                       |
 | The hook drops the account id and names of the login it writes                                                            | 1, `Writer = "hook"`           | Rule `LandsWhereRead`, which holds on it: a slot without an id names no account. The audit calls this the safe outcome.                                                                                                                                                    |
@@ -840,7 +841,7 @@ reads the earlier units' specs and reports there.
   3. Change no model in the PR (KTD7); the model's unit reruns after the merge to confirm the rule now holds on the
      fixed code.
   4. H2/H4's fix adds the provided `OnTokenRefreshed` method KD6 settles, with a `### Added` entry under `xdk-rs` beside
-     its `### Fixed` one, and P8's fix uses the same method if it needs one.
+     its `### Fixed` one. P8 gets no fix PR: its `docs(xdk)` PR documents it.
   5. Reviews as the global review table and the agent-slot rules give them: `ce-code-review`, plus `/cso` for a change
      to credentials or the store.
 - **Patterns to follow:** #555, #558, #559, #564, and #645, each a `fix(store)` or `fix(auth)` PR carrying its
@@ -894,8 +895,8 @@ reads the earlier units' specs and reports there.
        rules reports one expected break and leaves the rest unchecked; `statechart` reruns without each broken rule for
        the same reason (`statechart/scripts/run.ts:330-380`). The command compares each rule's verdict with the verdict
        the config records for it. A code config records the rules it holds and, by finding or assumption ID, each break
-       U1 to U3 found on the code and left open, such as, under `Writer = "hook"`, `LandsWhereRead` (H2/H4) and
-       `SingleSpend` and `NoGrantWithoutKeep` (P8), each until its fix merges; under `RefreshLockHolds = FALSE`,
+       U1 to U3 found on the code and left open, such as, under `Writer = "hook"`, `LandsWhereRead` (H2/H4) until its
+       fix merges, and `SingleSpend` and `NoGrantWithoutKeep` (P8, open by decision); under `RefreshLockHolds = FALSE`,
        `SingleSpend` (A2). A broken-variant config checks only the rule it must break. The skill records the sweep's
        measured time at its sync commit.
      - **What each failure means and what to do next**, ending in the maintain skill's four outcomes (in sync, updated,
@@ -974,11 +975,11 @@ reads the earlier units' specs and reports there.
 
 ## Definition of Done
 
-- Every rule of every model is listed in its `report.md` as holding, or as a break that U4 replayed and U5 fixed, or as
-  an assumption's consequence; none is "not checked".
+- Every rule of every model is listed in its `report.md` as holding, as a break that U4 replayed and U5 fixed, as a
+  break Brett left open by decision, or as an assumption's consequence; none is "not checked".
 - Every rule was seen failing on its broken variant.
-- Every replay that reproduced is merged in its fix PR, with its failure on the unfixed code quoted there; H2/H4's PR
-  adds the `OnTokenRefreshed` method KD6 settles.
+- Every replay that reproduced is merged in its fix PR, with its failure on the unfixed code quoted there, except one
+  whose bug Brett left open by decision; H2/H4's PR adds the `OnTokenRefreshed` method KD6 settles.
 - Every `auth` and `store` fix but H2/H4's merged before plan M's mutation run reached those areas (KD4).
 - The verify skill exists at `.claude/skills/verify-token-store/`, has passed its own break-and-catch run, and records
   its sync commit.
@@ -1229,6 +1230,10 @@ and not built.
 - The `scripts/cargo-inputs.paths` exclusion: U6's change adds `!.claude/skills/verify-token-store/`.
 - Whether the H2/H4 fix gates plan M's `store` and `auth` run: it does not (KD4).
 - KD6, the `OnTokenRefreshed` API: a new provided method that carries the spent refresh token, in H2/H4's fix PR.
+- P8: documented, not fixed. `crates/xdk/README.md` § "Authentication" states that an in-code credential copied from a
+  stored login shares its single-use refresh token, so one process refreshes it, and that a client built over the store
+  shares the login with `xr`. (Brett: chosen over a method the client calls before the grant, and over recording P8 as
+  A1's consequence)
 
 ## Review log
 
@@ -1284,3 +1289,9 @@ and not built.
 - 2026-12-01: #653's reviews ended, each on `claude-opus-5-5` alone. `/compound-engineering:ce-code-review`: ready, one
   finding (P0 0, P1 0, P3 1, the replay's outputs quoted in the PR body), applied, with the test gap it listed out of
   scope (the second save, after the account lookup) replayed and seen failing on dev. `/cso`: no findings.
+- 2026-12-01: #655, P8 documented in `crates/xdk/README.md` by Brett's decision: `/compound-engineering:ce-code-review`
+  and `/cso` started, one round each, as their own Opus processes, on `bfb4a27`.
+- 2026-12-01: #655's reviews ended, each on `claude-opus-5-5` alone. `/compound-engineering:ce-code-review`: ready with
+  fixes (P0 0, P1 0, P2 1, P3 3), all applied: R7 and the Definition of Done now allow a break Brett left open by
+  decision, and the README names the hook-less client, drops the wire code X answers with, and says one client.
+  `/cso`: pass, two P3s, the same as two of the code review's, applied.
