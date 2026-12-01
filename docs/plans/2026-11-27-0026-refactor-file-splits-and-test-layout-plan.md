@@ -1099,26 +1099,27 @@ it. U2's 297 s gate is read on the critical path, which leaves out the wait for 
 | 46620428323 | `51ab4ca` | partial on every Rust job, from `main`'s entries for another lockfile hash           | 400 s   | 99 s       | 301 s         | `Windows program target`, 292 s  |
 | 46621635549 | `4d4aeb6` | full on the `ci /` jobs and `Windows program target`; partial on the `ci-linux` jobs | 479 s   | 305 s      | 174 s         | `Features (all features)`, 168 s |
 | 46624403259 | `a2fcb4b` | as 46621635549                                                                       | 449 s   | 263 s      | 186 s         | `Features (testing)`, 180 s      |
+| 46629324942 | `c432dc6` | as 46621635549                                                                       | 551 s   | 359 s      | 192 s         | `Features (all features)`, 186 s |
 
 Job times against run 45944823191 on #645, whose verdict is 297 s:
 
-| Job                       | 45944823191 | 46621635549 | 46624403259 |
-| ------------------------- | ----------- | ----------- | ----------- |
-| `ci / Tests (1/4)`        | 251 s       | 146 s       | 148 s       |
-| `ci / Tests (2/4)`        | 226 s       | 90 s        | 151 s       |
-| `ci / Tests (3/4)`        | 156 s       | 104 s       | 124 s       |
-| `ci / Tests (4/4)`        | 156 s       | 144 s       | 129 s       |
-| `ci / Windows check`      | 102 s       | 93 s        | 79 s        |
-| `Windows program target`  | 90 s        | 105 s       | 106 s       |
-| `Features (all features)` | 80 s        | 168 s       | 162 s       |
-| `Features (testing)`      | 75 s        | 163 s       | 180 s       |
+| Job                       | 45944823191 | 46621635549 | 46624403259 | 46629324942 |
+| ------------------------- | ----------- | ----------- | ----------- | ----------- |
+| `ci / Tests (1/4)`        | 251 s       | 146 s       | 148 s       | 117 s       |
+| `ci / Tests (2/4)`        | 226 s       | 90 s        | 151 s       | 123 s       |
+| `ci / Tests (3/4)`        | 156 s       | 104 s       | 124 s       | 146 s       |
+| `ci / Tests (4/4)`        | 156 s       | 144 s       | 129 s       | 128 s       |
+| `ci / Windows check`      | 102 s       | 93 s        | 79 s        | 92 s        |
+| `Windows program target`  | 90 s        | 105 s       | 106 s       | 113 s       |
+| `Features (all features)` | 80 s        | 168 s       | 162 s       | 186 s       |
+| `Features (testing)`      | 75 s        | 163 s       | 180 s       | 177 s       |
 
-`Windows program target` runs 20 and 1 tests on the three PR runs and on 45944823191. The `ci-linux` jobs, `Features`
+`Windows program target` runs 20 and 1 tests on the four PR runs and on 45944823191. The `ci-linux` jobs, `Features`
 among them, cannot restore in full on this PR: it changes their key, and only a run outside a PR saves their entry. In
 46621635549 the `Change scope` job starts 87 s after the run is created and the `ci-linux` jobs 124 to 311 s after,
 while a `dev` push run and another PR's run hold runners; in 46624403259 `Change scope` starts 40 s after and the
-`ci / Tests` jobs 277 to 301 s after. `gh cache list` shows all six warm entries on `dev` and on `main` after
-46621635549.
+`ci / Tests` jobs 277 to 301 s after, and in 46629324942 70 s and 283 to 362 s. `gh cache list` shows all six warm
+entries on `dev` and on `main` after 46621635549.
 
 ### U3: dependency debug info
 
