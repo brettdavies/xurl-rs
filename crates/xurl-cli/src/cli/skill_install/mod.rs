@@ -37,14 +37,12 @@
 //! - `GIT_HARDEN_FLAGS` — five `-c key=value` pairs (`credential.helper`,
 //!   `core.askPass`, `protocol.allow=never`, `protocol.https.allow=always`,
 //!   `http.followRedirects=false`).
-//! - `GIT_HARDEN_ENV_REMOVE` — five env vars stripped before spawn (SSH /
-//!   proxy / askpass / exec-path overrides).
+//! - `GIT_HARDEN_ENV_REMOVE` — fourteen env vars stripped before spawn (SSH /
+//!   proxy / askpass / exec-path / protocol / injected-config / template /
+//!   repository-path / TLS-verification overrides).
 //! - `GIT_HARDEN_ENV_SET` — `GIT_CONFIG_GLOBAL=/dev/null`,
 //!   `GIT_CONFIG_SYSTEM=/dev/null`, `GIT_TERMINAL_PROMPT=0` — disable every
 //!   layer of user-controlled git config and block credential prompts.
-//!
-//! Mirrors `agentnative-cli/src/skill_install.rs` so the two CLIs reject the
-//! same malformed inputs and apply identical hardening.
 
 use std::io::Write;
 
