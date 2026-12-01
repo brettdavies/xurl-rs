@@ -1337,3 +1337,60 @@ async fn a_refresh_stores_its_pair_in_the_default_app_it_read() {
         "REFRESHED-REFRESH"
     );
 }
+
+/// An unnamed login is saved twice: the pair after the grant, then its
+/// account's name after the lookup. Another app becoming the default during
+/// the lookup does not move the second save.
+#[tokio::test]
+async fn a_refresh_names_its_login_in_the_app_it_read_when_the_default_app_changes() {
+    let tmp = TempDir::new().expect("tempdir");
+    let store = tmp.path().join("auth.yml");
+    seed(&store, |store| {
+        unnamed(store, true);
+        other_app_with_alice(store);
+    });
+    let server = answering(
+        ("GET", "/me"),
+        ChangeThenAnswer {
+            store: store.clone(),
+            change: make_the_other_app_the_default,
+            body: alice_answer(),
+        },
+    )
+    .await;
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(refreshed_pair()))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/2/users/me"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(alice_answer()))
+        .mount(&server)
+        .await;
+    let overrides = EnvOverrides {
+        api_base_url: Some(server.uri()),
+        token_url: Some(format!("{}/token", server.uri())),
+        info_url: Some(format!("{}/me", server.uri())),
+        ..EnvOverrides::default()
+    };
+    let cfg = Config::from_overrides(&overrides);
+    let auth = Auth::new_with_store_path_and_overrides(&cfg, &store, &overrides);
+    Client::new(&cfg, auth)
+        .expect("client builds")
+        .get_me()
+        .send()
+        .await
+        .expect("the refreshed token is sent");
+
+    let after = reloaded(&store);
+    let token = after
+        .get_oauth2_token_for_app(APP, "alice")
+        .and_then(|token| token.oauth2.as_ref())
+        .expect("the login is stored under the name X answered with");
+    assert_eq!(
+        (token.refresh_token.as_str(), token.user_id.as_deref()),
+        ("REFRESHED-REFRESH", Some("42"))
+    );
+    assert!(after.get_oauth2_token_unnamed_for_app(APP).is_none());
+}
