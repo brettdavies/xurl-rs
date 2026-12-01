@@ -37,8 +37,9 @@
 //! - `GIT_HARDEN_FLAGS` — five `-c key=value` pairs (`credential.helper`,
 //!   `core.askPass`, `protocol.allow=never`, `protocol.https.allow=always`,
 //!   `http.followRedirects=false`).
-//! - `GIT_HARDEN_ENV_REMOVE` — five env vars stripped before spawn (SSH /
-//!   proxy / askpass / exec-path overrides).
+//! - `GIT_HARDEN_ENV_REMOVE` — nine env vars stripped before spawn (SSH /
+//!   proxy / askpass / exec-path / protocol / injected-config / template
+//!   overrides).
 //! - `GIT_HARDEN_ENV_SET` — `GIT_CONFIG_GLOBAL=/dev/null`,
 //!   `GIT_CONFIG_SYSTEM=/dev/null`, `GIT_TERMINAL_PROMPT=0` — disable every
 //!   layer of user-controlled git config and block credential prompts.
