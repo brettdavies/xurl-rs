@@ -44,6 +44,7 @@ mod spec_scripts;
 mod spec_types_validation;
 mod spec_validation;
 mod store_default_tests;
+mod store_layout_tests;
 mod store_rehearsal_tests;
 mod stream_source_tests;
 mod streaming_table;
