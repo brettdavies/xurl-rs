@@ -25,11 +25,15 @@ copy_vcs = true
 exclude_re = [
     "with Call::",
     "<impl (std::)?fmt::Debug for",
-    # With this guard replaced by `true`, a delivery differs only when another
-    # thread takes the claim between the two polls `tokio::time::timeout` makes at
-    # its deadline, which no deterministic test can schedule.
-    # `an_untaken_delivery_frees_its_slot_once_x_stops_waiting` catches the guard
-    # replaced by `false`.
+    # With this guard replaced by `true`, `receive_event` answers 503 and leaves
+    # the delivery's claim open. The mutant then differs only when `next_event` on
+    # another thread overlaps `receive_event` between the deadline's poll of the
+    # delivery and its return, or when a stop finds the 503 unwritten and drops
+    # the connection without waiting for it. No deterministic test can set up
+    # either: the first needs a second thread inside a span with no await, and the
+    # second needs the socket to stall, since hyper writes the 503 in the poll
+    # that produces it. `an_untaken_delivery_frees_its_slot_once_x_stops_waiting`
+    # catches the guard replaced by `false`.
     'crates/xdk/src/webhooks/mod\.rs:[0-9]+:[0-9]+: replace match guard claim\.end\(\) with true in receive_event',
 ]
 
