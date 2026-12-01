@@ -357,21 +357,29 @@ async fn a_refresh_through_the_old_path_with_no_move_stores_the_rotated_pair() {
 /// What sits on disk when the handle locates the store: the single file, a
 /// store a move left between its renames, or that stranded store with
 /// `~/.xurl` written again as a single file, as `xr` 4.3.0 and earlier
-/// write it.
+/// write it, or with `~/.xurl/auth.yml` written after the handle located
+/// it, by a client that never runs the move, such as Go xurl 1.3.0 and
+/// later.
 #[derive(Clone, Copy)]
 enum Disk {
     SingleFile,
     Stranded,
     StrandedAndSingleFileAgain,
+    StrandedBesideADirectoryStore,
 }
 
 impl Layout {
     fn on_disk(disk: Disk) -> (Self, PathBuf) {
         let layout = Layout::single_file(true);
-        if matches!(disk, Disk::Stranded | Disk::StrandedAndSingleFileAgain) {
+        if !matches!(disk, Disk::SingleFile) {
             layout.crash_between_the_renames();
         }
         let located = locate_store(&layout.store);
+        if matches!(disk, Disk::StrandedBesideADirectoryStore) {
+            TokenStore::new_with_path(&layout.store.to_string_lossy())
+                .add_app("work", "CLIENT-ID", "CLIENT-SECRET")
+                .expect("write ~/.xurl/auth.yml");
+        }
         if matches!(disk, Disk::StrandedAndSingleFileAgain) {
             let elsewhere = layout.single.with_file_name("old-xr.yml");
             TokenStore::new_with_path(&elsewhere.to_string_lossy())
@@ -484,6 +492,18 @@ async fn a_refresh_through_the_stranded_file_across_its_backup_keeps_the_rotated
 #[tokio::test(flavor = "multi_thread")]
 async fn a_refresh_through_the_stranded_file_with_no_move_keeps_the_rotated_pair() {
     let across = refresh_across_the_move(Disk::StrandedAndSingleFileAgain, false).await;
+    assert!(across.kept, "a file keeps the pair X rotated");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refresh_of_a_file_stranded_beside_auth_yml_across_its_backup_keeps_the_rotated_pair() {
+    let across = refresh_across_the_move(Disk::StrandedBesideADirectoryStore, true).await;
+    assert!(across.kept, "a file keeps the pair X rotated");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refresh_of_a_file_stranded_beside_auth_yml_with_no_move_keeps_the_rotated_pair() {
+    let across = refresh_across_the_move(Disk::StrandedBesideADirectoryStore, false).await;
     assert!(across.kept, "a file keeps the pair X rotated");
 }
 
