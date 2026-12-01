@@ -185,7 +185,7 @@ async fn paging_faults(
             "{path}: its endpoint declares a page token, but --cursor did not reach it.\n  \
              Cause: its arm builds the request without the cursor (send_validated drops it).\n  \
              Fix: route it through list_paged or list_owned_by in \
-             crates/xurl-cli/src/cli/commands/mod.rs."
+             crates/xurl-cli/src/cli/commands/paging.rs."
         ));
     }
     if !paged && carried_cursor {
@@ -363,7 +363,7 @@ async fn reported_size_faults(mock: &MockX, seed: &Seed, path: &str) -> Vec<Stri
                  Cause: the dry run reports the size it was asked for, not the one the request \
                  carries.\n  \
                  Fix: answer the dry run through DryRun::sending in \
-                 crates/xurl-cli/src/cli/commands/mod.rs, as send_or_report does.",
+                 crates/xurl-cli/src/cli/commands/sending.rs, as send_or_report does.",
                 asked.join(" ")
             ));
         }

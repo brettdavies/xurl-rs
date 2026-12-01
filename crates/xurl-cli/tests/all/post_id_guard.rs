@@ -57,7 +57,7 @@ async fn faults(mock: &MockX, seed: &Seed, path: &String) -> Vec<String> {
                  Cause: the command checks its post id with something other than \
                  valid_post_id, or checks another input first.\n  \
                  Fix: validate the post id with valid_post_id in \
-                 crates/xurl-cli/src/cli/commands/mod.rs, before any other input."
+                 crates/xurl-cli/src/cli/commands/checks.rs, before any other input."
             ));
         }
         if sent != 0 {
