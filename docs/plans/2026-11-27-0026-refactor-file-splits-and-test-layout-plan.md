@@ -2212,6 +2212,8 @@ None.
   fixes, with no P0 and no P1. Its three P3s, a rule for placing a response type that misplaced `Post` and `User`, a
   section divider removed from inside `broadcasts.rs`, and the divider edits KTD5 did not state, are fixed in
   `3c3c031`.
+- 2026-12-01: U9 (#677) `/compound-engineering:ce-code-review` round 1 started on `eb4910a`, as its own Opus process
+  on a clone of that head.
 
 ## GSTACK REVIEW REPORT
 
