@@ -325,8 +325,9 @@ never the tests.
   endpoint mapping, or a shape the spec does not give the endpoint.
 - **Mock route.** A `Route` in `crates/xdk/src/testing/mod.rs` naming the endpoint constant and the fixture that answers
   it. `crates/xdk/tests/all/mock_endpoint_coverage.rs` fails for a declared endpoint the running mock does not answer.
-- **Clap command.** A variant in `crates/xurl-cli/src/cli/mod.rs` with its `after_help`, through a
-  `crates/xurl-cli/src/cli/family_help.rs` declaration when the family has several verbs.
+- **Clap command.** A `Commands` variant in `crates/xurl-cli/src/cli/mod.rs` with its `after_help`. A family also has a
+  file under `crates/xurl-cli/src/cli/families/` holding its subcommand enums, and, when it has several verbs, its
+  declaration in the shape `crates/xurl-cli/src/cli/family_help.rs` gives.
   `crates/xurl-cli/tests/all/golden_tests.rs` demands a `help-<command>.golden` fixture for every command.
 - **Dispatch arm.** An arm in the group's module beside `crates/xurl-cli/src/cli/commands/mod.rs` (posts, reads,
   engagement, the social graph, DMs, or the family's own), and the variant on that group's line in `run_subcommand` in

@@ -293,8 +293,9 @@ async fn page_size_fault(
             "{path}: its -n help states sizes up to {max}, but -n {max} sent {sizes:?} \
              (exit {:?}).\n  \
              Cause: the command clamps the size below the range its help states.\n  \
-             Fix: state the range the command sends in its -n help in \
-             crates/xurl-cli/src/cli/mod.rs, or lift the clamp.",
+             Fix: state the range the command sends in its -n help, in crates/xurl-cli/src/cli/mod.rs \
+             for a leaf command or the family's file under crates/xurl-cli/src/cli/families/, or \
+             lift the clamp.",
             ran.code
         )
     })

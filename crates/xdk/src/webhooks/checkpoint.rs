@@ -21,7 +21,7 @@ const SECS_PER_MINUTE: u64 = 60;
 
 /// The checkpoint file's JSON, with a placeholder where the time goes.
 // `xr webhooks replay --from-checkpoint` and `xr webhooks listen --checkpoint`
-// print it in their help (`crates/xurl-cli/src/cli/mod.rs`).
+// print it in their help (`crates/xurl-cli/src/cli/families/webhooks.rs`).
 #[doc(hidden)]
 pub const CHECKPOINT_SHAPE: &str = r#"{"last_event_at": <Unix seconds>}"#;
 
