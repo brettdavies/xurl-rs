@@ -2090,6 +2090,8 @@ None.
   finding, and names a gap outside U1: `GIT_HARDEN_ENV_REMOVE` in `skill_install/git.rs` leaves `GIT_ALLOW_PROTOCOL`,
   `GIT_CONFIG_COUNT`, `GIT_CONFIG_PARAMETERS`, and `GIT_TEMPLATE_DIR` set, which xurl-rs-prime takes to Brett as its own
   change.
+- 2026-12-01: U2 (#657) `/compound-engineering:ce-code-review` round 1 and `/devex-review` round 1 started on
+  `51ab4ca`, each as its own Opus process on a clone of that head.
 
 ## GSTACK REVIEW REPORT
 
