@@ -681,3 +681,94 @@ fn the_flow_beside_the_stranded_store_wins_the_finished_move() {
     assert!(!pending_path_for_store(&layout.single).exists());
     assert!(!pending_path_for_store(&layout.aside).exists());
 }
+
+// ── A headless sign-in's step 2 through ~/.xurl across a move ──
+
+/// X's token endpoint for a code grant; `during` runs before X answers.
+struct CodeGrant {
+    during: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+}
+
+impl wiremock::Respond for CodeGrant {
+    fn respond(&self, _request: &Request) -> ResponseTemplate {
+        if let Some(during) = self.during.lock().expect("during").take() {
+            during();
+        }
+        ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "access_token": "CAROL-AT",
+            "refresh_token": "CAROL-RT",
+            "expires_in": 7200
+        }))
+    }
+}
+
+/// Step 2 of a headless sign-in for `carol` by an embedder whose store is
+/// the single file at `~/.xurl`; with `move_during`, an `xr` call moves the
+/// store while X holds the code. Returns step 2's result and whether the
+/// store an `xr` call opens afterwards holds carol's login.
+async fn step_2_through_the_old_path(move_during: bool) -> (xdk::Result<String>, bool) {
+    let layout = Layout::single_file(false);
+    save_flow(&layout.single, "carol-flow");
+    let mover = Arc::new(Mutex::new(None));
+    let during = move_during.then(|| {
+        let store = layout.store.clone();
+        let mover = Arc::clone(&mover);
+        Box::new(move || {
+            let (done, finished) = mpsc::channel();
+            let call = std::thread::spawn(move || {
+                let _ = adopt_directory_layout(&store);
+                let _ = done.send(());
+            });
+            // X answers once the move ends, or after the bound when the
+            // move waits for the exchange.
+            let _ = finished.recv_timeout(Duration::from_secs(2));
+            *mover.lock().expect("mover") = Some(call);
+        }) as Box<dyn FnOnce() + Send>
+    });
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .respond_with(CodeGrant {
+            during: Mutex::new(during),
+        })
+        .mount(&server)
+        .await;
+    let overrides = EnvOverrides {
+        token_url: Some(format!("{}/token", server.uri())),
+        ..EnvOverrides::default()
+    };
+    let cfg = Config::from_overrides(&overrides);
+    let mut auth = Auth::new_with_store_path_and_overrides(&cfg, &layout.single, &overrides);
+    auth.with_app_name("work");
+    let signed_in = auth
+        .remote_oauth2_step2(
+            &reqwest::Client::new(),
+            "http://localhost:8080/callback?state=carol-flow&code=CAROL-CODE",
+            "carol",
+            &pending_path_for_store(&layout.single),
+        )
+        .await;
+    let call = mover.lock().expect("mover").take();
+    if let Some(call) = call {
+        call.join().expect("the move ends");
+    }
+    let kept = layout
+        .xr_call()
+        .get_oauth2_token_for_app("work", "carol")
+        .is_some();
+    (signed_in, kept)
+}
+
+#[tokio::test]
+async fn a_step_2_exchange_through_the_old_path_across_a_move_keeps_the_login() {
+    let (signed_in, kept) = step_2_through_the_old_path(true).await;
+    assert!(signed_in.is_ok(), "step 2 succeeds: {signed_in:?}");
+    assert!(kept, "the store xr opens holds the login X answered");
+}
+
+#[tokio::test]
+async fn a_step_2_exchange_through_the_old_path_with_no_move_keeps_the_login() {
+    let (signed_in, kept) = step_2_through_the_old_path(false).await;
+    assert!(signed_in.is_ok(), "step 2 succeeds: {signed_in:?}");
+    assert!(kept);
+}

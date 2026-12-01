@@ -165,7 +165,8 @@ pub(crate) fn build_auth_url(auth: &Auth, state: &str, challenge: &str) -> Resul
 ///
 /// Returns the store's refusal, before the code is sent, when the store file
 /// exists but cannot be loaded or cannot be written, or holds no app by the
-/// name the sign-in is for. Returns an error if the
+/// name the sign-in is for, and an error naming the store's refresh lock
+/// when it cannot be opened or locked. Returns an error if the
 /// token-exchange request fails or the response is missing an access token. A
 /// failed `/2/users/me` lookup is warned, not returned.
 pub(crate) async fn exchange_code_for_token(
@@ -179,6 +180,17 @@ pub(crate) async fn exchange_code_for_token(
     // tokens it could not keep.
     auth.token_store.reload();
     refuse_unless_store_keeps(auth)?;
+    // Held to the save, so a move of the store waits for the exchange rather
+    // than take the path the tokens are saved through. A store not written
+    // yet holds nothing a move takes.
+    let _refresh_lock = if auth.token_store.file_path.exists() {
+        let lock = RefreshLock::acquire_off_runtime(auth.token_store.file_path.clone()).await?;
+        auth.token_store.reload();
+        refuse_unless_store_keeps(auth)?;
+        Some(lock)
+    } else {
+        None
+    };
     let token_url = auth.token_url().to_string();
     let request = token_endpoint::post(&token_url)?
         .timeout(Duration::from_secs(auth.http_timeout_secs()))
