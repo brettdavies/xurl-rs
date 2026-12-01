@@ -309,6 +309,7 @@ pub fn validate(
     requested_auth: &str,
     app: Option<&str>,
 ) -> Result<()> {
+    // Rule 1: raw mode bypasses the matrix.
     let RequestTarget::Template {
         path, path_params, ..
     } = target
@@ -316,6 +317,7 @@ pub fn validate(
         return Ok(());
     };
 
+    // Rule 2: unknown endpoints are permissive.
     let Some(schemes) = supported_auth(method, path) else {
         return Ok(());
     };
