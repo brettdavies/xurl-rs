@@ -375,8 +375,9 @@ Notes on KTD3:
   - `types/mod.rs` declares each domain as a private `mod` and re-exports it with `pub use <domain>::*;`. Rustdoc and
     `cargo semver-checks` then see every item at `xdk::api::response::types::<Item>`, as today. The two re-export lists
     in `response/mod.rs:9-15` and `api/mod.rs:36-53` stay as they are.
-  - `types/mod.rs` also keeps what every domain shares: `ApiResponse`, `Includes`, `ResponseMeta`, `ApiError`,
+  - `types/mod.rs` also keeps what no one domain owns: `ApiResponse`, `Includes`, `ResponseMeta`, `ApiError`,
     `DeletedResult` (returned by 11 shortcuts across eight domains, from `delete_post` to `remove_media_subtitles`),
+    `FollowingResult` (returned by `follow_list` and `follow_user` and their inverses),
     `deserialize_response`, `decode`, and `is_page_with_no_results`. `decode` (`types.rs:1980`, `pub(crate)`) keeps its
     path, because `crates/xdk/src/api/request/call.rs:10` imports it as `crate::api::response::types::decode` (Eng
     review D7). The `use crate::auth::credentials::REDACTED;` line goes with the two `Debug` impls that read it
@@ -384,14 +385,18 @@ Notes on KTD3:
   - The domain files, from the file's own section markers and the shortcuts that return each type: `posts.rs` (`Post`,
     `PostPublicMetrics`, `ReferencedPost`, `PostCount`, `PostAnalytics`, `AnalyticsBucket`, `AnalyticsMetrics`,
     `LikedResult`, `HiddenResult`, `RepostedResult`, `BookmarkedResult`), `drafts.rs` (the five `PostDraft*` types),
-    `users.rs` (`User`, `UserPublicMetrics`, `FollowingResult`, `BlockingResult`, `MutingResult`), `dms.rs` (`DmEvent`,
+    `users.rs` (`User`, `UserPublicMetrics`, `BlockingResult`, `MutingResult`), `dms.rs` (`DmEvent`,
     `DmSentResult`, `DmBlockResult`), `trends.rs`, `news.rs`, `communities.rs`, `lists.rs` (`List`, `ListUpdatedResult`,
     `ListMemberResult`, `PinnedResult`), `broadcasts.rs` (`Broadcast`, `BroadcastUpdated`, `BroadcastEnded`,
     `ScheduledBroadcast`, `BroadcastChatMessage`, `ChatSentResult`, `ChatMutedResult`, `ChatMute`,
     `ChatModeratorsResult`, the `StreamSource*` types, and `IngestRegion`), `notes.rs` (`Note`, `NoteInfo`,
     `NoteCreated`, `NoteEvaluation`), `articles.rs`, `media.rs` (the seven `Media*` types), `stream_rules.rs`,
-    `spaces.rs`, `bookmark_folders.rs`, `calls.rs`, `webhooks.rs`, and `usage.rs`. A type that more than one domain
-    returns stays in `types/mod.rs`. U8's first step checks the table against `shortcuts.rs`.
+    `spaces.rs`, `bookmark_folders.rs`, `calls.rs`, `webhooks.rs`, and `usage.rs`. A type no one domain owns stays in
+    `types/mod.rs`, as `DeletedResult` and `FollowingResult` do, which actions in more than one domain return. U8's
+    first step checks the table against `shortcuts.rs`.
+  - A section divider that names a file's domain goes, because that file's `//!` line names it. A divider that marks
+    a group inside a file moves with the group, and the dividers over what stays in `types/mod.rs` stay. `rustfmt`
+    re-wraps the test lines that fit once the module's indent goes.
   - The inline tests (lines 2026-2739) move to `types/tests.rs`, declared as the last item of `types/mod.rs`. Their
     `use super::*;` still reaches every type through the glob re-exports. Splitting the tests by domain would edit them,
     so they stay one module.
@@ -2201,6 +2206,12 @@ None.
   on a clone of that head.
 - 2026-12-01: the U7 review ended on `bfd2f69` (`claude-opus-5-5` only, 39 turns, about 8 minutes): ready to merge,
   with no findings, so no P0 and no P1. It matched the lines removed from `runner.rs` to `argv_refusal.rs` in order.
+- 2026-12-01: U8 (#675) `/compound-engineering:ce-code-review` round 1 started on `d937cb9`, as its own Opus process
+  on a clone of that head.
+- 2026-12-01: the U8 review ended on `d937cb9` (`claude-opus-5-5` only, 46 turns, about 15 minutes): ready with
+  fixes, with no P0 and no P1. Its three P3s, a rule for placing a response type that misplaced `Post` and `User`, a
+  section divider removed from inside `broadcasts.rs`, and the divider edits KTD5 did not state, are fixed in
+  `3c3c031`.
 
 ## GSTACK REVIEW REPORT
 
