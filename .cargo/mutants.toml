@@ -22,7 +22,16 @@ copy_vcs = true
 # hand-written `Debug` impl's only mutant prints nothing, and the impls are
 # developer diagnostics. Neither pattern, nor any other entry here, reaches a
 # struct-field mutant: https://github.com/sourcefrog/cargo-mutants/issues/666
-exclude_re = ["with Call::", "<impl (std::)?fmt::Debug for"]
+exclude_re = [
+    "with Call::",
+    "<impl (std::)?fmt::Debug for",
+    # With this guard replaced by `true`, a delivery differs only when another
+    # thread takes the claim between the two polls `tokio::time::timeout` makes at
+    # its deadline, which no deterministic test can schedule.
+    # `an_untaken_delivery_frees_its_slot_once_x_stops_waiting` catches the guard
+    # replaced by `false`.
+    'crates/xdk/src/webhooks/mod\.rs:[0-9]+:[0-9]+: replace match guard claim\.end\(\) with true in receive_event',
+]
 
 # The default is `mutants.out` in the workspace root. The path is used as
 # written, so only an absolute one is outside every clone from any directory.
