@@ -4,6 +4,7 @@
 //! auth/media/webhook/version subcommands.
 
 pub mod accepted_auth;
+mod argv_refusal;
 mod classify;
 pub mod commands;
 mod conflict_source;

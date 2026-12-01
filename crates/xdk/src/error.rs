@@ -29,7 +29,7 @@ pub enum NextAction {
     /// The invocation was not one the tool takes, a word that names no
     /// command or a usage error; read the help it names.
     // `xr` reaches this alone: its unknown-command envelope
-    // (`crates/xurl-cli/src/cli/runner.rs`, `render_unknown_command`) and its
+    // (`crates/xurl-cli/src/cli/argv_refusal.rs`, `render_unknown_command`) and its
     // usage-error envelope (`crates/xurl-cli/src/cli/output/mod.rs`,
     // `print_invalid_args`) carry it, and no library error returns it.
     #[doc(hidden)]
