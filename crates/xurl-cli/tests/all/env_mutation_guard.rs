@@ -90,8 +90,9 @@ fn integration_tests_do_not_mutate_the_process_environment() {
         violations.is_empty(),
         "process-environment mutation found in the integration suite:\n  {}\n\n\
          Supply the value through `EnvOverrides` and the injected entrypoint, or pass the \
-         flag that carries it. If the test exists to prove the process read itself, add it to \
-         MUTATIONS in crates/xurl-cli/tests/common/env_allowlist.rs with the reason.",
+         flag that carries it. If the test exists to prove the process read itself, move it under \
+         the member's `tests/isolated/` and add it to MUTATIONS in \
+         crates/xurl-cli/tests/common/env_allowlist.rs with the reason.",
         violations.join("\n  ")
     );
 }

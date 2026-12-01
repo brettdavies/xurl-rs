@@ -116,8 +116,8 @@ fn stray(root: &Path, tests: &Path) -> Vec<String> {
         let main = name(root, &tests.join("all").join("main.rs"));
         found.push(format!(
             "{STRAY}: {from}: cargo builds a file directly under tests/ as a binary of its own; \
-             run `git mv {from} {to}`, add `mod {stem};` to {main}, and change its `mod common;` \
-             to `use crate::common;` (AGENTS.md § {STRAY})"
+             run `git mv {from} {to}`, add `mod {stem};` to {main}, and change any `mod common;` \
+             in it to `use crate::common;` (AGENTS.md § {STRAY})"
         ));
     }
     found
@@ -145,7 +145,9 @@ fn isolation(allowlist: &[Allowed]) -> Vec<String> {
             "{ISOLATION}: {}: {} sets or removes a process variable, which every test sharing its \
              binary sees; move it to {tests}/isolated/{stem}.rs, keeping its name, declare \
              `mod {stem};` in {tests}/isolated/main.rs, and point the file of its entry in \
-             {ALLOWLIST} there (AGENTS.md § {ISOLATION})",
+             {ALLOWLIST} there. If the test uses `crate::common` and that main.rs declares no \
+             `common`, add `#[path = \"../common/mod.rs\"] mod common;` to it \
+             (AGENTS.md § {ISOLATION})",
             entry.file, entry.test,
         ));
     }
@@ -303,6 +305,7 @@ fn a_mutating_test_outside_the_isolated_binary_fails() {
     for fix in [
         "move it to crates/xdk/tests/isolated/auth_tests.rs, keeping its name",
         "declare `mod auth_tests;` in crates/xdk/tests/isolated/main.rs",
+        "`#[path = \"../common/mod.rs\"] mod common;`",
         ALLOWLIST,
     ] {
         assert!(message.contains(fix), "{fix}: {message}");

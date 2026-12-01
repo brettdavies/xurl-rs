@@ -12,6 +12,7 @@ crates/xurl-cli/CHANGELOG.md	input
 crates/xurl-cli/tests/fixtures/media/README.md	input
 RELEASES.md	input
 RELEASES-PREFLIGHT.md	input
+RELEASES-POSTFLIGHT.md	input
 KNOWN_DIFFERENCES.md	input
 docs/plans/a-plan.md	inert
 docs/migrating/v3.0.0.md	inert

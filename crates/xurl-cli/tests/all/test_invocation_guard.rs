@@ -23,20 +23,21 @@ const MERGED: [&str; 2] = ["all", "isolated"];
 /// Each document is spelled out so `scripts/cargo-inputs.sh` sees the read and
 /// runs these tests for a change to it; a file found by listing a directory
 /// would change without them.
-const DOCUMENTS: [&str; 9] = [
+const DOCUMENTS: [&str; 10] = [
     ".config/nextest.toml",
     "AGENTS.md",
     "CONCEPTS.md",
     "CONTRIBUTING.md",
     "KNOWN_DIFFERENCES.md",
     "README.md",
+    "RELEASES-POSTFLIGHT.md",
     "RELEASES-PREFLIGHT.md",
     "RELEASES-RATIONALE.md",
     "RELEASES.md",
 ];
 /// The flags of `cargo test` and `cargo nextest run` whose value is the next
 /// word, so that word is not read as a test-name filter.
-const VALUE_FLAGS: [&str; 14] = [
+const VALUE_FLAGS: [&str; 15] = [
     "-E",
     "-F",
     "-P",
@@ -49,6 +50,7 @@ const VALUE_FLAGS: [&str; 14] = [
     "--package",
     "--partition",
     "--profile",
+    "--run-ignored",
     "--target",
     "--target-dir",
 ];
@@ -56,6 +58,8 @@ const VALUE_FLAGS: [&str; 14] = [
 /// A package's test targets, each with the modules its root declares.
 struct Package {
     name: String,
+    /// The member's directory, from the workspace root.
+    dir: String,
     targets: BTreeMap<String, BTreeSet<String>>,
 }
 
@@ -109,7 +113,11 @@ fn packages(root: &Path) -> Vec<Package> {
                 targets.entry(target.to_string()).or_default();
             }
         }
-        packages.push(Package { name, targets });
+        let dir = format!(
+            "crates/{}",
+            member.file_name().expect("a member name").to_string_lossy()
+        );
+        packages.push(Package { name, dir, targets });
     }
     packages.sort_by(|a, b| a.name.cmp(&b.name));
     packages
@@ -268,7 +276,14 @@ fn problem(invocation: &Invocation, packages: &[Package]) -> Option<String> {
     }
     let fix = match home_of(module, &considered, packages) {
         Some((owner, binary)) => format!("use -p {owner} --test {binary} {module}::"),
-        None => format!("name a module that the target's tests/{target}/main.rs declares"),
+        None => {
+            let roots: Vec<String> = considered
+                .iter()
+                .filter(|package| package.targets.contains_key(target))
+                .map(|package| format!("{}/tests/{target}/main.rs", package.dir))
+                .collect();
+            format!("name a module that {} declares", roots.join(" or "))
+        }
     };
     Some(format!(
         "{runner} --test {target} {module}:: names no module of the {target} target of {whose}; \
@@ -409,7 +424,14 @@ const GOLDEN: &str = "-p xurl-rs --test all golden_tests::";
     "AGENTS.md",
     "cargo test -p xurl-rs {FLAG} all no_such_module::\n",
     1,
-    "all no_such_module:: names no module of the all target of xurl-rs"
+    "all no_such_module:: names no module of the all target of xurl-rs; name a module that \
+     crates/xurl-cli/tests/all/main.rs declares"
+)]
+#[case::a_module_after_a_flag_that_takes_a_value(
+    "AGENTS.md",
+    "cargo nextest run -p xdk-rs {FLAG} all --run-ignored only no_such_module::\n",
+    1,
+    "all no_such_module:: names no module of the all target of xdk-rs"
 )]
 #[case::a_module_of_the_other_binary(
     "AGENTS.md",

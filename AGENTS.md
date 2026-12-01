@@ -621,14 +621,16 @@ message names, in `main.rs` for a file beside it and in the parent module's file
 
 A `.rs` file sits directly under a member's `tests/`. Cargo builds each such file as a test binary of its own, which
 links the crate once more. Move it with `git mv` to `tests/all/<name>.rs`, add `mod <name>;` to `tests/all/main.rs`, and
-change its `mod common;` to `use crate::common;`.
+change any `mod common;` in it to `use crate::common;`.
 
 ### `test-layout/isolation`
 
 The environment-mutation allowlist in `crates/xurl-cli/tests/common/env_allowlist.rs` names a test in a file under a
 member's `tests/` and outside `tests/isolated/`. A variable that test sets or removes reaches every test that shares its
 binary. Move it to the file the message names under `tests/isolated/`, keeping its name, declare that module in
-`tests/isolated/main.rs`, and point the entry's `file` there. The rule leaves out the unit tests under `src`.
+`tests/isolated/main.rs`, and point the entry's `file` there. A test that uses `crate::common` also needs
+`#[path = "../common/mod.rs"] mod common;` in that `main.rs` when it declares no `common`, as `xurl-rs`'s does. The rule
+leaves out the unit tests under `src`.
 
 ### `test-invocation/unknown-target`
 
@@ -636,7 +638,8 @@ A `cargo test` or `cargo nextest run` command names a `--test` target that no pa
 `isolated` by a module that binary does not declare, so it fails or runs none of the tests it means to. The guard reads
 `.github/workflows/`, `scripts/`, `.config/nextest.toml`, the root runbooks, the READMEs, and the `.rs` files under each
 member's `src/` and `tests/`; plans, `docs/solutions/`, and changelogs record history and are left out. Use the command
-the message names: `-p <package> --test all <module>::`.
+the message names, `-p <package> --test all <module>::` or `--test isolated <module>::`. When no binary declares the
+module, name one that the target's `main.rs` declares.
 
 ## Releasing
 
