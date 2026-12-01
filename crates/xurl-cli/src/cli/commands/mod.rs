@@ -127,7 +127,6 @@ pub(crate) async fn run(
     // warning fires only when the user passed no `--app`.
     let app_explicit = cli.app.is_some();
 
-    // Apply --app override
     if let Some(ref app_name) = cli.app {
         auth.with_app_name(app_name);
     }
@@ -227,11 +226,10 @@ async fn run_raw_mode(
     let media_file = cli.file.clone().unwrap_or_default();
 
     let client = make_client(cfg, auth)?;
-    // Raw mode accepts either an absolute http(s) URL OR an absolute path
-    // (e.g. `xr POST /2/users/me`). Pre-v2.0.0 `build_url` prepended
-    // `api_base_url` whenever the input did not start with `http`; with the
-    // typed RequestTarget, RawUrl values must be absolute URLs (the scheme
-    // allowlist enforces http/https), so the prepend now happens here.
+    // Raw mode accepts either an absolute http(s) URL or an absolute path
+    // (e.g. `xr /2/users/me`). A `RawUrl` target must be an absolute URL,
+    // which the scheme allowlist enforces, so `api_base_url` is prepended to
+    // a path here.
     let absolute_url = if url.starts_with("http://") || url.starts_with("https://") {
         url.clone()
     } else if url.starts_with('/') {
@@ -241,11 +239,10 @@ async fn run_raw_mode(
             "{url:?} is neither an absolute http(s) URL nor an absolute path starting with `/`"
         ))));
     };
-    // Raw mode threads the (now absolute) URL through as a `RawUrl` target.
-    // The matrix validator short-circuits for RawUrl; the
-    // streaming/media-append heuristics below inspect the URL string
-    // directly — they pre-date the typed target and still make sense for
-    // raw curl-style mode.
+    // Raw mode threads the absolute URL through as a `RawUrl` target. The
+    // matrix validator short-circuits for `RawUrl`; the streaming and
+    // media-append checks below read the URL string, since a raw request
+    // names its endpoint no other way.
     let options = RequestOptions {
         method,
         target: RequestTarget::RawUrl(absolute_url.clone()),
@@ -267,7 +264,6 @@ async fn run_raw_mode(
     let credential = sent::raw_credential(&client, &options).await;
     let refused = |error| Failure::of_request(error, credential.clone());
 
-    // Check for media append request
     if api::is_media_append_request(&absolute_url, &media_file) {
         let response = api::handle_media_append_request(&options, &media_file, &client)
             .await

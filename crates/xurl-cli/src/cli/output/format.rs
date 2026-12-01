@@ -23,7 +23,6 @@ fn colorize_json(out: &mut dyn Write, json_str: &str) -> io::Result<()> {
     for line in json_str.lines() {
         let trimmed = line.trim();
 
-        // Structure characters
         if matches!(trimmed, "{" | "}" | "[" | "]" | "," | "}," | "],") {
             writeln!(out, "{}", line.white().bold())?;
             continue;
@@ -33,11 +32,9 @@ fn colorize_json(out: &mut dyn Write, json_str: &str) -> io::Result<()> {
             let key = &line[..colon_pos];
             let value = line[colon_pos + 1..].trim();
 
-            // Key
             write!(out, "{}", key.cyan().bold())?;
             write!(out, ":")?;
 
-            // Value starts a nested structure
             if value.ends_with('{') || value.ends_with('[') {
                 let without_bracket = value.trim_end_matches(['{', '[']);
                 if !without_bracket.is_empty() {
@@ -48,13 +45,11 @@ fn colorize_json(out: &mut dyn Write, json_str: &str) -> io::Result<()> {
                 continue;
             }
 
-            // Value ends with a closing bracket
             if value.ends_with('}')
                 || value.ends_with(']')
                 || value.ends_with("},")
                 || value.ends_with("],")
             {
-                // Find the last bracket position
                 let last_bracket = value.rfind(['}', ']']).unwrap_or(value.len());
 
                 if last_bracket > 0 {
@@ -90,19 +85,14 @@ fn write_colorized_value(out: &mut dyn Write, value: &str) -> io::Result<()> {
     if (trimmed.starts_with('"') && trimmed.ends_with('"'))
         || (trimmed.starts_with('"') && trimmed.ends_with("\","))
     {
-        // String value
         write!(out, "{}", value.green())
     } else if matches!(trimmed, "true" | "false" | "true," | "false,") {
-        // Boolean value
         write!(out, "{}", value.magenta())
     } else if matches!(trimmed, "null" | "null,") {
-        // Null value
         write!(out, "{}", value.red())
     } else if trimmed.starts_with('{') || trimmed.starts_with('[') {
-        // Structure
         write!(out, "{}", value.white().bold())
     } else {
-        // Number or other
         write!(out, "{}", value.yellow())
     }
 }

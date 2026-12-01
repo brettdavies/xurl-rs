@@ -69,9 +69,9 @@ use render::{emit_envelope, render_envelope, render_multi, render_structured};
 
 // `SkillHost`, `KNOWN_HOSTS`, `resolve_host`, `host_envelope_str`,
 // `config_dir_env`, `CONFIG_DIR_VARS`, `base_dir_env`, `BASE_DIR_VARS`, and
-// `legacy_destination` are auto-generated at build time from
-// `src/cli/skill_install/skill.json`. Edit the JSON file to add or remove hosts
-// or change a host's variables; `cargo build` regenerates this file.
+// `legacy_destination` are generated at build time from
+// `src/cli/skill_install/skill.json`, which is where a host is added,
+// removed, or given different variables.
 #[allow(missing_docs)]
 mod generated_hosts {
     include!(concat!(env!("OUT_DIR"), "/generated_hosts.rs"));
@@ -497,8 +497,6 @@ pub fn run_install_multi(
         return run_for_all_hosts(dry_run, out, stdout, skill_env);
     }
     let Some(host) = host else {
-        // Missing host AND missing --all. Emit a hint envelope listing the
-        // known hosts and return EXIT_USAGE_ERROR (2).
         return emit_missing_host_envelope(out, stdout);
     };
     run_install(host, dry_run, out, stdout, skill_env)

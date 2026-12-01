@@ -53,7 +53,6 @@ pub(super) fn status(auth: &Auth, out: &OutputConfig, stdout: &mut dyn Write) ->
             };
             out.print_message(stdout, &format!("{marker} {name}  [{client_hint}]"));
 
-            // Surface the effective redirect URI and its source.
             out.print_message(
                 stdout,
                 &format!(
