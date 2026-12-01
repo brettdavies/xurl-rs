@@ -21,14 +21,14 @@ execution: code
 - **Authority:** R-IDs win on behavior, KTDs on mechanism; a unit overrides neither. The Key Decisions are not reopened.
   The code at each model's sync commit is the only source of its actions; `.context/state-machines-2026-11-10.md` is
   never read or used (KD2). Code calls this plan leaves open belong to the repo prime; the model's location (KD5) and
-  any public `xdk-rs` API (KD6) are Brett's.
+  the `OnTokenRefreshed` API (KD6) are Brett's decisions.
 - **Execution profile:** starts once #645, #646, and #647 have merged (order doc rule 4). Several PRs: one `fix(...)` PR
-  per confirmed bug (KD4), and one change that adds the verification under option (a) or (b), with none under (c)
-  (KTD7). Until Brett picks a location, each model is written in a scratch folder outside the repo, as the `statechart`
-  skill asks. Branches, commits, reviews, and merges follow `AGENTS.md` and the contributor's global instructions.
+  per confirmed bug (KD4), and one change that commits the verification under option (b) (KTD7). Until U6 commits them,
+  each model is written in a scratch folder outside the repo, as the `statechart` skill asks. Branches, commits,
+  reviews, and merges follow `AGENTS.md` and the contributor's global instructions.
 - **Stop conditions:** stop and report when a replay needs a seam in product code (KTD6), when a rule cannot be made to
-  fail on its broken variant, when a fix would change a public `xdk-rs` API, or when a bug path does not reproduce and
-  the model cannot be shown wrong.
+  fail on its broken variant, when a fix would change a public `xdk-rs` API beyond the method KD6 adds, or when a bug
+  path does not reproduce and the model cannot be shown wrong.
 
 ---
 
@@ -94,7 +94,7 @@ reads. Plan M's mutation runs on `auth` and `store` need the fixed code under th
   pinned TLC, and names `/statechart` without copying its commands.
 - R10. `maintain-formal-verification-skill` runs when covered code changes, and once after plan M's cuts if they touched
   covered code.
-- R11. Every unit that depends on where the model lives says what it does under each of options (a), (b), and (c).
+- R11. Every unit that depends on where the model lives follows the option KD5 records.
 
 ### Key Decisions
 
@@ -106,11 +106,18 @@ reads. Plan M's mutation runs on `auth` and `store` need the fixed code under th
   input: it may be out of date and was modelled less well) Governs R1, R8.
 - KD3. Every rule is shown failing on a broken variant, and every bug path is replayed as a Rust test. Governs R5, R6.
 - KD4. Each confirmed bug gets its own fix PR, and every `auth` and `store` fix merges before plan M's mutation run
-  reaches those areas. Governs R7.
-- KD5. Where the model lives stays open among (a), (b), and (c) until Brett picks one (§ "Where the model lives").
-  Governs R11.
+  reaches those areas, except the H2/H4 fix (KD6): plan M's `store` and `auth` run does not wait for it, and once it
+  merges, plan M reruns only the mutants in the files it moves (`store/hook.rs`, `auth/credentials.rs`). (Brett: chosen
+  over waiting for the H2/H4 fix, which would stall plan M's two largest `xdk` areas and `xdk`'s test cuts) Governs R7.
+- KD5. The models and the verify skill are committed under `.claude/skills/verify-token-store/` with no CI job, option
+  (b) in § "Where the model lives", and a change to those files alone skips the Rust battery through a
+  `!.claude/skills/verify-token-store/` line in a new `scripts/cargo-inputs.paths`. (Brett: chosen over (a), a TLC job
+  in CI that never blocks a merge, and (c), keeping them local) Governs R11.
 - KD6. The store refresh hook writing a rotated pair over the wrong login (H2/H4 in the 2026-11-26 audit) is modelled,
-  and its fix is left to Brett's open decision on the `OnTokenRefreshed` API; this plan proposes no API. Governs R7, R8.
+  and fixed through a new provided method on the public `OnTokenRefreshed` trait that also carries the spent refresh
+  token and defaults to `on_token_refreshed`, so the store hook writes only where that token sits. P8's fix uses the
+  same method if it needs one. The method is an additive `xdk-rs` change. (Brett: chosen over leaving H2/H4 open as a
+  known bug) Governs R7, R8.
 
 ### Scope Boundaries
 
@@ -125,12 +132,10 @@ reads. Plan M's mutation runs on `auth` and `store` need the fixed code under th
 - Considered and not built: a TLC job that blocks a merge (none of the three options asks for one; a red model run is a
   finding to triage, not a gate), and a fault-injection seam in product code for replays (KTD6 says when one would be
   needed, and that case is a stop condition).
-- Considered and not built: a `!.claude/skills/<skill name>` entry in a new `scripts/cargo-inputs.paths`, which would
-  let a change to the verification files alone skip the Rust battery under (a) or (b) (§ "Where the model lives"). It is
-  a config entry the brief does not name.
+- Considered and not built: option (a)'s TLC job in CI (U7), since KD5 chose (b).
 - Considered and not built, each a change the brief does not name: a line in `AGENTS.md` pointing at the verify skill
   (an agent finds it by its frontmatter alone); markdownlint globs that cover `.claude/skills/`, and the `lint` job's
-  comment in `.github/workflows/ci.yml` that calls `.claude/` absent from the checkout, which (a) and (b) make untrue;
+  comment in `.github/workflows/ci.yml` that calls `.claude/` absent from the checkout, which (b) makes untrue;
   and one script that both the skill and U7 call, in place of the rerun command written in each.
 
 ### Success Criteria
@@ -606,7 +611,9 @@ ran: a history variable that the actor under test could reset hid it. Set a hist
 rule protects. Second, a TLA+ action that starts with a bare guard on the `==` line turns its later `/\` lines into
 infix operators, so an `ELSE` swallows them; write every action as a bulleted conjunction.
 
-### Where the model lives (open decision)
+### Where the model lives
+
+KD5 chose (b). Options (a) and (c) stay below with what each would have cost.
 
 **What a TLC run can and cannot tell you.** TLC reads the `.tla` spec and its `.cfg`, never the Rust code. A run on an
 unchanged spec passes whatever the code does. What catches a model that no longer describes the code is the verify
@@ -617,11 +624,11 @@ lands in its fix PR and runs in CI's normal test suite on every PR; that is what
 **The files under any option.** For each model, a `.tla` spec, one `.cfg` per setting (KTD4) plus a chart config (KTD5),
 and a `view.mjs` that gives the chart its words; and one verify skill, a `SKILL.md`, covering all three models.
 
-**(a) Commit the spec and the verify skill, with a CI job that runs TLC and never blocks a merge.**
+**(a) Commit the spec and the verify skill, with a CI job that runs TLC and never blocks a merge. Not chosen.**
 
-- *Files and who sees them:* the skill and its models under `.claude/skills/<skill name>/`, visible to anyone with the
-  repo. `scripts/release/guarded-paths.sh` keeps `docs/plans/`, `docs/solutions/`, `.context/`, and `CONCEPTS.md` off
-  `main`, and no `.claude/` path, so the files reach `main` and the public repo at the next release. Committing them
+- *Files and who sees them:* the skill and its models under `.claude/skills/verify-token-store/`, visible to anyone with
+  the repo. `scripts/release/guarded-paths.sh` keeps `docs/plans/`, `docs/solutions/`, `.context/`, and `CONCEPTS.md`
+  off `main`, and no `.claude/` path, so the files reach `main` and the public repo at the next release. Committing them
   takes the three `.gitignore` lines U6 gives, because this machine's global ignore (`~/.config/git/ignore:8`) ignores
   `.claude/` (`git check-ignore -v` shows it). A file under `crates/xdk/` would instead land inside the `xdk-rs`
   package, so the models stay out of the crates.
@@ -633,7 +640,7 @@ and a `view.mjs` that gives the chart its words; and one verify skill, a `SKILL.
   jar are cached under the global CI caching rule, measured cold and warm. `ci.yml` already mixes reusable-workflow
   calls (`ci`, `lint`) with inline jobs (`docs`, `semver`, `release-scripts`), so the job can sit inline beside them.
   Each run is a minute or two of CI time on the PRs it triggers on. A change to the verification files alone also runs
-  the full Rust battery, as under (b). Upkeep: the action pins, the jar pin, and the job itself.
+  the full Rust battery unless excluded, as (b) does. Upkeep: the action pins, the jar pin, and the job itself.
 - *What it guards:* a spec edit that makes a rule fail or stops a broken variant from failing, and a TLC or Java change
   that alters a verdict. *What it cannot guard:* code drift, as above. A red run is no required check, so the merge
   button stays open, but an agent following the CI rule in its global instructions asserts every check is `SUCCESS` and
@@ -641,25 +648,27 @@ and a `view.mjs` that gives the chart its words; and one verify skill, a `SKILL.
   must tell that agent what to do.
 
 **(b) Commit them with no CI job, and rerun through `maintain-formal-verification-skill` when store or auth code
-changes. Recommended.**
+changes. Chosen (KD5).**
 
-- *Files and who sees them:* as in (a): under `.claude/skills/<skill name>/`, visible in every clone and on `main` after
-  the next release, with the same `.gitignore` step.
+- *Files and who sees them:* as in (a): under `.claude/skills/verify-token-store/`, visible in every clone and on `main`
+  after the next release, with the same `.gitignore` step.
 - *Who runs it, and when:* an agent changing covered code finds the verify skill, since a project skill registers by its
   frontmatter, and runs it. The maintain skill runs when store or auth code changes without that, and once after plan
   M's cuts if they touched covered code.
 - *Cost:* on the machine that runs it, Java 11 or later, the pinned jar, and bun or node for `statechart`; a minute or
-  so per model. No TLC job in CI. A change to the verification files alone still runs the full Rust battery in CI and in
-  `scripts/hooks/pre-push`: `scripts/cargo-inputs.sh` counts every path under `.claude/skills/` as a cargo input, a
-  `SKILL.md` by a file name tests read and a `.tla`, `.cfg`, or `.mjs` as a path it does not know (fed
-  `.claude/skills/x/SKILL.md` and `.claude/skills/x/Store.tla`, it printed both). Upkeep: moving the skill's sync commit
-  forward after each check.
+  so per model. No TLC job in CI. `scripts/cargo-inputs.sh` counts every path under `.claude/skills/` as a cargo input,
+  a `SKILL.md` by a file name tests read and a `.tla`, `.cfg`, or `.mjs` as a path it does not know (fed
+  `.claude/skills/x/SKILL.md` and `.claude/skills/x/Store.tla`, it printed both), so U6 adds
+  `!.claude/skills/verify-token-store/` to a new `scripts/cargo-inputs.paths`, and a change to the verification files
+  alone skips the Rust battery in CI and in `scripts/hooks/pre-push`. The exclusion hides no Rust input: the only test
+  that looks for a `SKILL.md` (`skill_update_tests.rs:63`) reads `xr`'s own skill bundle. Upkeep: moving the skill's
+  sync commit forward after each check.
 - *What it guards:* everything (a) guards, when someone runs it; nothing reruns it on its own. *What it cannot guard:*
   code drift between runs.
-- *Why it is recommended:* the code under the models changes rarely now, and a CI job adds a Java toolchain to CI for
+- *Why it was chosen:* the code under the models changes rarely now, and a CI job adds a Java toolchain to CI for
   little gain, since TLC in CI cannot see the code.
 
-**(c) Keep them local, and record the method in `docs/solutions`.**
+**(c) Keep them local, and record the method in `docs/solutions`. Not chosen.**
 
 - *Files and who sees them:* the specs, configs, views, and skill text in the prime checkout's `.context/` on the Linux
   server; a `docs/solutions` entry, published through `sd-commit-doc`, recording the method and the findings.
@@ -675,11 +684,10 @@ changes. Recommended.**
 1. F starts once #645, #646, and #647 have merged (order doc rule 4), and runs alongside plan R, which touches neither
    `crates/xdk/src/auth/` nor `crates/xdk/src/store/`.
 2. Models 1 and 2 first (U1, U2), with their replays and fix PRs (U4, U5); then model 3, composed with model 2 (U3),
-   with its own. Model 3 waits for model 2's fixes and for model 1's other than those KD6 holds.
-3. Every `auth` and `store` fix PR merges before plan M's mutation run reaches those areas (order doc Phase 5 step 4;
-   KD4).
-4. The verify skill (U6) comes once a model has passed its break-and-catch run, and only after Brett picks the location;
-   the CI job (U7) only under (a).
+   with its own. Model 3 waits for model 2's fixes and for model 1's other than the H2/H4 fix (KD6).
+3. Every `auth` and `store` fix PR but the H2/H4 fix merges before plan M's mutation run reaches those areas (order
+   doc Phase 5 step 4; KD4).
+4. The verify skill (U6) comes once a model has passed its break-and-catch run. The CI job (U7) is not built (KD5).
 5. The maintain skill (U8) runs later: when store or auth code changes, and once after plan M's cuts if they touched
    code the models cover (order doc Phase 6 step 3).
 
@@ -692,7 +700,7 @@ changes. Recommended.**
 | The composed models pass the chart budget                                | KTD5: rules at full bounds, chart from its own config, each reduction recorded with its cost                                            |
 | A replay needs a seam the code does not have                             | KTD6, and a stop condition                                                                                                              |
 | #645 moves the refresh path again before it merges                       | KTD9: those refs are pinned at #645's merge commit, `ffa78ef8`                                                                          |
-| F's fixes move `auth` and `store` lines under plan M's mutation baseline | order doc rule 1: F's fixes land first (KD4)                                                                                            |
+| F's fixes move `auth` and `store` lines under plan M's mutation baseline | order doc rule 1: F's fixes land first; the H2/H4 fix's files are rerun (KD4)                                                           |
 | Plan R's U2 moves the test files a replay lands in                       | KTD8: the replay goes where U2 puts that module                                                                                         |
 | X allows a grace period after all, or refuses differently                | A1 is the stricter case; a looser X only removes counterexamples                                                                        |
 
@@ -761,7 +769,7 @@ reads the earlier units' specs and reports there.
 - **Goal:** the target 3 model, with every rule checked and its questions answered.
 - **Requirements:** R1 to R5, R8.
 - **Dependencies:** U2, for the mover at the grain of its pending-file renames; U4 and U5 done for model 2, so that
-  model 3 composes with the fixed move, and for model 1 except the replays and fixes KD6 holds.
+  model 3 composes with the fixed move, and for model 1 except H2/H4's replay and fix (KD6).
 - **Files:** none in the repo; scratch as in U1.
 - **Approach:**
   1. Pin the action table again at the sync commit, including the hint functions in `crates/xurl-cli/src/cli/hints.rs`
@@ -831,25 +839,25 @@ reads the earlier units' specs and reports there.
   2. Fix the code; the replay goes from failing to passing, its control stays green, and the suite stays green.
   3. Change no model in the PR (KTD7); the model's unit reruns after the merge to confirm the rule now holds on the
      fixed code.
-  4. H2/H4 needs a change to the `OnTokenRefreshed` API, which is Brett's decision (KD6), and P8 goes the same way if
-     its fix needs one. Their replays wait with them, and no API is proposed here.
+  4. H2/H4's fix adds the provided `OnTokenRefreshed` method KD6 settles, with a `### Added` entry under `xdk-rs` beside
+     its `### Fixed` one, and P8's fix uses the same method if it needs one.
   5. Reviews as the global review table and the agent-slot rules give them: `ce-code-review`, plus `/cso` for a change
      to credentials or the store.
 - **Patterns to follow:** #555, #558, #559, #564, and #645, each a `fix(store)` or `fix(auth)` PR carrying its
   regression test.
 - **Test scenarios:** the replay and its control, from U4.
 - **Verification:** the replay fails on the PR's base and passes on its head, with both outputs quoted; CI is green;
-  every `auth` and `store` fix PR is merged before plan M's mutation run reaches those areas.
+  every `auth` and `store` fix PR but H2/H4's is merged before plan M's mutation run reaches those areas (KD4).
 
 ### U6. The verify skill
 
 - **Goal:** a project-local verify skill that lets the next agent tell whether a change touches the modelled code, rerun
   each model, tell a bug from a modelling error, and update a model when a change is meant.
 - **Requirements:** R9, R11.
-- **Dependencies:** at least one model that has passed its break-and-catch run (U1, U2, or U3), and Brett's choice of
-  location; the skill grows a section as each later model passes.
-- **Files, by option:**
-  - (a) and (b): `.claude/skills/<skill name>/SKILL.md`, with the specs, configs, and views beside it, and the
+- **Dependencies:** at least one model that has passed its break-and-catch run (U1, U2, or U3); the skill grows a
+  section as each later model passes.
+- **Files (KD5):**
+  - `.claude/skills/verify-token-store/SKILL.md`, with the specs, configs, and views beside it, and the
     `.gitignore` lines that let `.claude/skills/` be committed: `!.claude/`, then `.claude/*`, then `!.claude/skills/`.
     The first line is needed because this machine's global ignore names `.claude/` itself (`~/.config/git/ignore:8`),
     and a folder git ignores is never searched for a file to re-include: with only the last two lines,
@@ -857,8 +865,8 @@ reads the earlier units' specs and reports there.
     `.claude/*` keeps `settings.local.json`, `worktrees/`, and the prime's `guides` and `templates` links ignored. A
     force-add is not a substitute: every file added later under an ignored folder, such as a config U8 writes, stays out
     of `git status` and out of the commit.
-  - (c): the same files under the prime checkout's `.context/`, and a `docs/solutions/` entry published through
-    `sd-commit-doc`.
+  - `scripts/cargo-inputs.paths`, new, holding `!.claude/skills/verify-token-store/`, so a change to the verification
+    files alone skips the Rust battery (KD5).
 - **Approach:**
   1. Write the skill as `create-formal-verification-skill`, § "Generate the verify skill" asks. The coverage record
      lists, for each rule, the files and functions it covers, by name, with line pins only in the specs' action
@@ -887,9 +895,9 @@ reads the earlier units' specs and reports there.
        the same reason (`statechart/scripts/run.ts:330-380`). The command compares each rule's verdict with the verdict
        the config records for it. A code config records the rules it holds and, by finding or assumption ID, each break
        U1 to U3 found on the code and left open, such as, under `Writer = "hook"`, `LandsWhereRead` (H2/H4) and
-       `SingleSpend` and `NoGrantWithoutKeep` (P8) until KD6 is settled; under `RefreshLockHolds = FALSE`, `SingleSpend`
-       (A2). A broken-variant config checks only the rule it must break. The skill records the sweep's measured time at
-       its sync commit.
+       `SingleSpend` and `NoGrantWithoutKeep` (P8), each until its fix merges; under `RefreshLockHolds = FALSE`,
+       `SingleSpend` (A2). A broken-variant config checks only the rule it must break. The skill records the sweep's
+       measured time at its sync commit.
      - **What each failure means and what to do next**, ending in the maintain skill's four outcomes (in sync, updated,
        bug, blocked) as a result line per model, `<model>: <outcome>, <reason>`: Java missing or older than 11, a
        checksum mismatch after one fresh fetch, or no pstack copy is blocked; a TLC parse or Java error is blocked, with
@@ -903,16 +911,17 @@ reads the earlier units' specs and reports there.
      match, and the rerun breaks `SingleSpend`; TLC on the unchanged spec passes, which is the trap the first step
      exists for. Record the time from opening the skill to its result line. Then drop the change and the model edit, and
      confirm the check is back where it started.
-  3. Ship it under (a) or (b) as a change of its own (KTD7); under (c), publish the `docs/solutions` entry.
+  3. Ship it as a change of its own (KTD7).
 - **Test scenarios:** `Test expectation: none -- a skill and models; step 2's break-and-catch run is its proof.`
 - **Verification:** the scratch break was caught as step 2 describes and the clean rerun matches the recorded verdicts;
   the cold-start time is recorded; the skill names no `statechart` command; `git status` shows no file a run wrote in
-  the repo; under (a) and (b), `git check-ignore` no longer ignores the committed paths, and `markdownlint-cli2` passes
-  on the `SKILL.md` by hand, since CI's `lint` job and the pre-push hook skip `.claude/**` (`.github/workflows/ci.yml`,
-  the `lint` job's globs).
+  the repo; `git check-ignore` no longer ignores the committed paths; `scripts/cargo-inputs.sh` prints nothing for a
+  path under the skill's folder; and `markdownlint-cli2` passes on the `SKILL.md` by hand, since CI's `lint` job and the
+  pre-push hook skip `.claude/**` (`.github/workflows/ci.yml`, the `lint` job's globs).
 
 ### U7. Option (a) only: the TLC job
 
+- **Status:** not built, since KD5 chose option (b).
 - **Goal:** CI runs TLC on each model config when a file in the verify skill's folder changes, and is no required check.
 - **Requirements:** R11.
 - **Dependencies:** U6 under option (a).
@@ -968,10 +977,11 @@ reads the earlier units' specs and reports there.
 - Every rule of every model is listed in its `report.md` as holding, or as a break that U4 replayed and U5 fixed, or as
   an assumption's consequence; none is "not checked".
 - Every rule was seen failing on its broken variant.
-- Every replay that reproduced is merged in its fix PR, with its failure on the unfixed code quoted there; H2/H4 waits
-  on Brett's API decision.
-- Every `auth` and `store` fix merged before plan M's mutation run reached those areas.
-- The verify skill exists where Brett chose, has passed its own break-and-catch run, and records its sync commit.
+- Every replay that reproduced is merged in its fix PR, with its failure on the unfixed code quoted there; H2/H4's PR
+  adds the `OnTokenRefreshed` method KD6 settles.
+- Every `auth` and `store` fix but H2/H4's merged before plan M's mutation run reached those areas (KD4).
+- The verify skill exists at `.claude/skills/verify-token-store/`, has passed its own break-and-catch run, and records
+  its sync commit.
 - No scratch spec, abandoned replay, or experimental code is left in any branch or PR.
 
 ---
@@ -1212,6 +1222,14 @@ if its fix needs one (KD6); no API is proposed. The verify skill's name, which c
 holds gate plan M's `store` and `auth` mutation run. Whether to build any item § "Scope Boundaries" lists as considered
 and not built.
 
+### Brett's decisions
+
+- KD5, where the model lives: (b), committed under `.claude/skills/` with no CI job, so U7 is not built.
+- The verify skill's name: `verify-token-store`.
+- The `scripts/cargo-inputs.paths` exclusion: U6's change adds `!.claude/skills/verify-token-store/`.
+- Whether the H2/H4 fix gates plan M's `store` and `auth` run: it does not (KD4).
+- KD6, the `OnTokenRefreshed` API: a new provided method that carries the spent refresh token, in H2/H4's fix PR.
+
 ## Review log
 
 - 2026-11-27: plan written. Target 1's refs into `crates/xdk/src/auth/oauth2.rs` wait on #645 (open). Pending:
@@ -1254,3 +1272,9 @@ and not built.
 - 2026-12-01: #645 to #648 merged. The `crates/xdk/src/auth/oauth2.rs` refs are pinned at #645's merge commit,
   `ffa78ef8` (KTD9): P1, P3, P4, P4L, P6, P7, Q1, W4, S1a, S1b, S2b, S2c, S2d, S2e, and the doc review's D9. `git diff
   ffa78ef8 8d164d5 -- crates/xdk/src/auth/oauth2.rs` is empty.
+- 2026-12-01: Brett decided KD5: (b), with the skill named `verify-token-store` and the `scripts/cargo-inputs.paths`
+  exclusion; KD6: a provided `OnTokenRefreshed` method carrying the spent refresh token; and that plan M's `store` and
+  `auth` run does not wait for the H2/H4 fix (KD4). The capsule, KD4 to KD6, § "Where the model lives", § "Sequencing",
+  U5 to U7, the Definition of Done, and § "Brett's decisions" carry them.
+- 2026-12-01: each of the three reviews above ran on Opus only: plan-f, the slot that ran them, reported each review's
+  `modelUsage` as `claude-opus-5-5` alone.
