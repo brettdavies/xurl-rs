@@ -993,7 +993,7 @@ fn every_command_family_appears_on_the_examples_page() {
          under the use-case section it belongs to (AUTHENTICATE, POST AND READ, MANAGE SOCIAL \
          GRAPH, INSPECT YOUR ACCOUNT, DIRECT MESSAGES, BROADCASTS, MEDIA UPLOAD, RAW MODE, \
          INSPECT SCHEMAS, MULTI-APP, TOOLING), then re-bless examples.golden with \
-         XURL_GOLDEN_BLESS=1 cargo test -p xurl-rs --test golden_tests."
+         XURL_GOLDEN_BLESS=1 cargo test -p xurl-rs --test all golden_tests::."
     );
 }
 

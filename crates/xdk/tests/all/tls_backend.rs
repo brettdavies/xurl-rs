@@ -9,8 +9,8 @@
 //! default and run by hand once per backend:
 //!
 //! ```sh
-//! cargo test -p xdk-rs --test tls_backend -- --ignored
-//! cargo test -p xdk-rs --no-default-features --features native-tls --test tls_backend -- --ignored
+//! cargo test -p xdk-rs --test all tls_backend:: -- --ignored
+//! cargo test -p xdk-rs --no-default-features --features native-tls --test all tls_backend:: -- --ignored
 //! ```
 
 use xdk::Error;

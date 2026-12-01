@@ -19,7 +19,7 @@
 //! Every case points `API_BASE_URL` at the mock server, so a trigger that
 //! regresses into sending a request can never reach the live API.
 //!
-//! Re-capture with `XURL_GOLDEN_BLESS=1 cargo test --test golden_tests`.
+//! Re-capture with `XURL_GOLDEN_BLESS=1 cargo test -p xurl-rs --test all golden_tests::`.
 //! `XURL_GOLDEN_BIN=<path>` compares a different build of `xr` against the
 //! same fixtures.
 
@@ -2158,7 +2158,7 @@ fn xr_output_matches_the_golden_fixtures() {
     assert!(
         failures.is_empty(),
         "{} golden case(s) diverged. Re-capture only when the change to what `xr` prints is intended: \
-         XURL_GOLDEN_BLESS=1 cargo test --test golden_tests\n\n{}",
+         XURL_GOLDEN_BLESS=1 cargo test -p xurl-rs --test all golden_tests::\n\n{}",
         failures.len(),
         failures.join("\n")
     );

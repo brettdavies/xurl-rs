@@ -197,7 +197,7 @@ named_store() {
   [ "$(yq '.apps | keys | join(",")' "$seeded/.xurl/auth.yml")" = "bird_dev,bird_prod" ]
   [ "$(yq '.default_app' "$seeded/.xurl/auth.yml")" = bird_dev ]
   refute_in "^store=$seeded/.xurl " "$T/xr.log"
-  grep -q "^cargo store=$seeded/.xurl/auth.yml test --test live_smoke -- --ignored$" "$T/xr.log"
+  grep -q "^cargo store=$seeded/.xurl/auth.yml test -p xdk-rs --test all live_smoke:: -- --ignored$" "$T/xr.log"
 }
 
 @test "a store the gate seeds is shredded on exit unless --no-cleanup is given" {
@@ -365,7 +365,7 @@ worktrees_left() {
   [ "$status" -eq 0 ]
   cmp "$T/before.yml" "$T/home/.xurl/auth.yml"
   [ "$(cat "$T/home/notes.txt")" = keep ]
-  grep -q "^cargo store=$T/home/.xurl/auth.yml test --test live_smoke -- --ignored$" "$T/xr.log"
+  grep -q "^cargo store=$T/home/.xurl/auth.yml test -p xdk-rs --test all live_smoke:: -- --ignored$" "$T/xr.log"
 }
 
 @test "a home the caller names survives exit when no gate runs, and when SMOKE_HOME names it" {

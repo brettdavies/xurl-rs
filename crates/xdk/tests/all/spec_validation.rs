@@ -956,7 +956,7 @@ fn every_fixture_is_exercised_by_a_validation_test() {
         "these fixtures in tests/fixtures/openapi/example_responses.json have no validation test: {untested:?}\n\
          Cause: a fixture was added to the file without a `spec_*` test that deserializes \
          `examples[\"<key>\"]` into its response type.\n\
-         Fix: add the test to crates/xdk/tests/spec_validation.rs, or remove the fixture."
+         Fix: add the test to crates/xdk/tests/all/spec_validation.rs, or remove the fixture."
     );
 }
 
@@ -1341,7 +1341,7 @@ fn every_fixture_validates_against_its_endpoint_schema() {
         "these fixtures name no endpoint, so nothing checks them against the spec: {unmapped:?}\n\
          Cause: a fixture was added to tests/fixtures/openapi/example_responses.json without a \
          FIXTURE_ENDPOINTS row.\n\
-         Fix: in crates/xdk/tests/spec_validation.rs, map the fixture to the endpoint constant \
+         Fix: in crates/xdk/tests/all/spec_validation.rs, map the fixture to the endpoint constant \
          whose response it represents."
     );
     assert!(
@@ -1351,7 +1351,7 @@ fn every_fixture_validates_against_its_endpoint_schema() {
          refreshed and the shape changed.\n\
          Fix: correct the fixture in tests/fixtures/openapi/example_responses.json; if X really \
          sends this shape, add the fixture to SPEC_EXEMPT_FIXTURES in \
-         crates/xdk/tests/spec_validation.rs with the reason and a link. The spec refreshes \
+         crates/xdk/tests/all/spec_validation.rs with the reason and a link. The spec refreshes \
          with scripts/refresh-x-openapi.sh.",
         failures.join("\n")
     );
@@ -1359,7 +1359,7 @@ fn every_fixture_validates_against_its_endpoint_schema() {
         stale_exemptions.is_empty(),
         "these fixtures are exempt from spec validation but now pass it: {stale_exemptions:?}\n\
          Cause: the drift the exemption named is gone from the spec or the fixture.\n\
-         Fix: drop each from SPEC_EXEMPT_FIXTURES in crates/xdk/tests/spec_validation.rs."
+         Fix: drop each from SPEC_EXEMPT_FIXTURES in crates/xdk/tests/all/spec_validation.rs."
     );
 }
 
@@ -1375,6 +1375,6 @@ fn fixture_endpoint_map_names_only_fixtures_that_exist() {
         stale.is_empty(),
         "FIXTURE_ENDPOINTS maps fixtures the file no longer carries: {stale:?}\n\
          Cause: the fixture was removed or renamed while its mapping stayed.\n\
-         Fix: drop each stale row from FIXTURE_ENDPOINTS in crates/xdk/tests/spec_validation.rs."
+         Fix: drop each stale row from FIXTURE_ENDPOINTS in crates/xdk/tests/all/spec_validation.rs."
     );
 }

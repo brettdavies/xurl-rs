@@ -4,7 +4,7 @@
 //! version flag follows it, before any config or store is read; a bare `xr`
 //! prints help.
 //!
-//! Parallel-safe by construction, like `tests/cli_tests.rs`: every case runs
+//! Parallel-safe by construction, like `tests/all/cli_tests.rs`: every case runs
 //! the library entrypoint against its own `TempDir`-rooted store and supplies
 //! its environment as `EnvOverrides`, so nothing here reads or writes the
 //! process environment.

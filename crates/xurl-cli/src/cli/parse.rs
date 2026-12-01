@@ -35,7 +35,7 @@ pub struct Binding {
 /// costs less than running the derive's builders again. Clap reads each
 /// `env` binding's value when the tree is built, so the cached tree holds
 /// the variables as they were at the first call. A process's variables do
-/// not change, and `tests/env_mutation_guard.rs` keeps the tests that run
+/// not change, and `tests/all/env_mutation_guard.rs` keeps the tests that run
 /// `xr` in-process from changing theirs.
 #[must_use]
 pub fn root() -> Command {

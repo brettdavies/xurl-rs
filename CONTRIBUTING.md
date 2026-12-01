@@ -23,7 +23,7 @@ install steps read too. It installs each missing or older tool, Rust tools throu
 Homebrew, and prints one line per tool. It never uses `sudo`, and a rerun changes nothing. When an install fails, it
 exits 1 naming `dev-setup/<tool>` and the command to run by hand. `--dry-run` reports what it would install, and
 `--root DIR` puts the Rust tools under `DIR/bin`. To change a version, edit the list:
-`crates/xurl-cli/tests/dev_setup_tests.rs` fails for a `ci.yml` step that installs a tool any other way.
+`crates/xurl-cli/tests/all/dev_setup_tests.rs` fails for a `ci.yml` step that installs a tool any other way.
 
 The `git config` line activates both hooks. `pre-commit` is fast and runs a check only when a file it reads is staged:
 `cargo fmt -- --check` over every crate when a `.rs` file is staged, `actionlint` on a staged workflow,
@@ -53,12 +53,12 @@ Five CI gates have no hook counterpart, because each needs a clean checkout, a r
 Windows machine: completions freshness (`./scripts/generate-completions.sh --check`), the package check (`cargo publish
 --dry-run --workspace`), the public-API semver gate (`cargo semver-checks` against the last `xdk-rs-v*` tag), the
 agent-native audit (`anc audit` on a dev build of `xr`, or on a release PR on `target/release/xr` under the release
-binary's size ceiling), and `Windows program target` (`cargo test -p xurl-rs --test webhooks_program_tests` on a Windows
-runner). The feature matrix's `--all-features` and `--features testing` test runs and its `rustls`-alone cell are
-CI-only too. Run those yourself when a change touches the CLI surface, the library API, the feature set, or the release
-profile. The live-API checks stay manual by design: `cargo nextest run --workspace --run-ignored only` runs the TLS
-handshake probe and, with `XURL_LIVE_SMOKE=1`, the wire-vocabulary smoke; and `benches/benchmark.sh` times `xr` against
-the Go `xurl` with hyperfine.
+binary's size ceiling), and `Windows program target` (`cargo test -p xurl-rs --test all webhooks_program_tests::` on a
+Windows runner). The feature matrix's `--all-features` and `--features testing` test runs and its `rustls`-alone cell
+are CI-only too. Run those yourself when a change touches the CLI surface, the library API, the feature set, or the
+release profile. The live-API checks stay manual by design: `cargo nextest run --workspace --run-ignored only` runs the
+TLS handshake probe and, with `XURL_LIVE_SMOKE=1`, the wire-vocabulary smoke; and `benches/benchmark.sh` times `xr`
+against the Go `xurl` with hyperfine.
 
 ## Branch and PR flow
 
@@ -73,7 +73,7 @@ code only through a release PR. [`RELEASES.md`](RELEASES.md) is the full runbook
   are blocked from `main`. Everything a consumer reads, markdown included, goes through the branch and PR flow.
 - **Quality bar, testing, and architecture** live in [`AGENTS.md`](AGENTS.md). Tests never touch the real home
   directory; build stores on an explicit path under a `tempfile::TempDir`, which
-  `crates/xurl-cli/tests/store_isolation_guard.rs` enforces.
+  `crates/xurl-cli/tests/all/store_isolation_guard.rs` enforces.
 
 ## Adding a command
 

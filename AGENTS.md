@@ -388,8 +388,9 @@ never the tests.
   `domain_verbs` in `.anc.toml`. CI's `Agent-native audit` warns once too few of `xr`'s commands use standard or
   declared words, and that warning takes its score below the job's floor.
 
-Re-bless a golden fixture only where a surface above says the content moved, with `XURL_GOLDEN_BLESS=1 cargo test -p
-xurl-rs --test golden_tests`; a fixture that moves for any other reason is a defect.
+Re-bless a golden fixture only where a surface above says the content moved, with
+`XURL_GOLDEN_BLESS=1 cargo test -p xurl-rs --test all golden_tests::`; a fixture that moves for any other reason is a
+defect.
 
 `crates/xurl-cli/tests/all/recipe_guard.rs` checks this section: every file it names exists, every walk (a test whose
 failure message carries a `Cause:` line) is named here, and no document lists the shortcut functions by hand.
@@ -509,7 +510,8 @@ distribution manifest; the pin is effectively a SHA pin. Toolchain bumps land vi
 scripts/dev-setup.sh                        # install the tools below at the versions in .github/tool-versions
 cargo nextest run --workspace               # unit + integration; stops at the first failure
 cargo nextest run --workspace --profile ci  # what CI runs: every test, and a failed one once more
-cargo nextest run -p xurl-rs --test cli_tests help  # one test binary, its tests filtered by name
+cargo nextest run -p xurl-rs --test all cli_tests::  # one file's tests
+cargo nextest run -p xurl-rs --test all -E 'test(/^cli_tests::.*help/)'  # one file's tests, filtered by name
 cargo test --doc --workspace                # doc tests, which nextest does not run
 cargo nextest run --workspace --run-ignored only  # the TLS probe, and the live smoke under XURL_LIVE_SMOKE=1
 scripts/hooks/pre-push                      # local CI mirror (fmt, clippy, nextest, doc tests, msrv, doc, examples,
@@ -518,6 +520,14 @@ scripts/hooks/pre-push                      # local CI mirror (fmt, clippy, next
                                             # the release scripts' bats suites when scripts/release/ changes;
                                             # cargo-hack powerset when installed)
 ```
+
+Each crate's integration tests build as two binaries, `tests/all/` and `tests/isolated/`. A new test file goes in
+`tests/all/<name>.rs`, with `mod <name>;` in `tests/all/main.rs` and `use crate::common;` for the shared helpers, and a
+test that sets or removes a process variable goes in `tests/isolated/`. `-p` goes with every `--test all`, since both
+crates have that target. A `<file>::` filter matches by substring, so in `xurl-rs` `schema_tests::` also runs
+`envelope_schema_tests::`; `-E 'test(/^schema_tests::/)'` runs the one file. `test_layout_guard` holds the layout
+(`test-layout/undeclared-module`, `test-layout/stray-file`, `test-layout/isolation`), and `test_invocation_guard` holds
+each command that names a test target (`test-invocation/unknown-target`).
 
 cargo-nextest runs the tests, locally and in CI's four `Tests` jobs, each test in its own process across every binary at
 once. Plain `cargo test` passes too, but it is not the path CI runs. It runs a binary's tests in one process, so the

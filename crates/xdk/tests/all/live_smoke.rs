@@ -7,7 +7,7 @@
 //! names the token-store file to read; it never falls back to `~/.xurl/auth.yml`.
 //!
 //! ```sh
-//! XURL_TOKEN_STORE=<store> XURL_LIVE_SMOKE=1 cargo test --test live_smoke -- --ignored
+//! XURL_TOKEN_STORE=<store> XURL_LIVE_SMOKE=1 cargo test -p xdk-rs --test all live_smoke:: -- --ignored
 //! ```
 //!
 //! `XURL_APP` selects the store app, `XURL_LIVE_SMOKE_AUTH` pins the scheme

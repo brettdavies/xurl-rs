@@ -3,7 +3,7 @@
 //! says how to recover it, and the README's table of steps agrees with the
 //! closed sets and with what the golden fixtures show.
 //!
-//! Parallel-safe by construction, like `tests/cli_tests.rs`: every case runs
+//! Parallel-safe by construction, like `tests/all/cli_tests.rs`: every case runs
 //! the library entrypoint against its own `TempDir`-rooted store and supplies
 //! its environment as `EnvOverrides`, so nothing here reads or writes the
 //! process environment.

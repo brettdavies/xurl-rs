@@ -5,9 +5,9 @@
 //! token-store isolation and supplies its environment as `EnvOverrides`, so
 //! nothing here reads or writes the process environment. The single exception
 //! proves a clap `env =` binding that injection cannot reach, and
-//! `tests/env_mutation_guard.rs` is the allowlist keeping that set from
+//! `tests/common/env_allowlist.rs` is the allowlist keeping that set from
 //! growing by accident. The binary's exit-code contract is pinned separately
-//! by `tests/binary_contract_tests.rs`.
+//! by `tests/all/binary_contract_tests.rs`.
 
 use crate::common;
 
@@ -1499,7 +1499,7 @@ async fn test_auth_status_text_snapshot_two_apps_default_case() {
 // handlers route through the same resolver.
 // ═══════════════════════════════════════════════════════════════════════════
 
-/// Wiremock harness mirroring `tests/auth_remote_tests.rs::TestServer`.
+/// Wiremock harness mirroring `tests/all/auth_remote_tests.rs::TestServer`.
 ///
 /// Owns the runtime so the `MockServer` (started inside it) outlives every
 /// async mount call. The leaked `&'static MockServer` keeps the server alive
