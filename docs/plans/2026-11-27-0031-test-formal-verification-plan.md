@@ -881,14 +881,14 @@ reads the earlier units' specs and reports there.
 - **Dependencies:** at least one model that has passed its break-and-catch run (U1, U2, or U3); the skill grows a
   section as each later model passes.
 - **Files (KD5):**
-  - `.claude/skills/verify-token-store/SKILL.md`, with the specs, configs, and views beside it, and the
-    `.gitignore` lines that let `.claude/skills/` be committed: `!.claude/`, then `.claude/*`, then `!.claude/skills/`.
-    The first line is needed because this machine's global ignore names `.claude/` itself (`~/.config/git/ignore:8`),
-    and a folder git ignores is never searched for a file to re-include: with only the last two lines,
-    `git check-ignore -v` still names the global rule for `.claude/skills/x/SKILL.md` (a scratch repo on this machine).
-    `.claude/*` keeps `settings.local.json`, `worktrees/`, and the prime's `guides` and `templates` links ignored. A
-    force-add is not a substitute: every file added later under an ignored folder, such as a config U8 writes, stays out
-    of `git status` and out of the commit.
+  - `.claude/skills/verify-token-store/SKILL.md`, with the specs, configs, and views beside it, and the `.gitignore`
+    lines that let `.claude/skills/` be committed: `!/.claude/`, then `.claude/*`, then `!.claude/skills/`. The leading
+    slash keeps a `.claude/` folder deeper in the tree ignored. The first line is needed because this machine's global
+    ignore names `.claude/` itself (`~/.config/git/ignore:8`), and a folder git ignores is never searched for a file to
+    re-include: with only the last two lines, `git check-ignore -v` still names the global rule for
+    `.claude/skills/x/SKILL.md` (a scratch repo on this machine). `.claude/*` keeps `settings.local.json`, `worktrees/`,
+    and the prime's `guides` and `templates` links ignored. A force-add is not a substitute: every file added later
+    under an ignored folder, such as a config U8 writes, stays out of `git status` and out of the commit.
   - `scripts/cargo-inputs.paths`, new, holding `!.claude/skills/verify-token-store/`, so a change to the verification
     files alone skips the Rust battery (KD5).
 - **Approach:**
@@ -1360,3 +1360,19 @@ and not built.
   id that ties a flow to no one app, a default the store does not hold, and where model 3's configs are.
 - 2026-12-01: #680, U6, the `verify-token-store` skill: `/compound-engineering:ce-code-review` started, one round, as
   its own Opus process, on `fc4d4cd`. No `/devex-review`: it adds no `xr` command, flag, output, or setup step.
+- 2026-12-01: #680's review ended, on `claude-opus-5-5` alone. `/compound-engineering:ce-code-review`: ready with fixes
+  (P0 0, P1 0, P2 2, P3 1), all applied: step 1 diffs the whole `auth/` and `store/` directories, since a change to the
+  token request read as in sync; the rerun command's break-record guard reads a rule name with a digit; and no variant
+  drops `keep_as_backup`, since dropping it breaks no rule, as the skill states. Applied from its residual risks and
+  testing gaps: the ignore rule anchored at the root, step 1's answers for a git error and a spec-only edit, the jar's
+  checksum and a guard for an empty rule list in the rerun command, a variant config's `breaks:` line kept, the coverage
+  rows for the token request, the account names, and the pending save, and a view label. Out of scope: a harness check
+  that each variant's code config holds the variant's rule, which holds for every variant today.
+- 2026-12-01: #680: at the sync commit, one broken variant the plan names breaks nothing: dropping `keep_as_backup`
+  before the move's first rename (`StrandedKept`). #659 refuses a save through a path the move took, so no run reaches
+  that rename with a stranded file: on model 2's idle-handle setting the variant breaks `StrandedKept` without #659's
+  refusal and holds with it, with or without #661's locks. The skill checks the rule with the move taking no lock
+  (`variant-noMoveLock`). The plan's variant for `RefusalRestarts`, deleting the flow when step 2 fails, still breaks it
+  on `one-oneFlow`, `one-nomkdir`, `emb-oneFlow`, and `twoS2`. It holds on `wrongApp`, where the skill's
+  `variant-deleteOnFail` checks `FlowSurvivesMove`, so the skill checks `RefusalRestarts` with step 2 skipping the
+  client id check (`variant-noClientCheck`).
