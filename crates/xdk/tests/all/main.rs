@@ -39,6 +39,7 @@ mod readme_landing_tests;
 mod readme_stability_tests;
 mod resolve_app_mut_tests;
 mod saved_identity_tests;
+mod sign_in_app_tests;
 mod spec_bounds;
 mod spec_scripts;
 mod spec_types_validation;
