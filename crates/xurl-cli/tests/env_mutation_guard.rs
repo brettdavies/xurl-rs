@@ -19,7 +19,7 @@
 //! with `EnvOverrides`, which also keeps a variable exported in the
 //! developer's shell out of the suite.
 //!
-//! The allowlists below name the tests that must keep mutating or reading,
+//! `common::env_allowlist` names the tests that must keep mutating or reading,
 //! because they prove the process read itself works. Adding an entry is a
 //! deliberate, reviewable act; forgetting an attribute is not. One guard
 //! scans every workspace member so the two trees cannot drift apart on
@@ -27,98 +27,11 @@
 
 mod common;
 
+use common::env_allowlist::{MUTATIONS, READS};
 use common::{
-    Allowed, enclosing_test, member_dirs, rust_files, stale_allowlist_entries, workspace_name,
+    enclosing_test, member_dirs, rust_files, stale_allowlist_entries, workspace_name,
     workspace_sources,
 };
-
-/// Every sanctioned process-environment mutation in the integration suite.
-const ALLOWLIST: &[Allowed] = &[
-    Allowed {
-        file: "crates/xdk/tests/auth_tests.rs",
-        test: "test_redirect_uri_env_wins_via_new_with_store_path",
-        reason: "proves the env-reading Auth constructor shim still reads the process",
-    },
-    Allowed {
-        file: "crates/xdk/tests/auth_tests.rs",
-        test: "get_bearer_token_header_reads_real_env",
-        reason: "proves XURL_BEARER_TOKEN reaches Auth through the process-reading path",
-    },
-    Allowed {
-        file: "crates/xdk/tests/api_tests.rs",
-        test: "test_from_env_without_client_id_builds_a_store_backed_client",
-        reason: "Client::from_env's contract is reading the environment",
-    },
-    Allowed {
-        file: "crates/xdk/tests/config_tests.rs",
-        test: "test_config_defaults",
-        reason: "Config::new's contract is reading the environment",
-    },
-    Allowed {
-        file: "crates/xdk/tests/config_tests.rs",
-        test: "test_config_from_env_all",
-        reason: "Config::new's contract is reading the environment",
-    },
-    Allowed {
-        file: "crates/xdk/tests/config_tests.rs",
-        test: "test_new_matches_from_overrides_for_every_value",
-        reason: "the edge proof that the process path and the injected path agree",
-    },
-    Allowed {
-        file: "crates/xdk/src/config/mod.rs",
-        test: "resolve_redirect_uri_env_wins",
-        reason: "proves the resolve_redirect_uri wrapper reads REDIRECT_URI from the process",
-    },
-    Allowed {
-        file: "crates/xdk/src/config/mod.rs",
-        test: "resolve_redirect_uri_stored_when_no_env",
-        reason: "the wrapper's unset-variable leg, which needs the variable actually unset",
-    },
-    Allowed {
-        file: "crates/xdk/src/config/mod.rs",
-        test: "resolve_redirect_uri_default_fallback",
-        reason: "the wrapper's no-env no-stored leg, which needs the variable actually unset",
-    },
-];
-
-/// Every sanctioned process-environment read in the integration suite.
-const READ_ALLOWLIST: &[Allowed] = &[
-    Allowed {
-        file: "crates/xdk/tests/auth_tests.rs",
-        test: "test_redirect_uri_env_wins_via_new_with_store_path",
-        reason: "proves the env-reading Auth constructor shim still reads the process",
-    },
-    Allowed {
-        file: "crates/xdk/tests/auth_tests.rs",
-        test: "get_bearer_token_header_reads_real_env",
-        reason: "proves XURL_BEARER_TOKEN reaches Auth through the process-reading path",
-    },
-    Allowed {
-        file: "crates/xdk/tests/config_tests.rs",
-        test: "test_config_defaults",
-        reason: "Config::new's contract is reading the environment",
-    },
-    Allowed {
-        file: "crates/xdk/tests/config_tests.rs",
-        test: "test_config_from_env_all",
-        reason: "Config::new's contract is reading the environment",
-    },
-    Allowed {
-        file: "crates/xdk/tests/config_tests.rs",
-        test: "test_config_default_trait",
-        reason: "Config's Default delegates to Config::new, which reads the environment",
-    },
-    Allowed {
-        file: "crates/xdk/tests/config_tests.rs",
-        test: "test_new_matches_from_overrides_for_every_value",
-        reason: "the edge proof that the process path and the injected path agree",
-    },
-    Allowed {
-        file: "crates/xdk/tests/live_smoke.rs",
-        test: "live_client",
-        reason: "the release gate runs as the operator, with the operator's configuration",
-    },
-];
 
 /// The calls that read the process environment, each as it opens.
 /// `store_isolation_guard` already refuses `Auth::new` and
@@ -165,7 +78,7 @@ fn integration_tests_do_not_mutate_the_process_environment() {
         for pattern in ["env::set_var(", "env::remove_var("] {
             for (offset, _) in source.match_indices(pattern) {
                 let test = enclosing_test(&source, offset);
-                let allowed = ALLOWLIST.iter().any(|a| a.file == file && a.test == test);
+                let allowed = MUTATIONS.iter().any(|a| a.file == file && a.test == test);
                 if !allowed {
                     violations.push(format!("{file}::{test} calls {pattern}"));
                 }
@@ -178,7 +91,7 @@ fn integration_tests_do_not_mutate_the_process_environment() {
         "process-environment mutation found in the integration suite:\n  {}\n\n\
          Supply the value through `EnvOverrides` and the injected entrypoint, or pass the \
          flag that carries it. If the test exists to prove the process read itself, add it to \
-         ALLOWLIST in this file with the reason.",
+         MUTATIONS in crates/xurl-cli/tests/common/env_allowlist.rs with the reason.",
         violations.join("\n  ")
     );
 }
@@ -208,9 +121,7 @@ fn integration_tests_do_not_read_the_process_environment() {
                         continue;
                     }
                     let test = enclosing_test(&source, offset);
-                    let allowed = READ_ALLOWLIST
-                        .iter()
-                        .any(|a| a.file == file && a.test == test);
+                    let allowed = READS.iter().any(|a| a.file == file && a.test == test);
                     if !allowed {
                         violations.push(format!("{file}::{test} calls {pattern}"));
                     }
@@ -225,17 +136,17 @@ fn integration_tests_do_not_read_the_process_environment() {
          Build through the explicit constructor and pass `EnvOverrides`: \
          `Auth::new_with_store_path_and_overrides(cfg, path, &EnvOverrides::default())`, \
          `Config::from_overrides(&EnvOverrides::default())`, or the values the test names. \
-         If the test exists to prove the process read itself, add it to READ_ALLOWLIST in \
-         this file with the reason.",
+         If the test exists to prove the process read itself, add it to READS in \
+         crates/xurl-cli/tests/common/env_allowlist.rs with the reason.",
         violations.join("\n  ")
     );
 }
 
 #[test]
 fn allowlist_entries_still_exist() {
-    let stale: Vec<String> = stale_allowlist_entries(ALLOWLIST)
+    let stale: Vec<String> = stale_allowlist_entries(MUTATIONS)
         .into_iter()
-        .chain(stale_allowlist_entries(READ_ALLOWLIST))
+        .chain(stale_allowlist_entries(READS))
         .collect();
 
     assert!(

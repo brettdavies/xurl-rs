@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use assert_cmd::Command;
 use clap::CommandFactory;
 
+pub mod env_allowlist;
 pub mod invoke;
 pub mod listen;
 #[path = "../../../xdk/tests/support/production_source.rs"]
@@ -277,6 +278,16 @@ pub fn enclosing_test(source: &str, offset: usize) -> String {
             (!name.is_empty()).then_some(name)
         })
         .unwrap_or_else(|| "<unknown>".to_string())
+}
+
+/// The full name of the test `name` declared in the module `module_path`, for a
+/// test that runs its own binary again filtered to one test: `module_path!()`
+/// leads with the crate's name, which a test filter leaves out.
+pub fn test_path(module_path: &str, name: &str) -> String {
+    module_path.split_once("::").map_or_else(
+        || name.to_string(),
+        |(_, module)| format!("{module}::{name}"),
+    )
 }
 
 /// Every command clap parses, as its path from the root (`["auth", "apps",

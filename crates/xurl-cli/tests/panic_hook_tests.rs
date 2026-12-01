@@ -38,10 +38,11 @@ fn panic_probe() {
 }
 
 fn probe(format: &str) -> Output {
+    let panic_probe = common::test_path(module_path!(), "panic_probe");
     Command::new(std::env::current_exe().expect("the test binary"))
         .args([
             "--exact",
-            "panic_probe",
+            panic_probe.as_str(),
             "--nocapture",
             "--test-threads",
             "1",

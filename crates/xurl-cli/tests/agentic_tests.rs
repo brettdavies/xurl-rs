@@ -47,10 +47,8 @@ fn run_against(server: &MockServer, env: &[(&str, &str)], args: &[&str]) -> (i32
 /// flag does, so it proves clap parsed the flag and nothing about its effect.
 #[test]
 fn no_test_passes_the_help_flag_itself() {
-    let source = std::fs::read_to_string(
-        common::workspace_root().join("crates/xurl-cli/tests/agentic_tests.rs"),
-    )
-    .expect("this file must be readable");
+    let source = std::fs::read_to_string(concat!(env!("CARGO_WORKSPACE_DIR"), "/", file!()))
+        .expect("this file must be readable");
     let flag = concat!("\"--", "help\"");
     let offenders: std::collections::BTreeSet<String> = source
         .match_indices(flag)

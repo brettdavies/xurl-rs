@@ -34,7 +34,7 @@ fn probe(name: &str, params: &[&str]) -> Vec<String> {
     let mut argv = vec![
         exe.to_string_lossy().into_owned(),
         "--exact".to_string(),
-        format!("probe_{name}"),
+        common::test_path(module_path!(), &format!("probe_{name}")),
         "--nocapture".to_string(),
         "--test-threads".to_string(),
         "1".to_string(),

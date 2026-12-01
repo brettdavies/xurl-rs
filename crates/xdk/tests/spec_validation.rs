@@ -942,9 +942,8 @@ fn spec_media_subtitles() {
 
 #[test]
 fn every_fixture_is_exercised_by_a_validation_test() {
-    let source_path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spec_validation.rs");
-    let source = std::fs::read_to_string(&source_path).expect("this test file is readable");
+    let source = std::fs::read_to_string(concat!(env!("CARGO_WORKSPACE_DIR"), "/", file!()))
+        .expect("this test file is readable");
     let examples = load_examples();
     let untested: Vec<&String> = examples
         .as_object()
