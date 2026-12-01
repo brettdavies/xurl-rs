@@ -22,6 +22,9 @@ const AT_15_05_02: u64 = 1_792_681_502;
 const AT_15_31_10: u64 = 1_792_683_070;
 /// 2026-10-21T09:31:10Z, thirty hours before 15:31:10 the next day.
 const THIRTY_HOURS_BEFORE: u64 = 1_792_575_070;
+/// 2026-10-21T15:32:00Z, the first whole minute within 24 hours of 15:31:10 the
+/// next day.
+const EARLIEST_REPLAYABLE: u64 = 1_792_596_720;
 
 fn at(secs: u64) -> SystemTime {
     UNIX_EPOCH + Duration::from_secs(secs)
@@ -57,6 +60,23 @@ fn a_checkpoint_older_than_a_day_is_clamped_and_names_what_is_lost() {
 #[test]
 fn a_checkpoint_in_the_current_minute_gives_one_minute() {
     let window = window(AT_15_04_10, AT_15_04_59);
+
+    assert_eq!(window.from, "202610221504");
+    assert_eq!(window.to, window.from);
+}
+
+#[test]
+fn a_checkpoint_at_the_earliest_replayable_minute_loses_nothing() {
+    let window = window(EARLIEST_REPLAYABLE, AT_15_31_10);
+
+    assert_eq!(window.from, "202610211532");
+    assert!(!window.clamped);
+    assert_eq!(window.lost_from, None);
+}
+
+#[test]
+fn a_checkpoint_at_this_instant_is_not_ahead_of_the_clock() {
+    let window = window(AT_15_04_10, AT_15_04_10);
 
     assert_eq!(window.from, "202610221504");
     assert_eq!(window.to, window.from);

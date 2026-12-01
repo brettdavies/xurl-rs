@@ -22,7 +22,20 @@ copy_vcs = true
 # hand-written `Debug` impl's only mutant prints nothing, and the impls are
 # developer diagnostics. Neither pattern, nor any other entry here, reaches a
 # struct-field mutant: https://github.com/sourcefrog/cargo-mutants/issues/666
-exclude_re = ["with Call::", "<impl (std::)?fmt::Debug for"]
+exclude_re = [
+    "with Call::",
+    "<impl (std::)?fmt::Debug for",
+    # With this guard replaced by `true`, `receive_event` answers 503 and leaves
+    # the delivery's claim open. The mutant then differs only when `next_event` on
+    # another thread overlaps `receive_event` between the deadline's poll of the
+    # delivery and its return, or when a stop finds the 503 unwritten and drops
+    # the connection without waiting for it. No deterministic test can set up
+    # either: the first needs a second thread inside a span with no await, and the
+    # second needs the socket to stall, since hyper writes the 503 in the poll
+    # that produces it. `an_untaken_delivery_frees_its_slot_once_x_stops_waiting`
+    # catches the guard replaced by `false`.
+    'crates/xdk/src/webhooks/mod\.rs:[0-9]+:[0-9]+: replace match guard claim\.end\(\) with true in receive_event',
+]
 
 # The default is `mutants.out` in the workspace root. The path is used as
 # written, so only an absolute one is outside every clone from any directory.
