@@ -17,11 +17,11 @@ profile = "mutants"
 # tracked files fail without it, and a failed baseline tests no mutant.
 copy_vcs = true
 
-# `with Call::` is a constructor guess that cannot compile: `Call` has no
-# `Default`, `From`, or `FromIterator`. A hand-written `Debug` impl's only
-# mutant prints nothing, and the impls are developer diagnostics. Neither
-# pattern, nor any other entry here, reaches a struct-field mutant:
-# https://github.com/sourcefrog/cargo-mutants/issues/666
+# `with Call::` is a constructor guess that cannot compile: `Call::new` takes a
+# client and a request, and `Call` has no `From` or `FromIterator`. A
+# hand-written `Debug` impl's only mutant prints nothing, and the impls are
+# developer diagnostics. Neither pattern, nor any other entry here, reaches a
+# struct-field mutant: https://github.com/sourcefrog/cargo-mutants/issues/666
 exclude_re = ["with Call::", "<impl (std::)?fmt::Debug for"]
 
 # The default is `mutants.out` in the workspace root. The path is used as
