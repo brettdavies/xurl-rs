@@ -612,10 +612,10 @@ Notes on KTD3:
 
   U2 recounts both patterns over `crates/` at its base, as it recounts AGENTS.md. Editing a comment on its own lines
   moves no line, so it keeps plan M's line-keyed baselines whole (KD3).
-- The comment on `AppStatusEntry` (`commands/auth/mod.rs:55`) keeps `tests/cli_tests.rs`: it is a doc comment that
+- U2 leaves the comment on `AppStatusEntry` (`commands/auth/mod.rs:55`) as it is: it is a doc comment that
   `schema/responses/auth-status.schema.json` and `auth-apps-list.schema.json` publish as the type's description, so
-  changing it changes what `xr schema` prints (R1, R10). The two comments in `crates/xdk/codegen/` and the one in
-  `crates/xurl-cli/Cargo.toml` change with the rest.
+  changing it changes what `xr schema` prints (R1, R10). A separate change drops the test file path it names. The two
+  comments in `crates/xdk/codegen/` and the one in `crates/xurl-cli/Cargo.toml` change with the rest.
 - `ci.yml` quotes the program-target `run:` value, since a colon followed by a space ends a plain YAML scalar.
 - `scripts/release/preflight.sh` carries a canonical-version header. Its live-smoke gate is one of the gates the header
   calls this project's own (lines 63-65), so `preflight.sh canon-drift` keeps passing. U2 runs that gate once to
@@ -1086,6 +1086,22 @@ base against 91.6 and 88.1 s at head.
 
 A plain `cargo test --workspace` on `d2ad0dc` passes 3043 tests, doc tests included, with 2 ignored.
 `scripts/release/preflight.sh canon-drift` passes: the 19 copies it compares match agent-skills `main` at `4cf047d`.
+
+Against `dev` at `c937905`, the list of `cd46330` holds every one of the base's 2998 tests and 31 more, all in the two
+guards.
+
+PR runs on #657, each read from the run's `createdAt` to the last of the 27 required checks (KTD13):
+
+| Run         | Head      | Cache restore                                                                        | Verdict | Slowest required job             | `Windows program target` |
+| ----------- | --------- | ------------------------------------------------------------------------------------ | ------- | -------------------------------- | ------------------------ |
+| 46620428323 | `51ab4ca` | partial on every Rust job, from `main`'s entries for another lockfile hash           | 400 s   | `Windows program target`, 292 s  | 292 s                    |
+| 46621635549 | `4d4aeb6` | full on the `ci /` jobs and `Windows program target`; partial on the `ci-linux` jobs | 479 s   | `Features (all features)`, 168 s | 105 s                    |
+
+`Windows program target` runs 20 and 1 tests on both heads' runs and on 45944823191, where it takes 90 s. The `ci-linux`
+jobs cannot restore in full on this PR: it changes their key, and only a run outside a PR saves their entry. In
+46621635549 the `Change scope` job starts 87 s after the run is created and the `ci-linux` jobs 124 to 311 s after,
+while a `dev` push run and another PR's run hold runners, so its 479 s is mostly waiting; its slowest `Tests` job takes
+146 s against 251 s on 45944823191. `gh cache list` shows all six warm entries on `dev` and on `main` after the run.
 
 ## Engineering Review
 
@@ -2092,6 +2108,11 @@ None.
   change.
 - 2026-12-01: U2 (#657) `/compound-engineering:ce-code-review` round 1 and `/devex-review` round 1 started on
   `51ab4ca`, each as its own Opus process on a clone of that head.
+- 2026-12-01: both U2 reviews ended on `51ab4ca` (`claude-opus-5-5` only), with no P0 and no P1. `ce-code-review` (49
+  turns, about 6 minutes) gives two P3s on `test_invocation_guard`: it does not read RELEASES-POSTFLIGHT.md, and it
+  takes the value of `--run-ignored` for a test filter. `/devex-review` (40 turns, about 7 minutes) scores the live
+  experience 8 of 10, with four findings on the guards' messages and headings. All six are fixed in `cd46330`. GitHub
+  restacked the branch onto `dev` after #652 merged, with the same eight patches.
 
 ## GSTACK REVIEW REPORT
 
