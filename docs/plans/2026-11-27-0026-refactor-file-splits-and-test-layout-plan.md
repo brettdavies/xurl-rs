@@ -2194,6 +2194,9 @@ None.
   leaves out the two lines that register a family, is fixed in `c3e9e02`.
 - 2026-12-01: U6 (#667) `/compound-engineering:ce-code-review` round 1 started on `b67e499`, as its own Opus process
   on a clone of that head.
+- 2026-12-01: the U6 review ended on `b67e499` (`claude-opus-5-5` only, 12 turns, about 7 minutes): ready to merge,
+  with no P0 and no P1. Its one finding, a P3, is a doc link in `commands/accounts.rs` to `send_confirmed` that the
+  move broke and only a build with private items reports. It is fixed in `bfc9e5b`.
 
 ## GSTACK REVIEW REPORT
 
