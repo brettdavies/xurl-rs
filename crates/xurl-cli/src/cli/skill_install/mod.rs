@@ -43,9 +43,6 @@
 //! - `GIT_HARDEN_ENV_SET` — `GIT_CONFIG_GLOBAL=/dev/null`,
 //!   `GIT_CONFIG_SYSTEM=/dev/null`, `GIT_TERMINAL_PROMPT=0` — disable every
 //!   layer of user-controlled git config and block credential prompts.
-//!
-//! Mirrors `agentnative-cli/src/skill_install.rs` so the two CLIs reject the
-//! same malformed inputs and apply identical hardening.
 
 use std::io::Write;
 
