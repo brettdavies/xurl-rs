@@ -1407,6 +1407,8 @@ REPORT".
 - 2026-12-01: M2's pilot at `74e456d` exited 3: of `webhooks`' 164 mutants 68 caught, 14 missed, 21 timed out, and
   61 unviable. Each timeout timed out again at `-j1`. § "Pilot measurements" holds the numbers, and M3's script reads
   the run.
+- 2026-12-01: `/compound-engineering:ce-code-review` round 1 of M3's PR #687 started, on Opus, as its own process
+  from a clone of the commit that adds this line.
 
 ## GSTACK REVIEW REPORT
 
