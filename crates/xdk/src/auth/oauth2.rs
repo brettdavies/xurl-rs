@@ -150,8 +150,8 @@ pub(crate) fn build_auth_url(auth: &Auth, state: &str, challenge: &str) -> Resul
 ///
 /// Performs the full post-authorization pipeline: POST to token endpoint,
 /// parse response, resolve the storage key, compute expiration, and save to
-/// the token store under `app_name`, the app [`sign_in_app`] read before the
-/// consent. The storage key is resolved in three branches:
+/// the token store under `app_name`, the app `auth` read its client with. The
+/// storage key is resolved in three branches:
 ///
 /// - caller supplied non-empty `username` -> save under that name, with no
 ///   `/2/users/me` lookup;
@@ -349,7 +349,7 @@ async fn run_flow<F>(
 where
     F: Fn(&str) -> std::io::Result<()> + Send + Sync + 'static,
 {
-    let app_name = sign_in_app(auth);
+    let app_name = auth.client_app().to_string();
     // The person's consent is asked for only when the store can keep the
     // tokens it buys.
     auth.token_store.reload();
@@ -405,19 +405,6 @@ where
 
     let code = code_result?;
     exchange_code_for_token(auth, http, &code, &verifier, username, &app_name, None).await
-}
-
-/// The app a sign-in stores its login under: the one `auth` took its client
-/// from, read before the consent and the exchange, so an app another sign-in
-/// makes the default meanwhile does not take the login. A default the store
-/// does not hold stays unnamed, for the save to create.
-fn sign_in_app(auth: &Auth) -> String {
-    let active = auth.token_store.get_active_app_name(auth.app_name());
-    if auth.token_store.get_app(active).is_some() {
-        active.to_string()
-    } else {
-        auth.app_name().to_string()
-    }
 }
 
 /// Runs step 1 of the remote `OAuth2` PKCE flow (headless machines).
@@ -496,7 +483,7 @@ pub async fn run_remote_step2(
     username: &str,
     pending_path: &std::path::Path,
 ) -> Result<String> {
-    let app_name = sign_in_app(auth);
+    let app_name = auth.client_app().to_string();
     let pending_state = pending::load(pending_path)?;
     check_flow(auth, &pending_state)?;
     let code = redirect_code(&pending_state, redirect_url)?;
@@ -548,7 +535,7 @@ pub(crate) fn check_remote_step2(
     if let Some(redirect_url) = redirect_url {
         redirect_code(&pending_state, redirect_url)?;
     }
-    refuse_unless_store_keeps(auth, &sign_in_app(auth))
+    refuse_unless_store_keeps(auth, auth.client_app())
 }
 
 /// The store's refusal of the tokens a sign-in would buy: the file cannot be
