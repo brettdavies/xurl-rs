@@ -1,6 +1,6 @@
 //! Derives the legacy post-vocabulary table from the vendored X OpenAPI
 //! spec. `build.rs` emits it for the response decoder, and
-//! `tests/vocabulary_table.rs` runs this same function over spec fixtures.
+//! `tests/all/vocabulary_table.rs` runs this same function over spec fixtures.
 //!
 //! Each spec property name containing `post` maps to the spelling X used
 //! before the rename: `repost` becomes `retweet`, then `post` becomes

@@ -512,6 +512,10 @@ Notes on KTD3:
 - `cargo_inputs_tests` ×3 and `build_info` fail only outside a git checkout, so they do not fail in place.
 - The inventory dates from the spike's base (#634). U2 first runs the merged layout with `--no-fail-fast` on a scratch
   branch, then works from the failures it shows, and records any test that has joined the list.
+- The merged `xdk` binary compiles `crates/xdk/codegen/vocabulary.rs` once: `tests/all/main.rs` declares it, and
+  `spec_validation` and `vocabulary_table` read it with `use crate::vocabulary;`, since clippy's `duplicate_mod` refuses
+  two declarations of one file under `--all-targets`. The scratch run at the base shows the table's 21 failures and no
+  other (decided by xurl-rs-prime).
 - KTD10. **Two guards close the two silent failures, with the CI plan's KTD14 codes** (CI plan KTD8 and KTD14).
   - `test_layout_guard` walks `crates/xdk/tests/` and `crates/xurl-cli/tests/` by name. The consumer check's
     `crates/xdk-consumer-check/tests/read.rs` is a target of its own that stays as it is (KTD8), and
@@ -547,6 +551,12 @@ Notes on KTD3:
     headings do. Each guard holds its codes to those headings, and its messages to that ending, the way
     `nextest_config_guard.rs:159` (`each_code_has_a_heading_in_agents_md`) does.
   - Neither guard's message carries `Cause:`. `recipe_guard` reserves that marker for the command-family recipe's walks.
+  - `test_invocation_guard` spells out each root document it reads, `RELEASES.md`, `RELEASES-PREFLIGHT.md`,
+    `RELEASES-RATIONALE.md`, and `KNOWN_DIFFERENCES.md` among them, and finds none by listing a directory.
+    `scripts/cargo-inputs.sh` counts a document a Rust source names as a cargo input, so a change to one of these runs
+    the Rust jobs, and `fixtures/cargo_inputs/paths.tsv` holds those the fixture lists as inputs. A read by directory
+    listing is one the filter cannot see: a docs-only change to such a file would skip the guard that reads it (decided
+    by xurl-rs-prime).
   - Both live in `crates/xurl-cli/tests/all/`, beside `nextest_config_guard`, and walk both members.
 - KTD11. **The new commands a developer runs.** Every documented command changes in U2's docs commit:
 
@@ -602,6 +612,11 @@ Notes on KTD3:
 
   U2 recounts both patterns over `crates/` at its base, as it recounts AGENTS.md. Editing a comment on its own lines
   moves no line, so it keeps plan M's line-keyed baselines whole (KD3).
+- U2 leaves the comment on `AppStatusEntry` (`commands/auth/mod.rs:55`) as it is: it is a doc comment that
+  `schema/responses/auth-status.schema.json` and `auth-apps-list.schema.json` publish as the type's description, so
+  changing it changes what `xr schema` prints (R1, R10). A separate change drops the test file path it names. The two
+  comments in `crates/xdk/codegen/` and the one in `crates/xurl-cli/Cargo.toml` change with the rest.
+- `ci.yml` quotes the program-target `run:` value, since a colon followed by a space ends a plain YAML scalar.
 - `scripts/release/preflight.sh` carries a canonical-version header. Its live-smoke gate is one of the gates the header
   calls this project's own (lines 63-65), so `preflight.sh canon-drift` keeps passing. U2 runs that gate once to
   confirm.
@@ -812,13 +827,14 @@ name test files at `492e187`'s paths, which hold only when the unit lands before
      table in this plan.
   3. Commit 1, the guard rework that passes on today's layout: the `module_path!()` filters, the `file!()` read, and the
      allowlist move into `common`. Run the suite.
-  4. Commit 2, the moves alone, with `git mv`. It does not build alone. That is the price of keeping each file's history
-     in `git log --follow`.
+  4. Commit 2, the moves with `git mv`, and the removal of the `mock_endpoint_coverage` `[[test]]` entry: the manifest
+     does not load once that file moves, and the pre-commit `cargo fmt` reads it. The commit does not build alone. That
+     is the price of keeping each file's history in `git log --follow`.
   5. Commit 3, the edits: the two `main.rs` files, `mod common;` to `use crate::common;`, the nine relative paths, the
-     `Cargo.toml` entry, the split of `auth_tests`, `api_tests`, and `config_tests` between the binaries, and the
-     allowlist paths. A helper that both halves of a split file call moves, unchanged, into a submodule of `xdk`'s
-     `tests/common/` that both binaries declare (KTD8), such as `empty_config`, `create_temp_token_store`, and
-     `write_store_with_redirect_uri` from `auth_tests.rs` (lines 51, 64, and 488). None is copied.
+     split of `auth_tests`, `api_tests`, and `config_tests` between the binaries, and the allowlist paths. A helper that
+     both halves of a split file call moves, unchanged, into a submodule of `xdk`'s `tests/common/` that both binaries
+     declare (KTD8), such as `empty_config`, `create_temp_token_store`, and `write_store_with_redirect_uri` from
+     `auth_tests.rs` (lines 51, 64, and 488). None is copied.
   6. Commit 4, the two guards and their AGENTS.md headings.
   7. Commit 5, every command and doc path in KTD11.
   8. Record the list and the timings again, and run a plain `cargo test --workspace` once.
@@ -1047,6 +1063,62 @@ On `b5b31238`, `cargo nextest run -p xurl-rs --test rerun_walk` with its binary 
 Under `strace -f --seccomp-bpf -e trace=execve` over the same command, 15 `git` processes start. Each runs
 `git ... clone --depth 1 file://<tmp>/no-skill-repo`, no `git-remote` or `ssh` helper starts, and no traced command
 names `github.com`.
+
+### U2: one integration-test binary per crate
+
+`cargo test --workspace --no-run --timings` after `cargo clean -p xurl-rs -p xdk-rs -p xdk-consumer-check`, with every
+dependency already built, on `d2ad0dc` (head) and `6543a24` (base), alternating under the shared measurement lock, local
+default build settings:
+
+| Run | Side | Wall    | User CPU | System CPU | Load at start | Other cargo and rustc at start, end |
+| --- | ---- | ------- | -------- | ---------- | ------------- | ----------------------------------- |
+| 1   | base | 99.8 s  | 596 s    | 150 s      | 48.32         | 0, 0                                |
+| 2   | head | 91.6 s  | 159 s    | 25 s       | 48.37         | 0, 1                                |
+| 3   | head | 88.1 s  | 161 s    | 25 s       | 73.56         | 1, 18                               |
+| 4   | base | 152.7 s | 612 s    | 160 s      | 55.77         | 1, 2                                |
+
+The compile phase takes 73% less user CPU and 84% less system CPU. The wall time moves with load: 99.8 and 152.7 s at
+base against 91.6 and 88.1 s at head.
+
+`cargo nextest list --workspace` at the move matches the base one for one once each file maps to its module (2990 and
+2990 tests, none missing and none extra). At head the 30 added tests are all in `test_layout_guard` and
+`test_invocation_guard`.
+
+A plain `cargo test --workspace` on `d2ad0dc` passes 3043 tests, doc tests included, with 2 ignored.
+`scripts/release/preflight.sh canon-drift` passes: the 19 copies it compares match agent-skills `main` at `4cf047d`.
+
+Against `dev` at `452ac39`, the list of `12d5f91` holds every one of the base's 3007 tests and 31 more, all in the two
+guards.
+
+PR runs on #657, each read from the run's `createdAt` to the last of the 27 required checks (KTD13). The critical path
+is the longest chain of dependent jobs, each timed from its start to its end, and the queue wait is the verdict time less
+it. U2's 297 s gate is read on the critical path, which leaves out the wait for a runner.
+
+| Run         | Head      | Cache restore                                                                        | Verdict | Queue wait | Critical path | Longest job on that path         |
+| ----------- | --------- | ------------------------------------------------------------------------------------ | ------- | ---------- | ------------- | -------------------------------- |
+| 46620428323 | `51ab4ca` | partial on every Rust job, from `main`'s entries for another lockfile hash           | 400 s   | 99 s       | 301 s         | `Windows program target`, 292 s  |
+| 46621635549 | `4d4aeb6` | full on the `ci /` jobs and `Windows program target`; partial on the `ci-linux` jobs | 479 s   | 305 s      | 174 s         | `Features (all features)`, 168 s |
+| 46624403259 | `a2fcb4b` | as 46621635549                                                                       | 449 s   | 263 s      | 186 s         | `Features (testing)`, 180 s      |
+
+Job times against run 45944823191 on #645, whose verdict is 297 s:
+
+| Job                       | 45944823191 | 46621635549 | 46624403259 |
+| ------------------------- | ----------- | ----------- | ----------- |
+| `ci / Tests (1/4)`        | 251 s       | 146 s       | 148 s       |
+| `ci / Tests (2/4)`        | 226 s       | 90 s        | 151 s       |
+| `ci / Tests (3/4)`        | 156 s       | 104 s       | 124 s       |
+| `ci / Tests (4/4)`        | 156 s       | 144 s       | 129 s       |
+| `ci / Windows check`      | 102 s       | 93 s        | 79 s        |
+| `Windows program target`  | 90 s        | 105 s       | 106 s       |
+| `Features (all features)` | 80 s        | 168 s       | 162 s       |
+| `Features (testing)`      | 75 s        | 163 s       | 180 s       |
+
+`Windows program target` runs 20 and 1 tests on the three PR runs and on 45944823191. The `ci-linux` jobs, `Features`
+among them, cannot restore in full on this PR: it changes their key, and only a run outside a PR saves their entry. In
+46621635549 the `Change scope` job starts 87 s after the run is created and the `ci-linux` jobs 124 to 311 s after,
+while a `dev` push run and another PR's run hold runners; in 46624403259 `Change scope` starts 40 s after and the
+`ci / Tests` jobs 277 to 301 s after. `gh cache list` shows all six warm entries on `dev` and on `main` after
+46621635549.
 
 ## Engineering Review
 
@@ -2051,6 +2123,13 @@ None.
   finding, and names a gap outside U1: `GIT_HARDEN_ENV_REMOVE` in `skill_install/git.rs` leaves `GIT_ALLOW_PROTOCOL`,
   `GIT_CONFIG_COUNT`, `GIT_CONFIG_PARAMETERS`, and `GIT_TEMPLATE_DIR` set, which xurl-rs-prime takes to Brett as its own
   change.
+- 2026-12-01: U2 (#657) `/compound-engineering:ce-code-review` round 1 and `/devex-review` round 1 started on
+  `51ab4ca`, each as its own Opus process on a clone of that head.
+- 2026-12-01: both U2 reviews ended on `51ab4ca` (`claude-opus-5-5` only), with no P0 and no P1. `ce-code-review` (49
+  turns, about 6 minutes) gives two P3s on `test_invocation_guard`: it does not read RELEASES-POSTFLIGHT.md, and it
+  takes the value of `--run-ignored` for a test filter. `/devex-review` (40 turns, about 7 minutes) scores the live
+  experience 8 of 10, with four findings on the guards' messages and headings. All six are fixed in `cd46330`. GitHub
+  restacked the branch onto `dev` after #652 merged, with the same eight patches.
 
 ## GSTACK REVIEW REPORT
 

@@ -348,7 +348,7 @@ transcript. Use `xr auth status` (redacts) or `yq '... | path'` for shape probes
   `xrs search "rust" --max-results 1 --auth app --app bird_dev --output json | jaq -c '{has_data:(.data|length>0)}'` →
   expect `{"has_data":true}`.
 - [ ] **Typed wire vocabulary** (automatable):
-  `XURL_TOKEN_STORE=<store> XURL_LIVE_SMOKE=1 cargo test --test live_smoke -- --ignored`. Reads one
+  `XURL_TOKEN_STORE=<store> XURL_LIVE_SMOKE=1 cargo test -p xdk-rs --test all live_smoke:: -- --ignored`. Reads one
   media post and one user through the library's typed structs under a `tracing` subscriber on
   `xdk::api::VOCABULARY_TARGET`, and fails listing every `legacy → normalized` pair the library reported, so any key X
   sends in its legacy post vocabulary fails the gate; the keys come from the spec-derived table, not a hand-written
@@ -488,8 +488,8 @@ PREVIOUS_BIN_PATH=$OLD/xr scripts/release/preflight.sh oauth2-interactive
 
 Off Linux, or without `script` or `python3`, the gate skips with a one-line reason. It builds nothing. On a failure, run
 one mode by hand with `python3 -B -I scripts/release/oauth2-interactive.py target/release/xr --mode encoded`.
-`crates/xurl-cli/tests/oauth2_interactive_gate_tests.rs` runs this gate against the debug build, so CI exercises it on
-every PR that can reach cargo.
+`crates/xurl-cli/tests/all/oauth2_interactive_gate_tests.rs` runs this gate against the debug build, so CI exercises it
+on every PR that can reach cargo.
 
 ### Distribution and install paths
 
