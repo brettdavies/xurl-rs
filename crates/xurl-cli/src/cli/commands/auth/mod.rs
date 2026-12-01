@@ -365,8 +365,8 @@ fn env_bearer_app(auth: &Auth) -> Option<String> {
 
 /// Builds the typed JSON intermediate for `auth status` and `auth apps list`.
 ///
-/// Constructs each `AppStatusEntry` field-by-field from named accessors;
-/// no `From<&App>` and no `Serialize`-on-`App`. The caller
+/// Constructs each `AppStatusEntry` field-by-field from named accessors,
+/// never through a `From<&App>` or by serializing `App`. The caller
 /// supplies the `REDIRECT_URI` value that drives the resolver and, when
 /// `XURL_BEARER_TOKEN` is set, the name of the app the env bearer applies to.
 fn build_app_status_entries(
