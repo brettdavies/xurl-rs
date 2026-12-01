@@ -1306,3 +1306,8 @@ and not built.
 - 2026-12-01: #661, model 2's refresh sent twice across the layout move and the move's missing locks on the aside path
   (Q-L3, Q-L4): `/compound-engineering:ce-code-review` and `/cso` started, one round each, as their own Opus processes,
   on `1600b08`.
+- 2026-12-01: #661's reviews ended, each on `claude-opus-5-5` alone. `/compound-engineering:ce-code-review`: ready with
+  fixes, one P2 and two P3s, all applied: the aside's locks around the finish's backup, with a replay and its control;
+  the call's wait in the doc of `adopt_directory_layout`; and U4's Q-L4 control line matched to the controls built.
+  `/cso`: approve, five P3s, all applied: two are the code review's, and the others are a link at `~/.xurl.migrating`
+  that hung the move, a failed aside lock the move went past, and a test of the aside's lock files going.
