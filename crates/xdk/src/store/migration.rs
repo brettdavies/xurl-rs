@@ -251,4 +251,50 @@ configuration:
             "the OAuth1 pair the store lacked is imported"
         );
     }
+
+    /// Only an app that holds tokens takes the passed credentials, and an
+    /// empty passed value fills nothing.
+    #[test]
+    fn from_home_fills_the_credentials_of_an_app_with_tokens_and_none() {
+        let tmp = TempDir::new().unwrap();
+        let mut seeded = TokenStore::new_with_path(
+            &super::super::store_path_under(tmp.path()).to_string_lossy(),
+        );
+        seeded.add_app("bare", "", "").unwrap();
+        seeded
+            .save_bearer_token_for_app("bare", "BARE-BEARER")
+            .unwrap();
+        seeded.add_app("tokenless", "", "").unwrap();
+
+        let store = TokenStore::from_home(tmp.path(), "passed-id", "passed-secret");
+
+        assert_eq!(store.apps["bare"].client_id, "passed-id");
+        assert_eq!(store.apps["bare"].client_secret, "passed-secret");
+        assert_eq!(store.apps["tokenless"].client_id, "");
+        assert_eq!(store.apps["tokenless"].client_secret, "");
+
+        let store = TokenStore::from_home(tmp.path(), "", "");
+
+        assert_eq!(store.apps["bare"].client_id, "");
+        assert_eq!(store.apps["bare"].client_secret, "");
+    }
+
+    #[test]
+    fn from_home_keeps_the_credentials_an_app_holds() {
+        let tmp = TempDir::new().unwrap();
+        let mut seeded = TokenStore::new_with_path(
+            &super::super::store_path_under(tmp.path()).to_string_lossy(),
+        );
+        seeded
+            .add_app("held", "stored-id", "stored-secret")
+            .unwrap();
+        seeded
+            .save_bearer_token_for_app("held", "HELD-BEARER")
+            .unwrap();
+
+        let store = TokenStore::from_home(tmp.path(), "passed-id", "passed-secret");
+
+        assert_eq!(store.apps["held"].client_id, "stored-id");
+        assert_eq!(store.apps["held"].client_secret, "stored-secret");
+    }
 }
