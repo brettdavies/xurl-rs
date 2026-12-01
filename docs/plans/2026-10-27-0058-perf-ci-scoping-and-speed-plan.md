@@ -1864,6 +1864,9 @@ Unresolved decisions: none.
 
 - 2026-12-01: Brett decided KTD3's cache-eviction check: closed on the 2026-11-27 06:55 UTC reading; and the full cache
   sets stacked PRs save: parked as a finding, with no work. § Status, KTD3, U1's Status, and the risk table carry both.
+- 2026-12-01: `/compound-engineering:ce-doc-review mode:non-interactive` round 1 started, on the close in `3100a5c` (§
+  Status, the unit statuses, and the claims it corrected), as its own Opus process on a clone of the commit that adds
+  this line. The close had no review: each of plan R's reviews targeted plan R's file only.
 
 ## GSTACK REVIEW REPORT
 
