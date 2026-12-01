@@ -432,7 +432,9 @@ impl Auth {
     /// app by the name set with [`Self::with_app_name`], is
     /// [`Error::TokenStore`], and a store the save cannot write is
     /// [`Error::Io`] as the save would return it, each met before the listener
-    /// binds and again before the code is sent.
+    /// binds and again before the code is sent. A refresh lock beside the
+    /// store that cannot be opened or locked is [`Error::Io`], before the code
+    /// is sent.
     pub async fn oauth2_flow<F>(
         &mut self,
         http: &reqwest::Client,

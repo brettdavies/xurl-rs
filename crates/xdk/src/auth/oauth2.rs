@@ -161,20 +161,25 @@ pub(crate) fn build_auth_url(auth: &Auth, state: &str, challenge: &str) -> Resul
 ///   `tracing` warning, so the access token isn't discarded along with the
 ///   lookup failure.
 ///
+/// The flow saved at `pending_path`, when there is one, is deleted after the
+/// save and before the store's refresh lock is released.
+///
 /// # Errors
 ///
 /// Returns the store's refusal, before the code is sent, when the store file
 /// exists but cannot be loaded or cannot be written, or holds no app by the
 /// name the sign-in is for, and an error naming the store's refresh lock
 /// when it cannot be opened or locked. Returns an error if the
-/// token-exchange request fails or the response is missing an access token. A
-/// failed `/2/users/me` lookup is warned, not returned.
+/// token-exchange request fails or the response is missing an access token,
+/// and the error [`pending::delete`] returns. A failed `/2/users/me` lookup is
+/// warned, not returned.
 pub(crate) async fn exchange_code_for_token(
     auth: &mut Auth,
     http: &reqwest::Client,
     code: &str,
     verifier: &str,
     username: &str,
+    pending_path: Option<&std::path::Path>,
 ) -> Result<String> {
     // A code is single-use: the store refuses before the code is spent on
     // tokens it could not keep.
@@ -182,8 +187,10 @@ pub(crate) async fn exchange_code_for_token(
     refuse_unless_store_keeps(auth)?;
     // Held to the save, so a move of the store waits for the exchange rather
     // than take the path the tokens are saved through. A store not written
-    // yet holds nothing a move takes.
-    let _refresh_lock = if auth.token_store.file_path.exists() {
+    // yet takes it too, since another writer can create the file meanwhile;
+    // only a missing directory, where no lock file can go, takes none.
+    let store_dir = auth.token_store.file_path.parent();
+    let _refresh_lock = if store_dir.is_some_and(std::path::Path::is_dir) {
         let lock = RefreshLock::acquire_off_runtime(auth.token_store.file_path.clone()).await?;
         auth.token_store.reload();
         refuse_unless_store_keeps(auth)?;
@@ -267,6 +274,12 @@ pub(crate) async fn exchange_code_for_token(
     let _ = auth
         .token_store
         .promote_to_default_if_first_credentialed(&app_name)?;
+
+    // Before the lock goes, so a move waiting for it has no spent flow to
+    // carry into the directory.
+    if let Some(pending_path) = pending_path {
+        pending::delete(pending_path)?;
+    }
 
     Ok(access_token)
 }
@@ -390,7 +403,7 @@ where
     }
 
     let code = code_result?;
-    exchange_code_for_token(auth, http, &code, &verifier, username).await
+    exchange_code_for_token(auth, http, &code, &verifier, username, None).await
 }
 
 /// Runs step 1 of the remote `OAuth2` PKCE flow (headless machines).
@@ -474,11 +487,15 @@ pub async fn run_remote_step2(
     let code = redirect_code(&pending_state, redirect_url)?;
 
     // Exchange code for token
-    let access_token =
-        exchange_code_for_token(auth, http, &code, &pending_state.code_verifier, username).await?;
-
-    // Only delete on success
-    pending::delete(pending_path)?;
+    let access_token = exchange_code_for_token(
+        auth,
+        http,
+        &code,
+        &pending_state.code_verifier,
+        username,
+        Some(pending_path),
+    )
+    .await?;
 
     Ok(access_token)
 }

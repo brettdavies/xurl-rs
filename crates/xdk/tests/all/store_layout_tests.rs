@@ -702,29 +702,10 @@ impl wiremock::Respond for CodeGrant {
     }
 }
 
-/// Step 2 of a headless sign-in for `carol` by an embedder whose store is
-/// the single file at `~/.xurl`; with `move_during`, an `xr` call moves the
-/// store while X holds the code. Returns step 2's result and whether the
-/// store an `xr` call opens afterwards holds carol's login.
-async fn step_2_through_the_old_path(move_during: bool) -> (xdk::Result<String>, bool) {
-    let layout = Layout::single_file(false);
-    save_flow(&layout.single, "carol-flow");
-    let mover = Arc::new(Mutex::new(None));
-    let during = move_during.then(|| {
-        let store = layout.store.clone();
-        let mover = Arc::clone(&mover);
-        Box::new(move || {
-            let (done, finished) = mpsc::channel();
-            let call = std::thread::spawn(move || {
-                let _ = adopt_directory_layout(&store);
-                let _ = done.send(());
-            });
-            // X answers once the move ends, or after the bound when the
-            // move waits for the exchange.
-            let _ = finished.recv_timeout(Duration::from_secs(2));
-            *mover.lock().expect("mover") = Some(call);
-        }) as Box<dyn FnOnce() + Send>
-    });
+type During = Box<dyn FnOnce() + Send>;
+
+/// X's token endpoint, answering carol's code after `during` runs.
+async fn token_endpoint(during: Option<During>) -> MockServer {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/token"))
@@ -733,24 +714,73 @@ async fn step_2_through_the_old_path(move_during: bool) -> (xdk::Result<String>,
         })
         .mount(&server)
         .await;
+    server
+}
+
+/// An embedder's `Auth` on the single-file path, signing in with
+/// `CLIENT-ID` through `server`.
+fn embedder(layout: &Layout, server: &MockServer) -> Auth {
     let overrides = EnvOverrides {
         token_url: Some(format!("{}/token", server.uri())),
+        client_id: Some("CLIENT-ID".into()),
         ..EnvOverrides::default()
     };
     let cfg = Config::from_overrides(&overrides);
-    let mut auth = Auth::new_with_store_path_and_overrides(&cfg, &layout.single, &overrides);
-    auth.with_app_name("work");
-    let signed_in = auth
-        .remote_oauth2_step2(
-            &reqwest::Client::new(),
-            "http://localhost:8080/callback?state=carol-flow&code=CAROL-CODE",
-            "carol",
-            &pending_path_for_store(&layout.single),
-        )
-        .await;
+    Auth::new_with_store_path_and_overrides(&cfg, &layout.single, &overrides)
+}
+
+/// Step 2 for `carol`, answering the flow saved beside `single`.
+async fn carol_step_2(auth: &mut Auth, single: &Path) -> xdk::Result<String> {
+    auth.remote_oauth2_step2(
+        &reqwest::Client::new(),
+        "http://localhost:8080/callback?state=carol-flow&code=CAROL-CODE",
+        "carol",
+        &pending_path_for_store(single),
+    )
+    .await
+}
+
+/// An `xr` call's move, started while X holds the code; X answers once the
+/// move ends, or after the bound when the move waits for the exchange. The
+/// move's thread lands in `mover`.
+fn move_during(layout: &Layout, mover: &Arc<Mutex<Option<std::thread::JoinHandle<()>>>>) -> During {
+    let store = layout.store.clone();
+    let mover = Arc::clone(mover);
+    Box::new(move || {
+        let (done, finished) = mpsc::channel();
+        let call = std::thread::spawn(move || {
+            let _ = adopt_directory_layout(&store);
+            let _ = done.send(());
+        });
+        let _ = finished.recv_timeout(Duration::from_secs(2));
+        *mover.lock().expect("mover") = Some(call);
+    })
+}
+
+fn join_the_move(mover: &Mutex<Option<std::thread::JoinHandle<()>>>) {
     let call = mover.lock().expect("mover").take();
     if let Some(call) = call {
         call.join().expect("the move ends");
+    }
+}
+
+/// Step 2 of a headless sign-in for `carol` by an embedder whose store is
+/// the single file at `~/.xurl`; with `move_during`, an `xr` call moves the
+/// store while X holds the code. Returns step 2's result and whether the
+/// store an `xr` call opens afterwards holds carol's login, after asserting
+/// that no flow is left beside either path.
+async fn step_2_through_the_old_path(move_during_it: bool) -> (xdk::Result<String>, bool) {
+    let layout = Layout::single_file(false);
+    save_flow(&layout.single, "carol-flow");
+    let mover = Arc::new(Mutex::new(None));
+    let server = token_endpoint(move_during_it.then(|| move_during(&layout, &mover))).await;
+    let mut auth = embedder(&layout, &server);
+    auth.with_app_name("work");
+    let signed_in = carol_step_2(&mut auth, &layout.single).await;
+    join_the_move(&mover);
+    if signed_in.is_ok() {
+        assert_eq!(flow_beside(&layout.single), None, "the spent flow is gone");
+        assert_eq!(flow_beside(&layout.store), None, "and was not carried");
     }
     let kept = layout
         .xr_call()
@@ -771,4 +801,64 @@ async fn a_step_2_exchange_through_the_old_path_with_no_move_keeps_the_login() {
     let (signed_in, kept) = step_2_through_the_old_path(false).await;
     assert!(signed_in.is_ok(), "step 2 succeeds: {signed_in:?}");
     assert!(kept);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_step_2_that_waits_out_a_move_is_refused_before_its_code_goes_out() {
+    let layout = Layout::single_file(false);
+    save_flow(&layout.single, "carol-flow");
+    let server = token_endpoint(None).await;
+    let mut lock_name = layout.single.clone().into_os_string();
+    lock_name.push(".refresh.lock");
+    let the_moves_lock = fs::File::create(PathBuf::from(lock_name)).expect("the lock file");
+    the_moves_lock
+        .lock()
+        .expect("the move holds the refresh lock");
+    let mut auth = embedder(&layout, &server);
+    auth.with_app_name("work");
+    let single = layout.single.clone();
+    let step_2 = tokio::spawn(async move { carol_step_2(&mut auth, &single).await });
+    // Step 2 reaches the lock well within this; one that has not yet is
+    // refused by its first check, which sends nothing either.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    layout.crash_after_the_renames();
+    the_moves_lock.unlock().expect("the move ends");
+
+    let refused = step_2.await.expect("step 2 joins");
+    assert!(refused.is_err(), "step 2 is refused: {refused:?}");
+    let sent = server.received_requests().await.expect("recorded").len();
+    assert_eq!(sent, 0, "the code is not sent to X");
+}
+
+#[tokio::test]
+async fn a_step_2_exchange_keeps_the_login_when_the_store_is_written_and_moved_meanwhile() {
+    let home = TempDir::new().expect("tempdir");
+    let single = home.path().join(".xurl");
+    let layout = Layout {
+        store: single.join("auth.yml"),
+        aside: home.path().join(".xurl.migrating"),
+        single,
+        _home: home,
+    };
+    save_flow(&layout.single, "carol-flow");
+    let mover = Arc::new(Mutex::new(None));
+    let then_moved = move_during(&layout, &mover);
+    let single = layout.single.clone();
+    let written_then_moved: During = Box::new(move || {
+        TokenStore::new_with_path(&single.to_string_lossy())
+            .add_app("work", "CLIENT-ID", "CLIENT-SECRET")
+            .expect("another writer creates the store");
+        then_moved();
+    });
+    let server = token_endpoint(Some(written_then_moved)).await;
+    let mut auth = embedder(&layout, &server);
+
+    let signed_in = carol_step_2(&mut auth, &layout.single).await;
+    join_the_move(&mover);
+    assert!(signed_in.is_ok(), "step 2 succeeds: {signed_in:?}");
+    let opened = layout.xr_call();
+    assert!(
+        opened.get_oauth2_token_for_app("work", "carol").is_some(),
+        "the store xr opens holds the login X answered"
+    );
 }
