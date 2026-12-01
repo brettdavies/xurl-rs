@@ -356,10 +356,10 @@ The decisions below settle what the sources leave open.
      seconds that exits when `pgrep` prints nothing, bounded at 12 hours as a chain of waits of at most 110 minutes each
      (a Claude Code background task is stopped at 2 hours), then reports.
   3. **Disk floor.** The volume holding the run directory has at least 60 GB free, plus one build directory's peak size
-     per job. The first job reuses the baseline's directory and each other job copies its own (`src/lab.rs`). Until the
-     pilot measures a build directory, take 20 GB each, so `-j2` needs 100 GB. The check is
-     `df --output=avail -BG <run>`. The watcher in step 5's command reads it every 10 seconds while the run lives,
-     touches `<run>/disk-floor`, and sends the run `SIGINT` if free space falls below 60G.
+     per job. The first job reuses the baseline's directory and each other job copies its own (`src/lab.rs`). The
+     preflight takes 20 GB each, so `-j2` needs 100 GB, about six times the peak the pilot measures (§ "Pilot
+     measurements"). The check is `df --output=avail -BG <run>`. The watcher in step 5's command reads it every 10
+     seconds while the run lives, touches `<run>/disk-floor`, and sends the run `SIGINT` if free space falls below 60G.
   4. **No shared target directory** (KTD15).
   5. **The run itself, detached, under a bound.** From the workspace root, with `<bound>` 1.5 times the batch's estimate
      in seconds and `<filters>` the area's `-f` and `-e` flags and the fillers', the run starts under `setsid -f`, which
@@ -410,7 +410,8 @@ The decisions below settle what the sources leave open.
      only logs, diffs, and JSON, and stays until every PR that reads it has merged. M1 writes the scan, proves it in its
      124 scenario, and quotes it in its PR body.
   9. **Jobs.** `-j2` is the pilot's setting. Later batches use `-j3` only when the pilot's load and memory show room: 16
-     CPUs and 93 GB of memory, with nextest running up to 16 test threads in each job.
+     CPUs and 93 GB of memory, with nextest running up to 16 test threads in each job. The pilot shows no CPU for a
+     third job (§ "Pilot measurements"), so later batches keep `-j2`.
   10. **Watch.** The agent that started the run backgrounds a watcher under `timeout 6600`, and starts it again each
       time it ends with 124. Every 10 seconds it checks two conditions and exits 0 on either: `<run>/exit-code` exists
       (step 7), or `<run>/out` exists and `find <run>/out -mmin -30 -print -quit` prints nothing, so nothing under it
@@ -588,8 +589,8 @@ The decisions below settle what the sources leave open.
 - KTD23. **The areas and their sizes,** with `-E` as in KTD10, at 492e187. "Serial" estimates 46 s per viable mutant: a
   build of about 6 s once R's merged test layout lands (the spike measured the rebuild of every test target after an
   `xdk` edit falling from 66.7 s and 56.5 s to 5.9 s and 6.0 s) plus a full suite of about 40 s (39.3 s locally after
-  spike levers 1 to 3, and 1 s more with the merged layout). The pilot replaces the estimate. § "Counts" gives each
-  area's glob, count, and estimate.
+  spike levers 1 to 3, and 1 s more with the merged layout). A batch is sized by what the pilot measures (§ "Pilot
+  measurements"). § "Counts" gives each area's glob, count, and estimate.
 
   - `store` and `auth` run as one area because F changes both and their tests overlap.
   - `-j2` or `-j3` cuts the wall time by somewhat less than 2 or 3 times, so the whole tree is about four to six
@@ -648,6 +649,33 @@ The areas, each with the same two `-E` flags. "Serial" is KTD23's estimate of 46
 | **Total**          |                                                                                                                                                                     | **4,448** |        **56.9 h** |
 
 `crates/xdk-consumer-check` holds the other 25 of the 4,473 and is in no area.
+
+### Pilot measurements
+
+The pilot runs `crates/xdk/src/webhooks/**` at `dev` 74e456d on the 16-CPU server at `-j2` with both fillers: 94.4 min
+for 166 mutants, 164 of them in `webhooks`. Its 1-minute load has a median of 45 and is above 16 in 79% of 553 samples,
+from its own two suites and other work on the machine, so every `-j2` time here is a loaded machine's.
+
+| Outcome  | Mutants | Share of 164 | Median build and test per mutant |
+| -------- | ------: | -----------: | -------------------------------: |
+| Caught   |      68 |        41.5% |                           74.8 s |
+| Missed   |      14 |         8.5% |                           72.6 s |
+| Timeout  |      21 |        12.8% |                          229.4 s |
+| Unviable |      61 |        37.2% |                            1.6 s |
+
+- **Sizing a batch:** 34.1 s of wall time per mutant at `-j2`, every outcome counted, which puts the 4,448 area mutants
+  at about 42 h. The timeouts take about 43% of the job time, and another area's share of timeouts differs.
+- **Timeouts:** each of the 21, rerun alone at `-j1` with a median load of 9.3, times out again at a 220 s test timeout,
+  so `-j2` causes none and the config sets no `timeout_multiplier`. Their tests wait with no bound: 10 runs stop with
+  2,134 of 3,078 tests never started, and 11 start every test and hang on a few.
+- **Baseline:** 3,078 tests, 36.6 s to build and 44.1 s to test, and a test timeout of 221 s.
+- **Disk:** a build directory peaks at 3.3 GB. `out/` is 150 MiB, 927 KiB per mutant.
+- **Memory:** at least 72.9 GiB stays free at `-j2`.
+- **`--no-fail-fast`:** over ten caught mutants, two from each file, each timed twice both ways (ABBA, load 11 to 52),
+  the suite takes a median 40.9 s with it and 17.2 s without. About 23 s more per caught mutant buys every killing test
+  in place of the first.
+- **Result lines:** `START`, `PASS`, `FAIL`, `SLOW`, and `SIGTERM`, the last on the tests the time limit stops. No line
+  reads `TIMEOUT`, since the suite's own limit is longer than cargo-mutants'.
 
 ### Assumptions
 
@@ -1376,6 +1404,9 @@ REPORT".
 - 2026-12-01: `/compound-engineering:ce-code-review` round 1 of M1's PR #679 ended on Opus at `151a23b`: ready with
   fixes, no P0 or P1, three P2 and three P3, all six fixed in the commits that add this line or in the PR body's
   scripts. No second round.
+- 2026-12-01: M2's pilot at `74e456d` exited 3: of `webhooks`' 164 mutants 68 caught, 14 missed, 21 timed out, and
+  61 unviable. Each timeout timed out again at `-j1`. § "Pilot measurements" holds the numbers, and M3's script reads
+  the run.
 
 ## GSTACK REVIEW REPORT
 
