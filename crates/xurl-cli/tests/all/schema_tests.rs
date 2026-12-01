@@ -1039,8 +1039,10 @@ fn committed_schema_descriptions_carry_no_rust_library_wording() {
     assert!(
         hits.is_empty(),
         "schema descriptions written for the Rust library rather than the wire ({} hits):\n{}\n\
-         Give the type or field a `#[schemars(description = \"...\")]` that describes what X \
-         sends, keep the Rust detail in its rustdoc, then run ./scripts/generate-response-schemas.sh.",
+         Give the type or field a `#[schemars(description = \"...\")]` that describes the \
+         JSON, keep the Rust detail in its rustdoc, then regenerate: \
+         ./scripts/generate-response-schemas.sh writes schema/responses/, and `cargo run --bin \
+         xr -- schema --envelope --output json > schema/output.schema.json` writes the envelope.",
         hits.len(),
         hits.iter().take(12).cloned().collect::<Vec<_>>().join("\n")
     );

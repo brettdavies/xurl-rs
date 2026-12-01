@@ -426,19 +426,19 @@ pub struct ErrorBody {
     /// holds angle-bracket placeholders only the caller can fill; under
     /// `confirm`, the invocation that destroys once it runs; or, on the status
     /// read after `xr media upload`, the resumed wait, to run once the
-    /// credential works (after a 401), once `TOKEN_URL` and any proxy in front
-    /// of the token endpoint are fixed (after a token endpoint answer with a
-    /// status outside 2xx, other than 404, 408, 429, or 5xx, whose body names
-    /// none of the error codes of RFC 6749 section 5.2), or once the window
-    /// passes (after a 429 with no reset). One whose recovery is not an `xr`
-    /// invocation carries neither, and `docs` when a page covers it:
-    /// `enroll-app`, `wait-and-retry`, `retry`, `fix-input`, `report-issue`,
-    /// and `inspect-store` when a store command is what failed. After `xr
-    /// media upload` finished, a `wait-and-retry` on the status read carries
-    /// the resumed wait: a command that waits out the reset X named under
-    /// `--wait-on-rate-limit`, or a template when X named none or the media
-    /// command was given `-H`. A `fix-input` step carries an invocation:
-    /// `listen` again on a free port, under `address-in-use`;
+    /// credential works (after a 401 from X's API), once `TOKEN_URL` and any
+    /// proxy in front of the token endpoint are fixed (after a token endpoint
+    /// answer with a status outside 2xx, other than 404, 408, 429, or 5xx,
+    /// whose body names none of the error codes of RFC 6749 section 5.2), or
+    /// once the window passes (after a 429 with no reset). One whose recovery
+    /// is not an `xr` invocation carries neither, and `docs` when a page
+    /// covers it: `enroll-app`, `wait-and-retry`, `retry`, `fix-input`,
+    /// `report-issue`, and `inspect-store` when a store command is what
+    /// failed. After `xr media upload` finished, a `wait-and-retry` on the
+    /// status read carries the resumed wait: a command that waits out the
+    /// reset X named under `--wait-on-rate-limit`, or a template when X named
+    /// none or the media command was given `-H`. A `fix-input` step carries an
+    /// invocation: `listen` again on a free port, under `address-in-use`;
     /// under `invalid-args`, the invocation with `-u`, `--auth`, or `-t`
     /// moved after the command word it came before, and the `xr schema`
     /// invocation that works for an old name or a scope word; under
