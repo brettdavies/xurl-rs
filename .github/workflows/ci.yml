@@ -364,9 +364,9 @@ jobs:
         with:
           cache-on-failure: ${{ github.event_name == 'pull_request' }}
       - name: Program-target tests
-        run: cargo test --locked -p xurl-rs --test webhooks_program_tests ${{ env.TEST_NO_RUN }}
+        run: "cargo test --locked -p xurl-rs --test all webhooks_program_tests:: ${{ env.TEST_NO_RUN }}"
       - name: The signed test request
-        run: cargo test --locked -p xurl-rs --test webhooks_tests listen_hands_out_a_signed_test_request ${{ env.TEST_NO_RUN }}
+        run: cargo test --locked -p xurl-rs --test all webhooks_tests::listen_hands_out_a_signed_test_request ${{ env.TEST_NO_RUN }}
 
   # A package-scoped test run proves nothing about an out-of-package consumer,
   # so an embedder-shaped crate compiles and runs a read against the
@@ -564,7 +564,7 @@ jobs:
       # the step timer. binstall retries a failed request itself, and a rate
       # limit lasts minutes on the runner it hits, so there is one attempt.
       # Each step names its crate and reads its version in its own text, which
-      # crates/xurl-cli/tests/dev_setup_tests.rs checks step by step, so the
+      # crates/xurl-cli/tests/all/dev_setup_tests.rs checks step by step, so the
       # two blocks cannot share a YAML anchor.
       - name: Install cargo-hack
         timeout-minutes: 1 # slowest healthy run: 4 s

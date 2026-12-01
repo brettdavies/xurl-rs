@@ -2,6 +2,8 @@
 //! vendored OpenAPI document and following its `$ref`s.
 #![allow(dead_code)]
 
+pub mod auth_stores;
+
 use serde_json::Value;
 use xdk::api::auth_matrix::Endpoint;
 
