@@ -595,13 +595,12 @@ The decisions below settle what the sources leave open.
   (`#[cfg_attr(test, mutants::skip)]` with `mutants` as a dev-dependency, `attrs.md`) keeps the reason beside the code
   but adds a crate to both manifests, and switching to it needs Brett's say-so. A renamed function stops matching its
   entry, and its mutants show up as missed again on the next run, so the drift shows. An entry may also cover a mutant
-  whose difference shows only under a cross-thread interleaving no deterministic test can schedule, when reading the
-  code confirms it is right and a test catches the other side of the same branch (xurl-rs-prime, the coordinating
-  session that took over from xurl-plan-prime). A struct-field mutant cannot take an entry, because `exclude_re` never
-  reaches that genre (KTD10). One that changes no behavior goes in the accepted list (KTD18) by file, function, and
-  field, with its reason, and the gap PR body quotes it. The script reports it apart from list 1 on every later run, and
-  an accepted entry that matches no missed mutant is reported too, so it is dropped once a test catches it or the field
-  goes.
+  whose every difference needs timing or a socket state that no deterministic test can set up, when reading the code
+  confirms it is right and a test catches the other side of the same branch. (xurl-rs-prime.) A struct-field mutant
+  cannot take an entry, because `exclude_re` never reaches that genre (KTD10). One that changes no behavior goes in the
+  accepted list (KTD18) by file, function, and field, with its reason, and the gap PR body quotes it. The script reports
+  it apart from list 1 on every later run, and an accepted entry that matches no missed mutant is reported too, so it is
+  dropped once a test catches it or the field goes.
 - KTD23. **The areas and their sizes,** with `-E` as in KTD10, at 492e187. "Serial" estimates 46 s per viable mutant: a
   build of about 6 s once R's merged test layout lands (the spike measured the rebuild of every test target after an
   `xdk` edit falling from 66.7 s and 56.5 s to 5.9 s and 6.0 s) plus a full suite of about 40 s (39.3 s locally after
@@ -1451,6 +1450,11 @@ REPORT".
   him, and M6 runs from #679's quoted steps unless his answer comes first.
 - 2026-12-01: `/compound-engineering:ce-code-review` round 1 of M5's PR #688 started, on Opus, as its own process from a
   clone of the commit that adds this line.
+- 2026-12-01: `/compound-engineering:ce-code-review` round 1 of M5's PR #688 ended on Opus at `115ee59`: ready with
+  fixes, no P0, P1, or P2, and two P3, both fixed: the exclusion's reason and KTD22 now cover every difference the
+  mutant makes, and KTD22's credit takes the form of the others. xurl-rs-prime asked for the former too, and for a test
+  of the stop case if one can be deterministic: a paused-clock probe, run with the mutant and without it, found the two
+  alike, so the entry stays (PR body). No second round.
 
 ## GSTACK REVIEW REPORT
 
