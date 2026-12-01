@@ -14,7 +14,7 @@
 //! its method and path, over one endpoint for every distinct set of schemes
 //! the matrix declares and one path it does not list.
 
-mod common;
+use crate::common;
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;

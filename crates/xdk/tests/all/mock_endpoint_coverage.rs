@@ -6,7 +6,7 @@
 //! rather than reading its route table catches a pattern that never matches
 //! the path a shortcut really sends.
 
-mod common;
+use crate::common;
 
 use common::{Reply, check, load_spec, response_schema};
 use xdk::api::auth_matrix::{Endpoint, SHORTCUT_TEMPLATES};

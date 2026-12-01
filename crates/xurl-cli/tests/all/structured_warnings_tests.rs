@@ -9,7 +9,7 @@
 //! spawn the built binary, with the variable set on the child alone. The
 //! in-process tests pin what reaches the injected writer.
 
-mod common;
+use crate::common;
 
 use std::path::{Path, PathBuf};
 

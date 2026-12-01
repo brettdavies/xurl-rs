@@ -35,9 +35,9 @@ use common::token_endpoint::{
     Echo, NoRefusal, Redirecting, TOKEN_ENDPOINT_DOCS, big_page, no_refusal_answers,
 };
 
-mod common;
+use crate::common;
 
-#[path = "../../xdk/tests/support/port_band.rs"]
+#[path = "../../../xdk/tests/support/port_band.rs"]
 mod port_band;
 
 use port_band::{band_port, failed_to_bind};

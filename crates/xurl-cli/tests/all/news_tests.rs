@@ -3,7 +3,7 @@
 //! request, and the posts a story clusters print under the spec's
 //! `cluster_posts_results` however X spells the key.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{method, path, query_param};

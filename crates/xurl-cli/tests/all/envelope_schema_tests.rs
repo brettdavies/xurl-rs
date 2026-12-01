@@ -6,7 +6,7 @@
 //! there, each case names the command's inputs, and every other key has to be
 //! declared.
 
-mod common;
+use crate::common;
 
 use std::path::Path;
 

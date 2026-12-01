@@ -6,7 +6,7 @@
 //! stands in for the browser only where the `open` crate looks for one.
 #![cfg(target_os = "linux")]
 
-mod common;
+use crate::common;
 
 use std::process::Command;
 

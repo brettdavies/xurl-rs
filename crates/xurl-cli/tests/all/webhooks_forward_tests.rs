@@ -6,7 +6,7 @@
 //!
 //! Every forward target is a local mock; nothing here reaches X.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{method, path};

@@ -4,7 +4,7 @@
 //! request, as are more than 100 arguments and a handle outside the spec's
 //! pattern.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{method, path, query_param};

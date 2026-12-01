@@ -3,7 +3,7 @@
 //! publish` publishes one, asking first. An empty title or body, and an
 //! article id outside the spec's pattern, are refused before any request.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{body_json, method, path};

@@ -4,7 +4,7 @@
 //! something that reader cannot open. Comments under `crates/` and `scripts/`
 //! state the reason itself.
 
-mod common;
+use crate::common;
 
 use std::path::{Path, PathBuf};
 

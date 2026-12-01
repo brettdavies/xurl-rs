@@ -3,7 +3,7 @@
 //! bounds are required and checked as a window before any request, and the
 //! metrics print under the spec's names.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{method, path, query_param};

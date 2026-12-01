@@ -4,7 +4,7 @@
 //! the host's broadcast when a moderator gives one, and inputs the spec
 //! bounds are refused before any request.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{body_json, method, path, query_param};

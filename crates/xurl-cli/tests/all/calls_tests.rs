@@ -3,7 +3,7 @@
 //! `cancel` asks before it cancels, and a time or a change set the spec
 //! refuses is refused before any request.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{body_json, method, path, query_param};

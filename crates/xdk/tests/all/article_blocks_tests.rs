@@ -3,7 +3,7 @@
 //! lines join into one, and a line starting `#`, `##`, `###`, `-`, `1.`, or
 //! `>` is a block of its own.
 
-mod common;
+use crate::common;
 
 use serde_json::Value;
 use xdk::api::shortcuts::article_blocks;

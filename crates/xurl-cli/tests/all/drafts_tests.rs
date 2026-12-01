@@ -2,7 +2,7 @@
 //! each sends one request shaped as the spec gives it, and refuses what
 //! breaks a rule before any request.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{body_json, method, path, query_param, query_param_is_missing};

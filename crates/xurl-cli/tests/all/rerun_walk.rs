@@ -13,7 +13,7 @@
 //! global flags, each of which the rules carry or drop with a reason, and the
 //! schema's list of actions, each of which has a row in the format policy.
 
-mod common;
+use crate::common;
 
 use std::collections::BTreeSet;
 

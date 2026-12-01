@@ -2,7 +2,7 @@
 //!
 //! These tests verify that the flags actually change behavior (not just parse).
 
-mod common;
+use crate::common;
 
 use clap::CommandFactory;
 use tempfile::TempDir;

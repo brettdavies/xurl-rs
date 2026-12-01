@@ -8,8 +8,8 @@ use std::fs;
 use xdk::auth::pending;
 use xdk::store::TokenStore;
 
-const STORE: &str = include_str!("fixtures/yaml/store-serde-yaml.yml");
-const PENDING: &str = include_str!("fixtures/yaml/pending-serde-yaml.yml");
+const STORE: &str = include_str!("../fixtures/yaml/store-serde-yaml.yml");
+const PENDING: &str = include_str!("../fixtures/yaml/pending-serde-yaml.yml");
 
 const LONG_BEARER: &str = "AAAAAAAAAAAAAAAAAAAAAMLheAAAAAAA0%2BuSeid%2BULvsea4JtiGRiSDSJSI%3DEUifiRBkKG5E2XzMDjRfl76ZC9Ub0wnz4XsNiRVBChTYbJcE3F";
 

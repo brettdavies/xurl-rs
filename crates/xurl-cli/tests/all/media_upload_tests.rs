@@ -3,7 +3,7 @@
 //! the command's result, so a run that fails leaves it empty and names the
 //! media id on stderr.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{method, path, query_param};

@@ -9,7 +9,7 @@
 //! (bare `xr`, a raw request with no URL, the version JSON, SIGPIPE
 //! restoration, the release build's features).
 
-mod common;
+use crate::common;
 
 #[test]
 fn version_verbose_names_the_library_version() {

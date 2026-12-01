@@ -2,7 +2,7 @@
 //! id once, and the list is read from that user's posts endpoint. An empty
 //! handle is refused before any request, and a dry run sends nothing.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{method, path, query_param};

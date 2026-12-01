@@ -3,7 +3,7 @@
 //! hands out is one that then runs. A dry run of a refused invocation says it
 //! would refuse, and does not say it would ask.
 
-mod common;
+use crate::common;
 
 use std::path::{Path, PathBuf};
 

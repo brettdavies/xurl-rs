@@ -7,7 +7,7 @@
 //! test profile, which unwinds, but the hook exits before any unwinding, as
 //! it does before the abort in a release build.
 
-mod common;
+use crate::common;
 
 use std::process::{Command, Output};
 

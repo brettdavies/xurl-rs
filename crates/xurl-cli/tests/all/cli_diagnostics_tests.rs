@@ -6,7 +6,7 @@
 //! the built binary rather than driving the runner in-process. The same
 //! spawned-binary seam shows what two `xr` processes do to one store.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{header, method, path};

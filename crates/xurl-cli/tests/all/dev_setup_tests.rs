@@ -7,7 +7,7 @@
 //! a fork on another thread still holds its write descriptor.
 #![cfg(unix)]
 
-mod common;
+use crate::common;
 
 use std::collections::BTreeMap;
 

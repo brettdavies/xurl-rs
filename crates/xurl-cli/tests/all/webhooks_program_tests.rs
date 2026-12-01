@@ -8,7 +8,7 @@
 //! `sh` scripts, so every test here runs on Linux, macOS, and Windows alike.
 //! Nothing here reaches X.
 
-mod common;
+use crate::common;
 
 use std::io::{Read, Write};
 use std::path::Path;

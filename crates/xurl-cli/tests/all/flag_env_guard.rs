@@ -14,7 +14,7 @@
 //! A test over a command built here, with categories `xr` lacks, shows the walks
 //! see what they claim to.
 
-mod common;
+use crate::common;
 
 use std::any::TypeId;
 use std::collections::BTreeSet;

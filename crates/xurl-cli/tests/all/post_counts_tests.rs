@@ -3,7 +3,7 @@
 //! for. `--granularity` takes the spec's three values, and `--start` and
 //! `--end` are checked as a time window before any request.
 
-mod common;
+use crate::common;
 
 use std::path::{Path, PathBuf};
 

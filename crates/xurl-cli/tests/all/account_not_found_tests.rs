@@ -5,7 +5,7 @@
 //! `data` beside `errors`; both name the first handle it did not find, and
 //! nothing past the lookup is sent. A dry run looks nothing up.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{method, path, query_param};

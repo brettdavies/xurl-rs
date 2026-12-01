@@ -1,7 +1,7 @@
 //! `xr auth clear`: it acts on the app `--app` selects, and on the default
 //! app when none is named.
 
-mod common;
+use crate::common;
 
 use std::path::{Path, PathBuf};
 

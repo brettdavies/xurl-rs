@@ -2,7 +2,7 @@
 //! `--schema` help advertises, the set the `unknown-schema` envelope lists,
 //! and the validators behind them all read one declaration.
 
-mod common;
+use crate::common;
 
 use std::collections::BTreeSet;
 

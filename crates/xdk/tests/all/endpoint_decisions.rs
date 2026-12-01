@@ -5,7 +5,7 @@
 //! decision never outlives the operations it names or contradicts a command
 //! that exists, and no operation goes undecided.
 
-mod common;
+use crate::common;
 
 use std::collections::BTreeSet;
 

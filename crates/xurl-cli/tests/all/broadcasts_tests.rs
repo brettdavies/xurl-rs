@@ -2,7 +2,7 @@
 //! the runner: the list is a GET, add resolves the handle and POSTs the user
 //! id, and both print the typed response as JSON.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{body_json, method, path, query_param};

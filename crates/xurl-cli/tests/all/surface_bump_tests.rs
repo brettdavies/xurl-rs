@@ -8,7 +8,7 @@
 //! copies of their formats.
 #![cfg(unix)]
 
-mod common;
+use crate::common;
 
 use std::fs;
 use std::path::Path;

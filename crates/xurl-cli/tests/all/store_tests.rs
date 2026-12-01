@@ -3,7 +3,7 @@
 //! Tests the token persistence layer: YAML read/write, multi-app management,
 //! legacy JSON migration, .twurlrc import, and credential backfill.
 
-mod common;
+use crate::common;
 
 use std::collections::BTreeMap;
 use std::fs;

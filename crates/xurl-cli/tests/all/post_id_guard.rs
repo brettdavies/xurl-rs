@@ -8,7 +8,7 @@
 //! arguments are read from clap, so a command added later is checked
 //! without an edit here.
 
-mod common;
+use crate::common;
 
 use xdk::testing::MockX;
 

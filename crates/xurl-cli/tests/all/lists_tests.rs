@@ -4,7 +4,7 @@
 //! description, and id are checked before any request, a change that names
 //! nothing is refused, and deleting a list asks first.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{body_json, method, path, query_param};

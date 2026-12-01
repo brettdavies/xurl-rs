@@ -19,7 +19,7 @@
 //! `MediaUploadResponse` validate against inline response schemas rather
 //! than components and stay out of this gate.
 
-mod common;
+use crate::common;
 
 use std::collections::{BTreeMap, BTreeSet};
 

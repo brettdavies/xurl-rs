@@ -3,7 +3,7 @@
 //! body, and prints the typed response, with no lookup of the caller first.
 //! An empty reply id is refused before any request.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{body_json, method, path};

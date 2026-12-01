@@ -5,7 +5,7 @@
 //! trends take a user login only, and the places take a login or a bearer
 //! token.
 
-mod common;
+use crate::common;
 
 use std::path::{Path, PathBuf};
 

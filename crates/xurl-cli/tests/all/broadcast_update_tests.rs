@@ -3,7 +3,7 @@
 //! an update that changes nothing or breaks a bound before any request, and
 //! never reaches the live-session endpoints.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{body_json, method, path};

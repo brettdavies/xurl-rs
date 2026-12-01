@@ -4,7 +4,7 @@
 //! the caller first. The scheme each goes out under is the one the spec
 //! gives its endpoint: `liking_users` takes no app token.
 
-mod common;
+use crate::common;
 
 use std::path::{Path, PathBuf};
 

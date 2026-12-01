@@ -6,7 +6,7 @@
 //! credentials for a refused client. Nothing a failed refresh touches is
 //! written: the stored pair stays as it was.
 
-mod common;
+use crate::common;
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};

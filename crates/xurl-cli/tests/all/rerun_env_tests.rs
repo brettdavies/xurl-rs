@@ -4,7 +4,7 @@
 //! spawns `xr` with the variable set and none of its flag. A step a caller
 //! follows in a shell without the variable must run the same.
 
-mod common;
+use crate::common;
 
 use std::path::Path;
 use std::process::Output;

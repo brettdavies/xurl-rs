@@ -18,7 +18,7 @@
 //! kind of stored credential, the dry run fails for the reason the real run
 //! fails for, or names the scheme the real run sent.
 
-mod common;
+use crate::common;
 
 use serde_json::Value;
 use wiremock::MockServer;

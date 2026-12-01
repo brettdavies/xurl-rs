@@ -4,7 +4,7 @@
 //! cancelling a scheduled broadcast ask first; inputs the spec bounds are
 //! refused before any request.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{body_json, method, path, query_param};

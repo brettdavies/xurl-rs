@@ -3,7 +3,7 @@
 //! naming the ids it could not return, prints beside the posts it could.
 //! More than 100 ids are refused before any request.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{method, path, query_param};

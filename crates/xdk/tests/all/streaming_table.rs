@@ -1,6 +1,6 @@
 //! The streaming table derivation, run over spec fixtures.
 
-#[path = "../codegen/streaming.rs"]
+#[path = "../../codegen/streaming.rs"]
 mod streaming;
 
 use serde_json::json;

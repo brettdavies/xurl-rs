@@ -416,7 +416,7 @@ fn every_character_validator_agrees_with_the_vendored_spec_pattern() {
 
 #[test]
 fn every_integer_constant_in_shortcuts_has_a_bound_row() {
-    let source = include_str!("../src/api/shortcuts.rs");
+    let source = include_str!("../../src/api/shortcuts.rs");
     let declared: Vec<&str> = source
         .lines()
         .filter_map(|line| line.strip_prefix("pub const "))

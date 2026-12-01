@@ -28,7 +28,7 @@
 //! The allowlist names the tests that must touch the real path, with the
 //! reason. Adding an entry is a deliberate, reviewable act.
 
-mod common;
+use crate::common;
 
 use std::path::PathBuf;
 
@@ -39,22 +39,22 @@ use common::{
 /// Every sanctioned real-home resolution in the suite.
 const ALLOWLIST: &[Allowed] = &[
     Allowed {
-        file: "crates/xdk/tests/api_tests.rs",
+        file: "crates/xdk/tests/isolated/api_tests.rs",
         test: "test_from_env_without_client_id_builds_a_store_backed_client",
         reason: "from_env takes no path, so it builds over the default store, which a constructor only reads",
     },
     Allowed {
-        file: "crates/xurl-cli/tests/wiring_tests.rs",
+        file: "crates/xurl-cli/tests/all/wiring_tests.rs",
         test: "test_xurl_token_store_env_selects_store_file",
         reason: "proves the variable the spawn seam relies on, so it spawns raw on purpose",
     },
     Allowed {
-        file: "crates/xurl-cli/tests/cli_tests.rs",
+        file: "crates/xurl-cli/tests/all/cli_tests.rs",
         test: "a_base_dir_env_applies_only_while_skill_home_is_unset",
         reason: "XDG_CONFIG_HOME is the input under test; the child runs --dry-run, so it spawns nothing and writes nothing",
     },
     Allowed {
-        file: "crates/xurl-cli/tests/golden_tests.rs",
+        file: "crates/xurl-cli/tests/all/golden_tests.rs",
         test: "capture",
         reason: "removes HOME for the home-not-set case, the one envelope that needs no home at all; the skill cases use XURL_SKILL_HOME and the store stays on XURL_TOKEN_STORE",
     },

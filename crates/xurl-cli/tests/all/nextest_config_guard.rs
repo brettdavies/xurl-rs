@@ -10,7 +10,7 @@
 //! resolves on its own, so the rules read what a profile ends up with, and report
 //! a setting under the profile that writes it.
 
-mod common;
+use crate::common;
 
 use rstest::rstest;
 use toml::{Table, Value};

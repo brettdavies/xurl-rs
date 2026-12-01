@@ -2,7 +2,7 @@
 //! with the app's name as `value`, before any request goes out, and its dry
 //! run says so instead of naming a credential from another app.
 
-mod common;
+use crate::common;
 
 use serde_json::{Value, json};
 use tempfile::TempDir;

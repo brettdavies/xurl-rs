@@ -12,7 +12,7 @@
 //! `#[cfg(test)] mod name { ... }` and a file a `#[cfg(test)] mod name;`
 //! declares are left out.
 
-mod common;
+use crate::common;
 
 use std::path::{Path, PathBuf};
 

@@ -3,7 +3,7 @@
 //! requires and prints the typed response as JSON, and the dry run refuses a
 //! malformed id before any request.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{body_json, method, path};

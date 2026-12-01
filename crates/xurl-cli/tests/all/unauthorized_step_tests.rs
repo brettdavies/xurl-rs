@@ -5,7 +5,7 @@
 //! endpoint 401. The `auth` object is the one the command's dry run reports,
 //! without `token_expired`.
 
-mod common;
+use crate::common;
 
 use std::path::{Path, PathBuf};
 

@@ -4,7 +4,7 @@
 //! answers `--dry-run` with the rule it would break, and takes all three
 //! flags or none and no media.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{body_json, method, path};

@@ -1,6 +1,6 @@
 //! Integration tests for the `xr schema` subcommand.
 
-mod common;
+use crate::common;
 
 use predicates::prelude::*;
 

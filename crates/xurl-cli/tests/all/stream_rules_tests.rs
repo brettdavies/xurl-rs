@@ -3,7 +3,7 @@
 //! the app's bearer token only. `--validate-only` asks X to check a change
 //! without saving it, a real request; `--dry-run` sends nothing.
 
-mod common;
+use crate::common;
 
 use std::path::{Path, PathBuf};
 

@@ -4,7 +4,7 @@
 //! before it deletes, an argument the spec refuses is refused offline, and an
 //! endpoint that takes one kind of credential is refused the other.
 
-mod common;
+use crate::common;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

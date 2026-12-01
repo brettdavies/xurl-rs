@@ -4,7 +4,7 @@
 //! per-command code. An id the spec's pattern rejects is refused before any
 //! request.
 
-mod common;
+use crate::common;
 
 use std::path::{Path, PathBuf};
 

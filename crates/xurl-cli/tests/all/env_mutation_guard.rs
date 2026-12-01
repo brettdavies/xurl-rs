@@ -25,7 +25,7 @@
 //! scans every workspace member so the two trees cannot drift apart on
 //! separate allowlists.
 
-mod common;
+use crate::common;
 
 use common::env_allowlist::{MUTATIONS, READS};
 use common::{

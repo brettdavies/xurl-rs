@@ -3,7 +3,7 @@
 //! Every case spawns the built `xr` with the variables set on the child, since
 //! clap reads a variable bound to an argument when the command is built.
 
-mod common;
+use crate::common;
 
 use std::process::Output;
 

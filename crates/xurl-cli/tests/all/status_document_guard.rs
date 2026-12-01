@@ -17,7 +17,7 @@
 //! listen` and the statuses that only an array entry carries are the
 //! exceptions, each named with its reason.
 
-mod common;
+use crate::common;
 
 use std::collections::BTreeSet;
 

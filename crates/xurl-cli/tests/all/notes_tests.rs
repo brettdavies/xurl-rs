@@ -3,7 +3,7 @@
 //! the caller wrote. `--test` is the spec's `test_mode`, false unless given;
 //! deleting asks first; an app X has not enrolled gets the enrollment step.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{body_json, method, path, query_param};

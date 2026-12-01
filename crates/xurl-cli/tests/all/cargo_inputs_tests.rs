@@ -7,7 +7,7 @@
 //! tracked Rust source, so a path spelled in this file would count as read.
 #![cfg(unix)]
 
-mod common;
+use crate::common;
 
 use std::io::Write;
 use std::process::{Command, Stdio};

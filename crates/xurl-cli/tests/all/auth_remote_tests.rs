@@ -4,7 +4,7 @@
 //! PKCE state; step 2 accepts the redirect URL, exchanges the code for a token,
 //! and saves it to the token store.
 
-mod common;
+use crate::common;
 
 use std::collections::BTreeMap;
 

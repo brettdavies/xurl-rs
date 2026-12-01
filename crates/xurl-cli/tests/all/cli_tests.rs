@@ -9,7 +9,7 @@
 //! growing by accident. The binary's exit-code contract is pinned separately
 //! by `tests/binary_contract_tests.rs`.
 
-mod common;
+use crate::common;
 
 use std::path::Path;
 

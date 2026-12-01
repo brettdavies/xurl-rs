@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-#[path = "support/production_source.rs"]
+#[path = "../support/production_source.rs"]
 mod production_source;
 
 /// The module that emits the event, relative to the crate root.

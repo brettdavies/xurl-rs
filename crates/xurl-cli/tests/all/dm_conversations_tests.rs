@@ -5,7 +5,7 @@
 //! Inputs the spec bounds are refused before any request, and removing a
 //! message asks first.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{body_json, method, path, query_param};

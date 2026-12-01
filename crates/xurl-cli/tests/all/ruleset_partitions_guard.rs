@@ -3,7 +3,7 @@
 //! the rulesets do not match leaves required checks that no run reports, so
 //! every merge waits on them, while the jobs that do run are required by none.
 
-mod common;
+use crate::common;
 
 use regex::Regex;
 use serde_json::Value;

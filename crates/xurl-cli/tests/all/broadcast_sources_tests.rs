@@ -3,7 +3,7 @@
 //! gives its endpoint and prints the typed response, a `remove` asks before
 //! it deletes, and an empty name is refused before any request.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{body_json, method, path};

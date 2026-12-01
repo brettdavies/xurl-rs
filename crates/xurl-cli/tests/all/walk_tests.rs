@@ -1,7 +1,7 @@
 //! `walk`, the concurrent visit the guards share, and `run_xr`, the
 //! in-process run each visit makes.
 
-mod common;
+use crate::common;
 
 use std::sync::mpsc;
 use std::time::Duration;

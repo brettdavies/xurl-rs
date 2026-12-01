@@ -4,7 +4,7 @@
 //! letters and digits in any language, spaces, and `_ ' ’ . - @ & "`; a query
 //! outside that is refused before any request.
 
-mod common;
+use crate::common;
 
 use std::path::{Path, PathBuf};
 

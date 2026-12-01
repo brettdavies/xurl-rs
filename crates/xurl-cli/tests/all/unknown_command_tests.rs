@@ -9,7 +9,7 @@
 //! its environment as `EnvOverrides`, so nothing here reads or writes the
 //! process environment.
 
-mod common;
+use crate::common;
 
 use clap::Parser;
 use tempfile::TempDir;

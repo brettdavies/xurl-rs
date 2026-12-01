@@ -3,7 +3,7 @@
 //! resolves the handles in one lookup, and a Space id outside the spec's
 //! pattern is refused before any request.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{method, path, query_param};

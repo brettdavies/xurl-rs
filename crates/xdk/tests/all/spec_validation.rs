@@ -9,10 +9,9 @@
 //! changes a field's type inside a schema that still exists, the fixture
 //! walk at the bottom fails naming the fixture, the endpoint, and the field.
 
-mod common;
+use crate::common;
 
-#[path = "../codegen/vocabulary.rs"]
-mod vocabulary;
+use crate::vocabulary;
 
 use std::collections::BTreeMap;
 

@@ -3,7 +3,7 @@
 //! surface is named in it, and no document restates the shortcut function
 //! names that `crates/xdk/src/api/shortcuts.rs` already is the list of.
 
-mod common;
+use crate::common;
 
 use std::collections::BTreeSet;
 use std::path::Path;

@@ -1,6 +1,6 @@
 //! Tests for shell completion generation.
 
-mod common;
+use crate::common;
 
 use predicates::prelude::*;
 

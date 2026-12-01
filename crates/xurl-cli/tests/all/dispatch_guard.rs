@@ -4,7 +4,7 @@
 //! variants routed to it, so a variant on one side only fails here instead of
 //! at run time.
 
-mod common;
+use crate::common;
 
 use std::collections::BTreeSet;
 

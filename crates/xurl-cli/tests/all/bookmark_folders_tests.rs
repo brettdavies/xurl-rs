@@ -4,7 +4,7 @@
 //! spec refuses is refused before any request. Creating a folder takes an
 //! `OAuth2` login; the reads also take `OAuth1`.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{body_json, method, path, query_param};

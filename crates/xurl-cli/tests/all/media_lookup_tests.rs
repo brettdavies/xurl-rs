@@ -4,7 +4,7 @@
 //! window out of order, and more than 100 keys are refused before any
 //! request.
 
-mod common;
+use crate::common;
 
 use tempfile::TempDir;
 use wiremock::matchers::{method, path, query_param};

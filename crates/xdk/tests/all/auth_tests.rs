@@ -16,6 +16,10 @@ use xdk::auth::{Auth, resolve_bearer_token};
 use xdk::config::{Config, EnvOverrides};
 use xdk::store::{App, TokenStore};
 
+use crate::common::auth_stores::{
+    create_temp_token_store, empty_config, write_store_with_redirect_uri,
+};
+
 // ── Test helpers ───────────────────────────────────────────────────────────
 
 fn http() -> reqwest::Client {
@@ -46,29 +50,6 @@ fn auth_for(cfg: &Config, token_store: TokenStore) -> Auth {
     let store_path = token_store.file_path.clone();
     Auth::new_with_store_path_and_overrides(cfg, &store_path, &EnvOverrides::default())
         .with_token_store(token_store)
-}
-
-fn empty_config() -> Config {
-    let mut cfg = Config::from_overrides(&EnvOverrides::default());
-    cfg.client_id = String::new();
-    cfg.client_secret = String::new();
-    cfg.redirect_uri = String::new();
-    cfg.auth_url = String::new();
-    cfg.token_url = String::new();
-    cfg.api_base_url = String::new();
-    cfg.info_url = String::new();
-    cfg.app_name = String::new();
-    cfg
-}
-
-fn create_temp_token_store() -> (TokenStore, TempDir) {
-    let tmp = TempDir::new().expect("Failed to create temp directory");
-    let mut store = TokenStore::new_with_path(&tmp.path().join(".xurl").to_string_lossy());
-    store
-        .add_app("default", "", "")
-        .expect("add the default app");
-
-    (store, tmp)
 }
 
 // ── TestNewAuth ────────────────────────────────────────────────────────────
@@ -482,46 +463,14 @@ fn test_new_with_store_path_honors_explicit_path() {
 // `Auth::new_with_store_path` runs the three-level resolver (env > app-stored
 // > built-in default) and writes the resolved value back into the owned
 // `Config`. `Auth::with_app_name` re-runs the resolver. `Auth::redirect_uri()`
-// returns the resolved value. Tests use `#[serial]` for the env-var leg
-// because `REDIRECT_URI` is process-wide.
-
-fn write_store_with_redirect_uri(path: &std::path::Path, app: &str, uri: &str) {
-    let yaml = format!(
-        "apps:\n  {app}:\n    client_id: ''\n    client_secret: ''\n    redirect_uri: '{uri}'\n    oauth2_tokens: {{}}\ndefault_app: {app}\n"
-    );
-    std::fs::write(path, yaml).expect("write tempdir store");
-}
+// returns the resolved value. The env-var leg is in
+// `tests/isolated/auth_tests.rs`, since `REDIRECT_URI` is process-wide.
 
 fn write_two_app_store(path: &std::path::Path, app_a: &str, uri_a: &str, app_b: &str, uri_b: &str) {
     let yaml = format!(
         "apps:\n  {app_a}:\n    client_id: ''\n    client_secret: ''\n    redirect_uri: '{uri_a}'\n    oauth2_tokens: {{}}\n  {app_b}:\n    client_id: ''\n    client_secret: ''\n    redirect_uri: '{uri_b}'\n    oauth2_tokens: {{}}\ndefault_app: {app_a}\n"
     );
     std::fs::write(path, yaml).expect("write tempdir store");
-}
-
-#[test]
-#[serial_test::serial]
-fn test_redirect_uri_env_wins_via_new_with_store_path() {
-    let tmp = TempDir::new().expect("temp dir");
-    let store_path = tmp.path().join(".xurl");
-    write_store_with_redirect_uri(&store_path, "default", "http://localhost:7777/cb");
-
-    let cfg = empty_config();
-    // ALLOWLISTED ENV MUTATION (see tests/env_mutation_guard.rs).
-    //
-    // This is the proof that `new_with_store_path` reads the process at all.
-    // Every other redirect-URI test here injects through
-    // `new_with_store_path_and_overrides`; if this one injected too, nothing
-    // would cover the shim.
-    unsafe {
-        std::env::set_var("REDIRECT_URI", "https://example.com/cb");
-    }
-    let auth = Auth::new_with_store_path(&cfg, &store_path);
-    unsafe {
-        std::env::remove_var("REDIRECT_URI");
-    }
-
-    assert_eq!(auth.redirect_uri(), "https://example.com/cb");
 }
 
 #[test]
@@ -624,9 +573,10 @@ fn test_with_app_name_env_override_survives_app_switch() {
 // `resolve_bearer_token` is the pure resolver factored out of
 // `Auth::get_bearer_token_header`. The unit tests exercise every precedence
 // branch without touching the process environment, per the project's
-// no-env-mutation test-isolation policy. One integration-style test below
-// (`get_bearer_token_header_reads_real_env`) explicitly sets the env var
-// behind an `unsafe { set_var }` guard to verify the production wrapper.
+// no-env-mutation test-isolation policy. One integration-style test,
+// `get_bearer_token_header_reads_real_env` in `tests/isolated/auth_tests.rs`,
+// sets the env var behind an `unsafe { set_var }` guard to verify the
+// production wrapper.
 
 #[test]
 fn resolve_bearer_returns_env_when_set_and_store_empty() {
@@ -694,34 +644,6 @@ fn resolve_bearer_errors_when_env_empty_and_store_empty() {
     let err = resolve_bearer_token(Some(String::new()), &token_store, "")
         .expect_err("empty env + empty store should error");
     assert!(err.to_string().contains("bearer token not found"));
-}
-
-#[serial_test::serial]
-#[test]
-fn get_bearer_token_header_reads_real_env() {
-    // Production wrapper covers the path that pulls from `std::env`, so this
-    // test exports the variable. Every other test in this binary builds its
-    // `Auth` with explicit `EnvOverrides` and reads no environment, so none
-    // of them sees the export.
-    let cfg = empty_config();
-    let (token_store, _tmp) = create_temp_token_store();
-
-    // The process read happens when `Auth` is constructed, not when the
-    // header is requested, so the variable is exported first. A run resolves
-    // its environment once at the entrypoint and carries it, which is what
-    // makes every other test in this file able to inject instead of export.
-    unsafe {
-        std::env::set_var("XURL_BEARER_TOKEN", "integration-env-bearer");
-    }
-    let store_path = token_store.file_path.clone();
-    let auth = Auth::new_with_store_path(&cfg, &store_path).with_token_store(token_store);
-    let header_with_env = auth.get_bearer_token_header();
-    unsafe {
-        std::env::remove_var("XURL_BEARER_TOKEN");
-    }
-
-    let header = header_with_env.expect("env-supplied bearer should resolve");
-    assert_eq!(header, "Bearer integration-env-bearer");
 }
 
 // ── TestWithAppName (client_id env precedence across app switches) ────────

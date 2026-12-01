@@ -22,7 +22,7 @@ use xdk::auth::pending::{self, PendingOAuth2State};
 use xdk::config::{Config, EnvOverrides};
 use xdk::error::Result as XurlResult;
 
-#[path = "support/port_band.rs"]
+#[path = "../support/port_band.rs"]
 mod port_band;
 
 use port_band::{band_port, failed_to_bind};

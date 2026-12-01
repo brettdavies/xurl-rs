@@ -2,10 +2,9 @@
 //! spec, run here through the same function over the spec and over fixtures
 //! built from it.
 
-mod common;
+use crate::common;
 
-#[path = "../codegen/vocabulary.rs"]
-mod vocabulary;
+use crate::vocabulary;
 
 use serde_json::{Value, json};
 use vocabulary::{Pair, derive};

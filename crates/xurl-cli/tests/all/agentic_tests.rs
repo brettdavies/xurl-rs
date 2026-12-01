@@ -1,6 +1,6 @@
 //! Tests for agentic coding flags: --output, --quiet, --no-interactive, --timeout.
 
-mod common;
+use crate::common;
 
 use std::time::{Duration, Instant};
 

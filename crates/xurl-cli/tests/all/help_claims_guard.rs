@@ -18,7 +18,7 @@
 //! command with `-n/--max-results` runs for real and as a dry run with sizes
 //! its bounds move, and the two must agree.
 
-mod common;
+use crate::common;
 
 use std::collections::BTreeSet;
 

@@ -23,7 +23,7 @@
 //! `XURL_GOLDEN_BIN=<path>` compares a different build of `xr` against the
 //! same fixtures.
 
-mod common;
+use crate::common;
 
 use clap::CommandFactory;
 use xurl::cli::commands::schema::{invocation, registered_commands};

@@ -23,7 +23,7 @@
 //! an inline `#[cfg(test)] mod name { ... }` from its marker to the end of the
 //! file, and a file a `#[cfg(test)] mod name;` declares, whole.
 
-mod common;
+use crate::common;
 
 use std::path::{Path, PathBuf};
 

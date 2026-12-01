@@ -1,7 +1,7 @@
 //! `xr auth default <app> [user]`: one answer for the whole change, and no
 //! change at all when either name is wrong.
 
-mod common;
+use crate::common;
 
 use std::path::{Path, PathBuf};
 
