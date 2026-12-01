@@ -17,9 +17,9 @@ execution: code
   killed it. The matrix gives four lists: missed mutants, tests that catch no mutant, redundant tests, and load-bearing
   tests. Missed mutants become gap tests at the public boundary. Redundant and inert tests become cuts, and each cut PR
   is confirmed by a rerun that loses no caught mutant.
-- **Authority:** KTD1 to KTD8 are Brett's decisions and are not reopened. KTD9, KTD10, and KTD22 are decisions of
-  xurl-plan-prime, the coordinating session, which owns the code calls. KTD21 waits on Brett. The rest are this plan's
-  own, each with its evidence.
+- **Authority:** KTD1 to KTD8 and KTD21 are Brett's decisions and are not reopened. KTD9, KTD10, and KTD22 are decisions
+  of xurl-plan-prime, the coordinating session, which owns the code calls. The rest are this plan's own, each with its
+  evidence.
 - **Execution profile:** a run of pull requests to `dev`, each from a `feat/` or `fix/` branch cut from `dev`, under the
   branch, commit, and review rules in `AGENTS.md` and the contributor's global instructions. Mutation runs happen on the
   16-CPU Linux server, never in CI.
@@ -534,19 +534,17 @@ The decisions below settle what the sources leave open.
   (`git diff --quiet <run sha> <base> -- <file>`) is run again at the base, so every name in the matrix exists at the
   base (R4). A rerun mutant that ends missed means a deleted test was needed: restore one that caught it, rerun that
   mutant, and record it on the card. After a cut PR merges, its deleted tests leave the matrix.
-- KTD21. **When a cut PR may open. Pending Brett. B is written below; A and C change only M9's gate.** A cut in one area
-  can delete the only test that catches a mutant in an area not yet run, and that cut's rerun can't see it, because a
-  run records catches only in the files it mutates. `xdk`'s tests reach no CLI code (`crates/xdk/Cargo.toml` has no
-  dependency on `xurl-rs`). The CLI's tests reach every `xdk` area.
-  - **B, as written:** gap PRs follow each area's run, and every cut PR waits for the last area, the CLI. The cuts come
-    from one tree-wide matrix, list 2 means "catches no mutant anywhere", and one set cover serves all 4,448 area
-    mutants.
-  - **C, xurl-plan-prime's recommendation:** `xdk`'s cut PRs wait until all three `xdk` areas have run, and the CLI's
-    cut PR waits for the CLI run. Under KTD19 an `xdk` test's cut depends only on `xdk`'s tests and `xdk`'s mutants, all
-    of which are known once `xdk` has run, so C is as safe as B, and `xdk`'s cuts don't wait on R's source splits.
-  - **A:** each area's cut PR follows its own run. Each later area's run adds a step: its missed mutants are rerun in a
-    scratch clone with every earlier cut reverted, and a reverted test that catches one comes back in that area's gap
-    PR.
+- KTD21. **When a cut PR may open: `xdk`'s cut PRs once all three `xdk` areas have run, and the CLI's once the CLI has
+  run.** (Brett: option C, chosen over B and A below.) A cut in one area can delete the only test that catches a mutant
+  in an area not yet run, and that cut's rerun can't see it, because a run records catches only in the files it mutates.
+  `xdk`'s tests reach no CLI code (`crates/xdk/Cargo.toml` has no dependency on `xurl-rs`), while the CLI's tests reach
+  every `xdk` area. Under KTD19 an `xdk` test's cut depends only on `xdk`'s tests and `xdk`'s mutants, all of which are
+  known once `xdk` has run, so `xdk`'s cuts are as safe as cuts from one tree-wide matrix and don't wait on R's CLI
+  source splits. Gap PRs follow each area's run.
+  - **B, not chosen:** every cut PR waits for the CLI run, so one tree-wide matrix and one set cover serve all 4,448
+    area mutants, and no cut merges before R's CLI splits.
+  - **A, not chosen:** each area's cut PR follows its own run, and each later area's run reruns its missed mutants in a
+    scratch clone with every earlier cut reverted, bringing back in that area's gap PR a reverted test that catches one.
 - KTD22. **A missed mutant that changes no behavior gets an `exclude_re` entry, not an attribute.** (xurl-plan-prime.)
   The entry names the file and the function with no line number
   (`'crates/xdk/src/<file>\.rs:[0-9]+:[0-9]+: replace <function> '` and narrower when one mutant of the function is
@@ -575,8 +573,9 @@ The decisions below settle what the sources leave open.
   - per-mutant build and test time, from `outcomes.json`'s phase durations;
   - the unviable rate after the exclusions, and the timeout rate;
   - the peak size of one build directory, which sets the disk floor for later batches;
-  - the size of the `out` directory per mutant, since every area's `out` stays until its cut PR merges (under KTD21 B,
-    until the CLI's) and a caught mutant's log holds the output of every test it fails under `--no-fail-fast`;
+  - the size of the `out` directory per mutant, since every area's `out` stays until its cut PR merges (for an `xdk`
+    area, after M7's run, KTD21) and a caught mutant's log holds the output of every test it fails under
+    `--no-fail-fast`;
   - load and memory at `-j2`, which decide `-j3`;
   - **the cost of `--no-fail-fast`**, outside cargo-mutants so that every cargo-mutants run still passes it: for ten
     caught mutants spread over the five `webhooks` files, apply each diff (`patch -p0`, KTD17) in a scratch clone at the
@@ -683,7 +682,7 @@ gap PR reruns its mutants and finds them caught, and the cut PR's rerun finds no
 | A flaky test fails under a mutant and hides a real gap                                                                                             | KTD24's `-j1` rerun of list-4 mutants                                                             |
 | The script misreads a log                                                                                                                          | KTD18's self-checks against cargo-mutants' own lists, and KTD20's rerun                           |
 | `src` changes between a run and the cut that relies on it                                                                                          | KTD20's per-file refresh                                                                          |
-| A cut removes the only catcher of a mutant in an area not yet run                                                                                  | KTD21, pending Brett                                                                              |
+| A cut removes the only catcher of a mutant in an area not yet run                                                                                  | KTD21's gate                                                                                      |
 | A library behavior ends up tested only through the CLI                                                                                             | KTD19's crate-by-crate cover                                                                      |
 | A test guards something no mutant models                                                                                                           | the keep list (KTD7, KTD19) and triage by reading                                                 |
 | A behavior only a doctest checks shows as missed                                                                                                   | KTD17                                                                                             |
@@ -857,8 +856,10 @@ The keys of `.cargo/mutants.toml`:
 ### M6. `store` and `auth`: run and gap PR
 
 - **Requirements:** R4, R8, R9. KTD6, KTD16, KTD23.
-- **Dependencies:** F's fix PRs for `auth` and `store` (F's U5, Phase 3, step 13) merged; #645 and #646 merged; the
-  Phase 4 sweep landed in `crates/xdk/src/store/` and `crates/xdk/src/auth/`; M3.
+- **Dependencies:** F's fix PRs for `auth` and `store` (F's U5, Phase 3, step 13) merged, except H2/H4's (F's KD4: Brett
+  chose not to wait for it); #645 and #646 merged; the Phase 4 sweep landed in `crates/xdk/src/store/` and
+  `crates/xdk/src/auth/`; M3. When the H2/H4 fix merges after the run, M6 reruns the mutants in the files it moves
+  (`store/hook.rs`, `auth/credentials.rs`) as KTD20's per-file refresh does.
 - **Approach:** run under KTD16, with `-f 'crates/xdk/src/store/**' -f 'crates/xdk/src/auth/**'`, in one or two batches,
   then the gap PR as M5 does.
 - **Verification:** as M2 and M5.
@@ -897,13 +898,8 @@ The keys of `.cargo/mutants.toml`:
 
 - **Goal:** delete every test the matrix shows to be redundant or inert, without losing a caught mutant.
 - **Requirements:** R4, R10, R11. KTD7, KTD19 to KTD21.
-- **Dependencies (the gate, pending Brett, KTD21):**
-  - as written (B): M8's run, and every gap PR merged;
-  - under C: `xdk`'s cut PRs after M7's run, and the CLI's after M8's;
-  - under A: each area's cut PR after its own run, and M6 to M8 each add the reverted-cuts rerun of their missed
-    mutants.
-
-  Under every option, the CLI's cut PR lands before R's `cli_tests.rs` split.
+- **Dependencies (the gate, KTD21):** `xdk`'s cut PRs after M7's run, and the CLI's after M8's. The CLI's cut PR lands
+  before R's `cli_tests.rs` split.
 - **Approach:**
   1. Refresh the matrix for every file changed since its run (KTD20).
   2. Run the script with the keep list. Take list 3 and the deletable part of list 2 as candidates, grouped by home area
@@ -1330,6 +1326,9 @@ REPORT".
   hangs M5 off M3. The P3 that inline unit-test cuts make the next cut's refresh rerun a whole file stays as a known
   cost, since narrowing the refresh is a mechanism the plan does not commit to. No KTD1 to KTD8 text changed. Pending
   Brett: KTD21; all three reviews recommend C.
+- 2026-12-01: Brett decided KTD21: C, so `xdk`'s cut PRs open once all three `xdk` areas have run and the CLI's once the
+  CLI has run. He also chose, in plan F's KD4, that M6 does not wait for the H2/H4 fix. The Authority line, KTD21,
+  KTD24, the risk table, M6, M9, and § "GSTACK REVIEW REPORT" carry both.
 
 ## GSTACK REVIEW REPORT
 
@@ -1353,7 +1352,6 @@ which clears only a review that found nothing: eng review required.
 
 **UNRESOLVED DECISIONS:**
 
-- KTD21 (Brett), carried from the eng review: when a cut PR may open, A, B (as written), or C (xurl-plan-prime's
-  recommendation), which changes only M9's gate.
+- KTD21 is decided: C (Brett, Review log).
 - KTD8's load gating is settled as written, by the coordinating session (Review log): a run's start waits on build
   processes, and the load is reported beside each timing.
