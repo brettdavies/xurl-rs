@@ -850,6 +850,20 @@ reads the earlier units' specs and reports there.
 - **Test scenarios:** the replay and its control, from U4.
 - **Verification:** the replay fails on the PR's base and passes on its head, with both outputs quoted; CI is green;
   every `auth` and `store` fix PR but H2/H4's is merged before plan M's mutation run reaches those areas (KD4).
+- **Model 3's limits:** what model 3 confirms and no fix PR changes, each with its rule, its cost to the user, and the
+  config that shows it. Fix P's no-replace carry closes the other path of the first limit's finding, an embedder's flow
+  saved at `auth.yml.pending` between the move's rename into the directory and its carry.
+  - `FlowSurvivesMove`: a step 1 that saves its flow between its check of the store and its save, while another call
+    moves the store, leaves the flow beside `~/.xurl`, where no carry looks (`code-one-nocrash`). The step 2 that
+    follows is refused for its state, and the user runs step 1 again. A replay needs a pause inside one call (KTD6).
+  - `RefusalRestarts`: the user runs step 1 again while a step 2 for the earlier flow runs, and that step 2 is refused
+    (`fixed-one`, `fixed-emb`). The step 2 rerun it hands out is refused for its state, and that refusal hands out step
+    1, which succeeds: two hops. With one flow the rule holds (`fixed-one-oneFlow`, `fixed-emb-oneFlow`).
+  - `SavedUnderStep1App`: with two apps sharing a client id, step 2 run with `--app B` on A's flow passes `check_flow`,
+    which compares the client id, and stores under B, the app the caller named (`code-shared`, `fixed-shared`).
+  - `OwnFlowDeleted`, a diagnostic: `pending::load` removes an expired file in a step of its own, and `pending::delete`
+    after a finished step 2 removes whatever the path holds, so either can remove a newer flow saved in between (most
+    configs; it holds with one flow). The user runs step 1 again.
 
 ### U6. The verify skill
 
