@@ -1352,3 +1352,9 @@ and not built.
   store not written yet taking no lock, are fixed too. `/cso`: approve, three P3s, all applied: the same test, the flow
   deleted before the lock goes, and the lock taken whenever the store's directory exists. Deleting the flow under the
   lock has no failing test; the end-state assertion passed 20 of 20 stress runs with the delete after the lock.
+- 2026-12-01: #671's reviews ended, each on `claude-opus-5-5` alone. `/compound-engineering:ce-code-review`: ready with
+  fixes, two P2s and a P3, all applied: `Auth` records the app it reads its client with, so a long-lived `Auth` that
+  read the store again stores a sign-in under that app; a replay of the browser sign-in; and `Error::AppNotFound` in
+  `Auth::oauth2_flow`'s `# Errors`; its testing gap, a removed default with no app named, has a test. `/cso`: partial
+  (three files outside the diff skipped), four P3s, all applied: the same `Auth` change, and U5's limits naming a client
+  id that ties a flow to no one app, a default the store does not hold, and where model 3's configs are.
