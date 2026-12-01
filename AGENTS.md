@@ -232,7 +232,7 @@ to those two builders, which has nothing to name. For `--forward` and `webhooks 
 an `@` in it, and a dry run's `url` and `forward.url` drop its username and password, since it may hold a credential. It
 also carries a `next_step` object `{action, command | template, docs}` wherever a step exists; the table under "Which
 Errors Carry a Step" in `crates/xurl-cli/README.md` gives every reason a row, and
-`crates/xurl-cli/tests/next_step_tests.rs` holds the table to the closed set of reasons and to the step each golden
+`crates/xurl-cli/tests/all/next_step_tests.rs` holds the table to the closed set of reasons and to the step each golden
 fixture shows. `action` is a closed set; `command` is runnable verbatim by a non-TTY caller, while `template` is one the
 caller finishes or decides on first: angle-bracket placeholders to fill; under `confirm`, the invocation that destroys
 once it runs; or, after a 401 or a 429 with no reset on the status read after `xr media upload`, the resumed wait to run
@@ -263,10 +263,10 @@ refusal is `invalid-args` at exit 2, in the format
 the caller named, which `output_intent` reads from the same layers and never refuses. Every parse of argv goes through
 `crates/xurl-cli/src/cli/parse.rs`, which removes the binding of a boolean flag whose variable reads as the flag's
 absent value, so a false variable is unset for the flags that keep a binding;
-`crates/xurl-cli/tests/parse_path_guard.rs` fails for a parse anywhere else. A flag with a second spelling and a
+`crates/xurl-cli/tests/all/parse_path_guard.rs` fails for a parse anywhere else. A flag with a second spelling and a
 variable goes in the settings table with no `env =` and overrides every spelling of its setting;
-`crates/xurl-cli/tests/flag_env_guard.rs` fails for a variable bound to an overriding flag, for an override outside the
-table, and for a conflict between a flag and a variable whose refusal leaves the variable unnamed.
+`crates/xurl-cli/tests/all/flag_env_guard.rs` fails for a variable bound to an overriding flag, for an override outside
+the table, and for a conflict between a flag and a variable whose refusal leaves the variable unnamed.
 
 `--dry-run` sends nothing and changes no stored credential on any command, raw mode included, and answers at exit 0 with
 `{"status":"dry_run","would_succeed","exit_code", ...}` plus the command's context. `would_succeed` is `false` for an
@@ -311,23 +311,23 @@ says which one. No walk checks against a list written into the test, so adding a
 never the tests.
 
 - **Endpoint declaration.** A `SHORTCUT_TEMPLATES` row in `crates/xdk/build.rs`: the constant name, the method, and the
-  spec path. The build panics when the path is not in the vendored spec, and `crates/xdk/tests/auth_matrix_coverage.rs`
-  fails when the generated auth matrix has no entry for it.
+  spec path. The build panics when the path is not in the vendored spec, and
+  `crates/xdk/tests/all/auth_matrix_coverage.rs` fails when the generated auth matrix has no entry for it.
 - **Sign-in scopes.** Any OAuth2 scope the endpoint requires that `get_oauth2_scopes` in
-  `crates/xdk/src/auth/oauth2.rs` does not request yet. `crates/xdk/tests/auth_tests.rs` fails for a shortcut whose
+  `crates/xdk/src/auth/oauth2.rs` does not request yet. `crates/xdk/tests/all/auth_tests.rs` fails for a shortcut whose
   endpoint needs a scope the sign-in leaves out, and for a requested scope the vendored spec does not declare.
 - **Shortcut.** A `pub fn` in `crates/xdk/src/api/shortcuts.rs` that reads `endpoints::<NAME>` for its method and path.
-  `crates/xdk/tests/path_literal_guard.rs` fails on a `/2/` literal in the request layer or the mock.
+  `crates/xdk/tests/all/path_literal_guard.rs` fails on a `/2/` literal in the request layer or the mock.
 - **Typed response.** A struct in `crates/xdk/src/api/response/types.rs` deriving `JsonSchema`, or an existing one.
-  `crates/xdk/tests/spec_types_validation.rs` fails when a struct field is not in the spec's schema.
+  `crates/xdk/tests/all/spec_types_validation.rs` fails when a struct field is not in the spec's schema.
 - **Response fixture.** A key in `crates/xdk/tests/fixtures/openapi/example_responses.json`, with a `spec_*` test and a
-  `FIXTURE_ENDPOINTS` row in `crates/xdk/tests/spec_validation.rs`. That file fails for a fixture with no test, no
+  `FIXTURE_ENDPOINTS` row in `crates/xdk/tests/all/spec_validation.rs`. That file fails for a fixture with no test, no
   endpoint mapping, or a shape the spec does not give the endpoint.
 - **Mock route.** A `Route` in `crates/xdk/src/testing/mod.rs` naming the endpoint constant and the fixture that answers
-  it. `crates/xdk/tests/mock_endpoint_coverage.rs` fails for a declared endpoint the running mock does not answer.
+  it. `crates/xdk/tests/all/mock_endpoint_coverage.rs` fails for a declared endpoint the running mock does not answer.
 - **Clap command.** A variant in `crates/xurl-cli/src/cli/mod.rs` with its `after_help`, through a
   `crates/xurl-cli/src/cli/family_help.rs` declaration when the family has several verbs.
-  `crates/xurl-cli/tests/golden_tests.rs` demands a `help-<command>.golden` fixture for every command.
+  `crates/xurl-cli/tests/all/golden_tests.rs` demands a `help-<command>.golden` fixture for every command.
 - **Dispatch arm.** An arm in the group's module beside `crates/xurl-cli/src/cli/commands/mod.rs` (posts, reads,
   engagement, the social graph, DMs, or the family's own), and the variant on that group's line in `run_subcommand` in
   that file. A verb that acts on one account or on a post from the caller's account goes through `act_from_me_on_user`,
@@ -342,56 +342,57 @@ never the tests.
   credential belongs to. One whose request names accounts goes through `send_to_accounts`, or `send_to_account` for one,
   which every helper above that takes an account shares: an all-digit account is a numeric id and goes out as it is, and
   every handle is looked up in one request. Each of those answers `--dry-run` with the credential its requests would go
-  out under. `crates/xurl-cli/tests/dispatch_guard.rs` fails when a group's arms and its routing line disagree,
-  `crates/xurl-cli/tests/dry_run_guard.rs` fails for a command that sends a request or changes stored state under
+  out under. `crates/xurl-cli/tests/all/dispatch_guard.rs` fails when a group's arms and its routing line disagree,
+  `crates/xurl-cli/tests/all/dry_run_guard.rs` fails for a command that sends a request or changes stored state under
   `--dry-run`, or whose dry run and real run disagree on the credential, and the dry-run golden fixtures pin the
-  envelope. `crates/xurl-cli/tests/confirmation_context_guard.rs` fails for a destructive command whose
+  envelope. `crates/xurl-cli/tests/all/confirmation_context_guard.rs` fails for a destructive command whose
   `confirmation-required` refusal leaves out a key its dry run carries, or leaves the app of the dry run's `auth` out of
-  its `app` key or its `confirm` template. `crates/xurl-cli/tests/help_claims_guard.rs` fails for a command with
+  its `app` key or its `confirm` template. `crates/xurl-cli/tests/all/help_claims_guard.rs` fails for a command with
   `--max-results` that ignores the global `--limit`, for one whose endpoint declares a page token in the vendored spec
   but whose request drops `--cursor`, for one whose `-n` help states a larger page size than its request sends, and for
   one whose dry run reports a page size its request does not send; a paged list through the list helpers passes all
   four. A command with a post id argument checks it with `valid_post_id` before any other input, so a value that is
   neither digits nor a post URL is refused as `invalid-post-id` before a request goes out (`post --clip` has its own
-  rule, `invalid-clip-post-id`); `crates/xurl-cli/tests/post_id_guard.rs` fails for a command that accepts one or sends
-  first. Every input a command validates is named in the refusal: `crates/xurl-cli/tests/validation_value_guard.rs` runs
-  each command once per argument with a malformed value, for real and under `--dry-run`, and fails for a validation
-  refusal that leaves that value out of `value`.
+  rule, `invalid-clip-post-id`); `crates/xurl-cli/tests/all/post_id_guard.rs` fails for a command that accepts one or
+  sends first. Every input a command validates is named in the refusal:
+  `crates/xurl-cli/tests/all/validation_value_guard.rs` runs each command once per argument with a malformed value, for
+  real and under `--dry-run`, and fails for a validation refusal that leaves that value out of `value`.
 - **Accepted auth.** A row in `crates/xurl-cli/src/cli/accepted_auth.rs` naming the endpoints the command's requests
   reach, and for a command that takes `--of`, the endpoints `--of` reaches. Each command's `--auth` help lists the
-  schemes every one of them accepts. `crates/xurl-cli/tests/help_claims_guard.rs` fails for a command that takes
+  schemes every one of them accepts. `crates/xurl-cli/tests/all/help_claims_guard.rs` fails for a command that takes
   `--auth` with no row, for a row naming no such command, and for a row whose schemes differ from the ones the
-  command's dry run accepts. `crates/xurl-cli/tests/credential_step_walk.rs` runs each of those commands over every
+  command's dry run accepts. `crates/xurl-cli/tests/all/credential_step_walk.rs` runs each of those commands over every
   shape a store can have and with each scheme the caller can name, and fails for a credential refusal that carries no
   step, names a scheme the row refuses, or sends the caller to a step that is refused again.
 - **Schema registry.** A `SCHEMA_ENTRIES` row, or a `SCHEMA_LESS_COMMANDS` name for a command with no typed response, in
   `crates/xurl-cli/src/cli/commands/schema/mod.rs`, named by the command's words as `xr help` takes them, then
   `scripts/generate-response-schemas.sh`, which writes the words joined with `-` as the file name.
-  `crates/xurl-cli/tests/schema_tests.rs` fails for a command in neither set or in both, and for a committed schema that
-  drifted.
+  `crates/xurl-cli/tests/all/schema_tests.rs` fails for a command in neither set or in both, and for a committed schema
+  that drifted.
 - **Validate alias.** A `typed_alias` row, or an `UNVALIDATED_TYPES` entry for a shape the CLI builds itself, in
-  `crates/xurl-cli/src/cli/commands/validate.rs`. The walk in `crates/xurl-cli/tests/schema_tests.rs` fails for a
-  registry response type with neither, and `crates/xurl-cli/tests/validate_tests.rs` fails when the `--schema` help and
-  the `unknown-schema` envelope disagree.
+  `crates/xurl-cli/src/cli/commands/validate.rs`. The walk in `crates/xurl-cli/tests/all/schema_tests.rs` fails for a
+  registry response type with neither, and `crates/xurl-cli/tests/all/validate_tests.rs` fails when the `--schema` help
+  and the `unknown-schema` envelope disagree.
 - **Examples page.** An `xr <family>` line under the use-case section it belongs to in
-  `crates/xurl-cli/src/cli/commands/examples.rs`. `crates/xurl-cli/tests/agentic_tests.rs` fails for a family the page
-  never invokes.
+  `crates/xurl-cli/src/cli/commands/examples.rs`. `crates/xurl-cli/tests/all/agentic_tests.rs` fails for a family the
+  page never invokes.
 - **Step context.** Nothing to add for a command: its steps reach an envelope through `OutputConfig::carry`, which the
   type of each envelope's `next_step` demands. A new global flag takes a row in `CARRIED_GLOBALS` or in
   `DROPPED_GLOBALS` with its reason, and a new `NextAction` a row in `FORMAT_POLICY`, both in
-  `crates/xurl-cli/src/cli/rerun.rs`. `crates/xurl-cli/tests/rerun_walk.rs` fails for a flag or an action with neither,
-  and runs every command over every store shape, as a real run, a dry run, and a run under `--app`, failing for a step
-  that drops what its run asked for. `crates/xurl-cli/tests/rerun_env_tests.rs` spawns `xr` with the variables set and
-  none of the flags.
+  `crates/xurl-cli/src/cli/rerun.rs`. `crates/xurl-cli/tests/all/rerun_walk.rs` fails for a flag or an action with
+  neither, and runs every command over every store shape, as a real run, a dry run, and a run under `--app`, failing for
+  a step that drops what its run asked for. `crates/xurl-cli/tests/all/rerun_env_tests.rs` spawns `xr` with the
+  variables set and none of the flags.
 - **Completions.** `scripts/generate-completions.sh`; CI's completions freshness gate fails when they are stale.
 - **Audit vocabulary.** A new top-level command word that anc does not count as a standard verb goes in
   `domain_verbs` in `.anc.toml`. CI's `Agent-native audit` warns once too few of `xr`'s commands use standard or
   declared words, and that warning takes its score below the job's floor.
 
-Re-bless a golden fixture only where a surface above says the content moved, with `XURL_GOLDEN_BLESS=1 cargo test -p
-xurl-rs --test golden_tests`; a fixture that moves for any other reason is a defect.
+Re-bless a golden fixture only where a surface above says the content moved, with
+`XURL_GOLDEN_BLESS=1 cargo test -p xurl-rs --test all golden_tests::`; a fixture that moves for any other reason is a
+defect.
 
-`crates/xurl-cli/tests/recipe_guard.rs` checks this section: every file it names exists, every walk (a test whose
+`crates/xurl-cli/tests/all/recipe_guard.rs` checks this section: every file it names exists, every walk (a test whose
 failure message carries a `Cause:` line) is named here, and no document lists the shortcut functions by hand.
 
 ### Command grammar: flags vs subcommands
@@ -509,7 +510,8 @@ distribution manifest; the pin is effectively a SHA pin. Toolchain bumps land vi
 scripts/dev-setup.sh                        # install the tools below at the versions in .github/tool-versions
 cargo nextest run --workspace               # unit + integration; stops at the first failure
 cargo nextest run --workspace --profile ci  # what CI runs: every test, and a failed one once more
-cargo nextest run -p xurl-rs --test cli_tests help  # one test binary, its tests filtered by name
+cargo nextest run -p xurl-rs --test all cli_tests::  # one file's tests
+cargo nextest run -p xurl-rs --test all -E 'test(/^cli_tests::.*help/)'  # one file's tests, filtered by name
 cargo test --doc --workspace                # doc tests, which nextest does not run
 cargo nextest run --workspace --run-ignored only  # the TLS probe, and the live smoke under XURL_LIVE_SMOKE=1
 scripts/hooks/pre-push                      # local CI mirror (fmt, clippy, nextest, doc tests, msrv, doc, examples,
@@ -518,6 +520,14 @@ scripts/hooks/pre-push                      # local CI mirror (fmt, clippy, next
                                             # the release scripts' bats suites when scripts/release/ changes;
                                             # cargo-hack powerset when installed)
 ```
+
+Each crate's integration tests build as two binaries, `tests/all/` and `tests/isolated/`. A new test file goes in
+`tests/all/<name>.rs`, with `mod <name>;` in `tests/all/main.rs` and `use crate::common;` for the shared helpers, and a
+test that sets or removes a process variable goes in `tests/isolated/`. `-p` goes with every `--test all`, since both
+crates have that target. A `<file>::` filter matches by substring, so in `xurl-rs` `schema_tests::` also runs
+`envelope_schema_tests::`; `-E 'test(/^schema_tests::/)'` runs the one file. `test_layout_guard` holds the layout
+(`test-layout/undeclared-module`, `test-layout/stray-file`, `test-layout/isolation`), and `test_invocation_guard` holds
+each command that names a test target (`test-invocation/unknown-target`).
 
 cargo-nextest runs the tests, locally and in CI's four `Tests` jobs, each test in its own process across every binary at
 once. Plain `cargo test` passes too, but it is not the path CI runs. It runs a binary's tests in one process, so the
@@ -535,27 +545,28 @@ run unless the move is intended.
 
 Tests never resolve the real home directory. Build stores and auth on an explicit path under a `tempfile::TempDir`
 (`TokenStore::new_with_path`, `Auth::new_with_store_path_and_overrides`, `run_with_store_path`).
-`crates/xurl-cli/tests/store_isolation_guard.rs` fails the suite when a test file names `Auth::new(`,
+`crates/xurl-cli/tests/all/store_isolation_guard.rs` fails the suite when a test file names `Auth::new(`,
 `TokenStore::new()`, `TokenStore::with_credentials(`, `Client::from_env(`, `default_store_path()`,
 `default_pending_path()`, any `dirs::` call or `env::home_dir(`, sets, removes, or reads `HOME` or another home variable
 (`USERPROFILE`, `TMPDIR`, `CARGO_HOME`, `RUSTUP_HOME`, an `XDG_` directory), clears or bulk-sets a child's environment,
 or spawns the `xr` binary outside `common::xr()` and `common::xr_with_store` (which point `XURL_TOKEN_STORE` at an
 unwritable scratch path or the test's own temp store); a test that must touch the real path goes on its allowlist with
-the reason. A companion guard in `crates/xurl-cli/tests/agentic_tests.rs` derives every environment variable either
+the reason. A companion guard in `crates/xurl-cli/tests/all/agentic_tests.rs` derives every environment variable either
 crate reads and fails when `xr --help` does not advertise one.
 
 Tests never read the process environment either: they pass `EnvOverrides`, empty or carrying the values the test names,
 to `Config::from_overrides` and `Auth::new_with_store_path_and_overrides`. `#[serial]` orders the few tests that export
 a variable against one another, not against a test beside them that reads the process, and a reading test also picks up
-whatever the developer's shell exports. `crates/xurl-cli/tests/env_mutation_guard.rs` fails the suite when a test sets
-or removes a variable, or calls `Config::new()`, `Config::default()`, `Auth::new_with_store_path(`,
+whatever the developer's shell exports. `crates/xurl-cli/tests/all/env_mutation_guard.rs` fails the suite when a test
+sets or removes a variable, or calls `Config::new()`, `Config::default()`, `Auth::new_with_store_path(`,
 `EnvOverrides::from_env()`, or `env::from_process(`, outside its allowlists of the tests that prove the process read.
 
 A test that awaits through a long loop and sends no request, such as a walk over every command or endpoint, can end with
 tokio's coop budget spent, and a `MockServer` dropped then never returns: its drop blocks on a tokio lock, whose wake
 tokio defers to the scheduler that blocked thread would have to run. Run such a loop through `walk` in
 `crates/xurl-cli/tests/common/invoke.rs`, which drops its state outside the runtime, or end the test with
-`tokio::task::yield_now().await`, which refills the budget. `crates/xurl-cli/tests/walk_tests.rs` holds `walk` to this.
+`tokio::task::yield_now().await`, which refills the budget. `crates/xurl-cli/tests/all/walk_tests.rs` holds `walk` to
+this.
 
 `scripts/hooks/` holds a pair, activated together by `git config core.hooksPath scripts/hooks`: `pre-commit` runs
 format, workflow, and markdown checks when a file of their kind is staged (the format check is `cargo fmt -- --check`
@@ -600,6 +611,36 @@ neither sets nor inherits one is on nextest's built-in, which never ends a test.
 writes the key, or `profile.default` when none does. Set `slow-timeout = { period = "60s", terminate-after = 5 }`. Under
 the `ci` profile's retry, `period` × `terminate-after` × 2 plus the build stays under a `Tests` job's 20-minute timeout.
 
+### `test-layout/undeclared-module`
+
+A `.rs` file under a member's `tests/all/` or `tests/isolated/` is reached by no `mod` line from that binary's
+`main.rs`. Cargo never compiles it, so its tests never run and the run stays green. Add the `mod <name>;` line the
+message names, in `main.rs` for a file beside it and in the parent module's file for a nested one.
+
+### `test-layout/stray-file`
+
+A `.rs` file sits directly under a member's `tests/`. Cargo builds each such file as a test binary of its own, which
+links the crate once more. Move it with `git mv` to `tests/all/<name>.rs`, add `mod <name>;` to `tests/all/main.rs`, and
+change any `mod common;` in it to `use crate::common;`.
+
+### `test-layout/isolation`
+
+The environment-mutation allowlist in `crates/xurl-cli/tests/common/env_allowlist.rs` names a test in a file under a
+member's `tests/` and outside `tests/isolated/`. A variable that test sets or removes reaches every test that shares its
+binary. Move it to the file the message names under `tests/isolated/`, keeping its name, declare that module in
+`tests/isolated/main.rs`, and point the entry's `file` there. A test that uses `crate::common` also needs
+`#[path = "../common/mod.rs"] mod common;` in that `main.rs` when it declares no `common`, as `xurl-rs`'s does. The rule
+leaves out the unit tests under `src`.
+
+### `test-invocation/unknown-target`
+
+A `cargo test` or `cargo nextest run` command names a `--test` target that no package has, or filters `all` or
+`isolated` by a module that binary does not declare, so it fails or runs none of the tests it means to. The guard reads
+`.github/workflows/`, `scripts/`, `.config/nextest.toml`, the root runbooks, the READMEs, and the `.rs` files under each
+member's `src/` and `tests/`; plans, `docs/solutions/`, and changelogs record history and are left out. Use the command
+the message names, `-p <package> --test all <module>::` or `--test isolated <module>::`. When no binary declares the
+module, name one that the target's `main.rs` declares.
+
 ## Releasing
 
 See [`RELEASES.md`](RELEASES.md) for the operational runbook, [`RELEASES-PREFLIGHT.md`](RELEASES-PREFLIGHT.md) for the
@@ -629,7 +670,7 @@ operations, the status, the reason, and who decided and when. `raw-only` and `no
 family to build, and its entry goes when the command ships. A refresh PR's runbook lists the added operations a decision
 covers, so none is proposed again, and the daily run's summary reports each trigger as fired or holding
 (`scripts/endpoint-decisions.sh triggers`). Only a person changes a decision, and a `raw-only` or `not-supported` one
-only once its trigger has fired. `crates/xdk/tests/endpoint_decisions.rs` fails for a spec operation with neither a
+only once its trigger has fired. `crates/xdk/tests/all/endpoint_decisions.rs` fails for a spec operation with neither a
 shortcut nor a decision, for an entry naming an operation the spec lacks, and for a decision covering one that has a
 shortcut.
 

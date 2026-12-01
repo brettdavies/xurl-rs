@@ -6,7 +6,7 @@
 # each command's schema into the file its record names. The envelope lives separately at
 # schema/output.schema.json.
 #
-# Drift guard: crates/xurl-cli/tests/schema_tests.rs asserts byte-equality between the
+# Drift guard: crates/xurl-cli/tests/all/schema_tests.rs asserts byte-equality between the
 # committed files and the runtime emitter; regenerate via this script after
 # any change to SCHEMA_ENTRIES or any JsonSchema-deriving response type.
 set -euo pipefail
