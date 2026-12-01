@@ -51,19 +51,16 @@ pub fn build_oauth1_header_with_nonce_ts(
 
     let mut params = BTreeMap::new();
 
-    // Add query parameters
     for (key, value) in parsed_url.query_pairs() {
         params.insert(key.to_string(), value.to_string());
     }
 
-    // Add additional parameters
     if let Some(extra) = additional_params {
         for (key, value) in extra {
             params.insert(key.clone(), value.clone());
         }
     }
 
-    // Add OAuth parameters
     params.insert("oauth_consumer_key".to_string(), token.consumer_key.clone());
     params.insert(
         "oauth_nonce".to_string(),

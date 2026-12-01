@@ -548,7 +548,6 @@ fn refuse_unless_store_keeps(auth: &Auth, app_name: &str) -> Result<()> {
 /// Refuses a saved flow that belongs to another client or names other scopes
 /// than this run chose.
 fn check_flow(auth: &Auth, pending_state: &pending::PendingOAuth2State) -> Result<()> {
-    // Validate client_id matches runtime context
     if pending_state.client_id != auth.client_id() {
         return Err(Error::auth(format!(
             "{PENDING_APP_MISMATCH} {:?} (client_id: {}), \
@@ -579,7 +578,6 @@ fn redirect_code(
     pending_state: &pending::PendingOAuth2State,
     redirect_url: &str,
 ) -> Result<String> {
-    // Parse redirect URL to extract query parameters
     let parsed = Url::parse(redirect_url)
         .map_err(|e| Error::auth_with_cause(REDIRECT_INVALID_URL, &e).with_source(e))?;
 
@@ -770,7 +768,6 @@ pub async fn refresh_oauth2_token(
     let oauth2 = stored_oauth2_token(auth, username)
         .ok_or_else(|| Error::auth(crate::error::NO_OAUTH2_TOKEN))?;
 
-    // Token is still valid
     if !is_expired(&oauth2) {
         return Ok(oauth2.access_token.clone());
     }

@@ -3,10 +3,10 @@
 //! Mirrors the Go `auth.Auth` struct. Credentials are resolved in order:
 //! env-var config -> active app in `.xurl` store.
 
+mod answer_text;
 // The listener, the signing primitives, and the two-step pending state are
 // driven by `oauth2::run_oauth2_flow`, the client's headers, and `xr auth`;
 // an embedder reaches them through those, not directly.
-mod answer_text;
 #[doc(hidden)]
 pub mod callback;
 pub mod credentials;
@@ -317,7 +317,7 @@ impl Auth {
     ) -> Result<String> {
         // Multi-app resolution: read the OAuth1 token from the active app
         // (set by `with_app_name` from the `--app NAME` CLI flag) rather
-        // than from the legacy no-arg `get_oauth1_tokens()` which falls
+        // than from the no-arg `get_oauth1_tokens()` which falls
         // back to the default app. Without this scoping, a token saved
         // under NAME via `xr auth oauth1 --app NAME` would be invisible
         // to subsequent `--app NAME --auth oauth1` invocations.

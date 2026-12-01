@@ -43,8 +43,8 @@ impl TokenStore {
     /// parser understands return `false` so the caller can record the store
     /// as unparseable and refuse to overwrite it.
     pub(crate) fn load_from_data(&mut self, data: &[u8]) -> bool {
-        // Try new YAML format first. Legacy JSON is also valid YAML, so a
-        // parse that yields no apps must still fall through to the JSON path.
+        // Legacy JSON is also valid YAML, so a YAML parse that yields no apps
+        // must still fall through to the JSON path.
         let yaml_parsed = match serde_saphyr::from_slice::<StoreFile>(data) {
             Ok(sf) => {
                 if !sf.apps.is_empty() {
@@ -121,7 +121,6 @@ impl TokenStore {
     fn import_twurlrc_tokens(&mut self, twurlrc: &TwurlrcConfig) {
         let app = self.active_app_or_create();
 
-        // Import the first OAuth1 tokens from twurlrc
         if let Some(profiles) = &twurlrc.profiles {
             'outer: for consumer_keys in profiles.values() {
                 if let Some((consumer_key, profile)) = consumer_keys.iter().next() {
@@ -149,7 +148,6 @@ impl TokenStore {
             }
         }
 
-        // Import the first bearer token from twurlrc
         if app.bearer_token.is_none()
             && let Some(bearer_tokens) = &twurlrc.bearer_tokens
             && let Some(bearer_token) = bearer_tokens.values().next()
