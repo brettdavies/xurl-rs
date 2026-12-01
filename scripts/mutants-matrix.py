@@ -9,9 +9,14 @@ Usage:
     mutants-matrix.py --out <dir> [--keep <file>] [--accepted <file>] <run>...
 
 Run from the workspace root, since the runs' commits are compared with git. Each
-<run> is a run directory holding `commit`, optionally `fillers` (one file path
-per line; the mutants of those files are ignored), and `out/mutants.out` as
-cargo-mutants wrote it.
+<run> is a run directory holding `commit` (the commit's full SHA), optionally
+`fillers` (one file path per line; the mutants of those files are ignored), and
+`out/mutants.out` as cargo-mutants wrote it. No two runs at one commit may hold
+the same mutant.
+
+Each file's mutants are read from the newest run that mutated it. The tests are
+those the baselines at the newest commit given list: a test only an older
+baseline lists loses its catches, and stale.txt names it as `departed`.
 
 --keep lists tests that are never cut, one per line: `credit` or `no-credit`, a
 tab, and nextest's `<binary-id> <test-name>`. --accepted lists missed
@@ -28,6 +33,8 @@ Exit codes:
     1  a self-check failed and no list is written; one
        `self-check <name>: <mutant or file>: <what disagrees>` line per failure
     2  a wrong argument or input, named with its path (and line)
+
+A self-check line that other runs would clear says which to add or leave out.
 """
 
 from __future__ import annotations
@@ -38,7 +45,7 @@ import re
 import subprocess
 import sys
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 OUTPUTS = (
@@ -62,6 +69,7 @@ PASSED = {"PASS", "LEAK"}
 CAUSE_LINE = re.compile(r"^\s*Cause:")
 FIELD_MUTANT = re.compile(r"delete field (\w+) from struct ")
 XDK_SRC = "crates/xdk/src/"
+FULL_SHA = re.compile(r"[0-9a-f]{40}")
 SUMMARIES = {
     "CaughtMutant": "caught",
     "MissedMutant": "missed",
@@ -121,6 +129,8 @@ class Matrix:
     records: dict[str, Record] = field(default_factory=dict)
     tests: set[str] = field(default_factory=set)
     walks: set[str] = field(default_factory=set)
+    # Tests an older baseline lists and the newest commit's does not.
+    departed: set[str] = field(default_factory=set)
 
 
 def read_text(path: Path) -> str:
@@ -201,9 +211,18 @@ def read_records(out: Path, skipped: set[str]) -> tuple[dict[str, Record], Log, 
     return records, baseline, baseline_ok
 
 
+def read_commit(path: Path) -> str:
+    # Runs are matched by this string, so a short or symbolic name would make two
+    # runs at one commit look like two commits.
+    commit = read_text(path).strip()
+    if not FULL_SHA.fullmatch(commit) or commit != resolve(f"{commit}^{{commit}}"):
+        raise BadInput(f"{path}: not the full SHA of a commit in this repository")
+    return commit
+
+
 def load_run(path: Path) -> Run:
     out = path / "out" / "mutants.out"
-    commit = read_text(path / "commit").strip()
+    commit = read_commit(path / "commit")
     fillers = path / "fillers"
     skipped = set(read_text(fillers).split()) if fillers.exists() else set()
     try:
@@ -221,27 +240,49 @@ def load_run(path: Path) -> Run:
     return Run(path, commit, records, lists, baseline, baseline_ok)
 
 
-def git(*args: str) -> bool:
+def git(*args: str) -> subprocess.CompletedProcess[str]:
     done = subprocess.run(["git", *args], check=False, capture_output=True, text=True)
     if done.returncode not in (0, 1):
         raise BadInput(f"git {' '.join(args)}: {done.stderr.strip()}")
-    return done.returncode == 0
+    return done
+
+
+def resolve(name: str) -> str:
+    """The object `name` stands for, or nothing."""
+    return git("rev-parse", "--quiet", "--verify", name).stdout.strip()
 
 
 def newest(commits: set[str]) -> str | None:
     """The commit that every other one is an ancestor of, if there is one."""
     for candidate in commits:
-        if all(git("merge-base", "--is-ancestor", c, candidate) for c in commits):
+        if all(
+            git("merge-base", "--is-ancestor", c, candidate).returncode == 0
+            for c in commits
+        ):
             return candidate
     return None
+
+
+def refuse_shared(runs: list[Run]) -> None:
+    """Refuses a mutant that two runs at one commit hold: neither outranks the other."""
+    holder: dict[tuple[str, str], Run] = {}
+    for run in runs:
+        for name in run.records:
+            first = holder.setdefault((run.commit, name), run)
+            if first is not run:
+                raise BadInput(
+                    f"{run.path}: {name}: {first.path} holds it too, at the same "
+                    "commit; give one of the two"
+                )
 
 
 def merge(runs: list[Run]) -> tuple[Matrix, set[tuple[Path, str]], list[str]]:
     """Reads each file from the newest run that mutated it.
 
-    Returns the matrix, the superseded (run, mutant) pairs, and one line per file
-    whose newest run does not hold its content at the newest commit given.
+    Returns the matrix, the superseded (run, mutant) pairs, and the failures of the
+    checks that compare runs with one another.
     """
+    refuse_shared(runs)
     matrix = Matrix()
     superseded: set[tuple[Path, str]] = set()
     failures: list[str] = []
@@ -256,8 +297,8 @@ def merge(runs: list[Run]) -> tuple[Matrix, set[tuple[Path, str]], list[str]]:
             failures.append(file_content(file, "the runs have no newest commit"))
         elif last is None:
             failures.append(file_content(file, "its runs have no newest commit"))
-        elif not git("diff", "--quiet", last, tip, "--", f":(top){file}"):
-            failures.append(file_content(file, f"differs between {last} and {tip}"))
+        elif git("diff", "--quiet", last, tip, "--", f":(top){file}").returncode:
+            failures.append(file_content(file, outdated(file, last, tip, mutating)))
         for run in mutating:
             for name, record in run.records.items():
                 if record.mutant.file != file:
@@ -266,11 +307,52 @@ def merge(runs: list[Run]) -> tuple[Matrix, set[tuple[Path, str]], list[str]]:
                     matrix.records[name] = record
                 else:
                     superseded.add((run.path, name))
-    for run in runs:
-        matrix.tests |= run.baseline.listed
-    for record in matrix.records.values():
-        matrix.walks |= record.walks
-    return matrix, superseded, failures
+    return matrix, superseded, failures + keep_newest_tests(runs, tip, matrix)
+
+
+def outdated(file: str, last: str, tip: str, mutating: list[Run]) -> str:
+    """Why `file`'s records are out of date at `tip`, and what clears that."""
+    if resolve(f"{tip}:{file}"):
+        return (
+            f"differs between {last} and {tip}; run it again at {tip} "
+            "and give that run too"
+        )
+    paths = ", ".join(str(run.path) for run in mutating)
+    return (
+        f"gone at {tip}, so no run there can replace its records; leave out {paths}, "
+        f"and run at {tip} what they mutated, the files that hold its code included"
+    )
+
+
+def keep_newest_tests(runs: list[Run], tip: str | None, matrix: Matrix) -> list[str]:
+    """Limits the matrix to the tests the baselines at `tip` list."""
+    listed = set().union(*(run.baseline.listed for run in runs))
+    current = [run.baseline.listed for run in runs if run.commit == tip]
+    matrix.tests = set().union(*current) if current else listed
+    # A baseline lists only the packages its run mutates, so a package gone whole
+    # means no run at `tip` mutated it, not that its tests were deleted.
+    missing = {package(t) for t in listed} - {package(t) for t in matrix.tests}
+    if missing:
+        return [
+            f"self-check baseline-partial: {name}: no baseline at {tip} lists a "
+            f"test of it; give a run at {tip} that mutates one of its files"
+            for name in sorted(missing)
+        ]
+    matrix.departed = listed - matrix.tests
+    failures: list[str] = []
+    for name, record in matrix.records.items():
+        failed = record.failed - matrix.departed
+        if record.outcome == "caught" and record.failed and not failed:
+            failures.append(
+                f"self-check caught-without-killer: {name}: no test that caught it "
+                f"is listed at {tip}; run {record.mutant.file} again at {tip} "
+                "and give that run too"
+            )
+        matrix.records[name] = replace(
+            record, failed=failed, stopped=record.stopped - matrix.departed
+        )
+        matrix.walks |= record.walks - matrix.departed
+    return failures
 
 
 def file_content(file: str, why: str) -> str:
@@ -470,6 +552,7 @@ def render(
         if not matched:
             stale.append(f"accepted\t{file}\t{function}\t{name}")
     stale += [f"keep\t{t}" for t in sorted(set(keep) - matrix.tests)]
+    stale += [f"departed\t{t}" for t in sorted(matrix.departed)]
 
     list1 = ["# Missed mutants"] + by_file_and_function(matrix, missed - held.keys())
     list1 += ["", "# Caught by no-credit tests alone"]
