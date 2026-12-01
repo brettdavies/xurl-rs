@@ -601,6 +601,33 @@ neither sets nor inherits one is on nextest's built-in, which never ends a test.
 writes the key, or `profile.default` when none does. Set `slow-timeout = { period = "60s", terminate-after = 5 }`. Under
 the `ci` profile's retry, `period` × `terminate-after` × 2 plus the build stays under a `Tests` job's 20-minute timeout.
 
+### `test-layout/undeclared-module`
+
+A `.rs` file under a member's `tests/all/` or `tests/isolated/` is reached by no `mod` line from that binary's
+`main.rs`. Cargo never compiles it, so its tests never run and the run stays green. Add the `mod <name>;` line the
+message names, in `main.rs` for a file beside it and in the parent module's file for a nested one.
+
+### `test-layout/stray-file`
+
+A `.rs` file sits directly under a member's `tests/`. Cargo builds each such file as a test binary of its own, which
+links the crate once more. Move it with `git mv` to `tests/all/<name>.rs`, add `mod <name>;` to `tests/all/main.rs`, and
+change its `mod common;` to `use crate::common;`.
+
+### `test-layout/isolation`
+
+The environment-mutation allowlist in `crates/xurl-cli/tests/common/env_allowlist.rs` names a test in a file under a
+member's `tests/` and outside `tests/isolated/`. A variable that test sets or removes reaches every test that shares its
+binary. Move it to the file the message names under `tests/isolated/`, keeping its name, declare that module in
+`tests/isolated/main.rs`, and point the entry's `file` there. The rule leaves out the unit tests under `src`.
+
+### `test-invocation/unknown-target`
+
+A `cargo test` or `cargo nextest run` command names a `--test` target that no package has, or filters `all` or
+`isolated` by a module that binary does not declare, so it fails or runs none of the tests it means to. The guard reads
+`.github/workflows/`, `scripts/`, `.config/nextest.toml`, the root runbooks, the READMEs, and the `.rs` files under each
+member's `src/` and `tests/`; plans, `docs/solutions/`, and changelogs record history and are left out. Use the command
+the message names: `-p <package> --test all <module>::`.
+
 ## Releasing
 
 See [`RELEASES.md`](RELEASES.md) for the operational runbook, [`RELEASES-PREFLIGHT.md`](RELEASES-PREFLIGHT.md) for the

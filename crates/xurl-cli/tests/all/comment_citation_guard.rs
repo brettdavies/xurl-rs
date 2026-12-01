@@ -6,7 +6,7 @@
 
 use crate::common;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// What a comment may not cite, each with a name for the report.
 const CITATIONS: &[(&str, &str)] = &[
@@ -18,33 +18,13 @@ const CITATIONS: &[(&str, &str)] = &[
     (r"\bTODO\.md\b", "a local todo file"),
 ];
 
-/// Every file under `dir`, recursively, sorted.
-fn files_under(dir: &Path) -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    let mut stack = vec![dir.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        for entry in std::fs::read_dir(&dir)
-            .unwrap_or_else(|e| panic!("{} must be readable: {e}", dir.display()))
-        {
-            let path = entry.expect("dir entry").path();
-            if path.is_dir() {
-                stack.push(path);
-            } else {
-                files.push(path);
-            }
-        }
-    }
-    files.sort();
-    files
-}
-
 /// The files whose comments are checked, each with its line-comment marker.
 fn commented_sources() -> Vec<(PathBuf, &'static str)> {
     let rust = common::member_dirs()
         .into_iter()
         .flat_map(|member| common::rust_files(&member))
         .map(|file| (file, "//"));
-    let scripts = files_under(&common::workspace_root().join("scripts"))
+    let scripts = common::files_under(&common::workspace_root().join("scripts"))
         .into_iter()
         .map(|file| (file, "#"));
     rust.chain(scripts).collect()

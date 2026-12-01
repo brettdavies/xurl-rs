@@ -10,6 +10,7 @@ use clap::CommandFactory;
 pub mod env_allowlist;
 pub mod invoke;
 pub mod listen;
+pub mod modules;
 #[path = "../../../xdk/tests/support/production_source.rs"]
 pub mod production_source;
 pub mod shapes;
@@ -164,6 +165,14 @@ pub fn member_dirs() -> Vec<PathBuf> {
 
 /// Every `.rs` file under `dir`, recursively, sorted.
 pub fn rust_files(dir: &Path) -> Vec<PathBuf> {
+    files_under(dir)
+        .into_iter()
+        .filter(|path| path.extension().is_some_and(|e| e == "rs"))
+        .collect()
+}
+
+/// Every file under `dir`, recursively, sorted.
+pub fn files_under(dir: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
     let mut stack = vec![dir.to_path_buf()];
     while let Some(dir) = stack.pop() {
@@ -173,7 +182,7 @@ pub fn rust_files(dir: &Path) -> Vec<PathBuf> {
             let path = entry.expect("dir entry").path();
             if path.is_dir() {
                 stack.push(path);
-            } else if path.extension().is_some_and(|e| e == "rs") {
+            } else {
                 files.push(path);
             }
         }
@@ -186,23 +195,15 @@ pub fn rust_files(dir: &Path) -> Vec<PathBuf> {
 /// `mod.rs`, `lib.rs`, or `main.rs`, and in a directory named for the file
 /// otherwise.
 pub fn declared_test_module(declaring: &Path, name: &str) -> PathBuf {
-    let dir = declaring.parent().expect("a file has a directory");
-    let stem = declaring.file_stem().and_then(|s| s.to_str());
-    let base = match stem {
-        Some("mod" | "lib" | "main") => dir.to_path_buf(),
-        _ => dir.join(stem.expect("a file name")),
+    let module = modules::Declared {
+        name: name.to_string(),
+        path: None,
     };
-    [
-        base.join(format!("{name}.rs")),
-        base.join(name).join("mod.rs"),
-    ]
-    .into_iter()
-    .find(|candidate| candidate.is_file())
-    .unwrap_or_else(|| {
+    modules::file_of(declaring, &module).unwrap_or_else(|| {
         panic!(
             "{}: `#[cfg(test)] mod {name};` names no file under {}",
             declaring.display(),
-            base.display()
+            modules::module_dir(declaring).display()
         )
     })
 }

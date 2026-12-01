@@ -79,6 +79,8 @@ mod stream_rules_tests;
 mod stream_signal_tests;
 mod structured_warnings_tests;
 mod surface_bump_tests;
+mod test_invocation_guard;
+mod test_layout_guard;
 mod trends_tests;
 mod unauthorized_step_tests;
 mod unknown_app_tests;
