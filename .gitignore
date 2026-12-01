@@ -5,3 +5,8 @@
 .env.local
 *.local
 docs/solutions
+# The project's own skills are tracked. The first line undoes a global ignore of
+# `.claude/`, since git never searches an ignored folder for a file to re-include.
+!.claude/
+.claude/*
+!.claude/skills/
