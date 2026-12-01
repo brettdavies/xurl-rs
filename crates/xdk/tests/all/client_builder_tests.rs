@@ -784,6 +784,50 @@ async fn the_scoped_store_hook_persists_into_the_named_app_not_the_default() {
     );
 }
 
+/// A pair with no spent refresh token to match lands where the next lookup
+/// reads: on the app's default user, else on its first stored login.
+#[tokio::test]
+async fn a_pair_with_no_spent_token_lands_on_the_default_user_else_the_first_login() {
+    let tmp = TempDir::new().unwrap();
+    let store_path = tmp.path().join(".xurl");
+    let mut store = TokenStore::new_with_path(store_path.to_str().unwrap());
+    for app in ["with-default", "without-default"] {
+        store.add_app(app, "cid", "csec").unwrap();
+        for user in ["alice", "bob"] {
+            store
+                .save_oauth2_token_for_app(app, user, "old-at", "old-rt", 0)
+                .unwrap();
+        }
+    }
+    store.set_default_user("with-default", "bob").unwrap();
+    let credential = OAuth2Credential {
+        access_token: "new-at".to_string(),
+        refresh_token: Some("new-rt".to_string()),
+        ..live_oauth2()
+    };
+
+    for app in ["with-default", "without-default"] {
+        store
+            .refresh_hook_for(app)
+            .on_token_refreshed(&credential)
+            .await
+            .expect("the pair is stored");
+    }
+
+    let reloaded = TokenStore::new_with_path(store_path.to_str().unwrap());
+    let access = |app: &str, user: &str| {
+        reloaded
+            .get_oauth2_token_for_app(app, user)
+            .and_then(|t| t.oauth2.clone())
+            .expect("the login is stored")
+            .access_token
+    };
+    assert_eq!(access("with-default", "bob"), "new-at");
+    assert_eq!(access("with-default", "alice"), "old-at");
+    assert_eq!(access("without-default", "alice"), "new-at");
+    assert_eq!(access("without-default", "bob"), "old-at");
+}
+
 #[tokio::test]
 async fn no_auth_on_a_call_sends_no_authorization_header() {
     let server = MockServer::start().await;

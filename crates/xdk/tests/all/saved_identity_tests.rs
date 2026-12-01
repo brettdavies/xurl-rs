@@ -563,6 +563,91 @@ fn an_answer_names_its_account_on_every_credential_that_carries_its_id() {
     assert_eq!(std::fs::read(&path).expect("read the store"), before);
 }
 
+/// Sets the store file's modification time to a fixed old instant, so a later
+/// write shows in it, and returns that instant.
+fn aged(path: &Path) -> SystemTime {
+    let old = UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    std::fs::File::options()
+        .write(true)
+        .open(path)
+        .expect("open the store")
+        .set_modified(old)
+        .expect("set the store's time");
+    old
+}
+
+fn modified(path: &Path) -> SystemTime {
+    std::fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .expect("the store's time")
+}
+
+/// An answer that every credential for its account already reflects writes
+/// nothing, however many other accounts' credentials the store holds.
+#[test]
+fn an_answer_every_credential_already_reflects_writes_nothing() {
+    let tmp = TempDir::new().expect("tempdir");
+    let path = tmp.path().join("auth.yml");
+    seed(&path, |store| {
+        named(store, "work", false);
+        other_app_with_alice(store);
+        store
+            .save_oauth2_token_for_app(OTHER_APP, "bob", "BOB-ACCESS", "REFRESH", expiry(false))
+            .expect("save bob");
+        store
+            .set_oauth2_account_for_app(OTHER_APP, "bob", "7", Some("bob"), Some("Bob"))
+            .expect("record bob");
+    });
+    let mut store = reloaded(&path);
+    assert!(
+        store
+            .set_oauth2_account_for_app(APP, "work", "42", Some("alice2"), Some("Alice New"))
+            .expect("record the answer")
+    );
+    let stamp = aged(&path);
+
+    let changed = store
+        .set_oauth2_account_for_app(APP, "work", "42", Some("alice2"), Some("Alice New"))
+        .expect("the same answer");
+
+    assert!(!changed);
+    assert_eq!(modified(&path), stamp, "the store was written");
+}
+
+/// A login that already carries an answer's name does not hide the account's
+/// other credentials that lack it: a pair stored with the id and no names
+/// takes the username an answer under the login gives, though the answer
+/// left the display name out.
+#[test]
+fn an_answer_a_login_already_reflects_still_names_the_pair_that_lacks_it() {
+    let tmp = TempDir::new().expect("tempdir");
+    let path = tmp.path().join("auth.yml");
+    seed(&path, |store| {
+        named(store, "work", false);
+        oauth1(store);
+        store
+            .set_oauth2_account_for_app(APP, "work", "42", Some("alice2"), Some("Alice New"))
+            .expect("record the login's names");
+        store
+            .set_oauth1_user_id_for_app(APP, "42")
+            .expect("record the pair's id");
+    });
+    let mut store = reloaded(&path);
+
+    let changed = store
+        .set_oauth2_account_for_app(APP, "work", "42", Some("alice2"), None)
+        .expect("record the answer");
+
+    assert!(changed, "the pair took a name");
+    let after = reloaded(&path);
+    let pair = after
+        .get_oauth1_tokens_for_app(APP)
+        .and_then(|token| token.oauth1.as_ref())
+        .expect("the pair is stored");
+    assert_eq!(pair.account_username.as_deref(), Some("alice2"));
+    assert_eq!(pair.display_name, None);
+}
+
 /// Records a newer answer for the account 42 through the other app's login
 /// while the refresh grant is in flight, then answers the grant.
 struct NewerAnswerDuringTheGrant {
