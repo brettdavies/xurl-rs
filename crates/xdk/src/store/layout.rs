@@ -29,13 +29,20 @@
 //! directory, and the store loads as unreadable: every save it makes is
 //! refused with an error naming where the store is now, so no write lands in
 //! a file no later call reads.
+//!
+//! The move takes each path's refresh lock before its store lock, as a
+//! refresh does, and `<dir>`'s before `<dir>.migrating`'s, holding both of a
+//! path until no rename of it is left. A refresh through either path holds
+//! its refresh lock from its read to its save, so the move never takes the
+//! file from under a grant X is answering: the rotated pair lands in the file
+//! the move then carries, and no later refresh sends the spent token again.
 
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::lock::StoreLock;
+use super::lock::{RefreshLock, StoreLock};
 
 /// The `tracing` target of every event the store emits.
 pub const STORE_TARGET: &str = "xdk::store";
@@ -97,8 +104,11 @@ pub fn adopt_directory_layout(store_path: &Path) -> PathBuf {
         return path_to_open(dir, store_path);
     }
 
-    // The lock is the single-file store's own, so a release that still reads
-    // that layout waits here too.
+    // The locks are the single-file store's own, so a release that still
+    // reads that layout waits here too.
+    let Ok(_refresh) = RefreshLock::acquire(dir) else {
+        return path_to_open(dir, store_path);
+    };
     let Ok(_lock) = StoreLock::acquire(dir) else {
         return path_to_open(dir, store_path);
     };
@@ -109,6 +119,7 @@ pub fn adopt_directory_layout(store_path: &Path) -> PathBuf {
     match move_into_directory(dir, &aside, store_path) {
         Ok(()) => {
             move_sidecars(dir, store_path);
+            remove_lock_files(&aside);
             tracing::info!(
                 target: STORE_TARGET,
                 kind = "layout-moved",
@@ -238,9 +249,11 @@ fn finish_interrupted_move(dir: &Path, aside: &Path, store_path: &Path) {
     if create_store_dir(dir).is_err() {
         return;
     }
+    let refresh = RefreshLock::acquire(aside);
     let writer = StoreLock::acquire(aside);
     let moved = fs::rename(aside, store_path).is_ok();
     drop(writer);
+    drop(refresh);
     if moved {
         move_sidecars(dir, store_path);
         move_sidecars(aside, store_path);
@@ -257,6 +270,11 @@ fn finish_interrupted_move(dir: &Path, aside: &Path, store_path: &Path) {
 /// Renames the file at `dir` aside, creates the directory, and renames the
 /// file into it. Each failure undoes the steps before it.
 fn move_into_directory(dir: &Path, aside: &Path, store_path: &Path) -> io::Result<()> {
+    // A reader that located `aside`, an older stranded file or this one
+    // between the renames below, writes and refreshes it under these locks;
+    // held until the file is in the directory, its next read finds it gone.
+    let _refresh = RefreshLock::acquire(aside);
+    let _writer = StoreLock::acquire(aside);
     if aside.exists() {
         // A stranded file from an attempt that could not be finished is kept,
         // not overwritten.
@@ -300,8 +318,13 @@ fn move_sidecars(dir: &Path, store_path: &Path) {
     if pending.exists() {
         let _ = fs::rename(pending, with_suffix(store_path, ".pending"));
     }
+    remove_lock_files(dir);
+}
+
+/// Drops the two lock files beside `path`.
+fn remove_lock_files(path: &Path) {
     for lock in [".lock", ".refresh.lock"] {
-        let _ = fs::remove_file(with_suffix(dir, lock));
+        let _ = fs::remove_file(with_suffix(path, lock));
     }
 }
 
