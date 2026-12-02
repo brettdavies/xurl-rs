@@ -158,11 +158,13 @@ against killing tests is the evidence each cut and each gap test rests on.
 - **The attribute form of a skip.** `#[mutants::skip]` needs the `mutants` crate as a dependency, which takes Brett's
   say-so (KTD22).
 - **A run wrapper outside the skill.** The run procedure (KTD16) is a list of steps, and the project skill
-  `.claude/skills/run-mutants/` holds their commands as scripts (M4). No script under `scripts/` and no CI job runs
-  them.
+  `.claude/skills/run-mutants/` holds their commands as scripts (M4). No script under `scripts/` and no CI job runs a
+  batch. The pre-push hook and CI's `Release scripts` job run the scripts' guard suite, `tests/` beside them, with
+  every signal stubbed.
 - **Pinning cargo-mutants in `.github/tool-versions` and `scripts/dev-setup.sh`.** Runs happen on one server and never
   in CI, so KTD16's step 1, which stops on any version but 27.1.0 and names the install command, guards the version.
-- **CI.** No workflow runs cargo-mutants, and nothing here changes CI.
+- **CI.** No workflow runs cargo-mutants. CI's `Release scripts` job runs the run-mutants scripts' guard suite, which
+  starts no batch.
 
 ### Sources
 

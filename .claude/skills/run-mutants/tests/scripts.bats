@@ -16,6 +16,14 @@ setup() {
   : >"$LOG"
   STANDIN=""
   STANDIN_DIR=""
+  # Bash skips a BASH_ENV file it cannot read without a word, so a test stops
+  # here unless every stub loads, before any script runs unstubbed.
+  local stubs
+  stubs=$(BASH_ENV="$BATS_TEST_DIRNAME/no-signals.bash" bash -c 'type -t kill trash cargo sleep' | sort -u)
+  [ "$stubs" = function ] || {
+    echo "no-signals.bash did not load its stubs; no script runs without them" >&2
+    return 1
+  }
 }
 
 teardown() {

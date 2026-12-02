@@ -390,9 +390,14 @@ if touched '^scripts/release/'; then
 else
   note "release scripts (nothing in this push under scripts/release/)"
 fi
+# The run-mutants scripts run on the Linux server only, and call GNU timeout,
+# realpath -m, and find -printf.
+check_run_mutants_scripts() {
+  [ "$(uname -s)" = Linux ] || skip "run-mutants scripts (bats)" "the scripts need Linux: GNU timeout, realpath -m, find -printf" || return
+  check_bats "run-mutants scripts" .claude/skills/run-mutants/tests
+}
 if touched '^\.claude/skills/run-mutants/'; then
-  step_bg "run-mutants scripts (bats)" "bats .claude/skills/run-mutants/tests" \
-    check_bats "run-mutants scripts" .claude/skills/run-mutants/tests
+  step_bg "run-mutants scripts (bats)" "bats .claude/skills/run-mutants/tests" check_run_mutants_scripts
 else
   note "run-mutants scripts (nothing in this push under .claude/skills/run-mutants/)"
 fi
