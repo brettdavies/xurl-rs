@@ -12,7 +12,10 @@
 //!   rest from another value is as complete as the literal that value came
 //!   from.
 //! - A `Client::builder()` chain names `.base_url(`, and `.token_url(` when
-//!   its OAuth2 credential carries a refresh token.
+//!   it takes an OAuth2 credential.
+//! - A test names no production origin or default constant as an endpoint, and
+//!   builds no config from the process, which carries the production defaults
+//!   when its variables are unset.
 //! - A spawned `xr` comes from `common::xr()` and its siblings, whose
 //!   environment carries the closed address for each endpoint variable. A test
 //!   that sets a variable to a mock overrides it, and none removes one or sets
@@ -21,7 +24,8 @@
 //!   point offline, so a test goes through `run_with_overrides`.
 //!
 //! The allowlist names the tests that build a config with a production default
-//! because the default is what they check, and send nothing. Adding an entry
+//! because the default is what they check, and send nothing. The live list names
+//! the `#[ignore]`d tests that send to X on purpose. Adding an entry to either
 //! is a deliberate, reviewable act.
 
 use crate::common;
@@ -41,6 +45,11 @@ const ALLOWLIST: &[Allowed] = &[
         reason: "asserts the production defaults an empty `EnvOverrides` resolves to",
     },
     Allowed {
+        file: "crates/xdk/tests/isolated/config_tests.rs",
+        test: "test_config_defaults",
+        reason: "asserts the production defaults `Config::new()` resolves to when no variable is set",
+    },
+    Allowed {
         file: "crates/xdk/src/config/mod.rs",
         test: "from_overrides_present_redirect_uri_records_env_provenance",
         reason: "reads a config's redirect-URI provenance and builds no client",
@@ -53,7 +62,7 @@ const ALLOWLIST: &[Allowed] = &[
     Allowed {
         file: "crates/xurl-cli/tests/all/cli_run_tests.rs",
         test: "run_isolated",
-        reason: "tests `run_with_store_path`, which reads the process; every command it runs answers locally (help, completions, schema)",
+        reason: "the helper every test in this file runs `run_with_store_path` through, since the file tests that entrypoint; every command it runs answers locally (help, completions, schema)",
     },
     Allowed {
         file: "crates/xurl-cli/tests/all/cli_run_tests.rs",
@@ -67,13 +76,31 @@ const ALLOWLIST: &[Allowed] = &[
     },
 ];
 
-/// Tests that send to X on purpose. Each is `#[ignore]`d, so neither nextest
+/// A test that sends to X on purpose. It is `#[ignore]`d, so neither nextest
 /// nor cargo-mutants runs it unless `--run-ignored` asks for it by hand.
-const LIVE: &[Allowed] = &[Allowed {
-    file: "crates/xdk/tests/all/tls_backend.rs",
-    test: "the_selected_backend_completes_a_handshake_with_x",
-    reason: "checks a TLS backend's root store against X's real certificate chain, with a bearer X rejects",
-}];
+struct Live {
+    file: &'static str,
+    /// The `#[ignore]`d test.
+    test: &'static str,
+    /// The function the way to X sits in: the test, or a helper only it calls.
+    site: &'static str,
+    reason: &'static str,
+}
+
+const LIVE: &[Live] = &[
+    Live {
+        file: "crates/xdk/tests/all/tls_backend.rs",
+        test: "the_selected_backend_completes_a_handshake_with_x",
+        site: "the_selected_backend_completes_a_handshake_with_x",
+        reason: "checks a TLS backend's root store against X's real certificate chain, with a bearer X rejects",
+    },
+    Live {
+        file: "crates/xdk/tests/all/live_smoke.rs",
+        test: "live_wire_vocabulary_matches_typed_structs",
+        site: "live_client",
+        reason: "reads the live X API under the login of the store `XURL_TOKEN_STORE` names, and refuses to run without `XURL_LIVE_SMOKE=1`; `live_client` takes its config from the process",
+    },
+];
 
 /// A place a test can reach the production hosts.
 struct Violation {
@@ -96,8 +123,10 @@ impl Violation {
     fn allowed(&self) -> bool {
         ALLOWLIST
             .iter()
-            .chain(LIVE)
             .any(|a| a.file == self.file && a.test == self.test)
+            || LIVE
+                .iter()
+                .any(|l| l.file == self.file && l.site == self.test)
     }
 
     fn render(&self) -> String {
@@ -105,10 +134,16 @@ impl Violation {
     }
 }
 
-/// Files the guard leaves out: itself, whose patterns are strings, and the
-/// definition of the seam.
+/// Files the guard leaves out: itself and the guard of the process environment,
+/// whose patterns are strings, and the definition of the seam.
 fn skipped(file: &str) -> bool {
-    file.ends_with("tests/all/offline_guard.rs") || file.ends_with("tests/support/offline.rs")
+    [
+        "tests/all/offline_guard.rs",
+        "tests/all/env_mutation_guard.rs",
+        "tests/support/offline.rs",
+    ]
+    .iter()
+    .any(|guard| file.ends_with(guard))
 }
 
 /// Whether the line `offset` falls on is a comment, which may name a pattern
@@ -148,6 +183,11 @@ fn config_violations(source: &Scanned) -> Vec<Violation> {
         }
         let open = m.end() - 1;
         let Some(close) = closing_brace(text, open) else {
+            found.push(Violation::new(
+                source,
+                m.start(),
+                "has an `EnvOverrides` literal the guard cannot read to its closing brace",
+            ));
             continue;
         };
         let items = top_level_items(&text[open + 1..close]);
@@ -172,6 +212,34 @@ fn config_violations(source: &Scanned) -> Vec<Violation> {
             ));
         }
     }
+
+    let spelled = Regex::new(
+        r"(?:_overrides\s*\([^;{}]*?&\s*Default::default\(\)|\bEnvOverrides\s*=\s*Default::default\(\))",
+    )
+    .expect("the spelling pattern");
+    for m in spelled.find_iter(text) {
+        if !in_comment(text, m.start()) {
+            found.push(Violation::new(
+                source,
+                m.start(),
+                "hands over `Default::default()` as `EnvOverrides`, which leaves every endpoint unset; \
+                 use `common::offline()`",
+            ));
+        }
+    }
+    let returns = Regex::new(r"->\s*(?:\w+::)*EnvOverrides\s*\{").expect("the return pattern");
+    for m in returns.find_iter(text) {
+        let open = m.end() - 1;
+        let built_on_default = closing_brace(text, open)
+            .is_some_and(|close| text[open..close].contains("Default::default()"));
+        if built_on_default && !in_comment(text, m.start()) {
+            found.push(Violation::new(
+                source,
+                m.start(),
+                "returns `EnvOverrides` built on `Default::default()`; build it on `common::offline()`",
+            ));
+        }
+    }
     found
 }
 
@@ -189,11 +257,14 @@ fn builder_violations(source: &Scanned) -> Vec<Violation> {
                 offset,
                 "builds a client with no `.base_url(`, so it sends to X's production host",
             ));
-        } else if chain.contains("refresh_token: Some") && !chain.contains(".token_url(") {
+        } else if chain.contains(".oauth2(")
+            && !chain.contains("refresh_token: None")
+            && !chain.contains(".token_url(")
+        {
             found.push(Violation::new(
                 source,
                 offset,
-                "builds a client with a refresh token and no `.token_url(`, so a refresh goes to X's token endpoint",
+                "builds a client with an OAuth2 credential and no `.token_url(`, so a refresh goes to X's token endpoint",
             ));
         }
     }
@@ -252,21 +323,89 @@ fn spawn_violations(source: &Scanned) -> Vec<Violation> {
     found
 }
 
+const PRODUCTION_HOST: &str = r"https?://(?:[a-z0-9-]+\.)*(?:x|twitter)\.com";
+
 fn production_url_violations(source: &Scanned) -> Vec<Violation> {
-    let named = Regex::new(
-        r#"\b(?:api_base_url|token_url|auth_url|info_url|base_url)\b\s*(?:=|:|\()\s*(?:Some\(\s*)?"(https?://(?:[a-z0-9-]+\.)*(?:x|twitter)\.com[^"]*)""#,
-    )
+    let text = &source.text;
+    let named = Regex::new(&format!(
+        r#"\b(?:api_base_url|token_url|auth_url|info_url|base_url)\b\s*(?:=|:|\()\s*(?:Some\(\s*)?"({PRODUCTION_HOST}[^"]*)""#
+    ))
     .expect("the production URL pattern");
-    named
-        .captures_iter(&source.text)
-        .filter(|captures| !in_comment(&source.text, captures.get(0).expect("a match").start()))
-        .map(|captures| {
+    let origin = Regex::new(r#"[(,]\s*"(https?://(?:api\.)?(?:x|twitter)\.com/?)""#)
+        .expect("the production origin pattern");
+    let default_constant =
+        Regex::new(r"\bDEFAULT_(?:API_BASE|TOKEN)_URL\b").expect("the constant pattern");
+    let argument =
+        Regex::new(&format!(r#""({PRODUCTION_HOST}[^"]*)""#)).expect("the argument pattern");
+
+    let mut found = Vec::new();
+    let mut push = |offset: usize, what: String| {
+        if !in_comment(text, offset) {
+            found.push(Violation::new(source, offset, what));
+        }
+    };
+    for captures in named.captures_iter(text) {
+        push(
+            captures.get(0).expect("a match").start(),
+            format!(
+                "names X's production host `{}` as an endpoint; use `common::CLOSED` or a mock's URL",
+                &captures[1]
+            ),
+        );
+    }
+    for captures in origin.captures_iter(text) {
+        push(
+            captures.get(0).expect("a match").start(),
+            format!(
+                "passes X's production origin `{}` as an argument, where a helper may take it for an \
+                 endpoint; use `common::CLOSED` or a mock's URL",
+                &captures[1]
+            ),
+        );
+    }
+    for m in default_constant.find_iter(text) {
+        push(
+            m.start(),
+            format!(
+                "names the production default `{}`; a test names no X endpoint",
+                m.as_str()
+            ),
+        );
+    }
+    for (offset, call) in text
+        .match_indices(".arg(")
+        .chain(text.match_indices(".args("))
+    {
+        let open = offset + call.len();
+        let end = expression_end(text, open);
+        if let Some(captures) = argument.captures(&text[open..end]) {
+            push(
+                offset,
+                format!(
+                    "hands `xr` the absolute URL `{}`, which raw mode sends to whatever host it names",
+                    &captures[1]
+                ),
+            );
+        }
+    }
+    found
+}
+
+fn process_violations(source: &Scanned) -> Vec<Violation> {
+    if source.file.contains("/tests/isolated/") {
+        return Vec::new();
+    }
+    ["Config::new()", "EnvOverrides::from_env()"]
+        .into_iter()
+        .flat_map(|call| source.text.match_indices(call))
+        .filter(|(offset, _)| !in_comment(&source.text, *offset))
+        .map(|(offset, call)| {
             Violation::new(
                 source,
-                captures.get(0).expect("a match").start(),
+                offset,
                 format!(
-                    "names X's production host `{}` as an endpoint; use `common::CLOSED` or a mock's URL",
-                    &captures[1]
+                    "calls `{call}`, which reads the process environment and falls back to X's \
+                     production host; a test that proves the read goes in `tests/isolated/`"
                 ),
             )
         })
@@ -283,6 +422,7 @@ fn all_violations() -> Vec<Violation> {
             found.extend(entrypoint_violations(source));
             found.extend(spawn_violations(source));
             found.extend(production_url_violations(source));
+            found.extend(process_violations(source));
             found
         })
         .collect();
@@ -317,7 +457,17 @@ fn allowlist_entries_still_excuse_something() {
         "ALLOWLIST names tests that no longer exist:\n  {}",
         stale.join("\n  ")
     );
-    let stale_live = stale_allowlist_entries(LIVE);
+    let live_functions: Vec<Allowed> = LIVE
+        .iter()
+        .flat_map(|l| {
+            [l.test, l.site].map(|test| Allowed {
+                file: l.file,
+                test,
+                reason: l.reason,
+            })
+        })
+        .collect();
+    let stale_live = stale_allowlist_entries(&live_functions);
     assert!(
         stale_live.is_empty(),
         "LIVE names tests that no longer exist:\n  {}",
@@ -327,13 +477,14 @@ fn allowlist_entries_still_excuse_something() {
     let violations = all_violations();
     let unused: Vec<String> = ALLOWLIST
         .iter()
-        .chain(LIVE)
-        .filter(|a| {
+        .map(|a| (a.file, a.test, a.reason))
+        .chain(LIVE.iter().map(|l| (l.file, l.site, l.reason)))
+        .filter(|(file, test, _)| {
             !violations
                 .iter()
-                .any(|v| v.file == a.file && v.test == a.test)
+                .any(|v| v.file == *file && v.test == *test)
         })
-        .map(|a| format!("{}::{} ({})", a.file, a.test, a.reason))
+        .map(|(file, test, reason)| format!("{file}::{test} ({reason})"))
         .collect();
     assert!(
         unused.is_empty(),
@@ -344,7 +495,7 @@ fn allowlist_entries_still_excuse_something() {
 
 #[test]
 fn a_test_that_sends_to_x_on_purpose_is_ignored() {
-    let attributes_of = |entry: &Allowed| {
+    let attributes_of = |entry: &Live| {
         let path = common::workspace_root().join(entry.file);
         let source = std::fs::read_to_string(&path)
             .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
@@ -374,6 +525,96 @@ fn a_test_that_sends_to_x_on_purpose_is_ignored() {
         "tests on LIVE send to X and are not `#[ignore]`d:\n  {}\n\n\
          Mark each `#[ignore = \"reaches X; run by hand\"]`, or take it off LIVE and point it at a mock.",
         live.join("\n  ")
+    );
+}
+
+type Rule = fn(&Scanned) -> Vec<Violation>;
+
+fn flagged(rule: Rule, file: &str, text: &str) -> bool {
+    let source = Scanned {
+        file: file.to_string(),
+        text: format!("fn probe() {{\n{text}\n}}"),
+        first_line: 1,
+    };
+    !rule(&source).is_empty()
+}
+
+#[test]
+fn each_rule_flags_what_it_names_and_passes_what_it_does_not() {
+    const IN_ALL: &str = "crates/xdk/tests/all/probe.rs";
+    let bad_and_good: [(Rule, &str, &str); 12] = [
+        (
+            builder_violations,
+            "Client::builder().oauth2(live_oauth2()).base_url(u).build()",
+            "Client::builder().oauth2(live_oauth2()).base_url(u).token_url(t).build()",
+        ),
+        (
+            builder_violations,
+            "Client::builder().bearer(\"t\").build()",
+            "Client::builder().oauth2(OAuth2Credential { refresh_token: None, ..c }).base_url(u).build()",
+        ),
+        (
+            config_violations,
+            "let o = EnvOverrides { token_url: Some(t), ..Default::default() };",
+            "let o = EnvOverrides { token_url: Some(t), ..offline() };",
+        ),
+        (
+            config_violations,
+            "let c = Config::from_overrides(&Default::default());",
+            "let c = Config::from_overrides(&offline());",
+        ),
+        (
+            config_violations,
+            "let o: EnvOverrides = Default::default();",
+            "let o: EnvOverrides = offline();",
+        ),
+        (
+            config_violations,
+            "fn base() -> EnvOverrides { Default::default() }",
+            "fn base() -> EnvOverrides { offline() }",
+        ),
+        (
+            config_violations,
+            "let o = EnvOverrides { token_url: Some(t) };",
+            "let o = EnvOverrides { token_url: Some(t), ..offline() };",
+        ),
+        (
+            production_url_violations,
+            "let a = helper(\"https://api.x.com\");",
+            "let a = helper(CLOSED); let d = fixture(\"https://docs.x.com/\");",
+        ),
+        (
+            production_url_violations,
+            "let u = DEFAULT_API_BASE_URL;",
+            "let u = server.uri();",
+        ),
+        (
+            production_url_violations,
+            "xr().args([\"https://api.x.com/2/users/me\"]);",
+            "xr().args([\"whoami\"]);",
+        ),
+        (
+            spawn_violations,
+            "cmd.env_remove(\"API_BASE_URL\");",
+            "cmd.env(\"API_BASE_URL\", \"http://127.0.0.1:9\");",
+        ),
+        (
+            process_violations,
+            "let c = Config::new();",
+            "let c = Config::from_overrides(&offline());",
+        ),
+    ];
+    for (rule, bad, good) in bad_and_good {
+        assert!(flagged(rule, IN_ALL, bad), "a rule passed `{bad}`");
+        assert!(!flagged(rule, IN_ALL, good), "a rule flagged `{good}`");
+    }
+    assert!(
+        !flagged(
+            process_violations,
+            "crates/xdk/tests/isolated/probe.rs",
+            "let c = Config::new();"
+        ),
+        "the isolated binary proves the process read"
     );
 }
 
