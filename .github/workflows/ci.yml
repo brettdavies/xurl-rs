@@ -188,12 +188,13 @@ jobs:
           cargo build --locked --bin xr
           cargo build --release --locked --bin xr
 
-  # actionlint + markdownlint from the org reusable. The markdownlint glob set
-  # matches scripts/hooks/pre-push step 10 verbatim, so the hook and this job
-  # cannot reach different verdicts. A crate's CHANGELOG.md is generated and
-  # wraps where the generator wraps; the root one is hand-written prose routing
-  # to them, so it is linted. .claude/ is a gitignored symlink to the global
-  # template store, absent from this checkout and linted at its source.
+  # actionlint + markdownlint from the org reusable. The markdownlint job lints
+  # the same files as the markdownlint step of scripts/hooks/pre-push, so the
+  # hook and this job cannot reach different verdicts. A crate's CHANGELOG.md
+  # is generated and wraps where the generator wraps; the root one is
+  # hand-written prose routing to them, so it is linted. .claude/ is a
+  # gitignored symlink to the global template store, absent from this checkout
+  # and linted at its source.
   lint:
     if: github.event_name == 'pull_request'
     uses: brettdavies/.github/.github/workflows/lint-basics.yml@main
@@ -248,7 +249,10 @@ jobs:
   # fence fails here instead of surfacing after publish. Two builds: the
   # workspace with default features is what `cargo doc` gives a consumer,
   # and xdk-rs with every feature is what docs.rs documents, the only
-  # build that reaches the `testing` module.
+  # build that reaches the `testing` module. A third step repeats both feature
+  # sets over private items, whose doc links rustdoc resolves only under
+  # `--document-private-items`. The two public builds stay: they are what a
+  # consumer's `cargo doc` and docs.rs render.
   docs:
     name: Doc build
     needs: scope
@@ -277,6 +281,12 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc -p xdk-rs --no-deps --all-features --locked
+      - name: cargo doc over private items
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: |
+          cargo doc --workspace --no-deps --document-private-items --locked
+          cargo doc -p xdk-rs --no-deps --all-features --document-private-items --locked
 
   # A textual diff of the library sources cannot answer whether the public API
   # broke: it misses pub fields, consts, type aliases, and traits. This reads
