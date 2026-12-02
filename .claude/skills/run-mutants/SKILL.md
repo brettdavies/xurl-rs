@@ -20,12 +20,22 @@ Every run keeps these limits:
   on any other and names the install command.
 - One run at a time, on a machine where no `cargo`, `rustc`, or `cargo-nextest` runs. `preflight.sh` and `launch.sh`
   check that, and the run holds `~/dev/xurl-rs/.context/perf-measure.lock` (KTD16 step 2).
-- Nothing touches `~/.xurl`. `launch.sh` compares its listing every 10 seconds and stops the run on any change. Before
-  an area's first batch, read which tests write through a path a mutated function returns, and add a safety entry
-  (KTD22) to `.cargo/mutants.toml` for each mutant whose tests would open the real token store. Run no development `xr`
-  unless `XURL_TOKEN_STORE` names a scratch path, and send nothing to X.
+- Nothing touches `~/.xurl`. § 1 keeps out each mutant whose tests would open the real token store, and `launch.sh`
+  compares the directory's listing every 10 seconds and stops the run on any change. Run no development `xr` unless
+  `XURL_TOKEN_STORE` names a scratch path, and send nothing to X.
 
-## 1. Size the batch (KTD16 steps 6 and 9)
+## 1. Before an area's first batch, and sizing each batch (KTD22; KTD16 steps 6 and 9)
+
+```bash
+bash $M/default-scan.sh -- -f '<glob>'...
+```
+
+It names each of the area's mutants that replaces a body with `Default::default()` of a type whose `default()` opens the
+real store: `TokenStore`, whose `default()` is `TokenStore::new()`, which opens `~/.xurl`. Add another such type with
+`--type`. Exit 1 names an `open` one. Give it a safety entry in `.cargo/mutants.toml`, under a comment that names it one
+(KTD22), before the batch runs, unless reading shows it never reaches the store: `TokenStore::from_home`'s `default()`
+calls the mutated function again and recurses. Then read which tests write through a path a mutated function returns,
+and give a safety entry to each other mutant whose tests would open the real store.
 
 A batch's estimate is its mutant count times the per-mutant wall time in § "Pilot measurements" (34.1 s at `-j2`), and
 stays at most 6 hours; the CLI area splits into `--shard k/n` batches on one commit (KTD23). Its bound is 1.5 times the
