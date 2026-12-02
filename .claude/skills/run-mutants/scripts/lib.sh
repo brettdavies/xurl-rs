@@ -3,7 +3,8 @@
 # shellcheck disable=SC2034
 # Values here are plan M's (KTD16).
 
-MUTANTS_ROOT=$HOME/.cache/xurl-rs-mutants
+# The skill's bats suite sets RUN_MUTANTS_ROOT to a scratch directory.
+MUTANTS_ROOT=${RUN_MUTANTS_ROOT:-$HOME/.cache/xurl-rs-mutants}
 MUTANTS_LOCK=$HOME/dev/xurl-rs/.context/perf-measure.lock
 MUTANTS_VERSION='cargo-mutants 27.1.0'
 DEFAULT_FILLERS=(crates/xurl-cli/src/cli/commands/examples.rs crates/xdk-consumer-check/src/main.rs)
