@@ -32,13 +32,13 @@ The `git config` line activates both hooks. `pre-commit` is fast and runs a chec
 `scripts/hooks/_lib.sh`, which owns how each tool runs while each hook owns which files it runs on.
 
 `pre-push` mirrors CI over the repo: `cargo fmt`, `cargo clippy` with warnings denied, `cargo nextest run --workspace`
-and `cargo test --doc --workspace`, the MSRV check, the doc build, the examples build, the credential-free example run
-against the `testing` mock, the TLS feature cells (`native-tls` alone compiles; no backend fails on the guard), the
-docs.rs feature set (`xdk-rs` documented with every feature), `cargo deny check`, `shellcheck`, a Windows compatibility
-scan, `markdownlint-cli2`, and `actionlint`. The feature powerset (`cargo hack`) runs only when the tool is installed
-and says so otherwise. nextest is the exception: without it, or with one older than `.config/nextest.toml` requires,
-`pre-push` stops at once with `pre-push/missing-tool` and the `scripts/dev-setup.sh` command, and when nextest cannot
-parse `.config/nextest.toml`, with `pre-push/nextest-config`.
+and `cargo test --doc --workspace`, the MSRV check, the doc build and the same build over private items, the examples
+build, the credential-free example run against the `testing` mock, the TLS feature cells (`native-tls` alone compiles;
+no backend fails on the guard), the docs.rs feature set (`xdk-rs` documented with every feature), `cargo deny check`,
+`shellcheck`, a Windows compatibility scan, `markdownlint-cli2`, and `actionlint`. The feature powerset (`cargo hack`)
+runs only when the tool is installed and says so otherwise. nextest is the exception: without it, or with one older than
+`.config/nextest.toml` requires, `pre-push` stops at once with `pre-push/missing-tool` and the `scripts/dev-setup.sh`
+command, and when nextest cannot parse `.config/nextest.toml`, with `pre-push/nextest-config`.
 
 `pre-push` scopes each step to what the push actually changes, so a docs-only push skips the Rust battery entirely and
 finishes in seconds. A document counts as docs only when it is markdown outside `crates/`, not a README, and named by
