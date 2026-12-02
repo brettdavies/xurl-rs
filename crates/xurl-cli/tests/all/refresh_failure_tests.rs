@@ -8,7 +8,6 @@
 
 use crate::common;
 
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -19,6 +18,7 @@ use xdk::config::EnvOverrides;
 use xdk::store::TokenStore;
 
 use common::CLOSED;
+use common::stub::Stub;
 use common::token_endpoint::{
     Echo, NoRefusal, Redirecting, TOKEN_ENDPOINT_DOCS, big_page, no_refusal_answers,
 };
@@ -857,27 +857,10 @@ async fn a_refused_refresh_with_no_login_named_signs_in_the_login_it_ran_for() {
 /// that signs in again.
 #[tokio::test]
 async fn a_refresh_whose_success_breaks_off_is_a_network_error() {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback port");
-    let port = listener.local_addr().expect("its address").port();
-    let stub = std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().expect("the refresh connects");
-        let mut request = Vec::new();
-        let mut buf = [0u8; 4096];
-        while !request.windows(4).any(|w| w == b"\r\n\r\n") {
-            let n = stream.read(&mut buf).expect("read the request");
-            if n == 0 {
-                break;
-            }
-            request.extend_from_slice(&buf[..n]);
-        }
-        stream
-            .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\n{\"access")
-            .expect("answer in part");
-    });
+    let stub = Stub::answering(&b"HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\n{\"access"[..]);
 
-    let (code, envelope) =
-        whoami_refreshing_at(&format!("http://127.0.0.1:{port}/2/oauth2/token")).await;
-    stub.join().expect("the stub ends");
+    let (code, envelope) = whoami_refreshing_at(&format!("{}/2/oauth2/token", stub.base())).await;
+    stub.finish();
 
     assert_reason(
         code,
@@ -919,26 +902,13 @@ async fn a_refresh_whose_error_answer_breaks_off_is_a_network_error_that_names_t
         "403 Forbidden",
         "408 Request Timeout",
     ] {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback port");
-        let port = listener.local_addr().expect("its address").port();
-        let answer = format!("HTTP/1.1 {status_line}\r\ncontent-length: 100\r\n\r\npartial");
-        let stub = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().expect("the refresh connects");
-            let mut request = Vec::new();
-            let mut buf = [0u8; 4096];
-            while !request.windows(4).any(|w| w == b"\r\n\r\n") {
-                let n = stream.read(&mut buf).expect("read the request");
-                if n == 0 {
-                    break;
-                }
-                request.extend_from_slice(&buf[..n]);
-            }
-            stream.write_all(answer.as_bytes()).expect("answer in part");
-        });
+        let stub = Stub::answering(format!(
+            "HTTP/1.1 {status_line}\r\ncontent-length: 100\r\n\r\npartial"
+        ));
 
         let (code, envelope) =
-            whoami_refreshing_at(&format!("http://127.0.0.1:{port}/2/oauth2/token")).await;
-        stub.join().expect("the stub ends");
+            whoami_refreshing_at(&format!("{}/2/oauth2/token", stub.base())).await;
+        stub.finish();
 
         assert_reason(
             code,

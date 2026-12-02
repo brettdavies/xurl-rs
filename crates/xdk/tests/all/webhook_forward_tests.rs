@@ -19,7 +19,13 @@ use xdk::webhooks::{
     SignedSample, SigningSecrets, UrlTarget,
 };
 
+use crate::common::bounded::{within, within_for};
+
 const CLIENT_SECRET: &str = "client-secret";
+
+/// The bound on a budget that runs on a paused clock, in that clock's time. It
+/// is past the longest run the tests below expect, 127 seconds.
+const VIRTUAL_BOUND: Duration = Duration::from_secs(600);
 
 fn secrets() -> SigningSecrets {
     SigningSecrets {
@@ -43,8 +49,12 @@ async fn signed_event() -> Event {
     }
     // The receiver answers a delivery once its caller takes the event.
     let sent = tokio::spawn(async move { post.send().await.expect("the receiver answers") });
-    let event = receiver.next_event().await.expect("the event");
-    sent.await.expect("the delivery task");
+    let event = within("the receiver's event", receiver.next_event())
+        .await
+        .expect("the event");
+    within("the delivery's answer", sent)
+        .await
+        .expect("the delivery task");
     event
 }
 
@@ -245,7 +255,7 @@ async fn a_target_that_never_answers_is_cut_at_the_timeout_on_every_attempt() {
     let timeout = Duration::from_millis(200);
 
     let started = Instant::now();
-    let outcome = target.forward(&event, &quick(timeout)).await;
+    let outcome = within("the forward", target.forward(&event, &quick(timeout))).await;
 
     assert_eq!(outcome.result, Err(ForwardFailure::TimedOut(timeout)));
     assert_eq!(outcome.attempts, 4);
@@ -269,7 +279,11 @@ async fn a_closed_port_is_retried_and_its_cause_never_names_the_url() {
     let event = signed_event().await;
     let target = UrlTarget::new(&url, &[] as &[&str]).expect("a valid target");
 
-    let outcome = target.forward(&event, &quick(Duration::from_secs(5))).await;
+    let outcome = within(
+        "the forward",
+        target.forward(&event, &quick(Duration::from_secs(5))),
+    )
+    .await;
 
     assert_eq!(outcome.attempts, 4);
     let Err(ForwardFailure::Connection(cause)) = &outcome.result else {
@@ -473,9 +487,12 @@ async fn an_answer_past_the_cap_gives_its_connection_up() {
 async fn the_default_budget_tries_four_times_waiting_one_two_then_four_seconds() {
     let budget = RetryBudget::new(Duration::from_secs(30));
 
-    let outcome = budget
-        .run(|| async { Attempt::<(), _>::Retryable(ForwardFailure::Status(503)) })
-        .await;
+    let outcome = within_for(
+        "the budget",
+        VIRTUAL_BOUND,
+        budget.run(|| async { Attempt::<(), _>::Retryable(ForwardFailure::Status(503)) }),
+    )
+    .await;
 
     assert_eq!(outcome.attempts, 4);
     assert_eq!(outcome.result, Err(ForwardFailure::Status(503)));
@@ -487,9 +504,12 @@ async fn the_default_budget_tries_four_times_waiting_one_two_then_four_seconds()
 async fn an_attempt_that_never_finishes_is_cut_at_the_attempt_timeout() {
     let timeout = Duration::from_secs(30);
 
-    let outcome = RetryBudget::new(timeout)
-        .run(std::future::pending::<Attempt<(), ForwardFailure>>)
-        .await;
+    let outcome = within_for(
+        "the budget",
+        VIRTUAL_BOUND,
+        RetryBudget::new(timeout).run(std::future::pending::<Attempt<(), ForwardFailure>>),
+    )
+    .await;
 
     assert_eq!(outcome.attempts, 4);
     assert_eq!(outcome.result, Err(ForwardFailure::TimedOut(timeout)));

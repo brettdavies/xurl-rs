@@ -3,6 +3,8 @@
 #![allow(dead_code)]
 
 pub mod auth_stores;
+#[path = "../support/bounded.rs"]
+pub mod bounded;
 pub mod oauth1;
 #[path = "../support/offline.rs"]
 pub mod offline;
