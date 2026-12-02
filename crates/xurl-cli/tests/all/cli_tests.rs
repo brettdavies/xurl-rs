@@ -33,14 +33,9 @@ async fn run_isolated(args: &[&str]) -> (i32, String, String) {
     let store = tmp.path().join(".xurl");
     let mut stdout: Vec<u8> = Vec::new();
     let mut stderr: Vec<u8> = Vec::new();
-    let code = cli::runner::run_with_overrides(
-        args,
-        &mut stdout,
-        &mut stderr,
-        &store,
-        &xdk::config::EnvOverrides::default(),
-    )
-    .await;
+    let code =
+        cli::runner::run_with_overrides(args, &mut stdout, &mut stderr, &store, &common::offline())
+            .await;
     (
         code,
         String::from_utf8_lossy(&stdout).into_owned(),
@@ -71,7 +66,7 @@ async fn run_at_with(
 fn api_env(base_url: &str) -> xdk::config::EnvOverrides {
     xdk::config::EnvOverrides {
         api_base_url: Some(base_url.to_string()),
-        ..xdk::config::EnvOverrides::default()
+        ..common::offline()
     }
 }
 
@@ -88,7 +83,7 @@ async fn run_at(store_path: &Path, args: &[&str]) -> (i32, String, String) {
         &mut stdout,
         &mut stderr,
         store_path,
-        &xdk::config::EnvOverrides::default(),
+        &common::offline(),
     )
     .await;
     (
@@ -1278,7 +1273,7 @@ async fn test_auth_status_json_env_override_surfaces_stored_field() {
 
     let overrides = xdk::config::EnvOverrides {
         redirect_uri: Some("https://override.example.com/cb".into()),
-        ..xdk::config::EnvOverrides::default()
+        ..common::offline()
     };
     let (code2, stdout2, _) = run_at_with(
         &store,
@@ -1953,7 +1948,7 @@ async fn run_with_home(args: &[&str], home: Option<&str>) -> (i32, String, Strin
         &store,
         &xdk::config::EnvOverrides {
             home: home.map(str::to_string),
-            ..xdk::config::EnvOverrides::default()
+            ..common::offline()
         },
         args,
     )
@@ -4052,7 +4047,7 @@ async fn test_injected_redirect_uri_takes_env_precedence_without_touching_proces
 
     let overrides = xdk::config::EnvOverrides {
         redirect_uri: Some("https://injected.example.com/cb".into()),
-        ..xdk::config::EnvOverrides::default()
+        ..common::offline()
     };
     let (code2, stdout2, stderr2) = run_at_with(
         &store,
@@ -4102,7 +4097,7 @@ async fn test_absent_redirect_uri_override_lets_stored_value_win() {
 
     let (code2, stdout2, _) = run_at_with(
         &store,
-        &xdk::config::EnvOverrides::default(),
+        &common::offline(),
         &["xr", "auth", "apps", "redirect-uri", "get", "myapp"],
     )
     .await;
@@ -4178,7 +4173,7 @@ async fn test_status_json_reports_env_bearer_on_active_app() {
 
     let env = xdk::config::EnvOverrides {
         bearer_token: Some("env-bearer-value".to_string()),
-        ..xdk::config::EnvOverrides::default()
+        ..common::offline()
     };
     let (code, stdout, stderr) =
         run_at_with(&store, &env, &["xr", "--output", "json", "auth", "status"]).await;
@@ -4217,7 +4212,7 @@ async fn test_status_text_reports_env_bearer_on_active_app() {
 
     let env = xdk::config::EnvOverrides {
         bearer_token: Some("env-bearer-value".to_string()),
-        ..xdk::config::EnvOverrides::default()
+        ..common::offline()
     };
     let (code, stdout, stderr) = run_at_with(&store, &env, &["xr", "auth", "status"]).await;
     assert_eq!(code, 0, "auth status failed; stderr: {stderr}");
@@ -4294,7 +4289,7 @@ async fn test_status_text_reports_env_bearer_on_fresh_store() {
 
     let env = xdk::config::EnvOverrides {
         bearer_token: Some("env-bearer-value".to_string()),
-        ..xdk::config::EnvOverrides::default()
+        ..common::offline()
     };
     let (code, stdout, stderr) = run_at_with(&store, &env, &["xr", "auth", "status"]).await;
     assert_eq!(code, 0, "auth status failed; stderr: {stderr}");
@@ -4328,7 +4323,7 @@ async fn test_env_bearer_keeps_wrong_app_hint_on_user_context_endpoint() {
 
     let env = xdk::config::EnvOverrides {
         bearer_token: Some("env-bearer-value".to_string()),
-        ..xdk::config::EnvOverrides::default()
+        ..common::offline()
     };
     let (code, _stdout, stderr) =
         run_at_with(&store, &env, &["xr", "--output", "json", "like", "12345"]).await;
@@ -4362,7 +4357,7 @@ async fn test_apps_list_json_reports_env_bearer_source() {
 
     let env = xdk::config::EnvOverrides {
         bearer_token: Some("env-bearer-value".to_string()),
-        ..xdk::config::EnvOverrides::default()
+        ..common::offline()
     };
     let (code, stdout, stderr) = run_at_with(
         &store,
@@ -4394,7 +4389,7 @@ async fn test_status_json_env_bearer_wins_over_stored_bearer() {
 
     let env = xdk::config::EnvOverrides {
         bearer_token: Some("env-bearer-value".to_string()),
-        ..xdk::config::EnvOverrides::default()
+        ..common::offline()
     };
     let (code, stdout, stderr) =
         run_at_with(&store, &env, &["xr", "--output", "json", "auth", "status"]).await;
@@ -4425,7 +4420,7 @@ async fn test_status_json_env_bearer_follows_app_flag() {
 
     let env = xdk::config::EnvOverrides {
         bearer_token: Some("env-bearer-value".to_string()),
-        ..xdk::config::EnvOverrides::default()
+        ..common::offline()
     };
     let (code, stdout, stderr) = run_at_with(
         &store,
@@ -4580,7 +4575,7 @@ async fn test_status_on_empty_store_reports_the_env_bearer() {
     let store = tmp.path().join(".xurl");
     let env = xdk::config::EnvOverrides {
         bearer_token: Some("env-bearer-value".to_string()),
-        ..xdk::config::EnvOverrides::default()
+        ..common::offline()
     };
 
     let (code, stdout, stderr) = run_at_with(&store, &env, &["xr", "auth", "status"]).await;
@@ -4797,7 +4792,7 @@ async fn test_env_client_id_signs_in_on_an_empty_store() {
     let env = xdk::config::EnvOverrides {
         client_id: Some("ENV-CLIENT-ID".to_string()),
         client_secret: Some("ENV-CLIENT-SECRET".to_string()),
-        ..xdk::config::EnvOverrides::default()
+        ..common::offline()
     };
 
     let (code, stdout, stderr) = run_at_with(
@@ -4834,7 +4829,7 @@ async fn test_apps_add_with_env_credentials_writes_no_env_secret() {
     let env = xdk::config::EnvOverrides {
         client_id: Some("ENV-CLIENT-ID".to_string()),
         client_secret: Some("ENV-CLIENT-SECRET".to_string()),
-        ..xdk::config::EnvOverrides::default()
+        ..common::offline()
     };
 
     let (code, _stdout, stderr) = run_at_with(
@@ -4967,7 +4962,7 @@ async fn test_apps_list_on_empty_store_matches_status() {
 
     let env = xdk::config::EnvOverrides {
         bearer_token: Some("env-bearer-value".to_string()),
-        ..xdk::config::EnvOverrides::default()
+        ..common::offline()
     };
     let (code, stdout, _) = run_at_with(&store, &env, &["xr", "auth", "apps", "list"]).await;
     assert_eq!(code, 0);
@@ -5559,7 +5554,7 @@ async fn test_hint_env_client_id_names_sign_in() {
     let env = xdk::config::EnvOverrides {
         client_id: Some("ENV-CLIENT-ID".to_string()),
         client_secret: Some("ENV-CLIENT-SECRET".to_string()),
-        ..xdk::config::EnvOverrides::default()
+        ..common::offline()
     };
 
     let (code, _stdout, stderr) = run_at_with(&store, &env, &["xr", "whoami"]).await;

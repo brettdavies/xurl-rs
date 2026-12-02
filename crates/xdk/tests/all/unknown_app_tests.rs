@@ -45,7 +45,7 @@ fn overrides(server: &MockServer, env_bearer: Option<&str>) -> EnvOverrides {
         token_url: Some(format!("{}/token", server.uri())),
         info_url: Some(format!("{}/me", server.uri())),
         bearer_token: env_bearer.map(str::to_string),
-        ..EnvOverrides::default()
+        ..crate::common::offline()
     }
 }
 
@@ -212,7 +212,7 @@ async fn a_write_naming_an_app_the_store_does_not_hold_changes_nothing() {
 }
 
 fn auth_under(path: &Path, app: &str) -> Auth {
-    let overrides = EnvOverrides::default();
+    let overrides = crate::common::offline();
     let cfg = Config::from_overrides(&overrides);
     let mut auth = Auth::new_with_store_path_and_overrides(&cfg, path, &overrides);
     auth.with_app_name(app);

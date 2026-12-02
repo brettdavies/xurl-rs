@@ -65,7 +65,7 @@ fn warned(base_url: &str) -> EnvOverrides {
     EnvOverrides {
         redirect_uri: Some(NOT_A_URL.to_string()),
         api_base_url: Some(base_url.to_string()),
-        ..EnvOverrides::default()
+        ..common::offline()
     }
 }
 
@@ -398,7 +398,7 @@ async fn the_error_document_passes_the_envelope_validator() {
 
     let (code, stdout, refusal) = in_process(
         &store,
-        &EnvOverrides::default(),
+        &common::offline(),
         &[
             "--output",
             "json",

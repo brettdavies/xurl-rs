@@ -15,7 +15,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use xdk::auth::Auth;
 use xdk::auth::pending;
-use xdk::config::{Config, EnvOverrides};
+use xdk::config::Config;
 use xdk::store::{App, TokenStore};
 
 // ── Test helpers ───────────────────────────────────────────────────────
@@ -45,7 +45,7 @@ impl TestServer {
 /// resolves the real `~/.xurl`.
 fn auth_for(cfg: &Config, token_store: TokenStore) -> Auth {
     let store_path = token_store.file_path.clone();
-    Auth::new_with_store_path_and_overrides(cfg, &store_path, &EnvOverrides::default())
+    Auth::new_with_store_path_and_overrides(cfg, &store_path, &common::offline())
         .with_token_store(token_store)
 }
 
@@ -55,15 +55,14 @@ fn http() -> reqwest::Client {
 
 fn create_test_config(base_url: &str) -> Config {
     // `Config` has `pub(crate)` resolver fields that external callers cannot
-    // name in a struct literal; start from `Config::from_overrides` with no
-    // overrides, which reads no environment, and assign the public fields
+    // name in a struct literal; start from `Config::from_overrides(&offline())`, which reads
+    // no environment and names only closed endpoints, and assign the public fields
     // explicitly. The resolver fields are overwritten when the `Auth` is
     // built downstream.
-    let mut cfg = Config::from_overrides(&EnvOverrides::default());
+    let mut cfg = Config::from_overrides(&common::offline());
     cfg.client_id = "test-client-id".to_string();
     cfg.client_secret = "test-client-secret".to_string();
     cfg.redirect_uri = "http://localhost:8080/callback".to_string();
-    cfg.auth_url = "https://x.com/i/oauth2/authorize".to_string();
     cfg.token_url = format!("{base_url}/2/oauth2/token");
     cfg.api_base_url = base_url.to_string();
     cfg.info_url = format!("{base_url}/2/users/me");
@@ -387,11 +386,10 @@ async fn step2_client_id_mismatch_returns_error() {
     let state = pending::load(&pending_path).unwrap();
 
     // Create auth with a DIFFERENT client_id
-    let mut cfg2 = Config::from_overrides(&EnvOverrides::default());
+    let mut cfg2 = Config::from_overrides(&common::offline());
     cfg2.client_id = "different-client-id".to_string();
     cfg2.client_secret = "test-client-secret".to_string();
     cfg2.redirect_uri = "http://localhost:8080/callback".to_string();
-    cfg2.auth_url = "https://x.com/i/oauth2/authorize".to_string();
     cfg2.token_url = format!("{}/2/oauth2/token", ts.uri());
     cfg2.api_base_url = ts.uri().to_string();
     cfg2.info_url = format!("{}/2/users/me", ts.uri());
@@ -574,7 +572,7 @@ async fn step2_does_not_spend_the_code_when_the_store_cannot_keep_its_tokens() {
     let dry_run = Auth::new_with_store_path_and_overrides(
         &create_test_config(ts.uri()),
         &store_path,
-        &EnvOverrides::default(),
+        &common::offline(),
     );
     let checked = dry_run.check_remote_oauth2_step2(Some(&redirect_url), &pending_path);
     assert!(

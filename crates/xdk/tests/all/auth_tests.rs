@@ -13,7 +13,7 @@ use xdk::api::auth_matrix::{AuthScheme, SHORTCUT_TEMPLATES, supported_auth};
 use xdk::auth::oauth1::{encode, generate_nonce, generate_timestamp};
 use xdk::auth::oauth2::{generate_code_verifier_and_challenge, get_oauth2_scopes};
 use xdk::auth::{Auth, resolve_bearer_token};
-use xdk::config::{Config, EnvOverrides};
+use xdk::config::Config;
 use xdk::store::{App, TokenStore};
 
 use crate::common::auth_stores::{
@@ -28,17 +28,13 @@ fn http() -> reqwest::Client {
 
 fn test_config() -> Config {
     // `Config` has `pub(crate)` resolver fields that external test code cannot
-    // name in a struct literal; start from `Config::from_overrides` with no
-    // overrides, which reads no environment, and assign the public fields.
+    // name in a struct literal; start from `Config::from_overrides(&offline())`, which reads
+    // no environment and names only closed endpoints, and assign the public fields.
     // The resolver fields are overwritten when the `Auth` is built anyway.
-    let mut cfg = Config::from_overrides(&EnvOverrides::default());
+    let mut cfg = Config::from_overrides(&crate::common::offline());
     cfg.client_id = "test-client-id".to_string();
     cfg.client_secret = "test-client-secret".to_string();
     cfg.redirect_uri = "http://localhost:8080/callback".to_string();
-    cfg.auth_url = "https://x.com/i/oauth2/authorize".to_string();
-    cfg.token_url = "https://api.x.com/2/oauth2/token".to_string();
-    cfg.api_base_url = "https://api.x.com".to_string();
-    cfg.info_url = "https://api.x.com/2/users/me".to_string();
     cfg.app_name = String::new();
     cfg
 }
@@ -48,7 +44,7 @@ fn test_config() -> Config {
 /// shell or a test beside this one exports never reaches it.
 fn auth_for(cfg: &Config, token_store: TokenStore) -> Auth {
     let store_path = token_store.file_path.clone();
-    Auth::new_with_store_path_and_overrides(cfg, &store_path, &EnvOverrides::default())
+    Auth::new_with_store_path_and_overrides(cfg, &store_path, &crate::common::offline())
         .with_token_store(token_store)
 }
 
@@ -73,7 +69,7 @@ fn test_with_token_store() {
     let auth = Auth::new_with_store_path_and_overrides(
         &cfg,
         &tmp.path().join(".xurl"),
-        &EnvOverrides::default(),
+        &crate::common::offline(),
     );
 
     let (token_store, _tmp) = create_temp_token_store();
@@ -430,11 +426,8 @@ fn test_new_with_store_path_honors_explicit_path() {
     let store_path = tmp.path().join(".xurl");
 
     let cfg = test_config();
-    let mut auth = Auth::new_with_store_path_and_overrides(
-        &cfg,
-        &store_path,
-        &xdk::config::EnvOverrides::default(),
-    );
+    let mut auth =
+        Auth::new_with_store_path_and_overrides(&cfg, &store_path, &crate::common::offline());
 
     auth.token_store
         .save_bearer_token("explicit-path-bearer")
@@ -451,7 +444,7 @@ fn test_new_with_store_path_honors_explicit_path() {
     assert_eq!(header, "Bearer explicit-path-bearer");
 
     let reopened =
-        Auth::new_with_store_path_and_overrides(&cfg, &store_path, &EnvOverrides::default());
+        Auth::new_with_store_path_and_overrides(&cfg, &store_path, &crate::common::offline());
     let reopened_header = reopened
         .get_bearer_token_header()
         .expect("Failed to read bearer token from reopened store");
@@ -480,11 +473,8 @@ fn test_redirect_uri_stored_wins_when_env_unset() {
     write_store_with_redirect_uri(&store_path, "default", "http://localhost:9090/cb");
 
     let cfg = empty_config();
-    let auth = Auth::new_with_store_path_and_overrides(
-        &cfg,
-        &store_path,
-        &xdk::config::EnvOverrides::default(),
-    );
+    let auth =
+        Auth::new_with_store_path_and_overrides(&cfg, &store_path, &crate::common::offline());
 
     assert_eq!(auth.redirect_uri(), "http://localhost:9090/cb");
 }
@@ -498,11 +488,8 @@ fn test_redirect_uri_falls_back_to_default_when_no_env_and_no_stored() {
     std::fs::write(&store_path, yaml).expect("write store");
 
     let cfg = empty_config();
-    let auth = Auth::new_with_store_path_and_overrides(
-        &cfg,
-        &store_path,
-        &xdk::config::EnvOverrides::default(),
-    );
+    let auth =
+        Auth::new_with_store_path_and_overrides(&cfg, &store_path, &crate::common::offline());
 
     assert_eq!(auth.redirect_uri(), "http://localhost:8080/callback");
 }
@@ -520,11 +507,8 @@ fn test_with_app_name_re_resolves_per_app_stored_uri() {
     );
 
     let cfg = empty_config();
-    let mut auth = Auth::new_with_store_path_and_overrides(
-        &cfg,
-        &store_path,
-        &xdk::config::EnvOverrides::default(),
-    );
+    let mut auth =
+        Auth::new_with_store_path_and_overrides(&cfg, &store_path, &crate::common::offline());
 
     // Default app is "alpha" — resolver picks alpha's stored URI.
     assert_eq!(auth.redirect_uri(), "http://localhost:7001/cb");
@@ -553,7 +537,7 @@ fn test_with_app_name_env_override_survives_app_switch() {
     let cfg = empty_config();
     let overrides = xdk::config::EnvOverrides {
         redirect_uri: Some("https://envvar.example.com/cb".into()),
-        ..xdk::config::EnvOverrides::default()
+        ..crate::common::offline()
     };
     let mut auth = Auth::new_with_store_path_and_overrides(&cfg, &store_path, &overrides);
 
@@ -1213,7 +1197,6 @@ mod refresh_across_processes {
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
     use xdk::auth::Auth;
-    use xdk::config::EnvOverrides;
     use xdk::store::TokenStore;
 
     use super::{http, test_config};
@@ -1248,7 +1231,7 @@ mod refresh_across_processes {
     fn auth_on(server: &MockServer, store_path: &Path) -> Auth {
         let mut cfg = test_config();
         cfg.token_url = format!("{}{TOKEN_PATH}", server.uri());
-        Auth::new_with_store_path_and_overrides(&cfg, store_path, &EnvOverrides::default())
+        Auth::new_with_store_path_and_overrides(&cfg, store_path, &crate::common::offline())
     }
 
     /// The token endpoint answering with a new pair after `delay`, long

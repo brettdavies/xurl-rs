@@ -43,7 +43,7 @@ fn test_from_overrides_empty_yields_builtin_defaults() {
 fn test_from_overrides_info_url_derives_from_supplied_api_base() {
     let cfg = Config::from_overrides(&EnvOverrides {
         api_base_url: Some("http://127.0.0.1:9999".into()),
-        ..EnvOverrides::default()
+        ..crate::common::offline()
     });
 
     assert_eq!(cfg.api_base_url, "http://127.0.0.1:9999");
@@ -58,7 +58,7 @@ fn test_from_overrides_explicit_info_url_wins_over_derivation() {
     let cfg = Config::from_overrides(&EnvOverrides {
         api_base_url: Some("http://127.0.0.1:9999".into()),
         info_url: Some("http://elsewhere.test/me".into()),
-        ..EnvOverrides::default()
+        ..crate::common::offline()
     });
 
     assert_eq!(cfg.info_url, "http://elsewhere.test/me");

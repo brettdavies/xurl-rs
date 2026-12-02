@@ -89,7 +89,7 @@ fn client(store: &Path, server: &MockServer) -> Client {
         auth_url: Some(format!("{}/authorize", server.uri())),
         token_url: Some(format!("{}/token", server.uri())),
         info_url: Some(format!("{}/me", server.uri())),
-        ..EnvOverrides::default()
+        ..crate::common::offline()
     };
     let cfg = Config::from_overrides(&overrides);
     let mut auth = Auth::new_with_store_path_and_overrides(&cfg, store, &overrides);
@@ -1386,7 +1386,7 @@ async fn refreshed_through_the_default_app(change: fn(&Path)) -> String {
         api_base_url: Some(server.uri()),
         token_url: Some(format!("{}/token", server.uri())),
         info_url: Some(format!("{}/me", server.uri())),
-        ..EnvOverrides::default()
+        ..crate::common::offline()
     };
     let cfg = Config::from_overrides(&overrides);
     let auth = Auth::new_with_store_path_and_overrides(&cfg, &store, &overrides);
@@ -1457,7 +1457,7 @@ async fn a_refresh_names_its_login_in_the_app_it_read_when_the_default_app_chang
         api_base_url: Some(server.uri()),
         token_url: Some(format!("{}/token", server.uri())),
         info_url: Some(format!("{}/me", server.uri())),
-        ..EnvOverrides::default()
+        ..crate::common::offline()
     };
     let cfg = Config::from_overrides(&overrides);
     let auth = Auth::new_with_store_path_and_overrides(&cfg, &store, &overrides);

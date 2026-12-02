@@ -297,7 +297,7 @@ pub async fn run_xr(origin: &str, seed: &Seed, name: &str, args: &[String], dry_
         auth_url: Some(format!("{origin}/authorize")),
         token_url: Some(format!("{origin}/token")),
         info_url: Some(format!("{origin}/me")),
-        ..EnvOverrides::default()
+        ..super::offline()
     };
     let skill_env = SkillEnv {
         home: None,

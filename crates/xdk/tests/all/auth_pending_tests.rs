@@ -9,7 +9,7 @@ use tempfile::TempDir;
 
 use xdk::auth::Auth;
 use xdk::auth::pending::{self, PendingOAuth2State};
-use xdk::config::{Config, EnvOverrides};
+use xdk::config::Config;
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 
@@ -293,13 +293,13 @@ fn peek_reads_a_fresh_state_as_load_does() {
 }
 
 fn auth_for_the_sample_client(tmp: &TempDir) -> Auth {
-    let mut cfg = Config::from_overrides(&EnvOverrides::default());
+    let mut cfg = Config::from_overrides(&crate::common::offline());
     cfg.client_id = "client_id_001".into();
     cfg.client_secret = "client_secret_001".into();
     Auth::new_with_store_path_and_overrides(
         &cfg,
         &tmp.path().join(".xurl"),
-        &EnvOverrides::default(),
+        &crate::common::offline(),
     )
 }
 

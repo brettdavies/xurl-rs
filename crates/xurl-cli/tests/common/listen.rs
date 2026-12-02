@@ -172,7 +172,7 @@ fn announced_port(line: &str) -> Option<u16> {
 fn overrides() -> xdk::config::EnvOverrides {
     xdk::config::EnvOverrides {
         api_base_url: Some("http://127.0.0.1:9".to_string()),
-        ..xdk::config::EnvOverrides::default()
+        ..super::offline()
     }
 }
 

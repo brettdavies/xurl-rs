@@ -71,7 +71,7 @@ fn no_app_named(store: &Path, server: &MockServer, redirect_uri: Option<String>)
     let overrides = EnvOverrides {
         token_url: Some(format!("{}/token", server.uri())),
         redirect_uri,
-        ..EnvOverrides::default()
+        ..crate::common::offline()
     };
     let cfg = Config::from_overrides(&overrides);
     Auth::new_with_store_path_and_overrides(&cfg, store, &overrides)

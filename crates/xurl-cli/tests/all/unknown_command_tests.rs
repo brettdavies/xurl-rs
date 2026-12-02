@@ -23,7 +23,7 @@ use xurl::cli::Cli;
 
 /// Runs the entrypoint with a fresh tempdir-rooted store and no environment.
 async fn run_isolated(args: &[&str]) -> (i32, String, String) {
-    run_with_overrides(args, &EnvOverrides::default()).await
+    run_with_overrides(args, &common::offline()).await
 }
 
 /// Runs the entrypoint with `XURL_OUTPUT` supplied as data.
@@ -32,7 +32,7 @@ async fn run_with_output_env(args: &[&str], output: &str) -> (i32, String, Strin
         args,
         &EnvOverrides {
             output: Some(output.to_string()),
-            ..EnvOverrides::default()
+            ..common::offline()
         },
     )
     .await
@@ -235,7 +235,7 @@ async fn classification_precedes_the_store_load() {
         &mut stdout,
         &mut stderr,
         tmp.path(),
-        &EnvOverrides::default(),
+        &common::offline(),
     )
     .await;
     let rendered = String::from_utf8_lossy(&stderr);
@@ -836,7 +836,7 @@ async fn no_color_outranks_an_explicit_color_flag_on_the_parse_error_path() {
         &["xr", "--color", "always", "auth", "statsu"],
         &EnvOverrides {
             no_color: true,
-            ..EnvOverrides::default()
+            ..common::offline()
         },
     )
     .await;
@@ -1257,7 +1257,7 @@ async fn a_live_session_verb_is_an_unknown_command() {
     const BROADCAST: &str = "1YqKDqWqdPLGV";
     let closed_port = EnvOverrides {
         api_base_url: Some("http://127.0.0.1:9".into()),
-        ..EnvOverrides::default()
+        ..common::offline()
     };
     for (args, word, parent) in [
         (&["end", BROADCAST][..], "end", "xr broadcasts"),
@@ -1306,7 +1306,7 @@ async fn a_retired_word_stays_a_command_in_other_families() {
         ],
         &EnvOverrides {
             api_base_url: Some("http://127.0.0.1:9".into()),
-            ..EnvOverrides::default()
+            ..common::offline()
         },
     )
     .await;

@@ -3,6 +3,11 @@
 #![allow(dead_code)]
 
 pub mod auth_stores;
+#[path = "../support/offline.rs"]
+pub mod offline;
+
+#[allow(unused_imports)]
+pub use offline::{CLOSED, CLOSED_TOKEN_URL, offline};
 
 use serde_json::Value;
 use xdk::api::auth_matrix::Endpoint;

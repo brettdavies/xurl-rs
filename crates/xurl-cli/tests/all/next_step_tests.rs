@@ -13,7 +13,6 @@ use crate::common;
 use std::path::Path;
 
 use tempfile::TempDir;
-use xdk::config::EnvOverrides;
 use xdk::store::TokenStore;
 use xurl::cli;
 
@@ -27,14 +26,9 @@ const STORE_WRITE_DOCS: &str = "https://github.com/brettdavies/xurl-rs/blob/main
 async fn run_at(store: &Path, args: &[&str]) -> (i32, String, String) {
     let mut stdout: Vec<u8> = Vec::new();
     let mut stderr: Vec<u8> = Vec::new();
-    let code = cli::runner::run_with_overrides(
-        args,
-        &mut stdout,
-        &mut stderr,
-        store,
-        &EnvOverrides::default(),
-    )
-    .await;
+    let code =
+        cli::runner::run_with_overrides(args, &mut stdout, &mut stderr, store, &common::offline())
+            .await;
     (
         code,
         String::from_utf8_lossy(&stdout).into_owned(),

@@ -135,8 +135,8 @@ fn integration_tests_do_not_read_the_process_environment() {
         violations.is_empty(),
         "process-environment read found in the integration suite:\n  {}\n\n\
          Build through the explicit constructor and pass `EnvOverrides`: \
-         `Auth::new_with_store_path_and_overrides(cfg, path, &EnvOverrides::default())`, \
-         `Config::from_overrides(&EnvOverrides::default())`, or the values the test names. \
+         `Auth::new_with_store_path_and_overrides(cfg, path, &common::offline())`, \
+         `Config::from_overrides(&common::offline())`, or the values the test names. \
          If the test exists to prove the process read itself, add it to READS in \
          crates/xurl-cli/tests/common/env_allowlist.rs with the reason.",
         violations.join("\n  ")

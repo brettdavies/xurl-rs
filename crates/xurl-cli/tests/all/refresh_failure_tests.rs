@@ -48,7 +48,7 @@ async fn run(store: &Path, token_url: &str, args: &[&str]) -> (i32, String, Stri
         token_url: Some(token_url.to_string()),
         api_base_url: Some(CLOSED.to_string()),
         info_url: Some(format!("{CLOSED}/2/users/me")),
-        ..EnvOverrides::default()
+        ..common::offline()
     };
     let mut argv = vec!["xr"];
     argv.extend_from_slice(args);

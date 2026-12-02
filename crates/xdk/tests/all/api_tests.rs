@@ -21,7 +21,7 @@ use xdk::api::{
     is_media_append_request, is_streaming_endpoint,
 };
 use xdk::auth::Auth;
-use xdk::config::{Config, EnvOverrides};
+use xdk::config::Config;
 use xdk::store::{App, OAuth1Token, OAuth2Token, Token, TokenStore, TokenType};
 
 use crate::common;
@@ -90,22 +90,20 @@ impl TestServer {
 /// resolves the real `~/.xurl`.
 fn auth_for(cfg: &Config, token_store: TokenStore) -> Auth {
     let store_path = token_store.file_path.clone();
-    Auth::new_with_store_path_and_overrides(cfg, &store_path, &EnvOverrides::default())
+    Auth::new_with_store_path_and_overrides(cfg, &store_path, &crate::common::offline())
         .with_token_store(token_store)
 }
 
 fn create_test_config(base_url: &str) -> Config {
     // `Config` has `pub(crate)` resolver fields that external callers cannot
-    // name in a struct literal; start from `Config::from_overrides` with no
-    // overrides, which reads no environment, and assign the public fields
+    // name in a struct literal; start from `Config::from_overrides(&offline())`, which reads
+    // no environment and names only closed endpoints, and assign the public fields
     // explicitly. The resolver fields are overwritten when the `Auth` is
     // built downstream.
-    let mut cfg = Config::from_overrides(&EnvOverrides::default());
+    let mut cfg = Config::from_overrides(&crate::common::offline());
     cfg.client_id = "test-client-id".to_string();
     cfg.client_secret = "test-client-secret".to_string();
     cfg.redirect_uri = "http://localhost:8080/callback".to_string();
-    cfg.auth_url = "https://x.com/i/oauth2/authorize".to_string();
-    cfg.token_url = "https://api.x.com/2/oauth2/token".to_string();
     cfg.api_base_url = base_url.to_string();
     cfg.info_url = format!("{base_url}/2/users/me");
     cfg.app_name = String::new();
@@ -695,7 +693,7 @@ fn config_default_timeout_carries_through_apiclient_new() {
 
 #[test]
 fn test_get_auth_header_oauth1() {
-    let (auth, _tmp) = create_mock_auth_with_oauth1("https://api.x.com");
+    let (auth, _tmp) = create_mock_auth_with_oauth1(crate::common::CLOSED);
     let header = auth
         .get_oauth1_header("GET", "https://api.x.com/2/users/me", None)
         .unwrap();
@@ -705,7 +703,7 @@ fn test_get_auth_header_oauth1() {
 
 #[tokio::test]
 async fn test_get_auth_header_oauth2() {
-    let (mut auth, _tmp) = create_mock_auth_with_oauth2("https://api.x.com");
+    let (mut auth, _tmp) = create_mock_auth_with_oauth2(crate::common::CLOSED);
     let header = auth
         .get_oauth2_header(&reqwest::Client::new(), "testuser")
         .await
@@ -718,7 +716,7 @@ async fn test_get_auth_header_oauth2() {
 
 #[test]
 fn test_get_auth_header_bearer() {
-    let (auth, _tmp) = create_mock_auth_with_bearer("https://api.x.com");
+    let (auth, _tmp) = create_mock_auth_with_bearer(crate::common::CLOSED);
     let header = auth.get_bearer_token_header().unwrap();
     assert_eq!(header, "Bearer test-bearer-token");
 }
@@ -747,7 +745,7 @@ async fn test_env_bearer_counts_as_app_scheme_on_empty_store() {
     let store_path = tmp.path().join(".xurl");
     let overrides = xdk::config::EnvOverrides {
         bearer_token: Some("env-bearer-value".to_string()),
-        ..xdk::config::EnvOverrides::default()
+        ..common::offline()
     };
     let auth = Auth::new_with_store_path_and_overrides(&cfg, &store_path, &overrides);
     let client = Client::new(&cfg, auth).expect("client builds");

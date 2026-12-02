@@ -19,7 +19,7 @@ use url::Url;
 use xdk::auth::Auth;
 use xdk::auth::callback::{wait_for_callback, wait_for_callback_on, wait_for_callback_with};
 use xdk::auth::pending::{self, PendingOAuth2State};
-use xdk::config::{Config, EnvOverrides};
+use xdk::config::Config;
 use xdk::error::Result as XurlResult;
 
 #[path = "../support/port_band.rs"]
@@ -782,14 +782,14 @@ fn headless_step_accepts(query: &str) -> bool {
     };
     pending::save(&flow, &pending_path).expect("the pending flow is saved");
 
-    let mut cfg = Config::from_overrides(&EnvOverrides::default());
+    let mut cfg = Config::from_overrides(&crate::common::offline());
     cfg.client_id = "test-client-id".to_string();
     cfg.client_secret = "test-client-secret".to_string();
     // Port 1 sits below every port a test binds: a port-0 bind draws from the
     // ephemeral range, and `band_port` from 20000 to 32767.
     cfg.token_url = "http://127.0.0.1:1/token".to_string();
     let mut auth =
-        Auth::new_with_store_path_and_overrides(&cfg, &store_path, &EnvOverrides::default());
+        Auth::new_with_store_path_and_overrides(&cfg, &store_path, &crate::common::offline());
 
     let redirect = format!("http://127.0.0.1:8080/callback?{query}");
     let refused = block_on_listener(auth.remote_oauth2_step2(
