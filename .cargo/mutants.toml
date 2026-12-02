@@ -125,6 +125,23 @@ exclude_re = [
     # mutant shows as missed on the next run, while a `!` added elsewhere in
     # `read` stays in the run.
     'crates/xdk/src/auth/pending\.rs:[0-9]+:8: delete ! in read',
+    # Safety entry. `run` takes the store path from `XURL_TOKEN_STORE`, and its
+    # filter drops an empty value. With the `!` deleted the filter keeps only the
+    # empty one, so a set variable is dropped and the path falls back to
+    # `Config::default_store_path`, the store under the real home directory. Each
+    # `xr` a test spawns through `common::xr()` or `common::xr_with_store` keeps
+    # the real `HOME`, so it then reads, refreshes, and saves the token store of
+    # whoever runs the mutation, and one that sends a request sends it under that
+    # store's credentials. The end anchor keeps the entry off the `delete !` in
+    # `run_inner`, and no column anchors it, because an edit that moved the column
+    # would leave this mutant in the run.
+    'crates/xurl-cli/src/cli/runner\.rs:[0-9]+:[0-9]+: delete ! in run$',
+    # Safety entry. With its body replaced by `Default::default()`, `from_process`
+    # answers an `EnvOverrides` whose `token_store` is `None`, which `run` treats
+    # as a variable that is not set: the same fall back to the real store, for
+    # every spawned `xr` the tests start. `flags_from_process` and
+    # `skill_from_process` are not matched, since the pattern starts at `replace`.
+    'crates/xurl-cli/src/cli/env\.rs:[0-9]+:[0-9]+: replace from_process -> EnvOverrides with Default::default\(\)',
 ]
 
 # The default is `mutants.out` in the workspace root. The path is used as
