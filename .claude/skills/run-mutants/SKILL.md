@@ -50,9 +50,10 @@ Then read for the mutants the scan cannot see, and give each a safety entry: one
 mutated function returns, and one that drops or blanks an override of the real home directory, so a spawned `xr` falls
 back to it. In the CLI those overrides are `XURL_TOKEN_STORE` (read in `env.rs`'s `from_process`, filtered in
 `runner.rs`'s `run`), `HOME`, and the skill hosts' config- and base-directory variables (`skill_from_process`), which
-`xr skill install` writes under. A `delete !` on the filter or a `Default::default()` for `from_process` sends every
-spawned test to the real store, and a `Default::default()` for `EnvOverrides::from_env`, which `from_process` takes the
-client variables from, sends every spawned test to X.
+`xr skill install` writes under. A `delete !` on the filter sends every spawned test to the real store. The scan does
+list the two `Default::default()` mutants that blank every override: `from_process`, which sends every spawned test to
+the real store, and `EnvOverrides::from_env`, which `from_process` takes the client variables from, and which sends
+every spawned test to X. Each holds an entry already, so a scan that prints either one `open` has lost it.
 
 A batch's estimate is its mutant count times the per-mutant wall time in the plan's § "Pilot measurements" (34.1 s at
 `-j2`), and stays at most 6 hours; the CLI area splits into `--shard k/n` batches on one commit (KTD23). Its bound is

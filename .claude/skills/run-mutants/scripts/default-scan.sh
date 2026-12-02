@@ -26,8 +26,8 @@ Options:
 Exit codes:
   0   no mutant is open
   1   a mutant is open: give it a safety entry (KTD22) before the batch runs,
-      unless reading shows its default() never reaches the store, such as one
-      that calls the mutated function again and recurses
+      unless reading shows its default() never reaches the store or X, such as
+      one that calls the mutated function again and recurses
   2   a wrong argument, named on stderr: cargo-mutants refused the filters, or
       they list no mutant
 EOF
