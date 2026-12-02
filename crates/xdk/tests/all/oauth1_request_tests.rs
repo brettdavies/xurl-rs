@@ -282,7 +282,7 @@ async fn a_streamed_request_signs_the_body_it_sends() {
     let server = answering().await;
 
     let lines = client_for(&server)
-        .stream_request(&options("GET", "a=b", &[]))
+        .stream_request(&options("POST", "a=b", &[]))
         .await
         .expect("the stream opens");
     drop(lines);
@@ -290,7 +290,23 @@ async fn a_streamed_request_signs_the_body_it_sends() {
     let request = the_one_request(&server).await;
     assert_eq!(request.body, b"a=b");
     let header = authorization(&request);
-    assert_signs(&header, &base_of("GET", &server, &header, "a%3Db%26"));
+    assert_signs(&header, &base_of("POST", &server, &header, "a%3Db%26"));
+}
+
+#[tokio::test]
+async fn a_streamed_get_sends_no_body_and_signs_none() {
+    let server = answering().await;
+
+    let lines = client_for(&server)
+        .stream_request(&options("GET", "a=b", &[]))
+        .await
+        .expect("the stream opens");
+    drop(lines);
+
+    let request = the_one_request(&server).await;
+    assert!(request.body.is_empty(), "a streamed GET carries no body");
+    let header = authorization(&request);
+    assert_signs(&header, &base_of("GET", &server, &header, ""));
 }
 
 #[tokio::test]

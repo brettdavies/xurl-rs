@@ -173,7 +173,8 @@ impl Client {
     ///
     /// The connection stays open until the returned stream is dropped or
     /// the server ends it; the caller decides what to print. Streaming
-    /// requests carry no total timeout.
+    /// requests carry no total timeout. `options.data` goes out under the
+    /// methods [`Self::send_request`] sends it under.
     ///
     /// # Errors
     ///
@@ -192,7 +193,7 @@ impl Client {
 
         let mut builder = self.http().request(req_method, &url);
 
-        let sends_body = !options.data.is_empty();
+        let sends_body = send_carries_body(options, method);
         if sends_body {
             builder = with_body(builder, options);
         }
