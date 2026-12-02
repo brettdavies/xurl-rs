@@ -715,6 +715,39 @@ from its own two suites and other work on the machine, so every `-j2` time here 
   a missed mutant: those of `checkpoint.rs` and `mod.rs`, applied, leave every doctest passing, and no running doctest
   reaches the code of `forward.rs`'s.
 
+### `store` and `auth` measurements
+
+M6 runs `crates/xdk/src/store/**` and `crates/xdk/src/auth/**` at `-j2` with both fillers, in two batches on the 16-CPU
+server: `store` at `4f966b3` and `auth` at `34a7e0d`.
+
+| Batch   | Mutants | Caught | Missed | Timeout | Unviable | Wall time | Wall time per mutant |
+| ------- | ------: | -----: | -----: | ------: | -------: | --------: | -------------------: |
+| `store` |     397 |    290 |     31 |       9 |       67 | 221.4 min |               33.5 s |
+| `auth`  |     334 |    219 |     23 |      57 |       35 | 261.6 min |               47.0 s |
+
+- **Resumed batch:** the `store` row is the resume of an interrupted run, which had caught 13 mutants that the resume
+  does not test again.
+- **List 1:** 57 mutants. 41 are caught by 24 new tests, 4 by the `from_home` unit tests of #691, 11 are excluded by 10
+  `exclude_re` entries, and 1 was excluded by #690.
+- **Timeouts:** each of the 66, rerun at `-j1` with a median load of 13.4 and a 257 s test timeout, times out again, so
+  `-j2` causes none and the config still sets no `timeout_multiplier`. 59 of them hang in at least one of 12 tests:
+  `oauth2_flow_tests::step2_whose_error_answer_breaks_off_is_a_network_error_that_names_the_exchange` (23 mutants),
+  `refresh_failure_tests::a_refresh_whose_error_answer_breaks_off_is_a_network_error_that_names_the_refresh` and
+  `refresh_failure_tests::a_refresh_whose_success_breaks_off_is_a_network_error` (21 each), and nine more flow and
+  sign-in tests (18 each, 2 for one). 2 hang only in `store` unit tests, and the logs of the other 5 name no hung test.
+- **Timeout cost:** an `auth` timeout takes 224 s of wall time at the batch's 215 s test timeout, and 265 s at `-j1`
+  with 257 s. The 57 take about 41% of the batch's job time.
+- **Baseline:** the `auth` batch's suite takes 37.7 s to build and 42.9 s to test; the rerun's, on a busier machine,
+  51.5 s and 51.3 s.
+- **Disk:** a build directory peaks at 3.2 GiB in the `auth` batch and 2.8 GiB in the rerun. `out/` is 1.3 MiB per
+  mutant in the `auth` batch and 1.6 MiB in the rerun.
+- **Memory:** at least 70.6 GiB stays free.
+- **Load:** the 1-minute load is above 16 in 88% of the `auth` batch's samples and 48% of the rerun's.
+- **By-name rerun:** 114 mutants at `-j1` in 347.9 min, 183 s of wall time per mutant, 66 of them timeouts: the 111
+  expected names, the two fillers, and the struct-field mutant `types.rs:258:13` that `-f` brings along.
+- **Doctests:** no doctest that runs reaches `store` or `auth`. The one `rust,no_run` fence under them, in
+  `store/mod.rs`, only compiles, and `auth/` has no fence.
+
 ### Assumptions
 
 - R's merged test layout (R's U2, U6 of the CI speed plan) gives each crate two integration-test binaries, `tests/all/`
@@ -1489,6 +1522,10 @@ REPORT".
 - 2026-12-01: `/compound-engineering:ce-code-review` round 1 of M6's PR #691 ended on Opus at `7395c91`: ready to merge,
   no findings at any severity. The reviewer applied the four mutant diffs again and saw the same failures. No second
   round. #691 merged as `fb8b1e0`.
+- 2026-12-02: M6's `auth` batch at `34a7e0d` ended with the canary never tripped: of 334 mutants, 219 caught, 23 missed,
+  35 unviable, 57 timed out. The gap PR closes 41 of list 1's 57 with 24 tests, excludes 11 with 10 entries, and leaves
+  4 to #691 and 1 to #690. Its by-name rerun at `90fdb73` ended with the real store unchanged: the 45 live list-1 names
+  are caught, and the 66 timeouts time out again at `-j1`, which AE5 accepts.
 
 ## GSTACK REVIEW REPORT
 
