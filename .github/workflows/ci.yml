@@ -188,12 +188,13 @@ jobs:
           cargo build --locked --bin xr
           cargo build --release --locked --bin xr
 
-  # actionlint + markdownlint from the org reusable. The markdownlint glob set
-  # matches the markdownlint step of scripts/hooks/pre-push verbatim, so the
-  # hook and this job cannot reach different verdicts. A crate's CHANGELOG.md is generated and
-  # wraps where the generator wraps; the root one is hand-written prose routing
-  # to them, so it is linted. .claude/ is a gitignored symlink to the global
-  # template store, absent from this checkout and linted at its source.
+  # actionlint + markdownlint from the org reusable. The markdownlint job lints
+  # the same files as the markdownlint step of scripts/hooks/pre-push, so the
+  # hook and this job cannot reach different verdicts. A crate's CHANGELOG.md
+  # is generated and wraps where the generator wraps; the root one is
+  # hand-written prose routing to them, so it is linted. .claude/ is a
+  # gitignored symlink to the global template store, absent from this checkout
+  # and linted at its source.
   lint:
     if: github.event_name == 'pull_request'
     uses: brettdavies/.github/.github/workflows/lint-basics.yml@main
@@ -250,9 +251,8 @@ jobs:
   # and xdk-rs with every feature is what docs.rs documents, the only
   # build that reaches the `testing` module. A third step repeats both feature
   # sets over private items, whose doc links rustdoc resolves only under
-  # `--document-private-items`; the two public builds stay because that flag
-  # silences the `private_intra_doc_links` lint, which catches a public item
-  # linking to a private one.
+  # `--document-private-items`. The two public builds stay: they are what a
+  # consumer's `cargo doc` and docs.rs render.
   docs:
     name: Doc build
     needs: scope

@@ -213,9 +213,8 @@ if $run_cargo; then
 
   # The same build over private items, in the two feature sets CI's `Doc build`
   # job documents (workspace defaults, then xdk-rs with every feature). rustdoc
-  # resolves a private item's doc links only under --document-private-items, and
-  # that flag silences the private_intra_doc_links lint the build above relies
-  # on, so both stay.
+  # resolves a private item's doc links only under --document-private-items. The
+  # build above stays: it is what a consumer's `cargo doc` renders.
   check_doc_private() {
     cargo_ready "doc (private items)" || return
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --document-private-items --quiet 2>&1 \
