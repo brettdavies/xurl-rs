@@ -44,7 +44,9 @@ mutated function returns, and one that drops or blanks an override of the real h
 back to it. In the CLI those overrides are `XURL_TOKEN_STORE` (read in `env.rs`'s `from_process`, filtered in
 `runner.rs`'s `run`), `HOME`, and the skill hosts' config- and base-directory variables (`skill_from_process`), which
 `xr skill install` writes under. A `delete !` on the filter or a `Default::default()` for `from_process` sends every
-spawned test to the real store.
+spawned test to the real store. Read the same way for a `Config` built from `Default::default()`: it is `Config::new()`,
+which reads the process environment and not the test's overrides, so `api_base_url` is `https://api.x.com` and a test
+that pointed it at its mock server sends its requests to X.
 
 A batch's estimate is its mutant count times the per-mutant wall time in the plan's § "Pilot measurements" (34.1 s at
 `-j2`), and stays at most 6 hours; the CLI area splits into `--shard k/n` batches on one commit (KTD23). Its bound is
@@ -105,9 +107,9 @@ since the launch: read the tail of the newest file in `<run>/out/mutants.out/log
 
 The mutant in flight, the one with a log in `out/mutants.out/log/` and no outcome, is the suspect, or the last to finish
 when the trip came after the run ended. `<run>/store-canary` holds the listing that tripped it. Report to the
-coordinating session before anything else: the store may need restoring. The batch does not resume, and `seed.sh`
-refuses it: once a safety entry (KTD22) keeps that mutant out, the batch starts again with `preflight.sh` on the commit
-that adds the entry.
+coordinating session before anything else: the store may need restoring. The batch does not resume with `seed.sh`: once
+a safety entry (KTD22) keeps that mutant out, the batch starts again with `preflight.sh` on the commit that adds the
+entry.
 
 ## 5. Clean up and resume (KTD16 steps 8 and 11)
 

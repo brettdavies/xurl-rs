@@ -69,13 +69,13 @@ run=''
 require_run watch.sh "$1" run
 dead=0
 while :; do
-  if [ -e "$run/exit-code" ]; then
+  # -s: launch.sh's write truncates the file before it holds the code.
+  if [ -s "$run/exit-code" ]; then
     code=$(cat "$run/exit-code")
     echo "finished: $code: $(meaning "$run" "$code")"
     exit 0
   fi
-  pid=$(cat "$run/pid" 2>/dev/null || true)
-  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+  if run_live "$run"; then
     dead=0
   else
     dead=$((dead + 1))

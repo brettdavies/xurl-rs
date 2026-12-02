@@ -6,8 +6,8 @@ usage() {
 Usage: seed.sh <run> <next> [--floor <GB>]
 
 Plan M's KTD16 step 11. Makes <next>, a new run directory for the rest of the
-stopped batch in <run>, on the same commit, version, jobs, floor, fillers,
-filters, and names. Every mutant <run> finished goes into
+stopped batch in <run>, on the same commit, version, jobs, floor, canary,
+fillers, filters, and names. Every mutant <run> finished goes into
 <next>/out/mutants.out/previously_caught.txt, less the fillers' mutants, so
 launch.sh <next> runs the rest with --iterate and the fillers again. Prints
 the counts on stderr and <next> on stdout; then run launch.sh <next>. Both
@@ -24,10 +24,10 @@ Options:
 
 Exit codes:
   0   <next> is seeded, and its path is on stdout
-  1   a check failed, named on stderr: <run>'s canary tripped, <next> exists,
-      HEAD is not the batch's commit, the tree is not clean, too little free
-      space, cargo-mutants is not the batch's version, nothing is left to run,
-      or the resume would not run the remainder (<next> is not kept)
+  1   a check failed, named on stderr: <next> exists, HEAD is not the batch's
+      commit, the tree is not clean, too little free space, cargo-mutants is
+      not the batch's version, cargo mutants --list failed, nothing is left to
+      run, or the resume would not run the remainder (<next> is not kept)
   2   a wrong argument, named on stderr
   75  a build is running: wait for an idle machine, then run it again
 EOF
@@ -64,10 +64,6 @@ is_size "$floor" || usage_error $me "--floor $floor: not a whole number of GB"
 [ -d "$(dirname "$next")" ] || usage_error $me "$next: its parent directory does not exist"
 
 cd_checkout_root
-[ ! -e "$run/store-canary" ] || {
-  echo "$me: the canary tripped in $run, so its batch does not resume: start it again with preflight.sh on the commit whose safety entry keeps that mutant out (SKILL.md § 4.1)" >&2
-  exit 1
-}
 [ ! -e "$next" ] || {
   echo "$me: $next exists" >&2
   exit 1
@@ -82,32 +78,46 @@ check_disk $me "$(dirname "$next")" $((floor + PER_JOB_GB * $(cat "$run/jobs")))
 check_version $me "$(cat "$run/cargo-mutants-version")" || exit 1
 
 mkdir -p "$next/tmp" "$next/out/mutants.out"
-for file in commit cargo-mutants-version jobs floor fillers filters names; do
+# A <next> this script made and did not finish seeding is not kept.
+trap 'trash "$next"' EXIT
+for file in commit cargo-mutants-version jobs floor canary fillers filters names; do
   [ ! -f "$run/$file" ] || cp "$run/$file" "$next/"
 done
 filters=() filler_flags=()
 read_filters "$next"
 filler_flags "$next" "${filters[@]}"
+# The names on stdin less the fillers' mutants.
+not_fillers() {
+  if [ -f "$next/fillers" ]; then
+    grep -v -F -f <(sed 's/$/:/' "$next/fillers") || true
+  else
+    cat
+  fi
+}
 # A filler stays in the resumed run, or its baseline would drop that crate.
 # previously_caught.txt carries what a resumed <run> was itself seeded with.
 cat "$run"/out/mutants.out/{caught,missed,timeout,unviable,previously_caught}.txt 2>/dev/null \
-  | without_fillers "$next" | sed '/^$/d' >"$next/out/mutants.out/previously_caught.txt" || true
+  | not_fillers | sed '/^$/d' >"$next/out/mutants.out/previously_caught.txt" || true
 
-batch=$(mutants_list "${filters[@]}" "${filler_flags[@]}" | wc -l)
-mutants_list --iterate --output "$next/out" "${filters[@]}" "${filler_flags[@]}" >"$next/list.txt"
+list() {
+  (
+    unset CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR
+    cargo mutants --workspace --list "$@" "${filters[@]}" "${filler_flags[@]}"
+  )
+}
+batch=$(list | wc -l)
+list --iterate --output "$next/out" >"$next/list.txt"
 echo "$me: seeded $(wc -l <"$next/out/mutants.out/previously_caught.txt") names; batch $batch, left to run $(wc -l <"$next/list.txt")" >&2
-got=$(without_fillers "$next" <"$next/list.txt" | sort -u)
+got=$(not_fillers <"$next/list.txt" | sort -u)
 [ -n "$got" ] || {
   echo "$me: nothing is left to run outside the fillers: $run holds the whole batch" >&2
-  trash "$next"
   exit 1
 }
-want=$(without_fillers "$next" <"$run/list.txt" | sort -u \
-  | comm -23 - <(sort -u "$next/out/mutants.out/previously_caught.txt"))
+want=$(not_fillers <"$run/list.txt" | sort -u | comm -23 - <(sort -u "$next/out/mutants.out/previously_caught.txt"))
 [ "$got" = "$want" ] || {
   printf '%s\n' "$want" >"$next.names"
   echo "$me: the resume would run $(comm -13 <(echo "$want") <(echo "$got") | wc -l) mutants outside the batch's remainder and skip $(comm -23 <(echo "$want") <(echo "$got") | wc -l) of it, as a --shard batch does; run the remainder by name: preflight.sh --area <area> --names $next.names" >&2
-  trash "$next"
   exit 1
 }
+trap - EXIT
 echo "$next"

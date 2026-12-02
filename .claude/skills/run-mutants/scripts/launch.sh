@@ -24,12 +24,14 @@ Options:
   --bound <seconds>  the run's bound: 1.5 times the batch's estimate (required)
   --floor <GB>       stop the run below this much free space (default the
                      floor preflight.sh recorded in <run>, else 60)
-  --canary <dir>     the directory whose listing must not change
-                     (default ~/.xurl, the real token store)
+  --canary <dir>     the directory whose listing must not change (default the
+                     canary <run> records, else ~/.xurl, the real token store);
+                     recorded in <run>, and seed.sh carries it to a resume
 
 Exit codes (the run's own code lands in <run>/exit-code; watch.sh reads it):
   0   the run started detached
-  1   <run> was launched before: make a new run directory
+  1   <run> was launched before (make a new run directory), or flock cannot
+      open the lock file (named on stderr)
   2   a wrong argument, named on stderr
   75  a build is running, or another run holds the lock; nothing started, and
       <run> can be launched once the machine is idle
@@ -40,7 +42,7 @@ main() {
   here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
   # shellcheck source=lib.sh
   source "$here/lib.sh"
-  local me=launch.sh args=() run='' bound='' floor='' canary=$HOME/.xurl
+  local me=launch.sh args=() run='' bound='' floor='' canary=''
   while [ $# -gt 0 ]; do
     case $1 in
       -h | --help)
@@ -69,6 +71,7 @@ main() {
   is_count "$bound" || usage_error $me "--bound $bound: not a positive whole number of seconds"
   [ -n "$floor" ] || floor=$(cat "$run/floor" 2>/dev/null || echo "$DEFAULT_FLOOR_GB")
   is_size "$floor" || usage_error $me "--floor $floor: not a whole number of GB"
+  [ -n "$canary" ] || canary=$(cat "$run/canary" 2>/dev/null || echo "$HOME/.xurl")
   [[ $canary == /* ]] || usage_error $me "--canary $canary: not an absolute path"
   [ ! -e "$canary" ] || [ -d "$canary" ] || usage_error $me "--canary $canary: not a directory"
 
@@ -82,14 +85,23 @@ main() {
     exit 1
   fi
   check_idle $me || exit $?
-  flock -n -E 75 "$MUTANTS_LOCK" true || {
-    echo "$me: another run holds $MUTANTS_LOCK; nothing started" >&2
-    exit 75
-  }
+  flock -n -E 75 "$MUTANTS_LOCK" true 2>/dev/null
+  case $? in
+    0) ;;
+    75)
+      echo "$me: another run holds $MUTANTS_LOCK; nothing started" >&2
+      exit 75
+      ;;
+    *)
+      echo "$me: flock cannot open $MUTANTS_LOCK (does its directory exist?); nothing started" >&2
+      exit 1
+      ;;
+  esac
   (set -C && : >"$run/pid") 2>/dev/null || {
     echo "$me: $run is being launched by another call" >&2
     exit 1
   }
+  echo "$canary" >"$run/canary"
   RUN_MUTANTS_DETACHED=1 setsid -f bash "$here/launch.sh" "$run" --bound "$bound" \
     --floor "$floor" --canary "$canary" </dev/null >>"$run/launch.log" 2>&1
   echo "started $run; watch it in the background with:"

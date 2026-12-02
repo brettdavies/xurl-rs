@@ -60,7 +60,10 @@ done
 cd_checkout_root
 list() { # [--no-config]
   local out
-  out=$(mutants_list "$@" "${filters[@]}") || usage_error $me "cargo mutants --list $* failed, as printed above"
+  out=$(
+    unset CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR
+    cargo mutants --workspace --list "$@" "${filters[@]}"
+  ) || usage_error $me "cargo mutants --list $* failed, as printed above"
   [ -n "$out" ] || usage_error $me "the filters list no mutant: ${filters[*]}"
   printf '%s\n' "$out"
 }

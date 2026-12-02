@@ -35,7 +35,7 @@ esac
 [ $# -eq 1 ] || usage_error cleanup.sh "one argument, <run>"
 run=''
 require_run cleanup.sh "$1" run
-if [ ! -e "$run/exit-code" ] && [ -s "$run/pid" ] && kill -0 "$(cat "$run/pid")" 2>/dev/null; then
+if [ ! -e "$run/exit-code" ] && run_live "$run"; then
   echo "cleanup.sh: the run is live; stop it first: kill -INT $(cat "$run/pid")" >&2
   exit 1
 fi

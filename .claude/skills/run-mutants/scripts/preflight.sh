@@ -126,9 +126,12 @@ all=("${filters[@]}" "${names_flags[@]}")
 [ ${#all[@]} -eq 0 ] || printf '%s\n' "${all[@]}" >"$run/filters"
 [ -z "$names" ] || cp "$names" "$run/names"
 filler_flags "$run" "${all[@]}"
-err=$(mutants_list "${all[@]}" "${filler_flags[@]}" 2>&1 >"$run/list.txt") \
-  || refuse "cargo mutants --list failed: $(tail -n 3 <<<"$err")"
-own=$(without_fillers "$run" <"$run/list.txt" | wc -l)
+err=$(
+  unset CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR
+  cargo mutants --workspace --list "${all[@]}" "${filler_flags[@]}" 2>&1 >"$run/list.txt"
+) || refuse "cargo mutants --list failed: $(tail -n 3 <<<"$err")"
+own=$(wc -l <"$run/list.txt")
+[ ${#fillers[@]} -eq 0 ] || own=$(grep -c -v -F -f <(printf '%s:\n' "${fillers[@]}") "$run/list.txt" || true)
 [ "$own" -gt 0 ] || refuse "the filters list no mutant outside the fillers"
 if [ -n "$names" ]; then
   missing=$(sort -u "$run/names" | comm -23 - <(sort -u "$run/list.txt"))

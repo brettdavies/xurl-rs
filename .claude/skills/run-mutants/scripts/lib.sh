@@ -50,21 +50,14 @@ require_run() { # <script> <dir> <var>
   [ -f "${!3}/commit" ] || usage_error "$1" "$2 is not a run directory: it has no commit file"
 }
 
-# KTD15: cargo-mutants never runs with a shared target directory.
-mutants_list() { # <cargo mutants argument>...
-  (
-    unset CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR
-    cargo mutants --workspace --list "$@"
-  )
-}
-
-# Prints the mutant names on stdin whose file is not one of <run>/fillers.
-without_fillers() { # <run>
-  if [ -s "$1/fillers" ]; then
-    awk -F: 'NR == FNR { f[$0]; next } !($1 in f)' "$1/fillers" -
-  else
-    cat
-  fi
+# The run is live while the PID in <run>/pid runs with <run> in its command
+# line: timeout's arguments name <run>/out, so a PID the system reused after a
+# reboot or a kill does not count.
+run_live() { # <run>
+  local pid
+  pid=$(cat "$1/pid" 2>/dev/null) || return 1
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
+  tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -qF -- "$1"
 }
 
 check_clean() {
