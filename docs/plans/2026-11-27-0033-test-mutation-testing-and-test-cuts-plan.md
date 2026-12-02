@@ -1623,6 +1623,12 @@ REPORT".
   `base:` the commit before it (`de466b0`) and no PR number. The commit (`e65ad20`) has `stream_request` decide
   whether `options.data` goes out with `send_carries_body`, as `send_request` does, so a streamed `GET` carries no body
   and `get_auth_header_public` agrees with both paths; it changes behavior after round 1.
+- 2026-12-02: round 2 of the stack's fourth PR ended, on Opus over `e65ad20` (`base:` `de466b0`): verdict Ready to
+  merge, one P3, fixed in the PR. The P3: `stream_request`'s rustdoc deferred the body rule to `send_request`, whose
+  rustdoc names no methods; it now names POST, PUT, PATCH, and DELETE and says a body under any other method is not
+  sent and is left out of an `OAuth1` signature (`fb16a79`). The testing reviewer mutated the rule in a scratch
+  clone (the old `!options.data.is_empty()` gate, forced true, forced false, and the attach and sign decisions
+  split), and each mutation failed one of the two streamed tests. No round 3.
 
 ## GSTACK REVIEW REPORT
 
