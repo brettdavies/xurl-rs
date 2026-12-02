@@ -49,33 +49,33 @@ pub fn build_oauth1_header_with_nonce_ts(
     let parsed_url = Url::parse(url_str)
         .map_err(|e| Error::invalid_url(format!("{url_str}: {e}")).with_source(e))?;
 
-    let mut params = BTreeMap::new();
+    let nonce = fixed_nonce.map_or_else(generate_nonce, str::to_string);
+    let timestamp = fixed_timestamp.map_or_else(generate_timestamp, str::to_string);
 
-    for (key, value) in parsed_url.query_pairs() {
-        params.insert(key.to_string(), value.to_string());
-    }
+    let mut params: Vec<(String, String)> = parsed_url
+        .query_pairs()
+        .map(|(key, value)| (key.into_owned(), value.into_owned()))
+        .collect();
 
     if let Some(extra) = additional_params {
-        for (key, value) in extra {
-            params.insert(key.clone(), value.clone());
-        }
+        params.extend(
+            extra
+                .iter()
+                .map(|(key, value)| (key.clone(), value.clone())),
+        );
     }
 
-    params.insert("oauth_consumer_key".to_string(), token.consumer_key.clone());
-    params.insert(
-        "oauth_nonce".to_string(),
-        fixed_nonce.map_or_else(generate_nonce, str::to_string),
-    );
-    params.insert(
-        "oauth_signature_method".to_string(),
-        "HMAC-SHA1".to_string(),
-    );
-    params.insert(
-        "oauth_timestamp".to_string(),
-        fixed_timestamp.map_or_else(generate_timestamp, str::to_string),
-    );
-    params.insert("oauth_token".to_string(), token.access_token.clone());
-    params.insert("oauth_version".to_string(), "1.0".to_string());
+    params.extend([
+        ("oauth_consumer_key".to_string(), token.consumer_key.clone()),
+        ("oauth_nonce".to_string(), nonce.clone()),
+        (
+            "oauth_signature_method".to_string(),
+            "HMAC-SHA1".to_string(),
+        ),
+        ("oauth_timestamp".to_string(), timestamp.clone()),
+        ("oauth_token".to_string(), token.access_token.clone()),
+        ("oauth_version".to_string(), "1.0".to_string()),
+    ]);
 
     let signature = generate_signature(
         method,
@@ -87,10 +87,10 @@ pub fn build_oauth1_header_with_nonce_ts(
 
     let oauth_params = [
         format!("oauth_consumer_key=\"{}\"", encode(&token.consumer_key)),
-        format!("oauth_nonce=\"{}\"", encode(&params["oauth_nonce"])),
+        format!("oauth_nonce=\"{}\"", encode(&nonce)),
         format!("oauth_signature=\"{}\"", encode(&signature)),
         format!("oauth_signature_method=\"{}\"", encode("HMAC-SHA1")),
-        format!("oauth_timestamp=\"{}\"", encode(&params["oauth_timestamp"])),
+        format!("oauth_timestamp=\"{}\"", encode(&timestamp)),
         format!("oauth_token=\"{}\"", encode(&token.access_token)),
         format!("oauth_version=\"{}\"", encode("1.0")),
     ];
@@ -102,7 +102,7 @@ pub fn build_oauth1_header_with_nonce_ts(
 fn generate_signature(
     method: &str,
     url_str: &str,
-    params: &BTreeMap<String, String>,
+    params: &[(String, String)],
     consumer_secret: &str,
     token_secret: &str,
 ) -> Result<String> {
@@ -121,21 +121,25 @@ fn generate_signature(
 }
 
 /// The signature base string of RFC 5849 section 3.4.1: the method, the URL
-/// without its query, and the sorted parameters, each percent-encoded and
-/// joined by `&`.
-fn signature_base_string(method: &str, url: &Url, params: &BTreeMap<String, String>) -> String {
-    let base_url = format!(
-        "{}://{}{}",
-        url.scheme(),
-        url.host_str().unwrap_or(""),
-        url.path()
-    );
+/// without its query, and the parameters, each percent-encoded and joined by
+/// `&`. The URL carries a port other than the scheme's default, and the
+/// parameters hold every value of a repeated name, sorted by encoded name and
+/// then encoded value.
+fn signature_base_string(method: &str, url: &Url, params: &[(String, String)]) -> String {
+    let host = url.host_str().unwrap_or("");
+    let authority = url
+        .port()
+        .map_or_else(|| host.to_string(), |port| format!("{host}:{port}"));
+    let base_url = format!("{}://{}{}", url.scheme(), authority, url.path());
 
-    let param_pairs: Vec<String> = params
+    let mut pairs: Vec<(String, String)> =
+        params.iter().map(|(k, v)| (encode(k), encode(v))).collect();
+    pairs.sort();
+    let param_string = pairs
         .iter()
-        .map(|(k, v)| format!("{}={}", encode(k), encode(v)))
-        .collect();
-    let param_string = param_pairs.join("&");
+        .map(|(k, v)| format!("{k}={v}"))
+        .collect::<Vec<_>>()
+        .join("&");
 
     format!(
         "{}&{}&{}",
@@ -197,12 +201,13 @@ mod tests {
 
     proptest! {
         /// The base string carries the parameters without loss: its third
-        /// part decodes to the sorted `key=value` pairs, and each side of a
-        /// pair decodes to the string that went in. A separator that reached
-        /// the base string unencoded would split a pair in the wrong place.
+        /// part decodes to the `key=value` pairs in encoded order, and each
+        /// side of a pair decodes to the string that went in, repeated names
+        /// included. A separator that reached the base string unencoded would
+        /// split a pair in the wrong place.
         #[test]
         fn the_base_string_decodes_to_the_parameters_that_built_it(
-            params in prop::collection::btree_map("\\PC{0,12}", "\\PC{0,24}", 0..8),
+            params in prop::collection::vec(("\\PC{0,12}", "\\PC{0,24}"), 0..8),
         ) {
             let url = Url::parse("https://api.x.com/2/tweets/search/recent").unwrap();
             let base = signature_base_string("get", &url, &params);
@@ -213,15 +218,21 @@ mod tests {
             prop_assert_eq!(decode(parts[1]), "https://api.x.com/2/tweets/search/recent");
 
             let pairs = decode(parts[2]);
-            let decoded: BTreeMap<String, String> = pairs
+            let encoded: Vec<(&str, &str)> = pairs
                 .split('&')
                 .filter(|pair| !pair.is_empty())
-                .map(|pair| {
-                    let (key, value) = pair.split_once('=').expect("each pair has one separator");
-                    (decode(key), decode(value))
-                })
+                .map(|pair| pair.split_once('=').expect("each pair has one separator"))
                 .collect();
-            prop_assert_eq!(decoded, params);
+            prop_assert!(encoded.is_sorted(), "sorted by encoded name, then value: {}", pairs);
+
+            let mut decoded: Vec<(String, String)> = encoded
+                .iter()
+                .map(|(key, value)| (decode(key), decode(value)))
+                .collect();
+            let mut expected = params;
+            decoded.sort();
+            expected.sort();
+            prop_assert_eq!(decoded, expected);
         }
     }
 }

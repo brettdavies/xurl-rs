@@ -542,3 +542,138 @@ fn test_a_request_without_parameters_signs_as_before() {
          oauth_timestamp=\"1191242096\", oauth_token=\"nnch734d00sl2jdk\", oauth_version=\"1.0\""
     );
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// RFC 5849 Sections 3.4.1.2 and 3.4.1.3.2 — what the base string signs
+// ═══════════════════════════════════════════════════════════════════════════
+
+const CONSUMER_SECRET: &str = "kd94hf93k423kf44";
+const TOKEN_SECRET: &str = "pfkkdhi9sl3r4s00";
+
+fn token_for(consumer_key: &str, access_token: &str) -> OAuth1Token {
+    OAuth1Token {
+        consumer_key: consumer_key.to_string(),
+        consumer_secret: CONSUMER_SECRET.to_string(),
+        access_token: access_token.to_string(),
+        token_secret: TOKEN_SECRET.to_string(),
+        user_id: None,
+        account_username: None,
+        display_name: None,
+    }
+}
+
+/// The six protocol parameters the signer adds, encoded and sorted as they end
+/// a base string whose other names sort below `oauth_`: key `ck`, token `at`,
+/// nonce `n`, timestamp `1`.
+const PROTOCOL_TAIL: &str = "oauth_consumer_key%3Dck%26oauth_nonce%3Dn%26oauth_signature_method%3DHMAC-SHA1%26oauth_timestamp%3D1%26oauth_token%3Dat%26oauth_version%3D1.0";
+
+fn header_for(method: &str, url: &str) -> String {
+    build_oauth1_header_with_nonce_ts(
+        method,
+        url,
+        &token_for("ck", "at"),
+        None,
+        Some("n"),
+        Some("1"),
+    )
+    .unwrap()
+}
+
+/// Asserts that `header` carries the HMAC-SHA1 signature, under the test's
+/// secrets (RFC 5849 section 3.4.2), of the base string a verifier builds.
+fn assert_signs(header: &str, base: &str) {
+    use base64::Engine;
+    use hmac::{Hmac, KeyInit, Mac};
+
+    let key = format!("{}&{}", encode(CONSUMER_SECRET), encode(TOKEN_SECRET));
+    let mut mac =
+        Hmac::<sha1::Sha1>::new_from_slice(key.as_bytes()).expect("HMAC takes a key of any length");
+    mac.update(base.as_bytes());
+    let signature = base64::engine::general_purpose::STANDARD.encode(mac.finalize().into_bytes());
+    let expected = format!("oauth_signature=\"{}\"", encode(&signature));
+    assert!(
+        header.contains(&expected),
+        "the base string `{base}` signs as {expected}, got: {header}"
+    );
+}
+
+/// RFC 5849 section 3.4.1.2: the base string URI carries the port when it is
+/// not the scheme's default.
+#[test]
+fn a_port_other_than_the_default_is_part_of_the_signed_url() {
+    let header = header_for("GET", "https://api.x.com:8443/2/users/me");
+
+    assert_signs(
+        &header,
+        &format!("GET&https%3A%2F%2Fapi.x.com%3A8443%2F2%2Fusers%2Fme&{PROTOCOL_TAIL}"),
+    );
+}
+
+/// RFC 5849 section 3.4.1.2: the default port stays out of the base string URI,
+/// spelled out in the URL or not.
+#[test]
+fn a_default_port_is_not_part_of_the_signed_url() {
+    let base = format!("GET&https%3A%2F%2Fapi.x.com%2F2%2Fusers%2Fme&{PROTOCOL_TAIL}");
+
+    assert_signs(
+        &header_for("GET", "https://api.x.com:443/2/users/me"),
+        &base,
+    );
+    assert_signs(&header_for("GET", "https://api.x.com/2/users/me"), &base);
+}
+
+/// RFC 5849 section 3.4.1.3.2: a name that repeats signs each of its values,
+/// sorted by value.
+#[test]
+fn a_repeated_query_key_signs_every_value() {
+    let header = header_for("GET", "https://api.x.com/2/tweets?ids=20&ids=3");
+
+    assert_signs(
+        &header,
+        &format!("GET&https%3A%2F%2Fapi.x.com%2F2%2Ftweets&ids%3D20%26ids%3D3%26{PROTOCOL_TAIL}"),
+    );
+}
+
+/// RFC 5849 section 3.4.1.3.2: the parameters sort by encoded name. `@` encodes
+/// to `%40`, which sorts before `1`, where the bare `@` sorts after it.
+#[test]
+fn parameters_sort_by_their_encoded_names() {
+    let header = header_for("GET", "https://api.x.com/2/tweets?1=a&%40=b");
+
+    assert_signs(
+        &header,
+        &format!("GET&https%3A%2F%2Fapi.x.com%2F2%2Ftweets&%2540%3Db%261%3Da%26{PROTOCOL_TAIL}"),
+    );
+}
+
+/// RFC 5849 section 3.4.1.1's example request: a name repeated between the
+/// query and the body (`a3`), an encoded name (`c@`), and an empty value (`c2`).
+/// The RFC's base string has no `oauth_version`, which the signer always adds,
+/// so the string below ends with it after `oauth_token`, where it sorts.
+#[test]
+fn test_rfc_5849_example_request_signs_over_its_published_base_string() {
+    let mut body = BTreeMap::new();
+    body.insert("c2".to_string(), String::new());
+    body.insert("a3".to_string(), "2 q".to_string());
+
+    let header = build_oauth1_header_with_nonce_ts(
+        "POST",
+        "http://example.com/request?b5=%3D%253D&a3=a&c%40=&a2=r%20b",
+        &token_for("9djdj82h48djs9d2", "kkk9d7dh3k39sjv7"),
+        Some(&body),
+        Some("7d8f3e4a"),
+        Some("137131201"),
+    )
+    .unwrap();
+
+    assert_signs(
+        &header,
+        concat!(
+            "POST&http%3A%2F%2Fexample.com%2Frequest&a2%3Dr%2520b%26a3%3D2%2520q",
+            "%26a3%3Da%26b5%3D%253D%25253D%26c%2540%3D%26c2%3D%26oauth_consumer_key",
+            "%3D9djdj82h48djs9d2%26oauth_nonce%3D7d8f3e4a%26oauth_signature_method",
+            "%3DHMAC-SHA1%26oauth_timestamp%3D137131201%26oauth_token%3Dkkk9d7dh3k39sjv7",
+            "%26oauth_version%3D1.0",
+        ),
+    );
+}
