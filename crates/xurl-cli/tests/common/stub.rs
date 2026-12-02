@@ -61,14 +61,14 @@ fn serve(listener: &TcpListener, over: &AtomicBool, answer: &[u8]) -> bool {
                     .expect("a read timeout");
                 let mut request = Vec::new();
                 let mut buf = [0u8; 4096];
-                while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                while !has_head(&request) {
                     match stream.read(&mut buf) {
                         Ok(0) | Err(_) => break,
                         Ok(n) => request.extend_from_slice(&buf[..n]),
                     }
                 }
                 stream.write_all(answer).expect("answer in part");
-                return true;
+                return has_head(&request);
             }
             Err(e) if e.kind() == ErrorKind::WouldBlock => {
                 if over.load(Ordering::SeqCst) {
@@ -79,4 +79,8 @@ fn serve(listener: &TcpListener, over: &AtomicBool, answer: &[u8]) -> bool {
             Err(e) => panic!("the stub could not accept: {e}"),
         }
     }
+}
+
+fn has_head(request: &[u8]) -> bool {
+    request.windows(4).any(|w| w == b"\r\n\r\n")
 }

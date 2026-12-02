@@ -685,12 +685,11 @@ async fn a_held_listener_on_a_port_the_uri_does_not_name_is_refused() {
     let named = port.checked_add(1).unwrap_or(port - 1);
     let uri = Url::parse(&format!("http://127.0.0.1:{named}/callback")).unwrap();
 
-    let refused = tokio::time::timeout(
-        PATIENCE,
+    let refused = within(
+        "the listener",
         wait_for_callback_on(listener, &uri, "STATE", CancellationToken::new(), || {}),
     )
     .await
-    .expect("refused before it serves")
     .expect_err("a listener the URI does not name");
 
     assert!(
