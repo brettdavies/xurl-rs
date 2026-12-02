@@ -1618,6 +1618,11 @@ REPORT".
   verifier was accepted for a form body under an explicit and a default `Content-Type`, a JSON body under both, and a
   raw `-F` media append. One observation, unchanged: the API client keeps reqwest's default redirect policy, which
   re-sends `Authorization` to the same host for every scheme.
+- 2026-12-02: `/compound-engineering:ce-code-review` round 2 of the stack's fourth PR (#703), granted by
+  `xurl-rs-prime` for one commit, started, on Opus, as its own process from a clone of the branch with this line, with
+  `base:` the commit before it (`de466b0`) and no PR number. The commit (`e65ad20`) has `stream_request` decide
+  whether `options.data` goes out with `send_carries_body`, as `send_request` does, so a streamed `GET` carries no body
+  and `get_auth_header_public` agrees with both paths; it changes behavior after round 1.
 
 ## GSTACK REVIEW REPORT
 
