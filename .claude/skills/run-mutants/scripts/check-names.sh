@@ -38,11 +38,12 @@ done
 
 files=()
 for run in "$@"; do files+=("$run/out/mutants.out/outcomes.json"); done
-# A later run's outcome for a name replaces an earlier one's.
-lines=$(jaq -r --rawfile names "$1/names" -s '
-  (map(.outcomes[] | select(.scenario | type == "object") | {(.scenario.Mutant.name): .summary})
+# One input stream, since jaq runs its program over each file apart. A later
+# run's outcome for a name replaces an earlier one's.
+lines=$(cat "${files[@]}" | jaq -rn --rawfile names "$1/names" '
+  ([inputs | .outcomes[] | select(.scenario | type == "object") | {(.scenario.Mutant.name): .summary}]
     | add // {}) as $o
-  | $names | split("\n")[] | select(length > 0) | "\($o[.] // "absent")\t\(.)"' "${files[@]}")
+  | $names | split("\n")[] | select(length > 0) | "\($o[.] // "absent")\t\(.)"')
 sed -e 's/^CaughtMutant\t/caught\t/' -e 's/^MissedMutant\t/missed\t/' \
   -e 's/^Timeout\t/timeout\t/' -e 's/^Unviable\t/unviable\t/' <<<"$lines"
 absent=$(grep -c '^absent' <<<"$lines" || true)
