@@ -290,8 +290,9 @@ seed_script() { # <run> <next>
   run seed_script "$dir" "$ROOT/match-next"
   [ "$status" -eq 0 ]
   [ "${lines[-1]}" = "$ROOT/match-next" ]
-  [ -d "$ROOT/match-next" ]
   [ ! -e "$ROOT/match-next.names" ]
+  run grep -qx "trash $ROOT/match-next" "$LOG"
+  [ "$status" -eq 1 ]
 }
 
 @test "seed.sh refuses a resume that is not the remainder, writes it to <next>.names, and keeps no <next>" {
