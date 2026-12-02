@@ -1552,6 +1552,8 @@ REPORT".
   reviewers had returned, and a resume of the same session ran the merge, validation, and report. `a674c28` and
   `3428c42` fix the findings and residual risks in the brief's scope, and add the run-directory guard xurl-rs-prime
   asked for. P1 #2's `.cargo/mutants.toml` entries land in #695.
+- 2026-12-02: `/compound-engineering:ce-code-review` round 2 of M4's PR #696 started, on Opus, as its own process from a
+  clone of the commit that adds this line, over the two P1 fixes and the run-directory guard, from `4f5f6d4`.
 
 ## GSTACK REVIEW REPORT
 
