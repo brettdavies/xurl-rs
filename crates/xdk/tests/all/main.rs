@@ -30,6 +30,7 @@ mod media_metadata_tests;
 mod media_upload_tests;
 #[cfg(feature = "testing")]
 mod mock_endpoint_coverage;
+mod oauth1_request_tests;
 mod oauth1_tests;
 mod path_literal_guard;
 mod post_clip_tests;
