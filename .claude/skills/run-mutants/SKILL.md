@@ -33,9 +33,14 @@ bash $M/default-scan.sh -- -f '<glob>'...
 It names each of the area's mutants that replaces a body with `Default::default()` of a type whose `default()` opens the
 real store: `TokenStore`, whose `default()` is `TokenStore::new()`, which opens `~/.xurl`. Add another such type with
 `--type`. Exit 1 names an `open` one. Give it a safety entry in `.cargo/mutants.toml`, under a comment that names it one
-(KTD22), before the batch runs, unless reading shows it never reaches the store: `TokenStore::from_home`'s `default()`
-calls the mutated function again and recurses. Then read which tests write through a path a mutated function returns,
-and give a safety entry to each other mutant whose tests would open the real store.
+(KTD22), before the batch runs, unless reading shows it never reaches the store.
+
+One `open` line on `store` is known and takes no entry: `replace TokenStore::from_home -> Self with Default::default()`.
+Its `default()` calls `new()`, which calls `with_credentials`, which resolves the home path with no I/O and calls the
+mutated `from_home` again, so it recurses until the stack overflows before anything opens the store.
+
+Then read which tests write through a path a mutated function returns, and give a safety entry to each other mutant
+whose tests would open the real store.
 
 A batch's estimate is its mutant count times the per-mutant wall time in § "Pilot measurements" (34.1 s at `-j2`), and
 stays at most 6 hours; the CLI area splits into `--shard k/n` batches on one commit (KTD23). Its bound is 1.5 times the
