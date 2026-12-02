@@ -317,22 +317,28 @@ pub(super) fn send_carries_body(options: &RequestOptions, method: &str) -> bool 
 /// The body whose pairs an `OAuth1` signature covers: `options.data` when the
 /// request carries it (`sends_body`) and it goes out as
 /// `application/x-www-form-urlencoded`, either under the caller's own
-/// `Content-Type` or, with none, under the one `with_body` gives a body that is
-/// not JSON.
+/// `Content-Type` headers, every one of which must say so, or, with none,
+/// under the one `with_body` gives a body that is not JSON.
 pub(super) fn signed_body(options: &RequestOptions, sends_body: bool) -> Option<&str> {
     if !sends_body {
         return None;
     }
-    let is_form = match supplied_header_value(&options.headers, "Content-Type") {
-        Some(value) => {
-            let media_type = value
-                .split_once(';')
-                .map_or(value, |(media_type, _)| media_type);
-            media_type.trim().eq_ignore_ascii_case(FORM_CONTENT_TYPE)
-        }
-        None => default_content_type(&options.data) == FORM_CONTENT_TYPE,
+    let mut content_types = supplied_header_values(&options.headers, "Content-Type").peekable();
+    let is_form = if content_types.peek().is_none() {
+        default_content_type(&options.data) == FORM_CONTENT_TYPE
+    } else {
+        content_types.all(names_form_type)
     };
     is_form.then_some(options.data.as_str())
+}
+
+/// Whether a `Content-Type` value names the form type, whatever its case,
+/// padding, or parameters.
+fn names_form_type(value: &str) -> bool {
+    let media_type = value
+        .split_once(';')
+        .map_or(value, |(media_type, _)| media_type);
+    media_type.trim().eq_ignore_ascii_case(FORM_CONTENT_TYPE)
 }
 
 /// Reads a finished response into the value or the error the caller gets.
@@ -469,15 +475,18 @@ impl Stream for StreamLines {
 /// abstract; many servers (and HTTP signatures like Authorization) treat
 /// duplicates as undefined.
 fn user_supplied_header(headers: &[String], name: &str) -> bool {
-    supplied_header_value(headers, name).is_some()
+    supplied_header_values(headers, name).next().is_some()
 }
 
-/// The value of the first header the caller supplied under `name`.
-fn supplied_header_value<'a>(headers: &'a [String], name: &str) -> Option<&'a str> {
+/// The value of each header the caller supplied under `name`.
+fn supplied_header_values<'a>(
+    headers: &'a [String],
+    name: &'a str,
+) -> impl Iterator<Item = &'a str> {
     headers
         .iter()
         .filter_map(|h| h.split_once(':'))
-        .find(|(key, _)| key.trim().eq_ignore_ascii_case(name))
+        .filter(move |(key, _)| key.trim().eq_ignore_ascii_case(name))
         .map(|(_, value)| value.trim())
 }
 

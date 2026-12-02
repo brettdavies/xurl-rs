@@ -954,6 +954,38 @@ async fn a_body_the_caller_types_as_anything_else_is_not_signed(#[case] header_l
     assert_signs(&header, &base_of("POST", &server, &header, ""));
 }
 
+/// Two `Content-Type` headers both go on the wire, and the body is a form only
+/// when every one of them says so.
+#[rstest]
+#[case::both_forms(
+    &["Content-Type: application/x-www-form-urlencoded", "content-type: application/x-www-form-urlencoded; charset=utf-8"],
+    "a%3Db%26"
+)]
+#[case::form_then_json(
+    &["Content-Type: application/x-www-form-urlencoded", "Content-Type: application/json"],
+    ""
+)]
+#[case::json_then_form(
+    &["Content-Type: application/json", "Content-Type: application/x-www-form-urlencoded"],
+    ""
+)]
+#[tokio::test]
+async fn two_content_types_sign_the_body_only_when_both_name_a_form(
+    #[case] header_lines: &[&str],
+    #[case] body_params: &str,
+) {
+    let server = answering().await;
+
+    client_for(&server)
+        .send_request(&options("POST", "a=b", header_lines))
+        .await
+        .expect("the request completes");
+
+    let request = the_one_request(&server).await;
+    let header = authorization(&request);
+    assert_signs(&header, &base_of("POST", &server, &header, body_params));
+}
+
 #[rstest]
 #[case("POST")]
 #[case("PUT")]
