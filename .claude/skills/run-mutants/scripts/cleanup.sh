@@ -6,7 +6,7 @@ usage() {
 Usage: cleanup.sh <run>
 
 Plan M's KTD16 step 8, after every run, whatever its exit code. Lists each
-process whose working directory is under <run>/tmp/ (cargo, nextest, and test
+process whose working directory is <run>/tmp or under it (cargo, nextest, and test
 processes cargo-mutants left in their own process groups), sends each group
 SIGINT, then SIGKILL after 30 seconds, until none is left. Then empties each
 build directory with cargo clean and trashes it, and trashes <run>/tmp.
@@ -38,13 +38,13 @@ if [ ! -e "$run/exit-code" ] && [ -s "$run/pid" ] && kill -0 "$(cat "$run/pid")"
 fi
 own=$(ps -o pgid= -p $$ | tr -d ' ')
 
-# "pid pgid command" for every process whose working directory is under <run>/tmp/.
+# "pid pgid command" for every process whose working directory is <run>/tmp or under it.
 scan() {
   local proc cwd pid
   for proc in /proc/[0-9]*; do
     cwd=$(readlink "$proc/cwd" 2>/dev/null) || continue
     case $cwd in
-      "$run"/tmp/*)
+      "$run"/tmp | "$run"/tmp/*)
         pid=${proc#/proc/}
         printf '%s %s %s\n' "$pid" "$(ps -o pgid= -p "$pid" | tr -d ' ')" \
           "$(tr '\0' ' ' <"$proc/cmdline" 2>/dev/null | cut -c1-160)"

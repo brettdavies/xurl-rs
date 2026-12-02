@@ -47,6 +47,6 @@ sed -e 's/^CaughtMutant\t/caught\t/' -e 's/^MissedMutant\t/missed\t/' \
   -e 's/^Timeout\t/timeout\t/' -e 's/^Unviable\t/unviable\t/' <<<"$lines"
 absent=$(grep -c '^absent' <<<"$lines" || true)
 [ "$absent" -eq 0 ] || {
-  echo "$me: $absent expected names have no outcome" >&2
+  echo "$me: expected names with no outcome: $absent" >&2
   exit 1
 }
