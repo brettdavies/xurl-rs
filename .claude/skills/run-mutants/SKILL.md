@@ -42,9 +42,9 @@ mutated `from_home` again, so it recurses until the stack overflows before anyth
 Then read which tests write through a path a mutated function returns, and give a safety entry to each other mutant
 whose tests would open the real store.
 
-A batch's estimate is its mutant count times the per-mutant wall time in § "Pilot measurements" (34.1 s at `-j2`), and
-stays at most 6 hours; the CLI area splits into `--shard k/n` batches on one commit (KTD23). Its bound is 1.5 times the
-estimate, in seconds. Runs use `-j2`, the default.
+A batch's estimate is its mutant count times the per-mutant wall time in the plan's § "Pilot measurements" (34.1 s at
+`-j2`), and stays at most 6 hours; the CLI area splits into `--shard k/n` batches on one commit (KTD23). Its bound is
+1.5 times the estimate, in seconds. Runs use `-j2`, the default.
 
 ## 2. Preflight (KTD16 steps 1 to 4)
 
@@ -133,7 +133,7 @@ stop and report any other. Exit 2 names a wrong input. The lists live in `~/.cac
 Report the per-mutant time beside the load in `<run>/samples`, and say so when the load was above 16 (KTD16 step 2).
 Rerun each timeout alone at `-j1` (§ 8, KTD24): one that passes there means `-j2` slowed the suite past the bound, and
 `timeout_multiplier` goes into `.cargo/mutants.toml`. The pilot's list-4 mutants were all caught again at `-j1`, so
-later areas skip that check (§ "Pilot measurements").
+later areas skip that check (the plan's § "Pilot measurements").
 
 ## 7. Decide each missed mutant (M5's approach)
 
@@ -167,8 +167,14 @@ later areas skip that check (§ "Pilot measurements").
 
 ## 8. Rerun by name (KTD20, KTD24)
 
-Put the names in a file, one per line as `--list` prints them (from `list1-missed.txt`, `timeouts.txt`, or a cut's
-catches), then:
+Put the names in a file, one per line as `--list` prints them, from `list1-missed.txt`, `timeouts.txt`, or a cut's
+catches. This prints every name a list holds; keep the section you mean:
+
+```bash
+sed -nE 's/^ *(crates\/[^ ]+\.rs:[0-9]+:[0-9]+: .*)/\1/p' <list>
+```
+
+Then:
 
 ```bash
 run=$(bash $M/preflight.sh --area <area>-rerun [--jobs 1] --names <file>)
