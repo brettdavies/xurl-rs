@@ -1571,7 +1571,14 @@ REPORT".
   the OAuth1 base string) started, on Opus, as its own process from a clone of `8fd4436`.
 - 2026-12-02: `/compound-engineering:ce-code-review` round 1 of the stack's third PR
   (`refactor/auth-pending-read-not-found`, the pending read's not-found answer) started, on Opus, as its own
-  process from a clone of the branch, whose code is `56b8956`.
+  process from a clone of the branch, whose code is `f1430e0`.
+- 2026-12-02: round 1 of the stack's second PR ended, on Opus at `8fd4436`: verdict Ready with fixes, no P0, P1, or P2,
+  and two P3. The repeated-key test's query was already in value order, so a sort by encoded name alone passed it; the
+  query is now `ids=3&ids=20`, and the test passes on the signer and fails on that sort (`9d5dbf3`). The body's Summary
+  said the old signer kept the default port, where it dropped every port; the body is corrected. The review's residual
+  risks also went into the body: both Changelog bullets name the encoded-name sort, the xdk-rs one names the six
+  `oauth_*` names a query or additional parameter can now repeat, and a query escape that is not valid UTF-8, which the
+  signer always decoded lossily, is under Not in scope. No second round.
 
 ## GSTACK REVIEW REPORT
 
