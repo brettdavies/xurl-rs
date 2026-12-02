@@ -1569,6 +1569,9 @@ REPORT".
   skips off Linux, and Scope Boundaries say what the guard suite runs. No second round.
 - 2026-12-02: `/compound-engineering:ce-code-review` round 1 of the stack's second PR (`fix/auth-oauth1-base-string`,
   the OAuth1 base string) started, on Opus, as its own process from a clone of `8fd4436`.
+- 2026-12-02: `/compound-engineering:ce-code-review` round 1 of the stack's third PR
+  (`refactor/auth-pending-read-not-found`, the pending read's not-found answer) started, on Opus, as its own
+  process from a clone of the branch, whose code is `56b8956`.
 
 ## GSTACK REVIEW REPORT
 
