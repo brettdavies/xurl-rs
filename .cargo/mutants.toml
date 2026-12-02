@@ -60,31 +60,66 @@ exclude_re = [
     # (`Auth::new`, `xr` without `XURL_TOKEN_STORE`) are the ones the tests keep
     # off the real store.
     'crates/xdk/src/store/layout\.rs:[0-9]+:[0-9]+: replace default_store_path -> PathBuf with Default::default\(\)',
-    # `finish_interrupted_move` runs only when a regular file holds the store
-    # directory's place or a store is stranded beside it. With `&&` for `||` the
-    # one input that differs is both at once. The finish then takes the stranded
-    # store's locks, fails to create the directory over the file, and returns
-    # with nothing changed, and the move that follows takes the same locks and
-    # keeps the stranded store as a `.bak` either way.
+    # `finish_interrupted_move` is called only when a regular file holds the store
+    # directory's place or a store is stranded beside it, and `||` for `&&` differs
+    # on one more input: both at once. The mutant then takes the stranded store's
+    # two lock files, fails to create the directory over the file, and returns
+    # with nothing changed. The `move_into_directory` that follows takes the same
+    # two lock files itself and `adopt_directory_layout` removes them once the
+    # move is made, so a listing of the directory after the call is the same for
+    # both builds, with the older store kept as a `.bak` in each. The other input
+    # it changes, a stranded path missing with the directory not a file, never
+    # reaches the function, since `adopt_directory_layout` returns first on it.
     'crates/xdk/src/store/layout\.rs:[0-9]+:[0-9]+: replace \|\| with && in finish_interrupted_move',
     # `carry_pending` falls back to a rename only when `hard_link` fails with
     # something other than `AlreadyExists` while nothing sits at the target. In a
-    # temporary directory the link succeeds or reports that the target exists,
-    # and the source and the target share a file system, so no test can make it
-    # fail otherwise. Each of these four differs only on that failure, and the
-    # `&&` one also on an `AlreadyExists` with nothing there.
+    # temporary directory the link succeeds or reports that the target exists, and
+    # the source and the target share a file system, so no test can make it fail
+    # otherwise. The guard replaced by `false` and the guard's last `!` deleted
+    # differ only on that failure. The other two mutants of the guard also differ
+    # where a link points nowhere at the target, which
+    # `a_link_that_points_nowhere_at_the_new_pending_path_keeps_its_name` sets up.
     'crates/xdk/src/store/layout\.rs:[0-9]+:[0-9]+: replace match guard e\.kind\(\) != io::ErrorKind::AlreadyExists && !carried\.exists\(\) with false in carry_pending',
-    'crates/xdk/src/store/layout\.rs:[0-9]+:[0-9]+: replace != with == in carry_pending',
-    'crates/xdk/src/store/layout\.rs:[0-9]+:[0-9]+: replace && with \|\| in carry_pending',
     'crates/xdk/src/store/layout\.rs:[0-9]+:63: delete ! in carry_pending',
-    # `sync_parent` makes a completed rename durable. A test reads the renamed
-    # file whether or not its directory was synced, so none can tell `Ok(())`, or
-    # the working directory synced in place of the parent, from the original.
-    # The two guard mutants differ only for a file system whose directory sync
-    # fails: swallowing every error, or returning the unsupported ones.
-    'crates/xdk/src/store/atomic\.rs:[0-9]+:[0-9]+: replace sync_parent -> io::Result<\(\)> with Ok\(\(\)\)',
-    'crates/xdk/src/store/atomic\.rs:[0-9]+:[0-9]+: replace match guard !p\.as_os_str\(\)\.is_empty\(\) with false in sync_parent',
+    # With either of these two guards of `sync_parent` replaced, the only difference
+    # is for a file system whose directory handle fails to sync: swallowing every
+    # error, or returning the unsupported ones. The open of the directory comes
+    # before the guard, so `a_save_whose_directory_cannot_be_opened_to_sync_it_is_refused`
+    # does not reach it. Some FUSE and network file systems fail the sync this way,
+    # and the local file systems the run uses do not.
     'crates/xdk/src/store/atomic\.rs:[0-9]+:[0-9]+: replace match guard matches!\( e\.kind\(\), io::ErrorKind::Unsupported \| io::ErrorKind::InvalidInput \) with (true|false) in sync_parent',
+    # `default_pending_path` is `pending_path_for_store` of the real home
+    # directory's store path, a function whose own mutants a test catches. No test
+    # may resolve the real home directory (`store_isolation_guard.rs`), and
+    # nothing in `xurl-rs` calls it, so no test or spawned `xr` reaches it.
+    'crates/xdk/src/auth/pending\.rs:[0-9]+:[0-9]+: replace default_pending_path -> Result<PathBuf> with Ok\(Default::default\(\)\)',
+    # A `DirectCredentials` with no `OAuth2` credential reaches `oauth2_bearer`
+    # only under `--auth oauth2`. With `has_oauth2` true that request goes on to
+    # `refresh_oauth2`, whose first statement answers `NO_OAUTH2_TOKEN`, the same
+    # error before any request, hook, or store access. Each build gives the same
+    # `Err` and sends nothing, with and without a username.
+    'crates/xdk/src/auth/credentials\.rs:[0-9]+:[0-9]+: replace DirectCredentials::has_oauth2 -> bool with true',
+    # With `None`, `oauth2_bearer` falls to `refresh_oauth2`, whose
+    # `!credential.is_expired()` early return gives back the same access token
+    # before it takes the refresh token, sends a request, or calls the hook. The
+    # one difference is a token whose expiry falls between the two clock reads,
+    # microseconds apart. The same function replaced on `Auth`, which is public,
+    # is caught by `only_a_login_that_has_not_expired_hands_over_its_access_token`.
+    'crates/xdk/src/auth/credentials\.rs:[0-9]+:[0-9]+: replace DirectCredentials::unexpired_oauth2_access_token -> Option<String> with None',
+    # `read` answers a missing pending file as `PendingStateNotFound` and any other
+    # failure of `fs::read` as an I/O error. With this guard replaced by `false`,
+    # the two differ only when the file vanishes between the `symlink_metadata`
+    # that found it and the read: a link is refused, and a directory fails with
+    # another error, before that. The same guard replaced by `true`, its `==`
+    # replaced by `!=`, and the first match's guard replaced by `true` are caught
+    # by `a_directory_at_the_pending_path_is_an_io_error_not_a_missing_flow` and
+    # `a_pending_path_under_a_file_is_an_io_error_not_a_missing_flow`.
+    'crates/xdk/src/auth/pending\.rs:[0-9]+:19: replace match guard e\.kind\(\) == std::io::ErrorKind::NotFound with false in read',
+    # The `!` is in `read`'s `#[cfg(not(unix))]` branch, which a build for the host
+    # that runs the mutation suite leaves out, and no test job on any platform
+    # runs it: the Windows job runs only the webhooks program tests and the
+    # consumer check.
+    'crates/xdk/src/auth/pending\.rs:[0-9]+:[0-9]+: delete ! in read',
 ]
 
 # The default is `mutants.out` in the workspace root. The path is used as
