@@ -54,11 +54,16 @@ exclude_re = [
     # overflows. `from_home`, which it hands the directory to, is the function a
     # test can reach with a temporary one.
     'crates/xdk/src/store/mod\.rs:[0-9]+:[0-9]+: replace TokenStore::with_credentials -> Self with Default::default\(\)',
-    # `default_store_path` is `store_path_under` of the home directory, a function
-    # whose own mutants a test catches. No test may resolve the real home
-    # directory (`store_isolation_guard.rs`), so none calls it, and its callers
-    # (`Auth::new`, `xr` without `XURL_TOKEN_STORE`) are the ones the tests keep
-    # off the real store.
+    # `default_store_path` is `store_path_under` of the home directory, or of `.`
+    # when none resolves, a function whose own mutants a test catches. The mutant
+    # returns an empty path in both cases. No test may resolve the real home
+    # directory (`store_isolation_guard.rs`). The one test that reaches the
+    # function, the allowlisted
+    # `test_from_env_without_client_id_builds_a_store_backed_client` through
+    # `Client::from_env` and `Auth::new`, asserts only that a client builds and
+    # checks no path. Its other callers, `Config::default_store_path`,
+    # `default_pending_path`, and `xr` without `XURL_TOKEN_STORE`, are the ones
+    # the tests keep off the real store.
     'crates/xdk/src/store/layout\.rs:[0-9]+:[0-9]+: replace default_store_path -> PathBuf with Default::default\(\)',
     # `finish_interrupted_move` is called only when a regular file holds the store
     # directory's place or a store is stranded beside it, and `||` for `&&` differs
@@ -71,20 +76,6 @@ exclude_re = [
     # it changes, a stranded path missing with the directory not a file, never
     # reaches the function, since `adopt_directory_layout` returns first on it.
     'crates/xdk/src/store/layout\.rs:[0-9]+:[0-9]+: replace \|\| with && in finish_interrupted_move',
-    # `carry_pending` falls back to a rename only when `hard_link` fails with
-    # something other than `AlreadyExists` while nothing sits at the target. In a
-    # temporary directory the link succeeds or reports that the target exists, and
-    # the source and the target share a file system, so no test can make it fail
-    # otherwise. The guard replaced by `false` and the guard's last `!` deleted
-    # differ only on that failure. The other two mutants of the guard also differ
-    # where a link points nowhere at the target, which
-    # `a_link_that_points_nowhere_at_the_new_pending_path_keeps_its_name` sets up.
-    # The column of the second entry picks the `!` of `!carried.exists()` from the
-    # one `carry_pending` holds at the start of its body, which a test catches.
-    # An edit that moves the guard off column 63 leaves the entry matching
-    # nothing, and the mutant shows as missed on the next run.
-    'crates/xdk/src/store/layout\.rs:[0-9]+:[0-9]+: replace match guard e\.kind\(\) != io::ErrorKind::AlreadyExists && !carried\.exists\(\) with false in carry_pending',
-    'crates/xdk/src/store/layout\.rs:[0-9]+:63: delete ! in carry_pending',
     # With either of these two guards of `sync_parent` replaced, the only difference
     # is for a file system whose directory handle fails to sync: swallowing every
     # error, or returning the unsupported ones. The open of the directory comes
@@ -92,10 +83,13 @@ exclude_re = [
     # does not reach it. Some FUSE and network file systems fail the sync this way,
     # and the local file systems the run uses do not.
     'crates/xdk/src/store/atomic\.rs:[0-9]+:[0-9]+: replace match guard matches!\( e\.kind\(\), io::ErrorKind::Unsupported \| io::ErrorKind::InvalidInput \) with (true|false) in sync_parent',
-    # `default_pending_path` is `pending_path_for_store` of the real home
-    # directory's store path, a function whose own mutants a test catches. No test
-    # may resolve the real home directory (`store_isolation_guard.rs`), and
-    # nothing in `xurl-rs` calls it, so no test or spawned `xr` reaches it.
+    # `default_pending_path` is `pending_path_for_store` of `locate_store` of the
+    # real home directory's store path, or an auth error when no home directory
+    # resolves, and `pending_path_for_store`'s own mutants are caught by a test.
+    # The mutant answers `Ok` with an empty path in both cases and skips
+    # `locate_store`, which picks a single-file store's path. No test may resolve
+    # the real home directory (`store_isolation_guard.rs`), and nothing in
+    # `xurl-rs` calls the function, so no test or spawned `xr` reaches it.
     'crates/xdk/src/auth/pending\.rs:[0-9]+:[0-9]+: replace default_pending_path -> Result<PathBuf> with Ok\(Default::default\(\)\)',
     # A `DirectCredentials` with no `OAuth2` credential reaches `oauth2_bearer`
     # only under `--auth oauth2`. With `has_oauth2` true that request goes on to
@@ -119,15 +113,18 @@ exclude_re = [
     # by `a_directory_at_the_pending_path_is_an_io_error_not_a_missing_flow` and
     # `a_pending_path_under_a_file_is_an_io_error_not_a_missing_flow`. The column
     # picks the guard of `fs::read`'s match from the guard of the
-    # `symlink_metadata` match, at column 23, whose `false` a test catches. An edit that moves this guard off
-    # column 19 leaves the entry matching nothing, and the mutant shows as missed
-    # on the next run.
+    # `symlink_metadata` match, at column 23, whose `false` a test catches. An
+    # edit that moves this guard off column 19 leaves the entry matching nothing,
+    # and the mutant shows as missed on the next run.
     'crates/xdk/src/auth/pending\.rs:[0-9]+:19: replace match guard e\.kind\(\) == std::io::ErrorKind::NotFound with false in read',
     # The `!` is in `read`'s `#[cfg(not(unix))]` branch, which a build for the host
     # that runs the mutation suite leaves out, and no test job on any platform
-    # runs it: the Windows job runs only the webhooks program tests and the
-    # consumer check.
-    'crates/xdk/src/auth/pending\.rs:[0-9]+:[0-9]+: delete ! in read',
+    # runs it: the Windows job runs `webhooks_program_tests::` and one webhooks
+    # test, and the consumer check runs on Linux. The column picks that `!`; an
+    # edit that moves it off column 8 leaves the entry matching nothing, and the
+    # mutant shows as missed on the next run, while a `!` added elsewhere in
+    # `read` stays in the run.
+    'crates/xdk/src/auth/pending\.rs:[0-9]+:8: delete ! in read',
 ]
 
 # The default is `mutants.out` in the workspace root. The path is used as
