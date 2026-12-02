@@ -717,3 +717,41 @@ fn test_rfc_5849_example_request_signs_over_its_published_base_string() {
         ),
     );
 }
+
+/// RFC 5849 section 3.4.1.3.1: `oauth_signature` is the one parameter the base
+/// string leaves out, whichever spelling of its name a query carries.
+#[test]
+fn an_oauth_signature_in_the_query_stays_out_of_the_base_string() {
+    let header = header_for(
+        "GET",
+        "https://api.x.com/2/tweets?a=1&oauth_signature=stale&oauth%5Fsignature=other",
+    );
+
+    assert_signs(
+        &header,
+        &format!("GET&https%3A%2F%2Fapi.x.com%2F2%2Ftweets&a%3D1%26{PROTOCOL_TAIL}"),
+    );
+}
+
+#[test]
+fn an_oauth_signature_in_the_additional_parameters_stays_out_of_the_base_string() {
+    let extra = BTreeMap::from([
+        ("a".to_string(), "1".to_string()),
+        ("oauth_signature".to_string(), "stale".to_string()),
+    ]);
+
+    let header = build_oauth1_header_with_nonce_ts(
+        "GET",
+        "https://api.x.com/2/tweets",
+        &token_for("ck", "at"),
+        Some(&extra),
+        Some("n"),
+        Some("1"),
+    )
+    .unwrap();
+
+    assert_signs(
+        &header,
+        &format!("GET&https%3A%2F%2Fapi.x.com%2F2%2Ftweets&a%3D1%26{PROTOCOL_TAIL}"),
+    );
+}

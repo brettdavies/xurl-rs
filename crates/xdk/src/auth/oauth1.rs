@@ -143,7 +143,8 @@ fn generate_signature(
 /// without its query, and the parameters, each percent-encoded and joined by
 /// `&`. The URL carries a port other than the scheme's default, and the
 /// parameters hold every value of a repeated name, sorted by encoded name and
-/// then encoded value.
+/// then encoded value. `oauth_signature` is not a signed parameter, so a pair
+/// of that name is left out.
 fn signature_base_string(method: &str, url: &Url, params: &[(Vec<u8>, Vec<u8>)]) -> String {
     let host = url.host_str().unwrap_or("");
     let authority = url
@@ -153,6 +154,7 @@ fn signature_base_string(method: &str, url: &Url, params: &[(Vec<u8>, Vec<u8>)])
 
     let mut pairs: Vec<(String, String)> = params
         .iter()
+        .filter(|(name, _)| name != b"oauth_signature")
         .map(|(k, v)| (encode_bytes(k), encode_bytes(v)))
         .collect();
     pairs.sort();
