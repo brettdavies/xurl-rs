@@ -173,8 +173,9 @@ impl Client {
     ///
     /// The connection stays open until the returned stream is dropped or
     /// the server ends it; the caller decides what to print. Streaming
-    /// requests carry no total timeout. `options.data` goes out under the
-    /// methods [`Self::send_request`] sends it under.
+    /// requests carry no total timeout. `options.data` goes out only under
+    /// POST, PUT, PATCH, and DELETE, as with [`Self::send_request`]; under any
+    /// other method it is not sent, and an `OAuth1` signature leaves it out.
     ///
     /// # Errors
     ///
