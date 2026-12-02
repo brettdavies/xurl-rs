@@ -859,12 +859,21 @@ fn content_type(request: &Request) -> Option<&str> {
         .and_then(|value| value.to_str().ok())
 }
 
+/// Under auto-detect and under `--auth oauth1`, which select the scheme in
+/// separate branches.
+#[rstest]
+#[case::detected("")]
+#[case::explicit("oauth1")]
 #[tokio::test]
-async fn a_form_encoded_body_is_signed_with_the_request() {
+async fn a_form_encoded_body_is_signed_with_the_request(#[case] auth_type: &str) {
     let server = answering().await;
+    let request = RequestOptions {
+        auth_type: auth_type.to_string(),
+        ..options("POST", "b=x+y&a=1&a=0", &[])
+    };
 
     client_for(&server)
-        .send_request(&options("POST", "b=x+y&a=1&a=0", &[]))
+        .send_request(&request)
         .await
         .expect("the request completes");
 
@@ -1035,6 +1044,19 @@ async fn the_header_read_for_a_request_signs_its_body() {
         .expect("the header is built");
 
     assert_signs(&header, &base_of("POST", &server, &header, "a%3Db%26"));
+}
+
+/// A `GET` drops its body in a send, so the header read for it signs none.
+#[tokio::test]
+async fn the_header_read_for_a_get_signs_no_body() {
+    let server = answering().await;
+
+    let header = client_for(&server)
+        .get_auth_header_public(&options("GET", "a=b", &[]))
+        .await
+        .expect("the header is built");
+
+    assert_signs(&header, &base_of("GET", &server, &header, ""));
 }
 
 #[tokio::test]
