@@ -1585,6 +1585,50 @@ REPORT".
   error (exit 5) the Unix build already gives, where it ended as exit 77. The code stays, because the new answer is the
   contract the `read` tests state on Unix. The change is a fix, not a refactor: the commit (`28748fd`) and the PR carry
   the type `fix(auth)` and a Fixed bullet in each Changelog block, a wording change that needed no second round.
+- 2026-12-02: `/compound-engineering:ce-code-review` round 1 of the stack's fourth PR (#703,
+  `fix/auth-oauth1-form-body-and-signature`, the OAuth1 form body and `oauth_signature`) started, on Opus, as its own
+  process from a clone of `2e128eb`, against base `8d074e9`.
+- 2026-12-02: round 1 of the stack's fourth PR ended, on Opus at `2e128eb`: verdict Ready with fixes, no P0 or P1, one
+  P2 and one P3, fixed in the PR. The P2: every form-body test left `auth_type` empty, so `explicit_scheme`, which
+  threads the body on its own, was untested; with its body argument replaced by `None` every test still passed. The
+  form-body test now runs under auto-detect and under `--auth oauth1`, and its second case fails on that mutation
+  (`87fe4ca`). The reviewer's testing gap, a GET read through `get_auth_header_public`, has a test that fails when the
+  accessor's gate is `!options.data.is_empty()`. The P3: the closing sentence of the new KNOWN_DIFFERENCES.md section
+  said a request with plain query names signs the same in both, which the section's own `oauth_signature` row and the
+  encoding table above it contradict; it now names both exceptions (`5089858`). The reviewer's demoted note on splitting
+  the 1,067-line `oauth1_tests.rs` is not taken: the new tests share its `assert_signs`, its constants, and its token
+  helper, which a sibling file would need moved to `common`, and no rule limits a test file's length. No second round.
+- 2026-12-02: `/cso` over the whole unmerged stack (`dev` to `fix/auth-oauth1-form-body-and-signature`: #697, #698, and
+  #703) started, on Opus, as its own process from a clone of the branch with this line, at the coordinating session's
+  request: the signer reads the request body and the caller's `Content-Type`, so the review asks whether any header or
+  body shape makes it sign something other than what goes out, and whether a secret can reach a log, an error, or the
+  base string.
+- 2026-12-02: `/cso` over the stack (#697, #698, #703) ended, on Opus at `15e3604`: status partial (a static read;
+  nothing ran, and the `xurl-cli` callers were not read), no P0, P1, or P2, and one P3. The P3: `signed_body` read only
+  the first of two `Content-Type` headers while `with_headers` sends both, so a form type first and JSON second signed a
+  body the server could read as JSON. It now signs only when every `Content-Type` the caller supplied names the form
+  type, with a test for each order; the case with the form type first fails on the first-header rule (`08172b1`). No
+  secret reaches a log, an error, a tracing event, or the base string, and the pending read change reveals less than
+  before. The coordinating session then asked for `oauth1_tests.rs` to be split by unit: the request layer's 23 tests
+  moved to `oauth1_request_tests.rs`, the check both halves share to `tests/common/oauth1.rs`, as a pure move with the
+  same 3,146 test names (`c25683a`).
+- 2026-12-02: the `xurl-cli` callers the `/cso` left unread were read at the coordinating session's request, with no
+  second `/cso` round: raw mode's one `RequestOptions`, `Call`, the media upload phases, and streaming all reach the
+  signer through `RequestOptions`, and nothing signed is added after the header. The built `xr` against an RFC 5849
+  verifier was accepted for a form body under an explicit and a default `Content-Type`, a JSON body under both, and a
+  raw `-F` media append. One observation, unchanged: the API client keeps reqwest's default redirect policy, which
+  re-sends `Authorization` to the same host for every scheme.
+- 2026-12-02: `/compound-engineering:ce-code-review` round 2 of the stack's fourth PR (#703), granted by
+  `xurl-rs-prime` for one commit, started, on Opus, as its own process from a clone of the branch with this line, with
+  `base:` the commit before it (`de466b0`) and no PR number. The commit (`e65ad20`) has `stream_request` decide
+  whether `options.data` goes out with `send_carries_body`, as `send_request` does, so a streamed `GET` carries no body
+  and `get_auth_header_public` agrees with both paths; it changes behavior after round 1.
+- 2026-12-02: round 2 of the stack's fourth PR ended, on Opus over `e65ad20` (`base:` `de466b0`): verdict Ready to
+  merge, one P3, fixed in the PR. The P3: `stream_request`'s rustdoc deferred the body rule to `send_request`, whose
+  rustdoc names no methods; it now names POST, PUT, PATCH, and DELETE and says a body under any other method is not
+  sent and is left out of an `OAuth1` signature (`fb16a79`). The testing reviewer mutated the rule in a scratch
+  clone (the old `!options.data.is_empty()` gate, forced true, forced false, and the attach and sign decisions
+  split), and each mutation failed one of the two streamed tests. No round 3.
 
 ## GSTACK REVIEW REPORT
 

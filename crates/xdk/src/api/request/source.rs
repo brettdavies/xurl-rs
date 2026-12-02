@@ -120,10 +120,15 @@ impl CredentialSource {
         }
     }
 
-    pub(crate) fn oauth1_header(&self, method: &str, url: &str) -> Result<String> {
+    pub(crate) fn oauth1_header(
+        &self,
+        method: &str,
+        url: &str,
+        form_body: Option<&str>,
+    ) -> Result<String> {
         match self {
-            Self::Store(auth) => auth.get_oauth1_header(method, url, None),
-            Self::Direct(direct) => direct.oauth1_header(method, url),
+            Self::Store(auth) => auth.oauth1_header_for_request(method, url, form_body),
+            Self::Direct(direct) => direct.oauth1_header(method, url, form_body),
         }
     }
 

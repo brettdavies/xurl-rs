@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 use xdk::auth::oauth1::{build_oauth1_header_with_nonce_ts, encode};
 use xdk::store::OAuth1Token;
 
+use crate::common::oauth1::{CONSUMER_SECRET, TOKEN_SECRET, assert_signs};
+
 // ═══════════════════════════════════════════════════════════════════════════
 // RFC 5849 Section 3.4 — Percent-Encoding Test Vectors
 // ═══════════════════════════════════════════════════════════════════════════
@@ -547,9 +549,6 @@ fn test_a_request_without_parameters_signs_as_before() {
 // RFC 5849 Sections 3.4.1.2 and 3.4.1.3.2 — what the base string signs
 // ═══════════════════════════════════════════════════════════════════════════
 
-const CONSUMER_SECRET: &str = "kd94hf93k423kf44";
-const TOKEN_SECRET: &str = "pfkkdhi9sl3r4s00";
-
 fn token_for(consumer_key: &str, access_token: &str) -> OAuth1Token {
     OAuth1Token {
         consumer_key: consumer_key.to_string(),
@@ -577,24 +576,6 @@ fn header_for(method: &str, url: &str) -> String {
         Some("1"),
     )
     .unwrap()
-}
-
-/// Asserts that `header` carries the HMAC-SHA1 signature, under the test's
-/// secrets (RFC 5849 section 3.4.2), of the base string a verifier builds.
-fn assert_signs(header: &str, base: &str) {
-    use base64::Engine;
-    use hmac::{Hmac, KeyInit, Mac};
-
-    let key = format!("{}&{}", encode(CONSUMER_SECRET), encode(TOKEN_SECRET));
-    let mut mac =
-        Hmac::<sha1::Sha1>::new_from_slice(key.as_bytes()).expect("HMAC takes a key of any length");
-    mac.update(base.as_bytes());
-    let signature = base64::engine::general_purpose::STANDARD.encode(mac.finalize().into_bytes());
-    let expected = format!("oauth_signature=\"{}\"", encode(&signature));
-    assert!(
-        header.contains(&expected),
-        "the base string `{base}` signs as {expected}, got: {header}"
-    );
 }
 
 /// RFC 5849 section 3.4.1.2: the base string URI carries the port when it is
@@ -715,5 +696,43 @@ fn test_rfc_5849_example_request_signs_over_its_published_base_string() {
             "%3DHMAC-SHA1%26oauth_timestamp%3D137131201%26oauth_token%3Dkkk9d7dh3k39sjv7",
             "%26oauth_version%3D1.0",
         ),
+    );
+}
+
+/// RFC 5849 section 3.4.1.3.1: `oauth_signature` is the one parameter the base
+/// string leaves out, whichever spelling of its name a query carries.
+#[test]
+fn an_oauth_signature_in_the_query_stays_out_of_the_base_string() {
+    let header = header_for(
+        "GET",
+        "https://api.x.com/2/tweets?a=1&oauth_signature=stale&oauth%5Fsignature=other",
+    );
+
+    assert_signs(
+        &header,
+        &format!("GET&https%3A%2F%2Fapi.x.com%2F2%2Ftweets&a%3D1%26{PROTOCOL_TAIL}"),
+    );
+}
+
+#[test]
+fn an_oauth_signature_in_the_additional_parameters_stays_out_of_the_base_string() {
+    let extra = BTreeMap::from([
+        ("a".to_string(), "1".to_string()),
+        ("oauth_signature".to_string(), "stale".to_string()),
+    ]);
+
+    let header = build_oauth1_header_with_nonce_ts(
+        "GET",
+        "https://api.x.com/2/tweets",
+        &token_for("ck", "at"),
+        Some(&extra),
+        Some("n"),
+        Some("1"),
+    )
+    .unwrap();
+
+    assert_signs(
+        &header,
+        &format!("GET&https%3A%2F%2Fapi.x.com%2F2%2Ftweets&a%3D1%26{PROTOCOL_TAIL}"),
     );
 }

@@ -23,7 +23,7 @@ pub use credentials::{BoxError, OAuth1Credential, OAuth2Credential, OnTokenRefre
 
 use crate::config::Config;
 use crate::error::{Error, Result};
-use crate::store::{OAuth2Token, TokenStore};
+use crate::store::{OAuth1Token, OAuth2Token, TokenStore};
 
 /// Manages authentication for X API requests.
 ///
@@ -315,23 +315,31 @@ impl Auth {
         url_str: &str,
         additional_params: Option<&std::collections::BTreeMap<String, String>>,
     ) -> Result<String> {
+        oauth1::build_oauth1_header(method, url_str, self.oauth1_token()?, additional_params)
+    }
+
+    /// The `OAuth1` Authorization header of a request whose body, when set,
+    /// goes out form-encoded.
+    pub(crate) fn oauth1_header_for_request(
+        &self,
+        method: &str,
+        url_str: &str,
+        form_body: Option<&str>,
+    ) -> Result<String> {
+        oauth1::build_oauth1_header_for_request(method, url_str, self.oauth1_token()?, form_body)
+    }
+
+    fn oauth1_token(&self) -> Result<&OAuth1Token> {
         // Multi-app resolution: read the OAuth1 token from the active app
         // (set by `with_app_name` from the `--app NAME` CLI flag) rather
         // than from the no-arg `get_oauth1_tokens()` which falls
         // back to the default app. Without this scoping, a token saved
         // under NAME via `xr auth oauth1 --app NAME` would be invisible
         // to subsequent `--app NAME --auth oauth1` invocations.
-        let token = self
-            .token_store
+        self.token_store
             .get_oauth1_tokens_for_app(&self.app_name)
-            .ok_or_else(|| Error::auth(crate::error::NO_OAUTH1_TOKEN))?;
-
-        let oauth1_token = token
-            .oauth1
-            .as_ref()
-            .ok_or_else(|| Error::auth(crate::error::NO_OAUTH1_TOKEN))?;
-
-        oauth1::build_oauth1_header(method, url_str, oauth1_token, additional_params)
+            .and_then(|token| token.oauth1.as_ref())
+            .ok_or_else(|| Error::auth(crate::error::NO_OAUTH1_TOKEN))
     }
 
     /// Gets or refreshes an `OAuth2` token and returns the Authorization header.

@@ -3,6 +3,7 @@
 #![allow(dead_code)]
 
 pub mod auth_stores;
+pub mod oauth1;
 #[path = "../support/offline.rs"]
 pub mod offline;
 
