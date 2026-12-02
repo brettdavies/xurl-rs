@@ -725,10 +725,12 @@ server: `store` at `4f966b3` and `auth` at `34a7e0d`.
 | `store` |     397 |    290 |     31 |       9 |       67 | 221.4 min |               33.5 s |
 | `auth`  |     334 |    219 |     23 |      57 |       35 | 261.6 min |               47.0 s |
 
-- **Resumed batch:** the `store` row is the resume of an interrupted run, which had caught 13 mutants that the resume
-  does not test again.
-- **List 1:** 57 mutants. 41 are caught by 24 new tests, 4 by the `from_home` unit tests of #691, 11 are excluded by 10
-  `exclude_re` entries, and 1 was excluded by #690.
+- **Resumed batch:** the `store` row is the resume of an interrupted run, which caught 13 mutants and missed 5 that the
+  resume does not test again: `TokenStore::with_credentials`, which #690 excludes, and the four `from_home` mutants,
+  which the tests of #691 catch.
+- **List 1:** 57 mutants, the 52 that the two batches miss other than the fillers plus the interrupted run's 5. 43 are
+  caught by 25 new tests, 4 by the `from_home` unit tests of #691, 9 are excluded by 8 `exclude_re` entries, and 1 is
+  excluded by #690.
 - **Timeouts:** each of the 66, rerun at `-j1` with a median load of 13.4 and a 257 s test timeout, times out again, so
   `-j2` causes none and the config still sets no `timeout_multiplier`. 59 of them hang in at least one of 12 tests:
   `oauth2_flow_tests::step2_whose_error_answer_breaks_off_is_a_network_error_that_names_the_exchange` (23 mutants),
@@ -1000,10 +1002,9 @@ The keys of `.cargo/mutants.toml`:
 ### M6. `store` and `auth`: run and gap PR
 
 - **Requirements:** R4, R8, R9. KTD6, KTD16, KTD23.
-- **Dependencies:** F's fix PRs for `auth` and `store` (F's U5, Phase 3, step 13) merged, except H2/H4's (F's KD4: Brett
-  chose not to wait for it); #645 and #646 merged; the Phase 4 sweep landed in `crates/xdk/src/store/` and
-  `crates/xdk/src/auth/`; M3. When the H2/H4 fix merges after the run, M6 reruns the mutants in the files it moves
-  (`store/hook.rs`, `auth/credentials.rs`) as KTD20's per-file refresh does.
+- **Dependencies:** F's fix PRs for `auth` and `store` (F's U5, Phase 3, step 13) merged, H2/H4's (#651) included, which
+  was on `dev` before both batches; #645 and #646 merged; the Phase 4 sweep landed in `crates/xdk/src/store/` and
+  `crates/xdk/src/auth/`; M3.
 - **Approach:** run under KTD16, with `-f 'crates/xdk/src/store/**' -f 'crates/xdk/src/auth/**'`, in one or two batches,
   then the gap PR as M5 does.
 - **Verification:** as M2 and M5.
@@ -1523,9 +1524,9 @@ REPORT".
   no findings at any severity. The reviewer applied the four mutant diffs again and saw the same failures. No second
   round. #691 merged as `fb8b1e0`.
 - 2026-12-02: M6's `auth` batch at `34a7e0d` ended with the canary never tripped: of 334 mutants, 219 caught, 23 missed,
-  35 unviable, 57 timed out. The gap PR closes 41 of list 1's 57 with 24 tests, excludes 11 with 10 entries, and leaves
+  35 unviable, 57 timed out. The gap PR closes 43 of list 1's 57 with 25 tests, excludes 9 with 8 entries, and leaves
   4 to #691 and 1 to #690. Its by-name rerun at `90fdb73` ended with the real store unchanged: the 45 live list-1 names
-  are caught, and the 66 timeouts time out again at `-j1`, which AE5 accepts.
+  are caught, and the 66 timeouts time out again at `-j1`, so `-j2` causes none (KTD24).
 - 2026-12-02: `/compound-engineering:ce-code-review` round 1 of M6's PR #695 started, on Opus, as its own process from a
   clone of the commit that adds this line.
 
