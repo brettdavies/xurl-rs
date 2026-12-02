@@ -1567,6 +1567,24 @@ REPORT".
 - 2026-12-02: `/compound-engineering:ce-code-review` round 1 of M4's PR #700 ended on Opus at `45eee9e`: ready with
   fixes, 0 P0, 0 P1, 2 P2, 1 P3. `597c1c8` fixes all three: the suite stops unless its stubs load, the pre-push step
   skips off Linux, and Scope Boundaries say what the guard suite runs. No second round.
+- 2026-12-02: `/compound-engineering:ce-code-review` round 1 of the stack's second PR (`fix/auth-oauth1-base-string`,
+  the OAuth1 base string) started, on Opus, as its own process from a clone of `8fd4436`.
+- 2026-12-02: `/compound-engineering:ce-code-review` round 1 of the stack's third PR (`fix/auth-pending-read-io-error`,
+  the pending read's error on a non-Unix build) started, on Opus, as its own process from a clone of the branch, as the
+  commit that removes the non-Unix existence check had it.
+- 2026-12-02: round 1 of the stack's second PR ended, on Opus at `8fd4436`: verdict Ready with fixes, no P0, P1, or P2,
+  and two P3. The repeated-key test's query was already in value order, so a sort by encoded name alone passed it; the
+  query is now `ids=3&ids=20`, and the test passes on the signer and fails on that sort (`9d5dbf3`). The body's Summary
+  said the old signer kept the default port, where it dropped every port; the body is corrected. The review's residual
+  risks also went into the body: both Changelog bullets name the encoded-name sort, the xdk-rs one names the six
+  `oauth_*` names a query or additional parameter can now repeat, and a query escape that is not valid UTF-8, which the
+  signer always decoded lossily, is under Not in scope. No second round.
+- 2026-12-02: round 1 of the stack's third PR ended, on Opus: verdict Ready with fixes, no P0, P1, or P2, and one P3. The
+  removed check answered every metadata failure with `PENDING_NOT_FOUND` (`Path::exists()` is false for any error), where
+  the `NotFound` arm of the read covers a missing file only, so on a non-Unix build another failure now ends as the I/O
+  error (exit 5) the Unix build already gives, where it ended as exit 77. The code stays, because the new answer is the
+  contract the `read` tests state on Unix. The change is a fix, not a refactor: the commit (`28748fd`) and the PR carry
+  the type `fix(auth)` and a Fixed bullet in each Changelog block, a wording change that needed no second round.
 
 ## GSTACK REVIEW REPORT
 

@@ -117,14 +117,6 @@ exclude_re = [
     # edit that moves this guard off column 19 leaves the entry matching nothing,
     # and the mutant shows as missed on the next run.
     'crates/xdk/src/auth/pending\.rs:[0-9]+:19: replace match guard e\.kind\(\) == std::io::ErrorKind::NotFound with false in read',
-    # The `!` is in `read`'s `#[cfg(not(unix))]` branch, which a build for the host
-    # that runs the mutation suite leaves out, and no test job on any platform
-    # runs it: the Windows job runs `webhooks_program_tests::` and one webhooks
-    # test, and the consumer check runs on Linux. The column picks that `!`; an
-    # edit that moves it off column 8 leaves the entry matching nothing, and the
-    # mutant shows as missed on the next run, while a `!` added elsewhere in
-    # `read` stays in the run.
-    'crates/xdk/src/auth/pending\.rs:[0-9]+:8: delete ! in read',
     # Safety entry. `run` takes the store path from `XURL_TOKEN_STORE`, and its
     # filter drops an empty value. With the `!` deleted the filter keeps only the
     # empty one, so a set variable is dropped and the path falls back to
