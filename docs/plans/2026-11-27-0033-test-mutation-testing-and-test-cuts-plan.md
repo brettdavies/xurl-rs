@@ -1587,7 +1587,17 @@ REPORT".
   the type `fix(auth)` and a Fixed bullet in each Changelog block, a wording change that needed no second round.
 - 2026-12-02: `/compound-engineering:ce-code-review` round 1 of the stack's fourth PR (#703,
   `fix/auth-oauth1-form-body-and-signature`, the OAuth1 form body and `oauth_signature`) started, on Opus, as its own
-  process from a clone of `828514a`, against base `8d074e9`.
+  process from a clone of `2e128eb`, against base `8d074e9`.
+- 2026-12-02: round 1 of the stack's fourth PR ended, on Opus at `2e128eb`: verdict Ready with fixes, no P0 or P1, one
+  P2 and one P3, fixed in the PR. The P2: every form-body test left `auth_type` empty, so `explicit_scheme`, which
+  threads the body on its own, was untested; with its body argument replaced by `None` every test still passed. The
+  form-body test now runs under auto-detect and under `--auth oauth1`, and its second case fails on that mutation
+  (`87fe4ca`). The reviewer's testing gap, a GET read through `get_auth_header_public`, has a test that fails when the
+  accessor's gate is `!options.data.is_empty()`. The P3: the closing sentence of the new KNOWN_DIFFERENCES.md section
+  said a request with plain query names signs the same in both, which the section's own `oauth_signature` row and the
+  encoding table above it contradict; it now names both exceptions (`5089858`). The reviewer's demoted note on splitting
+  the 1,067-line `oauth1_tests.rs` is not taken: the new tests share its `assert_signs`, its constants, and its token
+  helper, which a sibling file would need moved to `common`, and no rule limits a test file's length. No second round.
 
 ## GSTACK REVIEW REPORT
 
