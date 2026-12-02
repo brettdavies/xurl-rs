@@ -211,17 +211,10 @@ fn read(path: &Path) -> Result<PendingOAuth2State> {
         }
     }
 
-    #[cfg(not(unix))]
-    if !path.exists() {
-        return Err(Error::auth(PENDING_NOT_FOUND));
-    }
-
     let data = match fs::read(path) {
         Ok(d) => d,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Err(Error::auth(
-                "PendingStateNotFound: no pending OAuth2 state file found",
-            ));
+            return Err(Error::auth(PENDING_NOT_FOUND));
         }
         Err(e) => return Err(e.into()),
     };
