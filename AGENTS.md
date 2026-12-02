@@ -523,11 +523,11 @@ cargo nextest run -p xurl-rs --test all cli_tests::  # one file's tests
 cargo nextest run -p xurl-rs --test all -E 'test(/^cli_tests::.*help/)'  # one file's tests, filtered by name
 cargo test --doc --workspace                # doc tests, which nextest does not run
 cargo nextest run --workspace --run-ignored only  # the TLS probe, and the live smoke under XURL_LIVE_SMOKE=1
-scripts/hooks/pre-push                      # local CI mirror (fmt, clippy, nextest, doc tests, msrv, doc, examples,
-                                            # the offline example run, TLS feature cells, the docs.rs feature set,
-                                            # deny, shellcheck, Windows cross-clippy, markdownlint, actionlint,
-                                            # the release scripts' bats suites when scripts/release/ changes;
-                                            # cargo-hack powerset when installed)
+scripts/hooks/pre-push                      # local CI mirror (fmt, clippy, nextest, doc tests, msrv, doc, doc over
+                                            # private items, examples, the offline example run, TLS feature cells,
+                                            # the docs.rs feature set, deny, shellcheck, Windows cross-clippy,
+                                            # markdownlint, actionlint, the release scripts' bats suites when
+                                            # scripts/release/ changes; cargo-hack powerset when installed)
 ```
 
 Each crate's integration tests build as two binaries, `tests/all/` and `tests/isolated/`. A new test file goes in

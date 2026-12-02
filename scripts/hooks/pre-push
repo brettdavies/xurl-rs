@@ -211,6 +211,18 @@ if $run_cargo; then
   # warnings treats every doc warning as an error.
   step "doc" "cargo doc --workspace --no-deps (RUSTDOCFLAGS=-D warnings)" check_doc || exit 1
 
+  # The same build over private items, in the two feature sets CI's `Doc build`
+  # job documents (workspace defaults, then xdk-rs with every feature). rustdoc
+  # resolves a private item's doc links only under --document-private-items, and
+  # that flag silences the private_intra_doc_links lint the build above relies
+  # on, so both stay.
+  check_doc_private() {
+    cargo_ready "doc (private items)" || return
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --document-private-items --quiet 2>&1 \
+      && RUSTDOCFLAGS="-D warnings" cargo doc -p xdk-rs --no-deps --all-features --document-private-items --quiet 2>&1
+  }
+  step "doc (private items)" "cargo doc --no-deps --document-private-items: --workspace, then -p xdk-rs --all-features (RUSTDOCFLAGS=-D warnings)" check_doc_private || exit 1
+
   # ── Library battery (steps 6-10), only when the push reaches crates/xdk ──
   if library_touched; then
     # 6. Examples compile under the default features; the one that needs the
