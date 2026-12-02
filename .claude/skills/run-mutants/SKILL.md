@@ -21,8 +21,10 @@ Every run keeps these limits:
 - One run at a time, on a machine where no `cargo`, `rustc`, or `cargo-nextest` runs. `preflight.sh` and `launch.sh`
   check that, and the run holds `~/dev/xurl-rs/.context/perf-measure.lock` (KTD16 step 2).
 - Nothing touches `~/.xurl`. § 1 keeps out each mutant whose tests would open the real token store, and `launch.sh`
-  compares the directory's listing every 10 seconds and stops the run on any change. Run no development `xr` unless
-  `XURL_TOKEN_STORE` names a scratch path, and send nothing to X.
+  compares the directory's listing every 10 seconds and stops the run on any change. The canary sees writes only:
+  KTD22's safety entries and the tests' offline default, a closed loopback port for a test that names no base URL, keep
+  a read of the real store from reaching X. Run no development `xr` unless `XURL_TOKEN_STORE` names a scratch path, and
+  send nothing to X.
 
 ## 1. Before an area's first batch, and sizing each batch (KTD22; KTD16 steps 6 and 9)
 
