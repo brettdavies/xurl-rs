@@ -1612,6 +1612,12 @@ REPORT".
   before. The coordinating session then asked for `oauth1_tests.rs` to be split by unit: the request layer's 23 tests
   moved to `oauth1_request_tests.rs`, the check both halves share to `tests/common/oauth1.rs`, as a pure move with the
   same 3,146 test names (`c25683a`).
+- 2026-12-02: the `xurl-cli` callers the `/cso` left unread were read at the coordinating session's request, with no
+  second `/cso` round: raw mode's one `RequestOptions`, `Call`, the media upload phases, and streaming all reach the
+  signer through `RequestOptions`, and nothing signed is added after the header. The built `xr` against an RFC 5849
+  verifier was accepted for a form body under an explicit and a default `Content-Type`, a JSON body under both, and a
+  raw `-F` media append. One observation, unchanged: the API client keeps reqwest's default redirect policy, which
+  re-sends `Authorization` to the same host for every scheme.
 
 ## GSTACK REVIEW REPORT
 
