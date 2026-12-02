@@ -214,13 +214,17 @@ if $run_cargo; then
   # The same build over private items, in the two feature sets CI's `Doc build`
   # job documents (workspace defaults, then xdk-rs with every feature). rustdoc
   # resolves a private item's doc links only under --document-private-items. The
-  # build above stays: it is what a consumer's `cargo doc` renders.
+  # build above stays: it is what a consumer's `cargo doc` renders. The
+  # all-features build runs only when the push reaches crates/xdk, as step 9
+  # does: it builds native-tls, which needs OpenSSL headers.
   check_doc_private() {
     cargo_ready "doc (private items)" || return
-    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --document-private-items --quiet 2>&1 \
-      && RUSTDOCFLAGS="-D warnings" cargo doc -p xdk-rs --no-deps --all-features --document-private-items --quiet 2>&1
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --document-private-items --quiet 2>&1 || return
+    if library_touched; then
+      RUSTDOCFLAGS="-D warnings" cargo doc -p xdk-rs --no-deps --all-features --document-private-items --quiet 2>&1
+    fi
   }
-  step "doc (private items)" "cargo doc --no-deps --document-private-items: --workspace, then -p xdk-rs --all-features (RUSTDOCFLAGS=-D warnings)" check_doc_private || exit 1
+  step "doc (private items)" "cargo doc --no-deps --document-private-items: --workspace, then -p xdk-rs --all-features when crates/xdk is pushed (RUSTDOCFLAGS=-D warnings)" check_doc_private || exit 1
 
   # ── Library battery (steps 6-10), only when the push reaches crates/xdk ──
   if library_touched; then
