@@ -157,9 +157,9 @@ against killing tests is the evidence each cut and each gap test rests on.
 - **The skill's design.** M4 holds the decision point only.
 - **The attribute form of a skip.** `#[mutants::skip]` needs the `mutants` crate as a dependency, which takes Brett's
   say-so (KTD22).
-- **A run wrapper script.** The run procedure (KTD16) is a list of steps. M1 writes their commands and quotes them in
-  its PR body, and no file of the repo holds them. If the pilot shows the steps repeat, M4's skill decision is where
-  they would be captured.
+- **A run wrapper outside the skill.** The run procedure (KTD16) is a list of steps, and the project skill
+  `.claude/skills/run-mutants/` holds their commands as scripts (M4). No script under `scripts/` and no CI job runs
+  them.
 - **Pinning cargo-mutants in `.github/tool-versions` and `scripts/dev-setup.sh`.** Runs happen on one server and never
   in CI, so KTD16's step 1, which stops on any version but 27.1.0 and names the install command, guards the version.
 - **CI.** No workflow runs cargo-mutants, and nothing here changes CI.
@@ -970,10 +970,9 @@ The keys of `.cargo/mutants.toml`:
 - **Dependencies:** M2 and M3.
 - **Approach:** the pilot's slot reports which steps took judgment that would repeat across the areas: choosing
   deletions from the lists and classes, the rerun and the reading of a newly missed mutant, keeping contract tests out,
-  and the guardrails. The report also says where KTD16's commands are read from once this plan is done: they live in
-  this plan's steps and M1's PR body, and `.cargo/mutants.toml`'s comments name traps, not steps. It recommends yes or
-  no. The coordinating session takes it to Brett. A skill, if wanted, is its own task with its own brief, written from
-  those steps.
+  and the guardrails, and recommends yes or no. The coordinating session takes it to Brett. A skill, if wanted, is its
+  own task with its own brief, written from those steps. KTD16's commands live in the project skill
+  `.claude/skills/run-mutants/`, as scripts, and `.cargo/mutants.toml`'s comments name traps, not steps.
 - **Verification:** the decision is recorded in this plan's Review log.
 
 ### M5. `webhooks` gap PR
@@ -1370,7 +1369,8 @@ each tool (cargo-mutants' `log/` and `debug.log`, the script's one line per fail
 
 ### Not in scope
 
-- A run wrapper script file: KTD16 stays a list of commands, and M4 decides whether a skill holds them.
+- A run wrapper script outside the skill: KTD16 stays a list of steps, and the `run-mutants` skill's scripts hold their
+  commands (M4).
 - Pinning cargo-mutants in `.github/tool-versions` and `scripts/dev-setup.sh`: one server runs it, and step 1 checks the
   version.
 - A test file for the script: KTD18 decides against one; the new scenarios run on copies of M2's output.
