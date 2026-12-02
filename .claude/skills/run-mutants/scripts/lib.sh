@@ -25,9 +25,46 @@ cd_checkout_root() {
 is_count() { [[ $1 =~ ^[1-9][0-9]*$ ]]; }
 is_size() { [[ $1 =~ ^[0-9]+$ ]]; }
 
-# A run directory holds the commit preflight.sh or seed.sh wrote.
-require_run() { # <script> <dir>
-  [ -f "$2/commit" ] || usage_error "$1" "$2 is not a run directory: it has no commit file"
+# Sets the variable named <var> to <path> resolved, or exits 2 when <path> is
+# empty or resolves outside MUTANTS_ROOT. cleanup.sh signals every process
+# whose working directory is under <run>/tmp, so an empty <run> would make
+# that /tmp itself. The check runs in the calling shell: an exit inside a
+# command substitution would leave the path empty and the script running.
+under_root() { # <script> <path> <var>
+  local _root _path
+  [ -n "$2" ] || usage_error "$1" "the run directory argument is empty"
+  _root=$(realpath -m -- "$MUTANTS_ROOT") || usage_error "$1" "cannot resolve $MUTANTS_ROOT"
+  _path=$(realpath -m -- "$2") || usage_error "$1" "$2: cannot resolve the path"
+  case $_path in
+    "$_root"/?*) ;;
+    *) usage_error "$1" "$2 is not under $_root, where run directories live" ;;
+  esac
+  printf -v "$3" '%s' "$_path"
+}
+
+# A run directory sits under MUTANTS_ROOT and holds the commit preflight.sh or
+# seed.sh wrote. Sets the variable named <var> to its resolved path.
+require_run() { # <script> <dir> <var>
+  under_root "$1" "$2" "$3"
+  [ -d "${!3}" ] || usage_error "$1" "$2 is not a directory"
+  [ -f "${!3}/commit" ] || usage_error "$1" "$2 is not a run directory: it has no commit file"
+}
+
+# KTD15: cargo-mutants never runs with a shared target directory.
+mutants_list() { # <cargo mutants argument>...
+  (
+    unset CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR
+    cargo mutants --workspace --list "$@"
+  )
+}
+
+# Prints the mutant names on stdin whose file is not one of <run>/fillers.
+without_fillers() { # <run>
+  if [ -s "$1/fillers" ]; then
+    awk -F: 'NR == FNR { f[$0]; next } !($1 in f)' "$1/fillers" -
+  else
+    cat
+  fi
 }
 
 check_clean() {

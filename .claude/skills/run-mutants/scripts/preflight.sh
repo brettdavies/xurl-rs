@@ -15,7 +15,8 @@ Options:
   --area <label>    the area or batch, first in the directory's name (required;
                     letters, digits, '.', '_', '-')
   --jobs <n>        cargo-mutants jobs (default 2, step 9)
-  --floor <GB>      free space the run keeps; the check needs <GB> plus 20 per job
+  --floor <GB>      free space the run keeps; the check needs <GB> plus 20 per job,
+                    and launch.sh and seed.sh read it from the run directory
                     (default 60, step 3)
   --filler <file>   a filler file, repeatable; any given replace the defaults,
                     crates/xurl-cli/src/cli/commands/examples.rs and
@@ -25,8 +26,8 @@ Options:
                     each file and an escaped -F '^<name>$' for each (KTD20)
   -- <filter>...    the area's cargo-mutants filters (-f, -e, -F, -E)
 
-Writes commit, cargo-mutants-version, jobs, fillers, filters, names, and
-list.txt (the batch's --list, fillers included) into the run directory.
+Writes commit, cargo-mutants-version, jobs, floor, fillers, filters, names,
+and list.txt (the batch's --list, fillers included) into the run directory.
 
 Exit codes:
   0   the run directory's path is on stdout
@@ -119,17 +120,15 @@ mkdir -p "$run/tmp"
 echo "$sha" >"$run/commit"
 cargo mutants --version >"$run/cargo-mutants-version"
 echo "$jobs" >"$run/jobs"
+echo "$floor" >"$run/floor"
 [ ${#fillers[@]} -eq 0 ] || printf '%s\n' "${fillers[@]}" >"$run/fillers"
 all=("${filters[@]}" "${names_flags[@]}")
 [ ${#all[@]} -eq 0 ] || printf '%s\n' "${all[@]}" >"$run/filters"
 [ -z "$names" ] || cp "$names" "$run/names"
 filler_flags "$run" "${all[@]}"
-err=$(
-  unset CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR
-  cargo mutants --workspace --list "${all[@]}" "${filler_flags[@]}" 2>&1 >"$run/list.txt"
-) || refuse "cargo mutants --list failed: $(tail -n 3 <<<"$err")"
-own=$(wc -l <"$run/list.txt")
-[ ${#fillers[@]} -eq 0 ] || own=$(grep -c -v -F -f <(printf '%s:\n' "${fillers[@]}") "$run/list.txt" || true)
+err=$(mutants_list "${all[@]}" "${filler_flags[@]}" 2>&1 >"$run/list.txt") \
+  || refuse "cargo mutants --list failed: $(tail -n 3 <<<"$err")"
+own=$(without_fillers "$run" <"$run/list.txt" | wc -l)
 [ "$own" -gt 0 ] || refuse "the filters list no mutant outside the fillers"
 if [ -n "$names" ]; then
   missing=$(sort -u "$run/names" | comm -23 - <(sort -u "$run/list.txt"))

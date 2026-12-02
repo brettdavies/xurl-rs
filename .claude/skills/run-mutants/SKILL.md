@@ -39,8 +39,12 @@ One `open` line on `store` is known and takes no entry: `replace TokenStore::fro
 Its `default()` calls `new()`, which calls `with_credentials`, which resolves the home path with no I/O and calls the
 mutated `from_home` again, so it recurses until the stack overflows before anything opens the store.
 
-Then read which tests write through a path a mutated function returns, and give a safety entry to each other mutant
-whose tests would open the real store.
+Then read for the mutants the scan cannot see, and give each a safety entry: one whose tests write through a path the
+mutated function returns, and one that drops or blanks an override of the real home directory, so a spawned `xr` falls
+back to it. In the CLI those overrides are `XURL_TOKEN_STORE` (read in `env.rs`'s `from_process`, filtered in
+`runner.rs`'s `run`), `HOME`, and the skill hosts' config- and base-directory variables (`skill_from_process`), which
+`xr skill install` writes under. A `delete !` on the filter or a `Default::default()` for `from_process` sends every
+spawned test to the real store.
 
 A batch's estimate is its mutant count times the per-mutant wall time in the plan's § "Pilot measurements" (34.1 s at
 `-j2`), and stays at most 6 hours; the CLI area splits into `--shard k/n` batches on one commit (KTD23). Its bound is
@@ -71,20 +75,24 @@ bash $M/launch.sh "$run" --bound <seconds>
 timeout -k 10 6600 bash $M/watch.sh "$run"   # in the background; start it again on 124
 ```
 
-`launch.sh` detaches the run under `setsid -f` and returns. It records load, memory, and build-directory sizes in
-`<run>/samples` and `<run>/sizes`. `watch.sh` prints one line when the run ends, or `quiet:` after 30 minutes with
-nothing written under `<run>/out`: read the tail of the newest file in `<run>/out/mutants.out/log/`, then stop the run
-with `kill -INT "$(cat "$run/pid")"` and watch it to its end.
+`launch.sh` checks the machine and the lock, detaches the run under `setsid -f`, and returns; start the watcher only on
+its exit 0. On 75 wait as in § 2 and launch the same `<run>` again; on 1 make a new run directory. The run records load,
+memory, and build-directory sizes in `<run>/samples` and `<run>/sizes`, and reads the floor `preflight.sh` recorded.
+`watch.sh` prints one line when the run ends. `quiet:` comes after 30 minutes with nothing written under `<run>/out`
+since the launch: read the tail of the newest file in `<run>/out/mutants.out/log/`, then stop the run with
+`kill -INT "$(cat "$run/pid")"` and watch it to its end. `died:` means the run ended with no exit code: read
+`<run>/launch.log`, then clean up and resume.
 
 ## 4. Read the exit code (KTD16 step 7)
 
-`watch.sh` prints the reading of `<run>/exit-code`:
+`watch.sh` prints the reading of `<run>/exit-code`. A `<run>/store-canary` file outranks the code: the run can end 0, 2,
+3, 124, or 137 with the trip in it.
 
 | Code                 | Meaning                                                  | Next                                                                    |
 | -------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------- |
+| any, `store-canary`  | The canary's directory changed under the run             | Cleanup, then stop and report; § 4.1                                    |
 | 0, 2, 3              | All caught, some missed, some timed out                  | § 5 cleanup, then § 6                                                   |
 | 4                    | The baseline failed in the copy                          | Read `out/mutants.out/log/baseline.log` (KTD9's class); stop and report |
-| 1, `store-canary`    | The canary's directory changed under the run             | Cleanup, then stop and report; § 4.1                                    |
 | 1, `disk-floor`      | Free space fell below the floor                          | Cleanup, free space, resume                                             |
 | 1, log `interrupted` | Stopped by `SIGINT` (a stall, or by hand)                | Cleanup, resume                                                         |
 | 1, otherwise         | A usage error                                            | Read `<run>/cargo-mutants.log`                                          |
@@ -95,9 +103,11 @@ with `kill -INT "$(cat "$run/pid")"` and watch it to its end.
 
 ### 4.1 The canary tripped
 
-The mutant in flight, the one with a log in `out/mutants.out/log/` and no outcome, is the suspect. `<run>/store-canary`
-holds the listing that tripped it. Report to the coordinating session before anything else: the store may need
-restoring, and no batch resumes until a safety entry (KTD22) keeps that mutant out.
+The mutant in flight, the one with a log in `out/mutants.out/log/` and no outcome, is the suspect, or the last to finish
+when the trip came after the run ended. `<run>/store-canary` holds the listing that tripped it. Report to the
+coordinating session before anything else: the store may need restoring. The batch does not resume, and `seed.sh`
+refuses it: once a safety entry (KTD22) keeps that mutant out, the batch starts again with `preflight.sh` on the commit
+that adds the entry.
 
 ## 5. Clean up and resume (KTD16 steps 8 and 11)
 
@@ -108,7 +118,9 @@ bash $M/cleanup.sh "$run"
 ```
 
 It stops what cargo-mutants left running under `<run>/tmp`, empties and trashes the build directories, and keeps
-`<run>/out`, which stays until every PR that reads it has merged.
+`<run>/out`, which stays until every PR that reads it has merged. It signals by working directory, so it refuses a
+`<run>` that is empty or outside `~/.cache/xurl-rs-mutants/`: with an empty `<run>`, its scan would signal every process
+under `/tmp`.
 
 A stopped batch resumes in a new run directory, on the same commit, with `HEAD` there and the tree clean:
 
@@ -119,6 +131,8 @@ bash $M/launch.sh "$next" --bound <seconds>
 
 `seed.sh` copies the batch's settings and seeds every finished mutant but the fillers' as previously caught, and
 `launch.sh` adds `--iterate`. Never run `--iterate` on the same `--output`. The matrix reads both run directories.
+`seed.sh` refuses a resume whose list is not the batch's remainder, as with a `--shard k/n` batch, whose slice moves
+once `--iterate` drops the finished mutants: it writes the remainder to `<next>.names`, which runs by name (§ 8).
 
 ## 6. Read the run (KTD18)
 

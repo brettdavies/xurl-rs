@@ -25,7 +25,8 @@ Exit codes:
   1   a mutant is open: give it a safety entry (KTD22) before the batch runs,
       unless reading shows its default() never reaches the store, such as one
       that calls the mutated function again and recurses
-  2   a wrong argument, named on stderr
+  2   a wrong argument, named on stderr: cargo-mutants refused the filters, or
+      they list no mutant
 EOF
 }
 
@@ -57,13 +58,15 @@ done
 [ ${#types[@]} -gt 0 ] || types=(TokenStore)
 
 cd_checkout_root
-list() {
-  (
-    unset CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR
-    cargo mutants --workspace --list "$@" "${filters[@]}"
-  )
+list() { # [--no-config]
+  local out
+  out=$(mutants_list "$@" "${filters[@]}") || usage_error $me "cargo mutants --list $* failed, as printed above"
+  [ -n "$out" ] || usage_error $me "the filters list no mutant: ${filters[*]}"
+  printf '%s\n' "$out"
 }
-configured=$(list)
+# usage_error ends only the command substitution; || exit carries its code.
+configured=$(list) || exit
+all=$(list --no-config) || exit
 replaced='^[^:]+:[0-9]+:[0-9]+: replace (.+) -> (.+) with (.*Default::default\(\).*)$'
 open=0
 while IFS= read -r name; do
@@ -83,7 +86,7 @@ while IFS= read -r name; do
       break
     fi
   done
-done < <(list --no-config)
+done <<<"$all"
 [ "$open" -eq 0 ] || {
   echo "$me: open mutants: $open" >&2
   exit 1

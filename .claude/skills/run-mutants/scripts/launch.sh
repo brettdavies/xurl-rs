@@ -13,14 +13,17 @@ Plan M's KTD16 step 5. Starts the batch that preflight.sh or seed.sh wrote into
 with TMPDIR=<run>/tmp, writing timeout's PID to <run>/pid, its log to
 <run>/cargo-mutants.log, and its exit status to <run>/exit-code. --iterate is
 added when seed.sh seeded <run>. Every 10 seconds it compares <dir>'s listing
-(each file's name, size, and modification time) with the one at the start, and
-checks the free space; on a change it writes <run>/store-canary, below the
-floor it touches <run>/disk-floor, and either way it sends the run SIGINT.
-sample.sh records load, memory, and build-directory sizes beside it.
+(each file's name, size, and modification time, through a symlinked <dir>)
+with the one at the start, and checks the free space; on a change it writes
+<run>/store-canary, below the floor it touches <run>/disk-floor, and either
+way it sends the run SIGINT. It compares the listing once more after the run
+ends. sample.sh records load, memory, and build-directory sizes beside it.
+<run> must be a run directory under ~/.cache/xurl-rs-mutants/.
 
 Options:
   --bound <seconds>  the run's bound: 1.5 times the batch's estimate (required)
-  --floor <GB>       stop the run below this much free space (default 60)
+  --floor <GB>       stop the run below this much free space (default the
+                     floor preflight.sh recorded in <run>, else 60)
   --canary <dir>     the directory whose listing must not change
                      (default ~/.xurl, the real token store)
 
@@ -37,7 +40,7 @@ main() {
   here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
   # shellcheck source=lib.sh
   source "$here/lib.sh"
-  local me=launch.sh run='' bound='' floor=$DEFAULT_FLOOR_GB canary=$HOME/.xurl
+  local me=launch.sh args=() run='' bound='' floor='' canary=$HOME/.xurl
   while [ $# -gt 0 ]; do
     case $1 in
       -h | --help)
@@ -55,20 +58,19 @@ main() {
         ;;
       -*) usage_error $me "unknown option: $1" ;;
       *)
-        [ -z "$run" ] || usage_error $me "one run directory only: $1"
-        run=$1
+        args+=("$1")
         shift
         ;;
     esac
   done
-  [ -n "$run" ] || usage_error $me "<run> is required"
+  [ ${#args[@]} -eq 1 ] || usage_error $me "one run directory, <run>"
+  require_run $me "${args[0]}" run
   [ -n "$bound" ] || usage_error $me "--bound is required"
   is_count "$bound" || usage_error $me "--bound $bound: not a positive whole number of seconds"
+  [ -n "$floor" ] || floor=$(cat "$run/floor" 2>/dev/null || echo "$DEFAULT_FLOOR_GB")
   is_size "$floor" || usage_error $me "--floor $floor: not a whole number of GB"
   [[ $canary == /* ]] || usage_error $me "--canary $canary: not an absolute path"
   [ ! -e "$canary" ] || [ -d "$canary" ] || usage_error $me "--canary $canary: not a directory"
-  require_run $me "$run"
-  run=$(realpath "$run")
 
   if [ -n "${RUN_MUTANTS_DETACHED:-}" ]; then
     run_batch "$run" "$bound" "$floor" "$canary"
@@ -95,7 +97,7 @@ main() {
 }
 
 run_batch() { # <run> <bound> <floor GB> <canary dir>
-  local run=$1 bound=$2 floor=$3 canary=$4 jobs base now avail code
+  local run=$1 bound=$2 floor=$3 canary=$4 jobs base now avail code pid
   local iterate=() filters filler_flags
   cd_checkout_root
   unset CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR RUN_MUTANTS_DETACHED
@@ -105,21 +107,24 @@ run_batch() { # <run> <bound> <floor GB> <canary dir>
   [ ! -f "$run/out/mutants.out/previously_caught.txt" ] || iterate=(--iterate)
 
   record_load start
-  snapshot() { find "$canary" -printf '%P %s %T@\n' 2>&1 | sort; }
+  # -H lists a symlinked ~/.xurl through its target.
+  snapshot() { find -H "$canary" -printf '%P %s %T@\n' 2>&1 | sort; }
   base=$(snapshot)
   (
     while :; do
       if [ -s "$run/pid" ]; then
+        pid=$(cat "$run/pid")
+        kill -0 "$pid" 2>/dev/null || break
         now=$(snapshot)
         if [ "$now" != "$base" ]; then
           printf '%s\n' "$now" >"$run/store-canary"
-          kill -INT "$(cat "$run/pid")"
+          kill -INT "$pid"
           break
         fi
         avail=$(df --output=avail -BG "$run" | tail -n 1 | tr -dc '0-9')
         if [ "${avail:-0}" -lt "$floor" ]; then
           touch "$run/disk-floor"
-          kill -INT "$(cat "$run/pid")"
+          kill -INT "$pid"
           break
         fi
       fi
@@ -141,6 +146,10 @@ run_batch() { # <run> <bound> <floor GB> <canary dir>
   code=$?
 
   kill "$guard" "$sampler" 2>/dev/null
+  # The guard looks every 10 seconds, so a write in the run's last seconds
+  # shows only here.
+  now=$(snapshot)
+  [ "$now" = "$base" ] || [ -e "$run/store-canary" ] || printf '%s\n' "$now" >"$run/store-canary"
   record_load end
   echo "$code" >"$run/exit-code"
 }

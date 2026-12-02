@@ -30,17 +30,18 @@ case ${1:-} in
     ;;
 esac
 [ $# -ge 1 ] || usage_error $me "one <run> or more"
-for run in "$@"; do
-  require_run $me "$run"
+runs=() files=() run=''
+for arg in "$@"; do
+  require_run $me "$arg" run
   [ -f "$run/out/mutants.out/outcomes.json" ] || usage_error $me "$run has no out/mutants.out/outcomes.json"
+  runs+=("$run")
+  files+=("$run/out/mutants.out/outcomes.json")
 done
-[ -s "$1/names" ] || usage_error $me "$1 has no names file: it was not a by-name run"
+[ -s "${runs[0]}/names" ] || usage_error $me "${runs[0]} has no names file: it was not a by-name run"
 
-files=()
-for run in "$@"; do files+=("$run/out/mutants.out/outcomes.json"); done
 # One input stream, since jaq runs its program over each file apart. A later
 # run's outcome for a name replaces an earlier one's.
-lines=$(cat "${files[@]}" | jaq -rn --rawfile names "$1/names" '
+lines=$(cat "${files[@]}" | jaq -rn --rawfile names "${runs[0]}/names" '
   ([inputs | .outcomes[] | select(.scenario | type == "object") | {(.scenario.Mutant.name): .summary}]
     | add // {}) as $o
   | $names | split("\n")[] | select(length > 0) | "\($o[.] // "absent")\t\(.)"')

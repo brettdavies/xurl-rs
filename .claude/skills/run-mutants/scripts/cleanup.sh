@@ -10,14 +10,17 @@ process whose working directory is <run>/tmp or under it (cargo, nextest, and te
 processes cargo-mutants left in their own process groups), sends each group
 SIGINT, then SIGKILL after 30 seconds, until none is left. Then empties each
 build directory with cargo clean and trashes it, and trashes <run>/tmp.
-<run>/out stays.
+<run>/out stays. <run> must be a run directory under ~/.cache/xurl-rs-mutants/,
+checked before the scan.
 
 Exit codes:
   0   nothing is left running, and no build directory is left
   1   the run is live (stop it first: kill -INT "$(cat <run>/pid)"), a process
       survived three rounds (listed on stdout, nothing trashed), or a build
       directory is left
-  2   a wrong argument, named on stderr
+  2   a wrong argument, named on stderr: <run> is missing, empty, not a
+      directory, not under ~/.cache/xurl-rs-mutants/, or holds no commit file;
+      nothing is signalled
 EOF
 }
 
@@ -30,8 +33,8 @@ case ${1:-} in
     ;;
 esac
 [ $# -eq 1 ] || usage_error cleanup.sh "one argument, <run>"
-require_run cleanup.sh "$1"
-run=$(realpath "$1")
+run=''
+require_run cleanup.sh "$1" run
 if [ ! -e "$run/exit-code" ] && [ -s "$run/pid" ] && kill -0 "$(cat "$run/pid")" 2>/dev/null; then
   echo "cleanup.sh: the run is live; stop it first: kill -INT $(cat "$run/pid")" >&2
   exit 1
@@ -43,8 +46,8 @@ scan() {
   local proc cwd pid
   for proc in /proc/[0-9]*; do
     cwd=$(readlink "$proc/cwd" 2>/dev/null) || continue
-    case $cwd in
-      "$run"/tmp | "$run"/tmp/*)
+    case $cwd/ in
+      "$run"/tmp/*)
         pid=${proc#/proc/}
         printf '%s %s %s\n' "$pid" "$(ps -o pgid= -p "$pid" | tr -d ' ')" \
           "$(tr '\0' ' ' <"$proc/cmdline" 2>/dev/null | cut -c1-160)"

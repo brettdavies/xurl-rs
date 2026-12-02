@@ -9,7 +9,7 @@ Plan M's KTD24 measurements beside a run; launch.sh starts it. Every 10
 seconds it appends the 1-minute load, available memory, and the count of
 cargo, rustc, and cargo-nextest processes to <run>/samples, and every minute
 each build directory's size in MiB to <run>/sizes. It ends when
-<run>/exit-code appears.
+<run>/exit-code appears, or when the PID in <run>/pid has ended.
 
 Exit codes:
   0   the run ended
@@ -26,10 +26,12 @@ case ${1:-} in
     ;;
 esac
 [ $# -eq 1 ] || usage_error sample.sh "one argument, <run>"
-require_run sample.sh "$1"
-run=$1
+run=''
+require_run sample.sh "$1" run
 pass=0
 while [ ! -e "$run/exit-code" ]; do
+  pid=$(cat "$run/pid" 2>/dev/null || true)
+  [ -z "$pid" ] || kill -0 "$pid" 2>/dev/null || break
   now=$(date -Is)
   printf '%s load=%s mem_avail_kb=%s cargo_procs=%s\n' "$now" \
     "$(cut -d' ' -f1 /proc/loadavg)" \
