@@ -1554,6 +1554,10 @@ REPORT".
   asked for. P1 #2's `.cargo/mutants.toml` entries land in #695.
 - 2026-12-02: `/compound-engineering:ce-code-review` round 2 of M4's PR #696 started, on Opus, as its own process from a
   clone of the commit that adds this line, over the two P1 fixes and the run-directory guard, from `4f5f6d4`.
+- 2026-12-02: `/compound-engineering:ce-code-review` round 2 of M4's PR #696 ended on Opus at `1b42f80`: ready to merge,
+  0 P0, 0 P1, no actionable finding. The validator rejected the one merged finding, the canary's window after a 137
+  ending, as older than the diff. It names four residual risks: that window, `watch.sh`'s `died:` line read before the
+  canary, `seed.sh` resuming a run whose canary tripped, and the endings after a SIGINT.
 
 ## GSTACK REVIEW REPORT
 
