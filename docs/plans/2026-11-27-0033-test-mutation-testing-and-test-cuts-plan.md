@@ -1598,6 +1598,11 @@ REPORT".
   encoding table above it contradict; it now names both exceptions (`5089858`). The reviewer's demoted note on splitting
   the 1,067-line `oauth1_tests.rs` is not taken: the new tests share its `assert_signs`, its constants, and its token
   helper, which a sibling file would need moved to `common`, and no rule limits a test file's length. No second round.
+- 2026-12-02: `/cso` over the whole unmerged stack (`dev` to `fix/auth-oauth1-form-body-and-signature`: #697, #698, and
+  #703) started, on Opus, as its own process from a clone of the branch with this line, at the coordinating session's
+  request: the signer reads the request body and the caller's `Content-Type`, so the review asks whether any header or
+  body shape makes it sign something other than what goes out, and whether a secret can reach a log, an error, or the
+  base string.
 
 ## GSTACK REVIEW REPORT
 
