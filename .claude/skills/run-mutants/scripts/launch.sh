@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: launch.sh <run> --bound <seconds> [--floor <GB>] [--canary <dir>]
+
+Plan M's KTD16 step 5. Starts the batch that preflight.sh or seed.sh wrote into
+<run>, detached under setsid -f, and returns at once. The run holds
+~/dev/xurl-rs/.context/perf-measure.lock and runs
+  timeout -s INT -k 300 <seconds> cargo mutants --workspace -j<jobs> [--iterate]
+    <filters> <filler flags> --output <run>/out
+with TMPDIR=<run>/tmp, writing timeout's PID to <run>/pid, its log to
+<run>/cargo-mutants.log, and its exit status to <run>/exit-code. --iterate is
+added when seed.sh seeded <run>. Every 10 seconds it compares <dir>'s listing
+(each file's name, size, and modification time) with the one at the start, and
+checks the free space; on a change it writes <run>/store-canary, below the
+floor it touches <run>/disk-floor, and either way it sends the run SIGINT.
+sample.sh records load, memory, and build-directory sizes beside it.
+
+Options:
+  --bound <seconds>  the run's bound: 1.5 times the batch's estimate (required)
+  --floor <GB>       stop the run below this much free space (default 60)
+  --canary <dir>     the directory whose listing must not change
+                     (default ~/.xurl, the real token store)
+
+Exit codes (the run's own code lands in <run>/exit-code; watch.sh reads it):
+  0   the run started detached
+  1   <run> was launched before: make a new run directory
+  2   a wrong argument, named on stderr
+  75  a build is running, or another run holds the lock; nothing started, and
+      <run> can be launched once the machine is idle
+EOF
+}
+
+main() {
+  here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+  # shellcheck source=lib.sh
+  source "$here/lib.sh"
+  local me=launch.sh run='' bound='' floor=$DEFAULT_FLOOR_GB canary=$HOME/.xurl
+  while [ $# -gt 0 ]; do
+    case $1 in
+      -h | --help)
+        usage
+        exit 0
+        ;;
+      --bound | --floor | --canary)
+        [ $# -ge 2 ] || usage_error $me "$1 needs a value"
+        case $1 in
+          --bound) bound=$2 ;;
+          --floor) floor=$2 ;;
+          --canary) canary=$2 ;;
+        esac
+        shift 2
+        ;;
+      -*) usage_error $me "unknown option: $1" ;;
+      *)
+        [ -z "$run" ] || usage_error $me "one run directory only: $1"
+        run=$1
+        shift
+        ;;
+    esac
+  done
+  [ -n "$run" ] || usage_error $me "<run> is required"
+  [ -n "$bound" ] || usage_error $me "--bound is required"
+  is_count "$bound" || usage_error $me "--bound $bound: not a positive whole number of seconds"
+  is_size "$floor" || usage_error $me "--floor $floor: not a whole number of GB"
+  [[ $canary == /* ]] || usage_error $me "--canary $canary: not an absolute path"
+  [ ! -e "$canary" ] || [ -d "$canary" ] || usage_error $me "--canary $canary: not a directory"
+  require_run $me "$run"
+  run=$(realpath "$run")
+
+  if [ -n "${RUN_MUTANTS_DETACHED:-}" ]; then
+    run_batch "$run" "$bound" "$floor" "$canary"
+    return
+  fi
+
+  if [ -e "$run/pid" ] || [ -e "$run/exit-code" ]; then
+    echo "$me: $run was launched before; make a new run directory" >&2
+    exit 1
+  fi
+  check_idle $me || exit $?
+  flock -n -E 75 "$MUTANTS_LOCK" true || {
+    echo "$me: another run holds $MUTANTS_LOCK; nothing started" >&2
+    exit 75
+  }
+  (set -C && : >"$run/pid") 2>/dev/null || {
+    echo "$me: $run is being launched by another call" >&2
+    exit 1
+  }
+  RUN_MUTANTS_DETACHED=1 setsid -f bash "$here/launch.sh" "$run" --bound "$bound" \
+    --floor "$floor" --canary "$canary" </dev/null >>"$run/launch.log" 2>&1
+  echo "started $run; watch it in the background with:"
+  echo "  timeout -k 10 6600 bash $here/watch.sh $run"
+}
+
+run_batch() { # <run> <bound> <floor GB> <canary dir>
+  local run=$1 bound=$2 floor=$3 canary=$4 jobs base now avail code
+  local iterate=() filters filler_flags
+  cd_checkout_root
+  unset CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR RUN_MUTANTS_DETACHED
+  jobs=$(cat "$run/jobs")
+  read_filters "$run"
+  filler_flags "$run" "${filters[@]}"
+  [ ! -f "$run/out/mutants.out/previously_caught.txt" ] || iterate=(--iterate)
+
+  record_load start
+  snapshot() { find "$canary" -printf '%P %s %T@\n' 2>&1 | sort; }
+  base=$(snapshot)
+  (
+    while :; do
+      if [ -s "$run/pid" ]; then
+        now=$(snapshot)
+        if [ "$now" != "$base" ]; then
+          printf '%s\n' "$now" >"$run/store-canary"
+          kill -INT "$(cat "$run/pid")"
+          break
+        fi
+        avail=$(df --output=avail -BG "$run" | tail -n 1 | tr -dc '0-9')
+        if [ "${avail:-0}" -lt "$floor" ]; then
+          touch "$run/disk-floor"
+          kill -INT "$(cat "$run/pid")"
+          break
+        fi
+      fi
+      sleep 10
+    done
+  ) &
+  local guard=$!
+  bash "$here/sample.sh" "$run" &
+  local sampler=$!
+
+  # The subshell execs flock, which execs timeout, so <run>/pid is timeout's PID.
+  (
+    echo "$BASHPID" >"$run/pid"
+    TMPDIR=$run/tmp exec flock -n -E 75 -F "$MUTANTS_LOCK" \
+      timeout -s INT -k 300 "$bound" \
+      cargo mutants --workspace -j"$jobs" "${iterate[@]}" "${filters[@]}" "${filler_flags[@]}" \
+      --output "$run/out"
+  ) >"$run/cargo-mutants.log" 2>&1
+  code=$?
+
+  kill "$guard" "$sampler" 2>/dev/null
+  record_load end
+  echo "$code" >"$run/exit-code"
+}
+
+record_load() {
+  printf '%s %s load=%s cargo_procs=%s\n' "$1" "$(date -Is)" \
+    "$(cut -d' ' -f1 /proc/loadavg)" "$(pgrep -c -x "$BUILD_PROCS")" >>"$run/load"
+}
+
+main "$@"
+exit
