@@ -430,7 +430,9 @@ fn a_connection_that_sends_nothing_is_closed_unanswered() {
         .shutdown(std::net::Shutdown::Write)
         .expect("end the request without a byte");
     let mut answered = String::new();
-    let _ = silent.read_to_string(&mut answered);
+    silent
+        .read_to_string(&mut answered)
+        .expect("the listener closes the connection");
     assert_eq!(answered, "", "an empty request was answered");
 
     let ok = send_request(&addr, "/callback?code=aftercode&state=STATE");
@@ -499,12 +501,19 @@ fn the_plain_wait_returns_the_code_the_redirect_carries() {
 
         match connect_when_accepting(&addr, &running) {
             Ok(mut stream) => {
+                stream.set_read_timeout(Some(WAIT)).unwrap();
                 let request = get_request(&addr, "/callback?code=plaincode&state=STATE");
                 stream.write_all(request.as_bytes()).expect("write request");
                 let mut answered = String::new();
                 let _ = stream.read_to_string(&mut answered);
+                let stopped = running.finish();
+                // The connect can reach another process's listener on the port the
+                // bind then lost.
+                if stopped.as_ref().is_err_and(|e| failed_to_bind(e, port)) {
+                    continue;
+                }
                 assert_eq!(http_status_code(&answered), 200, "{answered:?}");
-                assert_eq!(running.finish().expect("the code"), "plaincode");
+                assert_eq!(stopped.expect("the code"), "plaincode");
                 return;
             }
             Err(stopped) => {

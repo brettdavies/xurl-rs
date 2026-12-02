@@ -169,6 +169,7 @@ fn a_save_whose_directory_cannot_be_opened_to_sync_it_is_refused() {
     let saved = pending::save(&sample_state(), &path);
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
     if readable {
+        eprintln!("skipping the unreadable-directory test: this process reads any directory");
         return;
     }
 

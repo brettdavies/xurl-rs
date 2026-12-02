@@ -687,6 +687,25 @@ fn a_link_that_points_nowhere_at_the_new_pending_path_keeps_its_name() {
     assert!(!pending_path_for_store(&layout.single).exists());
 }
 
+/// With no store directory yet, the link to the new pending path fails because
+/// the directory is missing, and so does the rename that follows: the flow stays
+/// where step 1 saved it.
+#[test]
+fn a_flow_beside_a_missing_store_directory_stays_where_it_is() {
+    let home = TempDir::new().expect("tempdir");
+    let single = home.path().join(".xurl");
+    save_flow(&single, "waiting");
+    let pending = pending_path_for_store(&single);
+    assert!(pending.exists(), "the flow was saved");
+
+    let _ = adopt_directory_layout(&single.join("auth.yml"));
+
+    assert!(
+        pending.exists(),
+        "the flow beside a missing store directory was deleted"
+    );
+}
+
 #[test]
 fn the_flow_beside_the_stranded_store_wins_the_finished_move() {
     let layout = Layout::single_file(false);
