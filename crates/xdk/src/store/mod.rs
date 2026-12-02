@@ -119,14 +119,6 @@ impl std::fmt::Debug for TokenStore {
     }
 }
 
-impl Default for TokenStore {
-    /// Constructs a `TokenStore` from the default location, identical to
-    /// calling [`TokenStore::new`].
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl TokenStore {
     /// Creates a new `TokenStore`, loading from `~/.xurl/auth.yml` (auto-migrating
     /// legacy JSON).
@@ -134,6 +126,10 @@ impl TokenStore {
     /// A single-file store still at `~/.xurl` is opened where it is; nothing is
     /// moved. See [`locate_store`] and [`adopt_directory_layout`].
     #[must_use]
+    #[expect(
+        clippy::new_without_default,
+        reason = "a default must not open the real home directory"
+    )]
     pub fn new() -> Self {
         Self::with_credentials("", "")
     }
