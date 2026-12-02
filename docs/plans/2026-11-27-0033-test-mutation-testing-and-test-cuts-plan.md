@@ -1567,6 +1567,8 @@ REPORT".
 - 2026-12-02: `/compound-engineering:ce-code-review` round 1 of M4's PR #700 ended on Opus at `45eee9e`: ready with
   fixes, 0 P0, 0 P1, 2 P2, 1 P3. `597c1c8` fixes all three: the suite stops unless its stubs load, the pre-push step
   skips off Linux, and Scope Boundaries say what the guard suite runs. No second round.
+- 2026-12-02: `/compound-engineering:ce-code-review` round 1 of the stack's second PR (`fix/auth-oauth1-base-string`,
+  the OAuth1 base string) started, on Opus, as its own process from a clone of `8fd4436`.
 
 ## GSTACK REVIEW REPORT
 
