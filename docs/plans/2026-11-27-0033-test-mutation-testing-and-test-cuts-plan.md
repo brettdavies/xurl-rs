@@ -1526,6 +1526,8 @@ REPORT".
   35 unviable, 57 timed out. The gap PR closes 41 of list 1's 57 with 24 tests, excludes 11 with 10 entries, and leaves
   4 to #691 and 1 to #690. Its by-name rerun at `90fdb73` ended with the real store unchanged: the 45 live list-1 names
   are caught, and the 66 timeouts time out again at `-j1`, which AE5 accepts.
+- 2026-12-02: `/compound-engineering:ce-code-review` round 1 of M6's PR #695 started, on Opus, as its own process from a
+  clone of the commit that adds this line.
 
 ## GSTACK REVIEW REPORT
 
