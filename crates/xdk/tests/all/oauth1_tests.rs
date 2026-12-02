@@ -646,6 +646,46 @@ fn parameters_sort_by_their_encoded_names() {
     );
 }
 
+/// RFC 5849 section 3.4.1.3.1: the query's names and values are decoded to the
+/// octets they name, and section 3.6 encodes those octets. `%E9` is the one
+/// byte `0xE9`, which is not UTF-8, so it signs as `%E9` where a lossy decode
+/// signs the replacement character, `%EF%BF%BD`.
+#[test]
+fn a_query_escape_that_is_not_utf8_signs_the_byte_it_names() {
+    let header = header_for("GET", "https://api.x.com/2/tweets?a=caf%E9");
+
+    assert_signs(
+        &header,
+        &format!("GET&https%3A%2F%2Fapi.x.com%2F2%2Ftweets&a%3Dcaf%25E9%26{PROTOCOL_TAIL}"),
+    );
+}
+
+/// The same octet rule for a name: `%FF` is the byte `0xFF`.
+#[test]
+fn a_query_name_that_is_not_utf8_signs_the_byte_it_names() {
+    let header = header_for("GET", "https://api.x.com/2/tweets?%FF=1&a=2");
+
+    assert_signs(
+        &header,
+        &format!("GET&https%3A%2F%2Fapi.x.com%2F2%2Ftweets&%25FF%3D1%26a%3D2%26{PROTOCOL_TAIL}"),
+    );
+}
+
+/// The query reads as `application/x-www-form-urlencoded`: `+` is a space, a
+/// name with no `=` has an empty value, an empty segment is dropped, the first
+/// `=` splits a pair, and an invalid escape stays as written.
+#[test]
+fn a_query_is_read_as_form_urlencoded() {
+    let header = header_for("GET", "https://api.x.com/2/tweets?a=x+y&b&&c=d=e&%zz=1");
+
+    assert_signs(
+        &header,
+        &format!(
+            "GET&https%3A%2F%2Fapi.x.com%2F2%2Ftweets&%2525zz%3D1%26a%3Dx%2520y%26b%3D%26c%3Dd%253De%26{PROTOCOL_TAIL}"
+        ),
+    );
+}
+
 /// RFC 5849 section 3.4.1.1's example request: a name repeated between the
 /// query and the body (`a3`), an encoded name (`c@`), and an empty value (`c2`).
 /// The RFC's base string has no `oauth_version`, which the signer always adds,
