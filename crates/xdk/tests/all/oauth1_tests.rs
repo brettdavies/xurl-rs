@@ -626,7 +626,7 @@ fn a_default_port_is_not_part_of_the_signed_url() {
 /// sorted by value.
 #[test]
 fn a_repeated_query_key_signs_every_value() {
-    let header = header_for("GET", "https://api.x.com/2/tweets?ids=20&ids=3");
+    let header = header_for("GET", "https://api.x.com/2/tweets?ids=3&ids=20");
 
     assert_signs(
         &header,
