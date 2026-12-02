@@ -32,23 +32,27 @@ Every run keeps these limits:
 bash $M/default-scan.sh -- -f '<glob>'...
 ```
 
-It names each of the area's mutants that replaces a body with `Default::default()` of a type whose `default()` opens the
-real store: `TokenStore`, whose `default()` is `TokenStore::new()`, which opens `~/.xurl`. Add another such type with
-`--type`. Exit 1 names an `open` one. Give it a safety entry in `.cargo/mutants.toml`, under a comment that names it one
-(KTD22), before the batch runs, unless reading shows it never reaches the store.
+It names each of the area's mutants that replaces a body with `Default::default()` of a type whose `default()` reaches
+the real store or X's production host: `Config`, whose `default()` is `Config::new()`, which reads the process
+environment and not a test's overrides, and `EnvOverrides`, whose `default()` names no override. A client built on
+either sends to `https://api.x.com` where a test pointed it at its mock server. Add another such type with `--type`.
+Exit 1 names an `open` one. Give it a safety entry in `.cargo/mutants.toml`, under a comment that names it one (KTD22),
+before the batch runs, unless reading shows it never reaches the store or X.
 
-One `open` line on `store` is known and takes no entry: `replace TokenStore::from_home -> Self with Default::default()`.
-Its `default()` calls `new()`, which calls `with_credentials`, which resolves the home path with no I/O and calls the
-mutated `from_home` again, so it recurses until the stack overflows before anything opens the store.
+One `open` line on `config` is known and takes no entry: `Config::from_overrides` replaced with `Default::default()`.
+Its `default()` calls `new()`, which calls `from_overrides`, the mutated function again, so it recurses until the stack
+overflows before any request goes out. The list is read from the source, so it names mutants that cannot compile, and
+cargo-mutants never runs those: each `Default::default()` mutant of a `TokenStore` function, since `TokenStore` has no
+`Default`, and of `ClientBuilder::base_url` and `ClientBuilder::token_url`, since `ClientBuilder` has none. That is why
+neither of those two drops the URL a test names.
 
 Then read for the mutants the scan cannot see, and give each a safety entry: one whose tests write through a path the
 mutated function returns, and one that drops or blanks an override of the real home directory, so a spawned `xr` falls
 back to it. In the CLI those overrides are `XURL_TOKEN_STORE` (read in `env.rs`'s `from_process`, filtered in
 `runner.rs`'s `run`), `HOME`, and the skill hosts' config- and base-directory variables (`skill_from_process`), which
 `xr skill install` writes under. A `delete !` on the filter or a `Default::default()` for `from_process` sends every
-spawned test to the real store. Read the same way for a `Config` built from `Default::default()`: it is `Config::new()`,
-which reads the process environment and not the test's overrides, so `api_base_url` is `https://api.x.com` and a test
-that pointed it at its mock server sends its requests to X.
+spawned test to the real store, and a `Default::default()` for `EnvOverrides::from_env`, which `from_process` takes the
+client variables from, sends every spawned test to X.
 
 A batch's estimate is its mutant count times the per-mutant wall time in the plan's § "Pilot measurements" (34.1 s at
 `-j2`), and stays at most 6 hours; the CLI area splits into `--shard k/n` batches on one commit (KTD23). Its bound is

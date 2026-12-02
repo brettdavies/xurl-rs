@@ -8,17 +8,20 @@ Usage: default-scan.sh [--type <T>]... -- <cargo-mutants filter>...
 Plan M's KTD22 check before an area's first batch. Lists the area's mutants
 with and without .cargo/mutants.toml, and names each that replaces a body with
 a value built from Default::default() of a listed type: its return type names
-the type, or it returns Self from the type's own impl. Prints one line per
+the type, or it returns Self from the type's own impl. The list is read from
+the source, so a mutant that cannot compile is named too. Prints one line per
 mutant, tab-separated:
   excluded  <name>   an exclude_re entry already keeps it out of the run
-  open      <name>   it would run, and its tests would get the real store
+  open      <name>   it would run, and its tests might get the real store or X
 
 Options:
-  --type <T>   a type whose default() resolves the real home directory or the
-               real token store, repeatable (default TokenStore: its default()
-               is TokenStore::new(), which opens ~/.xurl). Find others by
-               reading what rg -n 'impl Default for|derive\(.*Default' crates/*/src
-               lists.
+  --type <T>   a type whose default() reaches the real home directory, the real
+               token store, or X's production host, repeatable (default Config
+               and EnvOverrides: Config::default() is Config::new(), which reads
+               the process environment, and EnvOverrides::default() names no
+               override, so a client built on either sends to https://api.x.com).
+               Find others by reading what
+               rg -n 'impl Default for|derive\(.*Default' crates/*/src lists.
 
 Exit codes:
   0   no mutant is open
@@ -55,7 +58,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ ${#filters[@]} -gt 0 ] || usage_error $me "the area's filters are required after --"
-[ ${#types[@]} -gt 0 ] || types=(TokenStore)
+[ ${#types[@]} -gt 0 ] || types=(Config EnvOverrides)
 
 cd_checkout_root
 list() { # [--no-config]

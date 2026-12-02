@@ -289,11 +289,17 @@ with a backlog replays the backlog.
 
 ### Filler mutant
 
-The one mutant a filtered mutation run takes from each crate it does not otherwise mutate
-(`crates/xurl-cli/src/cli/commands/examples.rs` and `crates/xdk-consumer-check/src/main.rs`), so the run's baseline
-tests every package: cargo-mutants 27.1.0 runs the baseline over only the packages that hold the run's mutants
-(sourcefrog/cargo-mutants#662). Nothing judges a filler's outcome, and `scripts/mutants-matrix.py` ignores the files a
-run lists in `<run>/fillers`.
+The one mutant a filtered mutation run takes from each crate it does not otherwise mutate, so the run's baseline tests
+every package: cargo-mutants 27.1.0 runs the baseline over only the packages that hold the run's mutants. Nothing
+judges a filler's outcome, and the matrix script ignores the files a run lists as fillers.
+
+### Safety entry
+
+An `exclude_re` entry in `.cargo/mutants.toml` that keeps a mutant out of a run for the hazard of running it, not for
+what it changes: with the mutant applied, a test reads or writes the real token store, or sends its request to X's
+production host. It names the mutant's file and function and matches any line and column, so an edit that moves the
+code leaves it matching. A mutant that cannot compile, or that recurses until the stack overflows before any request,
+needs none.
 
 ## Release flow
 
