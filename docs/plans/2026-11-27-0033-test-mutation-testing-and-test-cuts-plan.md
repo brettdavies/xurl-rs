@@ -1585,6 +1585,9 @@ REPORT".
   error (exit 5) the Unix build already gives, where it ended as exit 77. The code stays, because the new answer is the
   contract the `read` tests state on Unix. The change is a fix, not a refactor: the commit (`28748fd`) and the PR carry
   the type `fix(auth)` and a Fixed bullet in each Changelog block, a wording change that needed no second round.
+- 2026-12-02: `/compound-engineering:ce-code-review` round 1 of the stack's fourth PR (#703,
+  `fix/auth-oauth1-form-body-and-signature`, the OAuth1 form body and `oauth_signature`) started, on Opus, as its own
+  process from a clone of `828514a`, against base `8d074e9`.
 
 ## GSTACK REVIEW REPORT
 
