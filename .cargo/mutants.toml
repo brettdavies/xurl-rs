@@ -79,6 +79,10 @@ exclude_re = [
     # differ only on that failure. The other two mutants of the guard also differ
     # where a link points nowhere at the target, which
     # `a_link_that_points_nowhere_at_the_new_pending_path_keeps_its_name` sets up.
+    # The column of the second entry picks the `!` of `!carried.exists()` from the
+    # one `carry_pending` holds at the start of its body, which a test catches.
+    # An edit that moves the guard off column 63 leaves the entry matching
+    # nothing, and the mutant shows as missed on the next run.
     'crates/xdk/src/store/layout\.rs:[0-9]+:[0-9]+: replace match guard e\.kind\(\) != io::ErrorKind::AlreadyExists && !carried\.exists\(\) with false in carry_pending',
     'crates/xdk/src/store/layout\.rs:[0-9]+:63: delete ! in carry_pending',
     # With either of these two guards of `sync_parent` replaced, the only difference
@@ -113,7 +117,11 @@ exclude_re = [
     # another error, before that. The same guard replaced by `true`, its `==`
     # replaced by `!=`, and the first match's guard replaced by `true` are caught
     # by `a_directory_at_the_pending_path_is_an_io_error_not_a_missing_flow` and
-    # `a_pending_path_under_a_file_is_an_io_error_not_a_missing_flow`.
+    # `a_pending_path_under_a_file_is_an_io_error_not_a_missing_flow`. The column
+    # picks the guard of `fs::read`'s match from the guard of the
+    # `symlink_metadata` match, at column 23, whose `false` a test catches. An edit that moves this guard off
+    # column 19 leaves the entry matching nothing, and the mutant shows as missed
+    # on the next run.
     'crates/xdk/src/auth/pending\.rs:[0-9]+:19: replace match guard e\.kind\(\) == std::io::ErrorKind::NotFound with false in read',
     # The `!` is in `read`'s `#[cfg(not(unix))]` branch, which a build for the host
     # that runs the mutation suite leaves out, and no test job on any platform
