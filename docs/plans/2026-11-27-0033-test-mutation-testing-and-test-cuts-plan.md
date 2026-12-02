@@ -1541,10 +1541,12 @@ REPORT".
   `delete !` in `run`, which drops a set `XURL_TOKEN_STORE`, and `from_process` replaced by `Default::default()`, which
   leaves `token_store` unset. #695 excludes both as safety entries in `38a0997` (no review: its `--list` diff is its
   check, and the workspace's list goes from 4518 to 4516, the two names).
-- 2026-12-02: Brett approved M4's recommendation. The project skill `.claude/skills/run-mutants/` holds KTD16's steps
-  as scripts, the reading of step 7's exit codes, the per-mutant decision rules, and the scan for `Default` mutants that
+- 2026-12-02: Brett approved M4's recommendation. The project skill `.claude/skills/run-mutants/` holds KTD16's steps as
+  scripts, the reading of step 7's exit codes, the per-mutant decision rules, and the scan for `Default` mutants that
   reach the real store (KTD22), and cites this plan for the reasons. Scope Boundaries, M4, and the DX review's "Not in
   scope" say so.
+- 2026-12-02: `/compound-engineering:ce-code-review` round 1 of M4's PR #696 started, on Opus, as its own process from a
+  clone of the commit that adds this line.
 
 ## GSTACK REVIEW REPORT
 
