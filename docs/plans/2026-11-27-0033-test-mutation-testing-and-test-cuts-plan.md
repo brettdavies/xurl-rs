@@ -158,11 +158,13 @@ against killing tests is the evidence each cut and each gap test rests on.
 - **The attribute form of a skip.** `#[mutants::skip]` needs the `mutants` crate as a dependency, which takes Brett's
   say-so (KTD22).
 - **A run wrapper outside the skill.** The run procedure (KTD16) is a list of steps, and the project skill
-  `.claude/skills/run-mutants/` holds their commands as scripts (M4). No script under `scripts/` and no CI job runs
-  them.
+  `.claude/skills/run-mutants/` holds their commands as scripts (M4). No script under `scripts/` and no CI job runs a
+  batch. The pre-push hook and CI's `Release scripts` job run the scripts' guard suite, `tests/` beside them, with
+  every signal stubbed.
 - **Pinning cargo-mutants in `.github/tool-versions` and `scripts/dev-setup.sh`.** Runs happen on one server and never
   in CI, so KTD16's step 1, which stops on any version but 27.1.0 and names the install command, guards the version.
-- **CI.** No workflow runs cargo-mutants, and nothing here changes CI.
+- **CI.** No workflow runs cargo-mutants. CI's `Release scripts` job runs the run-mutants scripts' guard suite, which
+  starts no batch.
 
 ### Sources
 
@@ -1558,6 +1560,13 @@ REPORT".
   0 P0, 0 P1, no actionable finding. The validator rejected the one merged finding, the canary's window after a 137
   ending, as older than the diff. It names four residual risks: that window, `watch.sh`'s `died:` line read before the
   canary, `seed.sh` resuming a run whose canary tripped, and the endings after a SIGINT.
+- 2026-12-02: `80b136a` fixes the four residual risks of #696's round 2, as xurl-rs-prime directed, each red at
+  `1b42f80` and green after. The automated check round 2 names as missing is #700, with its own review round.
+- 2026-12-02: `/compound-engineering:ce-code-review` round 1 of M4's PR #700, the bats suite over the run-mutants
+  scripts' guards stacked on #696, started, on Opus, as its own process from a clone of the commit that adds this line.
+- 2026-12-02: `/compound-engineering:ce-code-review` round 1 of M4's PR #700 ended on Opus at `45eee9e`: ready with
+  fixes, 0 P0, 0 P1, 2 P2, 1 P3. `597c1c8` fixes all three: the suite stops unless its stubs load, the pre-push step
+  skips off Linux, and Scope Boundaries say what the guard suite runs. No second round.
 
 ## GSTACK REVIEW REPORT
 

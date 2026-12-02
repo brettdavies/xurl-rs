@@ -527,7 +527,8 @@ scripts/hooks/pre-push                      # local CI mirror (fmt, clippy, next
                                             # private items, examples, the offline example run, TLS feature cells,
                                             # the docs.rs feature set, deny, shellcheck, Windows cross-clippy,
                                             # markdownlint, actionlint, the release scripts' bats suites when
-                                            # scripts/release/ changes; cargo-hack powerset when installed)
+                                            # scripts/release/ changes, the run-mutants scripts' suite when
+                                            # .claude/skills/run-mutants/ changes; cargo-hack powerset when installed)
 ```
 
 Each crate's integration tests build as two binaries, `tests/all/` and `tests/isolated/`. A new test file goes in
