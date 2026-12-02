@@ -375,7 +375,7 @@ async fn a_stored_access_pair_signs_a_form_body() {
         .expect("save the access pair");
     let overrides = EnvOverrides {
         api_base_url: Some(server.uri()),
-        ..EnvOverrides::default()
+        ..crate::common::offline()
     };
     let cfg = Config::from_overrides(&overrides);
     let mut auth = Auth::new_with_store_path_and_overrides(&cfg, &path, &overrides);
