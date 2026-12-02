@@ -1558,6 +1558,10 @@ REPORT".
   0 P0, 0 P1, no actionable finding. The validator rejected the one merged finding, the canary's window after a 137
   ending, as older than the diff. It names four residual risks: that window, `watch.sh`'s `died:` line read before the
   canary, `seed.sh` resuming a run whose canary tripped, and the endings after a SIGINT.
+- 2026-12-02: `80b136a` fixes the four residual risks of #696's round 2, as xurl-rs-prime directed, each red at
+  `1b42f80` and green after. The automated check round 2 names as missing is #700, with its own review round.
+- 2026-12-02: `/compound-engineering:ce-code-review` round 1 of M4's PR #700, the bats suite over the run-mutants
+  scripts' guards stacked on #696, started, on Opus, as its own process from a clone of the commit that adds this line.
 
 ## GSTACK REVIEW REPORT
 
