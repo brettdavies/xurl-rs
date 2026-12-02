@@ -172,8 +172,8 @@ build fails if a spec refresh leaves none marked. That set covers Go's eight plu
 Go `xurl` percent-encodes OAuth1 parameters with `url.QueryEscape` (`auth/auth.go`), a query-string encoder: a space
 becomes `+`, `~` becomes `%7E`, and `*` stays bare. RFC 5849 section 3.6 leaves only the RFC 3986 unreserved characters
 bare (letters, digits, `-`, `.`, `_`, `~`) and writes every other byte as `%XX`. X documents the RFC's encoding for the
-signature it recomputes, so an OAuth1 request whose query or body value carries one of those characters signs a string
-that differs from the one X builds.
+signature it recomputes, so an OAuth1 request whose query value carries one of those characters signs a string that
+differs from the one X builds.
 
 The Rust version encodes the signature base string, the signing key, and the `Authorization` header parameters as the
 RFC says. It reproduces the `oauth_signature` of X's published example,
@@ -187,6 +187,29 @@ RFC says. It reproduces the `oauth_signature` of X's published example,
 | `*`   | `*`         | `%2A`         |
 
 A request with none of those characters in a signed value produces the same signature in both.
+
+## OAuth1 signs the parameters RFC 5849 collects (intentional improvement)
+
+Go `xurl` signs a URL's query and nothing else. Both of its call sites pass no additional parameters
+(`GetOAuth1Header(method, url, nil)` in `api/client.go`), `GetOAuth1Header` keeps one value per query name
+(`query.Get`), and `generateSignature` sorts the parameters by raw name (`auth/auth.go`). RFC 5849 section 3.4.1.3
+collects more, and X's
+[Creating a signature](https://docs.x.com/resources/fundamentals/authentication/oauth-1-0a/creating-a-signature) names
+the URL's query and the request body as the two places those parameters come from.
+
+The Rust version signs what the RFC collects:
+
+| Request                                                                                                           | Go `xurl`       | Rust version                                                 |
+| ----------------------------------------------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------ |
+| A form-encoded body: `-d 'a=b'` with no `Content-Type`, or `-H 'Content-Type: application/x-www-form-urlencoded'` | not signed      | its pairs sign with the query's                              |
+| A JSON or multipart body                                                                                          | not signed      | not signed, since the RFC signs a single-part form body only |
+| A query name that repeats: `ids=3&ids=20`                                                                         | the first value | every value                                                  |
+| Parameter order                                                                                                   | by raw name     | by encoded name, then encoded value                          |
+| An `oauth_signature` pair in the query                                                                            | signed          | left out, as section 3.4.1.3.1 requires                      |
+
+A form-encoded `POST` is the request this changes most: Go `xurl` sends it with a signature that leaves the body's pairs
+out, which a verifier that follows the RFC does not accept. A request with no form body whose query names are letters,
+digits, `-`, `.`, `_`, and `~`, each given once, signs the same in both.
 
 ## A wait on media processing has a deadline (intentional improvement)
 

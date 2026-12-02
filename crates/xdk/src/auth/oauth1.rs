@@ -46,23 +46,53 @@ pub fn build_oauth1_header_with_nonce_ts(
     fixed_nonce: Option<&str>,
     fixed_timestamp: Option<&str>,
 ) -> Result<String> {
+    let extra: Params = additional_params
+        .map(|extra| extra.iter().map(|(key, value)| param(key, value)).collect())
+        .unwrap_or_default();
+    let nonce = fixed_nonce.map_or_else(generate_nonce, str::to_string);
+    let timestamp = fixed_timestamp.map_or_else(generate_timestamp, str::to_string);
+    build_header(method, url_str, token, extra, &nonce, &timestamp)
+}
+
+/// Builds the `OAuth1` Authorization header of a request whose body goes out
+/// as `application/x-www-form-urlencoded` when `form_body` is set: RFC 5849
+/// section 3.4.1.3.1 signs the body's pairs with the query's.
+pub(crate) fn build_oauth1_header_for_request(
+    method: &str,
+    url_str: &str,
+    token: &OAuth1Token,
+    form_body: Option<&str>,
+) -> Result<String> {
+    let extra = form_body.map(form_params).unwrap_or_default();
+    build_header(
+        method,
+        url_str,
+        token,
+        extra,
+        &generate_nonce(),
+        &generate_timestamp(),
+    )
+}
+
+fn build_header(
+    method: &str,
+    url_str: &str,
+    token: &OAuth1Token,
+    extra: Params,
+    nonce: &str,
+    timestamp: &str,
+) -> Result<String> {
     let parsed_url = Url::parse(url_str)
         .map_err(|e| Error::invalid_url(format!("{url_str}: {e}")).with_source(e))?;
 
-    let nonce = fixed_nonce.map_or_else(generate_nonce, str::to_string);
-    let timestamp = fixed_timestamp.map_or_else(generate_timestamp, str::to_string);
-
-    let mut params: Params = parsed_url.query().map(query_params).unwrap_or_default();
-
-    if let Some(extra) = additional_params {
-        params.extend(extra.iter().map(|(key, value)| param(key, value)));
-    }
+    let mut params: Params = parsed_url.query().map(form_params).unwrap_or_default();
+    params.extend(extra);
 
     params.extend([
         param("oauth_consumer_key", &token.consumer_key),
-        param("oauth_nonce", &nonce),
+        param("oauth_nonce", nonce),
         param("oauth_signature_method", "HMAC-SHA1"),
-        param("oauth_timestamp", &timestamp),
+        param("oauth_timestamp", timestamp),
         param("oauth_token", &token.access_token),
         param("oauth_version", "1.0"),
     ]);
@@ -77,10 +107,10 @@ pub fn build_oauth1_header_with_nonce_ts(
 
     let oauth_params = [
         format!("oauth_consumer_key=\"{}\"", encode(&token.consumer_key)),
-        format!("oauth_nonce=\"{}\"", encode(&nonce)),
+        format!("oauth_nonce=\"{}\"", encode(nonce)),
         format!("oauth_signature=\"{}\"", encode(&signature)),
         format!("oauth_signature_method=\"{}\"", encode("HMAC-SHA1")),
-        format!("oauth_timestamp=\"{}\"", encode(&timestamp)),
+        format!("oauth_timestamp=\"{}\"", encode(timestamp)),
         format!("oauth_token=\"{}\"", encode(&token.access_token)),
         format!("oauth_version=\"{}\"", encode("1.0")),
     ];
@@ -96,10 +126,11 @@ fn param(name: &str, value: &str) -> (Vec<u8>, Vec<u8>) {
     (name.as_bytes().to_vec(), value.as_bytes().to_vec())
 }
 
-/// Reads a raw query as `application/x-www-form-urlencoded` (RFC 5849 section
-/// 3.4.1.3.1): pairs split on `&` and at the first `=`, `+` is a space, and each
-/// side is percent-decoded to bytes. An empty segment is dropped.
-fn query_params(query: &str) -> Params {
+/// Reads a raw query, or a form-encoded body, as `application/x-www-form-urlencoded`
+/// (RFC 5849 section 3.4.1.3.1): pairs split on `&` and at the first `=`, `+` is
+/// a space, and each side is percent-decoded to bytes. An empty segment is
+/// dropped.
+fn form_params(query: &str) -> Params {
     let decode = |raw: &str| -> Vec<u8> {
         let spaced: Vec<u8> = raw
             .bytes()

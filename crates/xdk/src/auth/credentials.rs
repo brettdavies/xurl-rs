@@ -152,7 +152,12 @@ impl DirectCredentials {
             .collect()
     }
 
-    pub(crate) fn oauth1_header(&self, method: &str, url: &str) -> Result<String> {
+    pub(crate) fn oauth1_header(
+        &self,
+        method: &str,
+        url: &str,
+        form_body: Option<&str>,
+    ) -> Result<String> {
         let credential = self
             .oauth1
             .as_ref()
@@ -166,7 +171,7 @@ impl DirectCredentials {
             account_username: None,
             display_name: None,
         };
-        oauth1::build_oauth1_header(method, url, &token, None)
+        oauth1::build_oauth1_header_for_request(method, url, &token, form_body)
     }
 
     pub(crate) fn bearer_header(&self) -> Result<String> {
