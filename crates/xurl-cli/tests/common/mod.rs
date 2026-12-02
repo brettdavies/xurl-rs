@@ -11,15 +11,15 @@ pub mod env_allowlist;
 pub mod invoke;
 pub mod listen;
 pub mod modules;
+#[path = "../../../xdk/tests/support/offline.rs"]
+pub mod offline;
 #[path = "../../../xdk/tests/support/production_source.rs"]
 pub mod production_source;
+pub mod scan;
 pub mod shapes;
 pub mod token_endpoint;
 
-/// An address no test answers. Port 1 sits below every port a test binds: a
-/// port-0 bind draws from the ephemeral range (32768 and up on Linux, 49152 and
-/// up on macOS and Windows), and `band_port` from 20000 to 32767.
-pub const CLOSED: &str = "http://127.0.0.1:1";
+pub use offline::{CLOSED, offline};
 
 /// Store path for spawns that never touch credentials. Its parent directory
 /// does not exist, so a read loads an empty store and a write fails loudly
@@ -83,7 +83,8 @@ pub fn xr_bin() -> &'static str {
 
 /// Strips every variable `xr` reads from the inherited environment except
 /// `HOME` and the XDG base-directory variables, which stay as the machine set
-/// them, then points the child at `store`.
+/// them, then points the child at `store` and its endpoints at [`CLOSED`]. A
+/// test that talks to a mock sets its own URL on the command afterwards.
 fn hermetic<C: EnvBuilder>(cmd: &mut C, store: &Path) {
     for (key, _) in std::env::vars_os() {
         if key.to_string_lossy().starts_with("XURL_") {
@@ -94,9 +95,6 @@ fn hermetic<C: EnvBuilder>(cmd: &mut C, store: &Path) {
         "CLIENT_ID",
         "CLIENT_SECRET",
         "REDIRECT_URI",
-        "AUTH_URL",
-        "TOKEN_URL",
-        "API_BASE_URL",
         "INFO_URL",
         "NO_COLOR",
     ] {
@@ -105,20 +103,23 @@ fn hermetic<C: EnvBuilder>(cmd: &mut C, store: &Path) {
     for key in xurl::cli::skill_install::CONFIG_DIR_VARS {
         cmd.remove(std::ffi::OsStr::new(key));
     }
-    cmd.set("XURL_TOKEN_STORE", store);
+    cmd.set("XURL_TOKEN_STORE", store.as_os_str());
+    for (key, value) in offline::ENDPOINT_VARS {
+        cmd.set(key, std::ffi::OsStr::new(value));
+    }
 }
 
 /// The two command types share the environment-editing surface the seam needs.
 trait EnvBuilder {
     fn remove(&mut self, key: &std::ffi::OsStr);
-    fn set(&mut self, key: &str, value: &Path);
+    fn set(&mut self, key: &str, value: &std::ffi::OsStr);
 }
 
 impl EnvBuilder for Command {
     fn remove(&mut self, key: &std::ffi::OsStr) {
         self.env_remove(key);
     }
-    fn set(&mut self, key: &str, value: &Path) {
+    fn set(&mut self, key: &str, value: &std::ffi::OsStr) {
         self.env(key, value);
     }
 }
@@ -127,7 +128,7 @@ impl EnvBuilder for std::process::Command {
     fn remove(&mut self, key: &std::ffi::OsStr) {
         self.env_remove(key);
     }
-    fn set(&mut self, key: &str, value: &Path) {
+    fn set(&mut self, key: &str, value: &std::ffi::OsStr) {
         self.env(key, value);
     }
 }
@@ -358,7 +359,7 @@ pub fn oauth1_store(dir: &Path) -> PathBuf {
 pub async fn run_in_process(store: &Path, base_url: &str, args: &[&str]) -> (i32, String, String) {
     let overrides = xdk::config::EnvOverrides {
         api_base_url: Some(base_url.to_string()),
-        ..xdk::config::EnvOverrides::default()
+        ..offline()
     };
     let mut argv = vec!["xr"];
     argv.extend_from_slice(args);

@@ -7,7 +7,7 @@ use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 use xdk::api::Client;
 use xdk::auth::Auth;
-use xdk::config::{Config, EnvOverrides};
+use xdk::config::Config;
 use xdk::store::TokenStore;
 
 /// An `Auth` over a store in `tmp`, built with no environment, so a variable
@@ -16,16 +16,15 @@ fn auth_in(cfg: &Config, tmp: &TempDir) -> Auth {
     Auth::new_with_store_path_and_overrides(
         cfg,
         &tmp.path().join(".xurl"),
-        &EnvOverrides::default(),
+        &crate::common::offline(),
     )
 }
 
 fn config_for(server: &MockServer) -> Config {
-    let mut cfg = Config::from_overrides(&EnvOverrides::default());
+    let mut cfg = Config::from_overrides(&crate::common::offline());
     cfg.client_id = "cid".to_string();
     cfg.client_secret = "csec".to_string();
     cfg.redirect_uri = "http://localhost:8080/callback".to_string();
-    cfg.auth_url = "https://x.com/i/oauth2/authorize".to_string();
     cfg.token_url = format!("{}/2/oauth2/token", server.uri());
     cfg.api_base_url = server.uri();
     cfg.info_url = format!("{}/2/users/me", server.uri());
@@ -293,7 +292,7 @@ async fn slow_line_server() -> (String, tokio::sync::oneshot::Receiver<bool>) {
 #[tokio::test]
 async fn dropping_a_stream_mid_response_releases_its_connection() {
     let (base_url, hung_up) = slow_line_server().await;
-    let mut cfg = Config::from_overrides(&EnvOverrides::default());
+    let mut cfg = Config::from_overrides(&crate::common::offline());
     cfg.api_base_url = base_url;
     let tmp = TempDir::new().unwrap();
     let auth = auth_in(&cfg, &tmp);
@@ -351,7 +350,7 @@ async fn mid_line_breaking_server() -> String {
 /// ends there; the part of the line it had received is never a line.
 #[tokio::test]
 async fn a_stream_that_breaks_inside_a_line_yields_nothing_after_its_error() {
-    let mut cfg = Config::from_overrides(&EnvOverrides::default());
+    let mut cfg = Config::from_overrides(&crate::common::offline());
     cfg.api_base_url = mid_line_breaking_server().await;
     let tmp = TempDir::new().unwrap();
     let client = Client::new(&cfg, auth_in(&cfg, &tmp)).expect("client builds");

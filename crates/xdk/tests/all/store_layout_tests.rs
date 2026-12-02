@@ -310,7 +310,7 @@ async fn request_as_alice(store: &Path, server_uri: &str) {
         api_base_url: Some(server_uri.to_string()),
         token_url: Some(format!("{server_uri}/token")),
         info_url: Some(format!("{server_uri}/2/users/me")),
-        ..EnvOverrides::default()
+        ..crate::common::offline()
     };
     let cfg = Config::from_overrides(&overrides);
     let mut auth = Auth::new_with_store_path_and_overrides(&cfg, store, &overrides);
@@ -763,7 +763,7 @@ fn embedder(layout: &Layout, server: &MockServer) -> Auth {
     let overrides = EnvOverrides {
         token_url: Some(format!("{}/token", server.uri())),
         client_id: Some("CLIENT-ID".into()),
-        ..EnvOverrides::default()
+        ..crate::common::offline()
     };
     let cfg = Config::from_overrides(&overrides);
     Auth::new_with_store_path_and_overrides(&cfg, &layout.single, &overrides)

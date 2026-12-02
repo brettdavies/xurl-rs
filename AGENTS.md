@@ -564,12 +564,25 @@ unwritable scratch path or the test's own temp store); a test that must touch th
 the reason. A companion guard in `crates/xurl-cli/tests/all/agentic_tests.rs` derives every environment variable either
 crate reads and fails when `xr --help` does not advertise one.
 
-Tests never read the process environment either: they pass `EnvOverrides`, empty or carrying the values the test names,
-to `Config::from_overrides` and `Auth::new_with_store_path_and_overrides`. `#[serial]` orders the few tests that export
-a variable against one another, not against a test beside them that reads the process, and a reading test also picks up
-whatever the developer's shell exports. `crates/xurl-cli/tests/all/env_mutation_guard.rs` fails the suite when a test
-sets or removes a variable, or calls `Config::new()`, `Config::default()`, `Auth::new_with_store_path(`,
-`EnvOverrides::from_env()`, or `env::from_process(`, outside its allowlists of the tests that prove the process read.
+Tests never read the process environment either: they pass `EnvOverrides` carrying the values the test names on top of
+`common::offline()`, to `Config::from_overrides` and `Auth::new_with_store_path_and_overrides`. `#[serial]` orders the
+few tests that export a variable against one another, not against a test beside them that reads the process, and a
+reading test also picks up whatever the developer's shell exports. `crates/xurl-cli/tests/all/env_mutation_guard.rs`
+fails the suite when a test sets or removes a variable, or calls `Config::new()`, `Config::default()`,
+`Auth::new_with_store_path(`, `EnvOverrides::from_env()`, or `env::from_process(`, outside its allowlists of the tests
+that prove the process read.
+
+Tests send nothing to X either. A config that names no endpoint falls back to `DEFAULT_API_BASE_URL` and
+`DEFAULT_TOKEN_URL`, so `common::offline()` (`crates/xdk/tests/support/offline.rs`, which both crates' tests include
+with `#[path]`) points the API, the token endpoint, and the authorize URL at `http://127.0.0.1:1`, where nothing
+listens, and a test names its mock's URL on top of it. `common::xr()` and its siblings set the same three variables on
+a spawn, which a test overrides with its own after them. `crates/xurl-cli/tests/all/offline_guard.rs` fails the suite,
+naming file and line, for an `EnvOverrides` built on a `default()` call, a `Client::builder()` with no `.base_url(` or
+with an OAuth2 credential and no `.token_url(`, `run_with_store_path` and a config built from the process, which read
+it, a spawn that removes an endpoint variable or sets one outside the loopback, and a production host or default
+constant named as an endpoint. Its `ALLOWLIST` names the tests that check a default and send nothing, and its `LIVE`
+list names the `#[ignore]`d probes that reach X on purpose (the TLS handshake and `live_smoke`); the guard fails when a
+`LIVE` test is not ignored.
 
 A test that awaits through a long loop and sends no request, such as a walk over every command or endpoint, can end with
 tokio's coop budget spent, and a `MockServer` dropped then never returns: its drop blocks on a tokio lock, whose wake

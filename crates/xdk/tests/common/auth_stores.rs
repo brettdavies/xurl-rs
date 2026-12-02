@@ -1,11 +1,11 @@
 //! The config and token-store builders the `Auth` tests of both binaries use.
 
 use tempfile::TempDir;
-use xdk::config::{Config, EnvOverrides};
+use xdk::config::Config;
 use xdk::store::TokenStore;
 
 pub fn empty_config() -> Config {
-    let mut cfg = Config::from_overrides(&EnvOverrides::default());
+    let mut cfg = Config::from_overrides(&super::offline());
     cfg.client_id = String::new();
     cfg.client_secret = String::new();
     cfg.redirect_uri = String::new();

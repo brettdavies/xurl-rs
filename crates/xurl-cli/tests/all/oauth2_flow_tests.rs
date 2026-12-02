@@ -28,7 +28,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 use tokio_util::sync::CancellationToken;
 use xdk::auth::Auth;
 use xdk::auth::oauth2::{run_oauth2_flow, run_oauth2_flow_on};
-use xdk::config::{Config, EnvOverrides};
+use xdk::config::Config;
 
 use common::CLOSED;
 use common::token_endpoint::{
@@ -147,11 +147,10 @@ fn recording_opener(url: &str) -> std::io::Result<()> {
 // ── Test scaffolding ──────────────────────────────────────────────────────
 
 fn test_config(token_url: &str, info_url: &str, redirect_uri: &str) -> Config {
-    let mut cfg = Config::from_overrides(&EnvOverrides::default());
+    let mut cfg = Config::from_overrides(&common::offline());
     cfg.client_id = "test-client-id".to_string();
     cfg.client_secret = "test-client-secret".to_string();
     cfg.redirect_uri = redirect_uri.to_string();
-    cfg.auth_url = "https://x.com/i/oauth2/authorize".to_string();
     cfg.token_url = token_url.to_string();
     cfg.api_base_url = "https://example.invalid".to_string();
     cfg.info_url = info_url.to_string();
@@ -171,7 +170,7 @@ fn test_auth(cfg: Config, tmp: &TempDir, redirect_uri: &str) -> Auth {
     );
     std::fs::write(&store_path, yaml).expect("write tempdir store");
 
-    Auth::new_with_store_path_and_overrides(&cfg, &store_path, &EnvOverrides::default())
+    Auth::new_with_store_path_and_overrides(&cfg, &store_path, &common::offline())
 }
 
 // ── The pivotal ordering test ─────────────────────────────────────────────
@@ -337,7 +336,7 @@ fn step2_overrides(token_url: &str, info_url: &str) -> xdk::config::EnvOverrides
         client_secret: Some("test-client-secret".to_string()),
         token_url: Some(token_url.to_string()),
         info_url: Some(info_url.to_string()),
-        ..xdk::config::EnvOverrides::default()
+        ..common::offline()
     }
 }
 
@@ -640,7 +639,7 @@ fn step1_overrides() -> xdk::config::EnvOverrides {
     xdk::config::EnvOverrides {
         client_id: Some("test-client-id".to_string()),
         client_secret: Some("test-client-secret".to_string()),
-        ..xdk::config::EnvOverrides::default()
+        ..common::offline()
     }
 }
 
@@ -1010,7 +1009,7 @@ async fn an_interactive_sign_in_for_an_app_removed_during_consent_sends_no_code(
         &redirect_uri,
     );
     cfg.app_name = "work".to_string();
-    let mut auth = Auth::new_with_store_path_and_overrides(&cfg, &store, &EnvOverrides::default());
+    let mut auth = Auth::new_with_store_path_and_overrides(&cfg, &store, &common::offline());
     let other_process = store.to_str().unwrap().to_string();
 
     let returned = run_oauth2_flow_on(
@@ -1434,7 +1433,7 @@ async fn step2_for_a_flow_step1_started_on_the_active_app_finishes_under_it() {
     let overrides = xdk::config::EnvOverrides {
         token_url: Some(format!("{CLOSED}/2/oauth2/token")),
         info_url: Some(format!("{CLOSED}/2/users/me")),
-        ..xdk::config::EnvOverrides::default()
+        ..common::offline()
     };
 
     let (code, stdout, stderr) = run_cli(
@@ -1583,7 +1582,7 @@ async fn the_step_for_another_apps_flow_finishes_the_sign_in_when_run() {
     let overrides = xdk::config::EnvOverrides {
         token_url: Some(format!("{}/2/oauth2/token", server.uri())),
         info_url: Some(format!("{}/2/users/me", server.uri())),
-        ..xdk::config::EnvOverrides::default()
+        ..common::offline()
     };
     let redirect = redirect_url();
 
@@ -2278,7 +2277,7 @@ fn closed_overrides(client_id: bool) -> xdk::config::EnvOverrides {
         token_url: Some(format!("{CLOSED}/2/oauth2/token")),
         info_url: Some(format!("{CLOSED}/2/users/me")),
         api_base_url: Some(CLOSED.to_string()),
-        ..xdk::config::EnvOverrides::default()
+        ..common::offline()
     }
 }
 

@@ -36,7 +36,7 @@ fn oauth1_store(tmp: &TempDir) -> std::path::PathBuf {
 async fn run(store: &std::path::Path, base_url: &str, args: &[&str]) -> (i32, String) {
     let overrides = EnvOverrides {
         api_base_url: Some(base_url.to_string()),
-        ..EnvOverrides::default()
+        ..crate::common::offline()
     };
     let mut stdout: Vec<u8> = Vec::new();
     let mut stderr: Vec<u8> = Vec::new();

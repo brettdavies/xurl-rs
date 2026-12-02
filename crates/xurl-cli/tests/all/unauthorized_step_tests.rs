@@ -57,7 +57,7 @@ async fn run(
     let overrides = EnvOverrides {
         api_base_url: Some(mock.base_url()),
         bearer_token: bearer.map(str::to_string),
-        ..EnvOverrides::default()
+        ..common::offline()
     };
     let mut stdout: Vec<u8> = Vec::new();
     let mut stderr: Vec<u8> = Vec::new();

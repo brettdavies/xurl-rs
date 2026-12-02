@@ -75,7 +75,7 @@ fn client_with_env_bearer(path: &Path, server: &MockServer, env_bearer: Option<&
         token_url: Some(format!("{}/token", server.uri())),
         info_url: Some(format!("{}/me", server.uri())),
         bearer_token: env_bearer.map(str::to_string),
-        ..EnvOverrides::default()
+        ..crate::common::offline()
     };
     let cfg = Config::from_overrides(&overrides);
     let mut auth = Auth::new_with_store_path_and_overrides(&cfg, path, &overrides);

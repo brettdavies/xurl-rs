@@ -53,6 +53,7 @@ mod nextest_config_guard;
 mod notes_tests;
 mod oauth2_flow_tests;
 mod oauth2_interactive_gate_tests;
+mod offline_guard;
 mod output_writer_tests;
 mod panic_hook_tests;
 mod parse_path_guard;

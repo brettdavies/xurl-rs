@@ -30,11 +30,8 @@
 
 use crate::common;
 
-use std::path::PathBuf;
-
-use common::{
-    Allowed, enclosing_test, member_dirs, rust_files, stale_allowlist_entries, workspace_name,
-};
+use common::scan::{Scanned, test_sources};
+use common::{Allowed, enclosing_test, stale_allowlist_entries};
 
 /// Every sanctioned real-home resolution in the suite.
 const ALLOWLIST: &[Allowed] = &[
@@ -105,70 +102,18 @@ fn patterns() -> Vec<String> {
     all
 }
 
-/// Integration test files in full, plus the test-carrying region of each
-/// source file, across every workspace member. Each entry is the
-/// workspace-relative name and the text to scan, read once.
-fn scanned_sources() -> Vec<(String, String)> {
-    let read = |path: &std::path::Path| {
-        std::fs::read_to_string(path)
-            .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()))
-    };
-    let mut files = Vec::new();
-    let mut sources = Vec::new();
-
-    for member in member_dirs() {
-        for path in rust_files(&member.join("tests")) {
-            let under_common = path
-                .strip_prefix(&member)
-                .expect("under the member")
-                .starts_with("tests/common");
-            let is_self = path
-                .file_name()
-                .is_some_and(|n| n == "store_isolation_guard.rs");
-            if under_common || is_self {
-                continue;
-            }
-            files.push((workspace_name(&path), read(&path)));
-        }
-        for path in rust_files(&member.join("src")) {
-            let source = read(&path);
-            sources.push((path, source));
-        }
-    }
-
-    // A source file is scanned from its inline `#[cfg(test)]` marker, or in
-    // full when its parent declares it as a test-only module.
-    let test_module =
-        regex::Regex::new(r"#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))? )?mod (\w+);").unwrap();
-    let test_only: std::collections::BTreeSet<PathBuf> = sources
-        .iter()
-        .flat_map(|(path, source)| {
-            let dir = path.parent().expect("a file has a parent").to_path_buf();
-            let stem = path.file_stem().expect("a file has a stem").to_os_string();
-            test_module
-                .captures_iter(source)
-                .map(move |m| {
-                    let child = format!("{}.rs", &m[1]);
-                    if stem == "mod" || stem == "lib" || stem == "main" {
-                        dir.join(child)
-                    } else {
-                        dir.join(&stem).join(child)
-                    }
-                })
-                .collect::<Vec<_>>()
+/// Each integration test file in full and the test-carrying region of each
+/// source file, leaving out `tests/common/`, which is the seam itself, and this
+/// file, whose patterns are strings.
+fn scanned_sources() -> Vec<Scanned> {
+    test_sources()
+        .into_iter()
+        .filter(|source| {
+            let under_common = source.file.contains("/tests/common/");
+            let is_self = source.file.ends_with("/tests/all/store_isolation_guard.rs");
+            !(under_common || is_self)
         })
-        .collect();
-    for (path, source) in sources {
-        let offset = if test_only.contains(&path) {
-            Some(0)
-        } else {
-            source.find("#[cfg(test)]")
-        };
-        if let Some(offset) = offset {
-            files.push((workspace_name(&path), source[offset..].to_string()));
-        }
-    }
-    files
+        .collect()
 }
 
 #[test]
@@ -176,7 +121,12 @@ fn tests_do_not_resolve_the_real_home_directory() {
     let patterns = patterns();
     let mut violations = Vec::new();
 
-    for (file, scanned) in scanned_sources() {
+    for Scanned {
+        file,
+        text: scanned,
+        ..
+    } in scanned_sources()
+    {
         for pattern in &patterns {
             for (offset, _) in scanned.match_indices(pattern.as_str()) {
                 let test = enclosing_test(&scanned, offset);

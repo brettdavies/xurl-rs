@@ -89,12 +89,14 @@ fn store_auth_and_client_types_redact_every_secret() {
     assert_redacted("TokenStore", &format!("{store:?}"));
     assert_redacted("TokenStore::apps", &format!("{:?}", store.apps));
 
-    let mut cfg = Config::from_overrides(&EnvOverrides::default());
+    let mut cfg = Config::from_overrides(&crate::common::offline());
     cfg.client_secret = SECRET.into();
-    let auth = Auth::new_with_store_path_and_overrides(&cfg, &path, &EnvOverrides::default());
+    let auth = Auth::new_with_store_path_and_overrides(&cfg, &path, &crate::common::offline());
     assert_redacted("Auth", &format!("{auth:?}"));
 
     let builder = Client::builder()
+        .base_url(crate::common::CLOSED)
+        .token_url(crate::common::CLOSED_TOKEN_URL)
         .bearer(SECRET)
         .oauth2(OAuth2Credential {
             client_id: "client-id".into(),
@@ -116,14 +118,14 @@ fn store_auth_and_client_types_redact_every_secret() {
 
 #[test]
 fn config_and_env_overrides_redact_every_secret() {
-    let mut cfg = Config::from_overrides(&EnvOverrides::default());
+    let mut cfg = Config::from_overrides(&crate::common::offline());
     cfg.client_secret = SECRET.into();
     assert_redacted("Config", &format!("{cfg:?}"));
 
     let overrides = EnvOverrides {
         client_secret: Some(SECRET.into()),
         bearer_token: Some(SECRET.into()),
-        ..EnvOverrides::default()
+        ..crate::common::offline()
     };
     assert_redacted("EnvOverrides", &format!("{overrides:?}"));
 }

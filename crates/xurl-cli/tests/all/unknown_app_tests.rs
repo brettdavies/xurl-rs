@@ -154,7 +154,7 @@ async fn a_store_that_could_not_be_loaded_checks_no_app_name_and_leaves_the_bear
     let overrides = xdk::config::EnvOverrides {
         api_base_url: Some(server.uri()),
         bearer_token: Some("env-bearer-value".to_string()),
-        ..xdk::config::EnvOverrides::default()
+        ..common::offline()
     };
     let mut stdout: Vec<u8> = Vec::new();
     let mut stderr: Vec<u8> = Vec::new();

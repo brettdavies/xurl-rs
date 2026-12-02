@@ -158,6 +158,7 @@ async fn an_oauth2_pair_in_code_performs_a_read() {
     let client = Client::builder()
         .oauth2(live_oauth2())
         .base_url(server.uri())
+        .token_url(crate::common::CLOSED_TOKEN_URL)
         .build()
         .unwrap();
 
@@ -203,6 +204,7 @@ async fn an_explicit_scheme_on_the_call_overrides_the_preference_order() {
         .bearer("app-token")
         .oauth2(live_oauth2())
         .base_url(server.uri())
+        .token_url(crate::common::CLOSED_TOKEN_URL)
         .build()
         .unwrap();
 
@@ -229,7 +231,10 @@ async fn an_explicit_scheme_on_the_call_overrides_the_preference_order() {
 
 #[tokio::test]
 async fn a_builder_with_no_credential_is_a_validation_error() {
-    let err = Client::builder().build().expect_err("nothing to send as");
+    let err = Client::builder()
+        .base_url(crate::common::CLOSED)
+        .build()
+        .expect_err("nothing to send as");
     assert!(
         matches!(
             err,
@@ -561,6 +566,7 @@ async fn an_expired_token_without_a_refresh_token_is_an_auth_error() {
     let client = Client::builder()
         .oauth2(credential)
         .base_url(server.uri())
+        .token_url(crate::common::CLOSED_TOKEN_URL)
         .build()
         .unwrap();
 
@@ -603,6 +609,7 @@ async fn a_user_supplied_x_b3_flags_header_wins_over_trace_on_the_call() {
     let client = Client::builder()
         .oauth2(live_oauth2())
         .base_url(server.uri())
+        .token_url(crate::common::CLOSED_TOKEN_URL)
         .build()
         .unwrap();
 
@@ -642,6 +649,7 @@ async fn trace_on_the_call_sends_the_x_b3_flags_header() {
     let client = Client::builder()
         .oauth2(live_oauth2())
         .base_url(server.uri())
+        .token_url(crate::common::CLOSED_TOKEN_URL)
         .build()
         .unwrap();
 
@@ -665,6 +673,7 @@ async fn a_pagination_token_reaches_list_calls_only() {
     let client = Client::builder()
         .oauth2(live_oauth2())
         .base_url(server.uri())
+        .token_url(crate::common::CLOSED_TOKEN_URL)
         .build()
         .unwrap();
 
@@ -717,6 +726,7 @@ async fn a_call_timeout_overrides_the_client_bound() {
     let client = Client::builder()
         .oauth2(live_oauth2())
         .base_url(server.uri())
+        .token_url(crate::common::CLOSED_TOKEN_URL)
         .timeout(Duration::from_secs(30))
         .build()
         .unwrap();
@@ -840,6 +850,7 @@ async fn no_auth_on_a_call_sends_no_authorization_header() {
     let client = Client::builder()
         .oauth2(live_oauth2())
         .base_url(server.uri())
+        .token_url(crate::common::CLOSED_TOKEN_URL)
         .build()
         .unwrap();
 
@@ -864,6 +875,7 @@ async fn the_pagination_token_reaches_every_list_call_and_no_other() {
     let client = Client::builder()
         .oauth2(live_oauth2())
         .base_url(server.uri())
+        .token_url(crate::common::CLOSED_TOKEN_URL)
         .build()
         .unwrap();
 
