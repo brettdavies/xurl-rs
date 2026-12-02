@@ -1547,6 +1547,11 @@ REPORT".
   scope" say so.
 - 2026-12-02: `/compound-engineering:ce-code-review` round 1 of M4's PR #696 started, on Opus, as its own process from a
   clone of the commit that adds this line.
+- 2026-12-02: `/compound-engineering:ce-code-review` round 1 of M4's PR #696 ended on Opus at `4f5f6d4`: ready with
+  fixes, 0 P0, 2 P1, 4 P2, each confirmed by its validator. A SIGINT from outside the review stopped it twice after its
+  reviewers had returned, and a resume of the same session ran the merge, validation, and report. `a674c28` and
+  `3428c42` fix the findings and residual risks in the brief's scope, and add the run-directory guard xurl-rs-prime
+  asked for. P1 #2's `.cargo/mutants.toml` entries land in #695.
 
 ## GSTACK REVIEW REPORT
 
