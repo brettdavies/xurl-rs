@@ -8,16 +8,20 @@ Usage: cleanup.sh <run>
 Plan M's KTD16 step 8, after every run, whatever its exit code. Lists each
 process whose working directory is <run>/tmp or under it (cargo, nextest, and test
 processes cargo-mutants left in their own process groups), sends each group
-SIGINT, then SIGKILL after 30 seconds, until none is left. Then empties each
-build directory with cargo clean and trashes it, and trashes <run>/tmp.
-<run>/out stays. <run> must be a run directory under ~/.cache/xurl-rs-mutants/,
-checked before the scan.
+SIGINT, then SIGKILL after 30 seconds, until none is left. Then compares the
+canary's listing with <run>/canary-base, the one launch.sh took as the run
+began, since a test left running can write after the run ends: a change
+writes <run>/store-canary, and an unchanged listing trashes canary-base, so
+the compare runs once. Then empties each build directory with cargo clean and
+trashes it, and trashes <run>/tmp. <run>/out stays. <run> must be a run
+directory under ~/.cache/xurl-rs-mutants/, checked before the scan.
 
 Exit codes:
   0   nothing is left running, and no build directory is left
   1   the run is live (stop it first: kill -INT "$(cat <run>/pid)"), a process
-      survived three rounds (listed on stdout, nothing trashed), or a build
-      directory is left
+      survived three rounds (listed on stdout, nothing trashed), a build
+      directory is left, or the canary changed (stop and report; the batch
+      does not resume)
   2   a wrong argument, named on stderr: <run> is missing, empty, not a
       directory, not under ~/.cache/xurl-rs-mutants/, or holds no commit file;
       nothing is signalled
@@ -82,6 +86,17 @@ echo "scan after:"
 echo "${found:-  (nothing)}"
 [ -z "$found" ] || exit 1
 
+tripped=0
+if [ -f "$run/canary-base" ] && [ -f "$run/canary" ]; then
+  now=$(canary_snapshot "$(cat "$run/canary")")
+  if [ "$now" = "$(cat "$run/canary-base")" ]; then
+    trash "$run/canary-base"
+  else
+    tripped=1
+    [ -e "$run/store-canary" ] || printf '%s\n' "$now" >"$run/store-canary"
+  fi
+fi
+
 for dir in "$run"/tmp/cargo-mutants-*; do
   [ -d "$dir" ] || continue
   (
@@ -93,4 +108,8 @@ done
 [ ! -d "$run/tmp" ] || trash "$run/tmp"
 left=$(find "$run" -maxdepth 2 -type d -name 'cargo-mutants-*' | wc -l)
 echo "build directories left: $left"
+if [ "$tripped" -eq 1 ]; then
+  echo "cleanup.sh: the canary changed since the run began ($run/store-canary): stop and report; the batch does not resume" >&2
+  exit 1
+fi
 [ "$left" -eq 0 ]

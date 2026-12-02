@@ -24,10 +24,11 @@ Options:
 
 Exit codes:
   0   <next> is seeded, and its path is on stdout
-  1   a check failed, named on stderr: <next> exists, HEAD is not the batch's
-      commit, the tree is not clean, too little free space, cargo-mutants is
-      not the batch's version, cargo mutants --list failed, nothing is left to
-      run, or the resume would not run the remainder (<next> is not kept)
+  1   a check failed, named on stderr: <run> holds store-canary (the batch
+      does not resume), <next> exists, HEAD is not the batch's commit, the
+      tree is not clean, too little free space, cargo-mutants is not the
+      batch's version, cargo mutants --list failed, nothing is left to run,
+      or the resume would not run the remainder (<next> is not kept)
   2   a wrong argument, named on stderr
   75  a build is running: wait for an idle machine, then run it again
 EOF
@@ -64,6 +65,10 @@ is_size "$floor" || usage_error $me "--floor $floor: not a whole number of GB"
 [ -d "$(dirname "$next")" ] || usage_error $me "$next: its parent directory does not exist"
 
 cd_checkout_root
+[ ! -e "$run/store-canary" ] || {
+  echo "$me: $run/store-canary exists: the canary tripped, so the batch does not resume; stop and report (SKILL.md § 4.1)" >&2
+  exit 1
+}
 [ ! -e "$next" ] || {
   echo "$me: $next exists" >&2
   exit 1

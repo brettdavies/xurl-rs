@@ -19,7 +19,8 @@ any holds:
                                         kill -INT "$(cat <run>/pid)"
   died: ...                             no exit-code, and no live run for three
                                         checks in a row: read <run>/launch.log,
-                                        then cleanup.sh
+                                        then cleanup.sh, or the canary's
+                                        reading when <run>/store-canary exists
 <run> must be a run directory under ~/.cache/xurl-rs-mutants/.
 
 Exit codes:
@@ -39,7 +40,7 @@ meaning() { # <run> <code>
   fi
   case $2 in
     0 | 2 | 3) echo "results (0 all caught, 2 some missed, 3 some timed out): cleanup.sh, then mutants-matrix.py" ;;
-    4) echo "the baseline failed in the copy: read $run/out/mutants.out/log/baseline.log (KTD9's class), then stop and report" ;;
+    4) echo "the baseline failed in the copy: read $run/out/mutants.out/log/baseline.log (KTD9's class), cleanup.sh, then stop and report" ;;
     1)
       if [ -e "$run/disk-floor" ]; then
         echo "the disk floor tripped: cleanup.sh, free space, then seed.sh"
@@ -52,7 +53,7 @@ meaning() { # <run> <code>
     75) echo "another run holds the lock and nothing started: make a new run directory once it is free; never remove the lock" ;;
     124) echo "the bound was reached: cleanup.sh, then seed.sh, sized by outcomes.json's per-mutant time" ;;
     137) echo "cargo-mutants was killed 5 minutes after the bound: cleanup.sh, then seed.sh" ;;
-    *) echo "an internal error, or timeout could not start the command: stop and report $run/cargo-mutants.log" ;;
+    *) echo "an internal error, or timeout could not start the command: cleanup.sh, then stop and report $run/cargo-mutants.log" ;;
   esac
 }
 
@@ -81,7 +82,11 @@ while :; do
     dead=$((dead + 1))
   fi
   if [ "$dead" -ge 3 ]; then
-    echo "died: no exit-code, and no live run: read $run/launch.log, then cleanup.sh"
+    if [ -e "$run/store-canary" ]; then
+      echo "died: no exit-code, and no live run: $(meaning "$run" died)"
+    else
+      echo "died: no exit-code, and no live run: read $run/launch.log, then cleanup.sh"
+    fi
     exit 0
   fi
   # seed.sh writes <run>/out before the run starts, and <run>/pid marks the start.

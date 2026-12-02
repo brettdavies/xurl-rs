@@ -85,25 +85,25 @@ memory, and build-directory sizes in `<run>/samples` and `<run>/sizes`, and read
 `watch.sh` prints one line when the run ends. `quiet:` comes after 30 minutes with nothing written under `<run>/out`
 since the launch: read the tail of the newest file in `<run>/out/mutants.out/log/`, then stop the run with
 `kill -INT "$(cat "$run/pid")"` and watch it to its end. `died:` means the run ended with no exit code: read
-`<run>/launch.log`, then clean up and resume.
+`<run>/launch.log`, then clean up and resume, or, with `<run>/store-canary`, clean up and go to § 4.1.
 
 ## 4. Read the exit code (KTD16 step 7)
 
 `watch.sh` prints the reading of `<run>/exit-code`. A `<run>/store-canary` file outranks the code: the run can end 0, 2,
 3, 124, or 137 with the trip in it.
 
-| Code                 | Meaning                                                  | Next                                                                    |
-| -------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------- |
-| any, `store-canary`  | The canary's directory changed under the run             | Cleanup, then stop and report; § 4.1                                    |
-| 0, 2, 3              | All caught, some missed, some timed out                  | § 5 cleanup, then § 6                                                   |
-| 4                    | The baseline failed in the copy                          | Read `out/mutants.out/log/baseline.log` (KTD9's class); stop and report |
-| 1, `disk-floor`      | Free space fell below the floor                          | Cleanup, free space, resume                                             |
-| 1, log `interrupted` | Stopped by `SIGINT` (a stall, or by hand)                | Cleanup, resume                                                         |
-| 1, otherwise         | A usage error                                            | Read `<run>/cargo-mutants.log`                                          |
-| 75                   | Another run took the lock first; nothing started         | A new run directory once the lock is free; never remove the lock        |
-| 124                  | The bound was reached                                    | Cleanup, resume, sized again by the per-mutant time in `outcomes.json`  |
-| 137                  | cargo-mutants was killed 5 minutes after the bound       | Cleanup, resume                                                         |
-| 5, 6, 70, 125 to 127 | An `--in-diff` error, an internal error, or no `timeout` | Stop and report the log                                                 |
+| Code                 | Meaning                                                  | Next                                                                             |
+| -------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| any, `store-canary`  | The canary's directory changed under the run             | Cleanup, then stop and report; § 4.1                                             |
+| 0, 2, 3              | All caught, some missed, some timed out                  | § 5 cleanup, then § 6                                                            |
+| 4                    | The baseline failed in the copy                          | Cleanup; read `out/mutants.out/log/baseline.log` (KTD9's class); stop and report |
+| 1, `disk-floor`      | Free space fell below the floor                          | Cleanup, free space, resume                                                      |
+| 1, log `interrupted` | Stopped by `SIGINT` (a stall, or by hand)                | Cleanup, resume                                                                  |
+| 1, otherwise         | A usage error                                            | Read `<run>/cargo-mutants.log`                                                   |
+| 75                   | Another run took the lock first; nothing started         | A new run directory once the lock is free; never remove the lock                 |
+| 124                  | The bound was reached                                    | Cleanup, resume, sized again by the per-mutant time in `outcomes.json`           |
+| 137                  | cargo-mutants was killed 5 minutes after the bound       | Cleanup, resume                                                                  |
+| 5, 6, 70, 125 to 127 | An `--in-diff` error, an internal error, or no `timeout` | Cleanup, then stop and report the log                                            |
 
 ### 4.1 The canary tripped
 
@@ -122,7 +122,9 @@ bash $M/cleanup.sh "$run"
 ```
 
 It stops what cargo-mutants left running under `<run>/tmp`, empties and trashes the build directories, and keeps
-`<run>/out`, which stays until every PR that reads it has merged. It signals by working directory, so it refuses a
+`<run>/out`, which stays until every PR that reads it has merged. A test left running can write after the run ends, so
+once nothing is left it compares the canary with its listing when the run began: a change writes `<run>/store-canary`
+and exits 1, and § 4.1 applies, so `seed.sh` refuses that run. It signals by working directory, so it refuses a
 `<run>` that is empty or outside `~/.cache/xurl-rs-mutants/`: with an empty `<run>`, its scan would signal every process
 under `/tmp`.
 

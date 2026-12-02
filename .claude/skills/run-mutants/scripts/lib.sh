@@ -50,6 +50,10 @@ require_run() { # <script> <dir> <var>
   [ -f "${!3}/commit" ] || usage_error "$1" "$2 is not a run directory: it has no commit file"
 }
 
+# The canary's listing: each entry's name, size, and mtime. -H lists a
+# symlinked ~/.xurl through its target.
+canary_snapshot() { find -H "$1" -printf '%P %s %T@\n' 2>&1 | sort; }
+
 # The run is live while the PID in <run>/pid runs with <run> in its command
 # line: timeout's arguments name <run>/out, so a PID the system reused after a
 # reboot or a kill does not count.

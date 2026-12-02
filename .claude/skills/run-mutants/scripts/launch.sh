@@ -17,7 +17,8 @@ added when seed.sh seeded <run>. Every 10 seconds it compares <dir>'s listing
 with the one at the start, and checks the free space; on a change it writes
 <run>/store-canary, below the floor it touches <run>/disk-floor, and either
 way it sends the run SIGINT. It compares the listing once more after the run
-ends. sample.sh records load, memory, and build-directory sizes beside it.
+ends, and keeps the first in <run>/canary-base for cleanup.sh's compare.
+sample.sh records load, memory, and build-directory sizes beside it.
 <run> must be a run directory under ~/.cache/xurl-rs-mutants/.
 
 Options:
@@ -119,15 +120,14 @@ run_batch() { # <run> <bound> <floor GB> <canary dir>
   [ ! -f "$run/out/mutants.out/previously_caught.txt" ] || iterate=(--iterate)
 
   record_load start
-  # -H lists a symlinked ~/.xurl through its target.
-  snapshot() { find -H "$canary" -printf '%P %s %T@\n' 2>&1 | sort; }
-  base=$(snapshot)
+  base=$(canary_snapshot "$canary")
+  printf '%s\n' "$base" >"$run/canary-base"
   (
     while :; do
       if [ -s "$run/pid" ]; then
         pid=$(cat "$run/pid")
         kill -0 "$pid" 2>/dev/null || break
-        now=$(snapshot)
+        now=$(canary_snapshot "$canary")
         if [ "$now" != "$base" ]; then
           printf '%s\n' "$now" >"$run/store-canary"
           kill -INT "$pid"
@@ -160,7 +160,7 @@ run_batch() { # <run> <bound> <floor GB> <canary dir>
   kill "$guard" "$sampler" 2>/dev/null
   # The guard looks every 10 seconds, so a write in the run's last seconds
   # shows only here.
-  now=$(snapshot)
+  now=$(canary_snapshot "$canary")
   [ "$now" = "$base" ] || [ -e "$run/store-canary" ] || printf '%s\n' "$now" >"$run/store-canary"
   record_load end
   echo "$code" >"$run/exit-code"
