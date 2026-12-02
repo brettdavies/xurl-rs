@@ -361,6 +361,25 @@ fn test_update_app_nonexistent_fails() {
     assert!(store.update_app("nope", "x", "y").is_err());
 }
 
+/// A store that could not be read refuses a write as unloadable before it
+/// looks for the app or takes the lock. Here the store's directory is a
+/// regular file, so no lock could be taken either, and the refusal still names
+/// the unreadable store.
+#[cfg(unix)]
+#[test]
+fn test_update_app_on_an_unreadable_store_is_refused_as_unloadable() {
+    let tmp = TempDir::new().unwrap();
+    let blocker = tmp.path().join("blocker");
+    fs::write(&blocker, "not a directory").unwrap();
+    let mut store = TokenStore::new_with_path(&blocker.join("auth.yml").to_string_lossy());
+
+    let err = store
+        .update_app("nope", "id", "secret")
+        .expect_err("the store cannot be written");
+
+    assert!(err.to_string().contains("could not be loaded"), "{err}");
+}
+
 // ── TestCredentialBackfill ─────────────────────────────────────────────────
 
 #[test]
@@ -419,6 +438,90 @@ fn test_credential_backfill() {
         on_disk.contains("env-id"),
         "the next explicit save persists the backfill"
     );
+}
+
+/// The backfill fills the credential an app lacks and replaces none it holds:
+/// an app with tokens takes a missing secret beside its stored client id, an
+/// app with nothing stored takes both, and an app with both keeps them.
+#[test]
+fn test_credential_backfill_fills_only_what_is_missing() {
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join(".xurl").to_string_lossy().into_owned();
+    let mut store = TokenStore::new_with_path(&path);
+    store.add_app("kept", "stored-id", "stored-secret").unwrap();
+    store.save_bearer_token_for_app("kept", "bearer").unwrap();
+    store.add_app("tokened", "stored-id", "").unwrap();
+    store
+        .save_bearer_token_for_app("tokened", "bearer")
+        .unwrap();
+    store.add_app("bare", "", "").unwrap();
+
+    let store = TokenStore::new_with_credentials_and_path("env-id", "env-secret", &path);
+
+    let held = |name: &str| {
+        let app = store.get_app(name).expect("the app is stored");
+        (app.client_id.clone(), app.client_secret.clone())
+    };
+    assert_eq!(
+        held("kept"),
+        ("stored-id".to_string(), "stored-secret".to_string()),
+        "a stored client id and secret are not replaced"
+    );
+    assert_eq!(
+        held("tokened"),
+        ("stored-id".to_string(), "env-secret".to_string()),
+        "an app with tokens takes the secret it lacks and keeps its id"
+    );
+    assert_eq!(
+        held("bare"),
+        ("env-id".to_string(), "env-secret".to_string()),
+        "an app with nothing stored takes both"
+    );
+}
+
+/// A registration displaces a default that holds no client id and no token.
+#[test]
+fn test_add_app_replaces_a_default_without_credentials() {
+    let tmp = TempDir::new().unwrap();
+    let mut store = TokenStore::new_with_path(&tmp.path().join(".xurl").to_string_lossy());
+    store.add_app("first", "", "").unwrap();
+    assert_eq!(store.get_default_app(), "first");
+
+    store.add_app("second", "id", "secret").unwrap();
+
+    assert_eq!(store.get_default_app(), "second");
+}
+
+/// An empty name is the default app, and a redirect URI set under it lands
+/// there.
+#[test]
+fn test_set_app_redirect_uri_reaches_the_default_app_by_its_empty_name() {
+    let (mut store, _tmp) = create_temp_token_store();
+
+    store
+        .set_app_redirect_uri("", "http://127.0.0.1:8739/callback")
+        .unwrap();
+
+    assert_eq!(
+        store.get_app_redirect_uri(""),
+        Some("http://127.0.0.1:8739/callback")
+    );
+}
+
+/// A store path with no directory part, new to the working directory, is
+/// written there.
+#[test]
+fn test_a_store_named_by_a_bare_file_name_is_written_in_the_working_directory() {
+    let tmp = TempDir::new().unwrap();
+
+    common::xr_with_store(Path::new("store.yml"))
+        .current_dir(tmp.path())
+        .args(["auth", "app", "--bearer-token", "TOK"])
+        .assert()
+        .success();
+
+    let stored = fs::read_to_string(tmp.path().join("store.yml")).expect("the store is written");
+    assert!(stored.contains("TOK"), "{stored}");
 }
 
 // ── TestForAppVariants ─────────────────────────────────────────────────────
@@ -1230,6 +1333,33 @@ fn promote_no_op_when_default_already_has_credentials() {
     assert!(
         promoted.is_none(),
         "must not promote over credentialed default"
+    );
+    assert_eq!(store.get_default_app(), "default");
+}
+
+/// A default another process credentials after this view loaded: the check
+/// made under the lock reads the file, so the promotion leaves it in place.
+#[test]
+fn promote_no_op_when_another_view_credentialed_the_default_first() {
+    let (mut store, tmp) = create_temp_token_store();
+    store
+        .update_app("default", "default-id", "default-secret")
+        .unwrap();
+    store.add_app("alpha", "alpha-id", "alpha-secret").unwrap();
+    let mut other = TokenStore::new_with_path(&tmp.path().join(".xurl").to_string_lossy());
+    other.save_bearer_token("default-bearer").unwrap();
+    assert!(
+        store.default_app_is_uninitialized(),
+        "this view has not read the other write"
+    );
+
+    let promoted = store
+        .promote_to_default_if_first_credentialed("alpha")
+        .expect("promote must succeed");
+
+    assert!(
+        promoted.is_none(),
+        "must not promote over a default credentialed meanwhile"
     );
     assert_eq!(store.get_default_app(), "default");
 }

@@ -715,6 +715,43 @@ from its own two suites and other work on the machine, so every `-j2` time here 
   a missed mutant: those of `checkpoint.rs` and `mod.rs`, applied, leave every doctest passing, and no running doctest
   reaches the code of `forward.rs`'s.
 
+### `store` and `auth` measurements
+
+M6 runs `crates/xdk/src/store/**` and `crates/xdk/src/auth/**` at `-j2` with both fillers, in two batches on the 16-CPU
+server: `store` at `4f966b3` and `auth` at `34a7e0d`.
+
+| Batch   | Mutants | Caught | Missed | Timeout | Unviable | Wall time | Wall time per mutant |
+| ------- | ------: | -----: | -----: | ------: | -------: | --------: | -------------------: |
+| `store` |     397 |    290 |     31 |       9 |       67 | 221.4 min |               33.5 s |
+| `auth`  |     334 |    219 |     23 |      57 |       35 | 261.6 min |               47.0 s |
+
+- **Resumed batch:** the `store` row is the resume of an interrupted run, which caught 13 mutants and missed 5 that the
+  resume does not test again: `TokenStore::with_credentials`, which #690 excludes, and the four `from_home` mutants,
+  which the tests of #691 catch.
+- **List 1:** 57 mutants, the 52 that the two batches miss other than the fillers plus the interrupted run's 5. 43 are
+  caught by 25 new tests, 4 by the `from_home` unit tests of #691, 9 are excluded by 8 `exclude_re` entries, and 1 is
+  excluded by #690.
+- **Timeouts:** each of the 66, rerun at `-j1` with a median load of 13.4 and a 257 s test timeout, times out again, so
+  `-j2` causes none and the config still sets no `timeout_multiplier`. 59 of them hang in at least one of 12 tests:
+  `oauth2_flow_tests::step2_whose_error_answer_breaks_off_is_a_network_error_that_names_the_exchange` (23 mutants),
+  `refresh_failure_tests::a_refresh_whose_error_answer_breaks_off_is_a_network_error_that_names_the_refresh` and
+  `refresh_failure_tests::a_refresh_whose_success_breaks_off_is_a_network_error` (21 each), and nine more flow and
+  sign-in tests (18 each, 2 for one). 2 hang only in `store` unit tests, and the logs of the other 5 name no hung test.
+- **Timeout cost:** an `auth` timeout takes 224 s of wall time at the batch's 215 s test timeout, and 265 s at `-j1`
+  with 257 s. The 57 take about 41% of the batch's job time.
+- **Baseline:** the `auth` batch's suite takes 37.7 s to build and 42.9 s to test; the rerun's, on a busier machine,
+  51.5 s and 51.3 s.
+- **Disk:** a build directory peaks at 3.2 GiB in the `auth` batch and 2.8 GiB in the rerun. `out/` is 1.3 MiB per
+  mutant in the `auth` batch and 1.6 MiB in the rerun.
+- **Memory:** at least 70.6 GiB stays free.
+- **Load:** the 1-minute load is above 16 in 88% of the `auth` batch's samples and 48% of the rerun's.
+- **By-name rerun:** 114 mutants at `-j1` in 347.9 min, 183 s of wall time per mutant, 66 of them timeouts: the 111
+  expected names, the two fillers, and the struct-field mutant `types.rs:258:13` that `-f` brings along.
+- **Second by-name rerun:** 8 mutants in 11 min: the 6 expected names and 2 fillers, of which 7 are caught and the
+  consumer-check filler is missed, as it was in the first rerun.
+- **Doctests:** no doctest that runs reaches `store` or `auth`. The one `rust,no_run` fence under them, in
+  `store/mod.rs`, only compiles, and `auth/` has no fence.
+
 ### Assumptions
 
 - R's merged test layout (R's U2, U6 of the CI speed plan) gives each crate two integration-test binaries, `tests/all/`
@@ -967,10 +1004,9 @@ The keys of `.cargo/mutants.toml`:
 ### M6. `store` and `auth`: run and gap PR
 
 - **Requirements:** R4, R8, R9. KTD6, KTD16, KTD23.
-- **Dependencies:** F's fix PRs for `auth` and `store` (F's U5, Phase 3, step 13) merged, except H2/H4's (F's KD4: Brett
-  chose not to wait for it); #645 and #646 merged; the Phase 4 sweep landed in `crates/xdk/src/store/` and
-  `crates/xdk/src/auth/`; M3. When the H2/H4 fix merges after the run, M6 reruns the mutants in the files it moves
-  (`store/hook.rs`, `auth/credentials.rs`) as KTD20's per-file refresh does.
+- **Dependencies:** F's fix PRs for `auth` and `store` (F's U5, Phase 3, step 13) merged, H2/H4's (#651) included, which
+  was on `dev` before both batches; #645 and #646 merged; the Phase 4 sweep landed in `crates/xdk/src/store/` and
+  `crates/xdk/src/auth/`; M3.
 - **Approach:** run under KTD16, with `-f 'crates/xdk/src/store/**' -f 'crates/xdk/src/auth/**'`, in one or two batches,
   then the gap PR as M5 does.
 - **Verification:** as M2 and M5.
@@ -1489,6 +1525,22 @@ REPORT".
 - 2026-12-01: `/compound-engineering:ce-code-review` round 1 of M6's PR #691 ended on Opus at `7395c91`: ready to merge,
   no findings at any severity. The reviewer applied the four mutant diffs again and saw the same failures. No second
   round. #691 merged as `fb8b1e0`.
+- 2026-12-02: M6's `auth` batch at `34a7e0d` ended with the canary never tripped: of 334 mutants, 219 caught, 23 missed,
+  35 unviable, 57 timed out. The gap PR closes 43 of list 1's 57 with 25 tests, excludes 9 with 8 entries, and leaves 4
+  to #691 and 1 to #690. Its by-name rerun at `90fdb73` ended with the real store unchanged: the 45 live list-1 names
+  are caught, and the 66 timeouts time out again at `-j1`, so `-j2` causes none (KTD24).
+- 2026-12-02: `/compound-engineering:ce-code-review` round 1 of M6's PR #695 started, on Opus, as its own process from a
+  clone of the commit that adds this line.
+- 2026-12-02: `/compound-engineering:ce-code-review` round 1 of M6's PR #695 ended on Opus at `d4610dd`: ready with
+  fixes, no P0 or P1, one P2 and seven P3 (one advisory), all fixed in this PR. The P2 was an exclusion a test can
+  replace: with no store directory yet, `adopt_directory_layout`'s link and rename both fail, so a test of that call
+  catches both `carry_pending` mutants, and their two entries are gone. The two and the four callback mutants whose
+  tests the P3 fixes changed ran again by name at `2cccac5` with the real store unchanged: all six are caught. No second
+  round.
+- 2026-12-02: #696's review found two mutants of `xurl-rs` that send every spawned `xr` test to the real store:
+  `delete !` in `run`, which drops a set `XURL_TOKEN_STORE`, and `from_process` replaced by `Default::default()`, which
+  leaves `token_store` unset. #695 excludes both as safety entries in `38a0997` (no review: its `--list` diff is its
+  check, and the workspace's list goes from 4518 to 4516, the two names).
 
 ## GSTACK REVIEW REPORT
 

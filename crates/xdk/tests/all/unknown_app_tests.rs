@@ -220,6 +220,24 @@ fn auth_under(path: &Path, app: &str) -> Auth {
 }
 
 #[test]
+fn only_a_login_that_has_not_expired_hands_over_its_access_token() {
+    let tmp = TempDir::new().expect("tempdir");
+    let path = tmp.path().join("auth.yml");
+    seed(&path);
+    let mut store = TokenStore::new_with_path(&path.to_string_lossy());
+    store
+        .save_oauth2_token_for_app(APP, "expired-user", "OLD-ACCESS", "REFRESH", 1)
+        .expect("save an expired login");
+    let auth = auth_under(&path, APP);
+
+    assert_eq!(
+        auth.unexpired_oauth2_access_token(USER).as_deref(),
+        Some("ACCESS")
+    );
+    assert_eq!(auth.unexpired_oauth2_access_token("expired-user"), None);
+}
+
+#[test]
 fn a_named_login_is_looked_up_in_the_app_the_auth_names() {
     let tmp = TempDir::new().expect("tempdir");
     let path = tmp.path().join("auth.yml");

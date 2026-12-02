@@ -10,14 +10,14 @@ use std::net::{TcpListener as StdTcpListener, TcpStream as StdTcpStream};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use rstest::rstest;
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
 use xdk::auth::Auth;
-use xdk::auth::callback::{wait_for_callback_on, wait_for_callback_with};
+use xdk::auth::callback::{wait_for_callback, wait_for_callback_on, wait_for_callback_with};
 use xdk::auth::pending::{self, PendingOAuth2State};
 use xdk::config::{Config, EnvOverrides};
 use xdk::error::Result as XurlResult;
@@ -413,6 +413,119 @@ fn request_sent_after_the_connect_is_answered() {
     let resp = send_parts(&addr, &[&request], SLOW_CLIENT_PAUSE);
     assert_eq!(http_status_code(&resp), 200, "response: {resp:?}");
     assert_eq!(listener.finish().expect("ok code"), "latecode");
+}
+
+#[test]
+fn a_connection_that_sends_nothing_is_closed_unanswered() {
+    let listener = start_on(
+        callback_uri("127.0.0.1", "/callback"),
+        &CancellationToken::new(),
+        || {},
+    );
+    let addr = format!("127.0.0.1:{}", listener.port);
+
+    let mut silent = StdTcpStream::connect(&addr).expect("connect");
+    silent.set_read_timeout(Some(WAIT)).unwrap();
+    silent
+        .shutdown(std::net::Shutdown::Write)
+        .expect("end the request without a byte");
+    let mut answered = String::new();
+    silent
+        .read_to_string(&mut answered)
+        .expect("the listener closes the connection");
+    assert_eq!(answered, "", "an empty request was answered");
+
+    let ok = send_request(&addr, "/callback?code=aftercode&state=STATE");
+    assert_eq!(http_status_code(&ok), 200);
+    assert_eq!(listener.finish().expect("ok code"), "aftercode");
+}
+
+/// A head that fills the listener's whole buffer without ending is read as it
+/// stands and answered, whether or not the client ever sends or closes more.
+#[test]
+fn a_head_that_fills_the_buffer_is_answered_without_waiting_for_the_client() {
+    const BUFFER: usize = 4_096;
+    let listener = start_on(
+        callback_uri("127.0.0.1", "/callback"),
+        &CancellationToken::new(),
+        || {},
+    );
+    let addr = format!("127.0.0.1:{}", listener.port);
+    let start = "GET /callback?code=fullcode&state=STATE HTTP/1.1\r\nX-Padding: ";
+    let head = format!("{start}{}", "a".repeat(BUFFER - start.len()));
+    assert_eq!(head.len(), BUFFER);
+
+    let mut stream = StdTcpStream::connect(&addr).expect("connect");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    stream.write_all(head.as_bytes()).expect("write the head");
+    let mut answered = String::new();
+    let _ = stream.read_to_string(&mut answered);
+
+    assert_eq!(http_status_code(&answered), 200, "{answered:?}");
+    assert_eq!(listener.finish().expect("ok code"), "fullcode");
+}
+
+/// Connects to `addr` once the listener behind `running` accepts, or hands back
+/// what the listener returned when it stopped first.
+fn connect_when_accepting(
+    addr: &str,
+    running: &Running,
+) -> Result<StdTcpStream, XurlResult<String>> {
+    let deadline = Instant::now() + WAIT;
+    loop {
+        if let Ok(stream) = StdTcpStream::connect(addr) {
+            return Ok(stream);
+        }
+        if let Ok(stopped) = running.result.try_recv() {
+            return Err(stopped);
+        }
+        assert!(Instant::now() < deadline, "the listener never accepted");
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn the_plain_wait_returns_the_code_the_redirect_carries() {
+    const ATTEMPTS: usize = 20;
+    for _ in 0..ATTEMPTS {
+        let port = band_port();
+        let uri = Url::parse(&format!("http://127.0.0.1:{port}/callback")).unwrap();
+        let (running, _bound) = spawn_listener(
+            port,
+            || {},
+            move |_| async move { wait_for_callback(&uri, "STATE", CancellationToken::new()).await },
+        );
+        let addr = format!("127.0.0.1:{port}");
+
+        match connect_when_accepting(&addr, &running) {
+            Ok(mut stream) => {
+                stream.set_read_timeout(Some(WAIT)).unwrap();
+                let request = get_request(&addr, "/callback?code=plaincode&state=STATE");
+                stream.write_all(request.as_bytes()).expect("write request");
+                let mut answered = String::new();
+                let _ = stream.read_to_string(&mut answered);
+                let stopped = running.finish();
+                // The connect can reach another process's listener on the port the
+                // bind then lost.
+                if stopped.as_ref().is_err_and(|e| failed_to_bind(e, port)) {
+                    continue;
+                }
+                assert_eq!(http_status_code(&answered), 200, "{answered:?}");
+                assert_eq!(stopped.expect("the code"), "plaincode");
+                return;
+            }
+            Err(stopped) => {
+                running.thread.join().expect("the listener thread");
+                assert!(
+                    stopped.as_ref().is_err_and(|e| failed_to_bind(e, port)),
+                    "the listener stopped before it bound: {stopped:?}"
+                );
+            }
+        }
+    }
+    panic!("no port the listener could bind in {ATTEMPTS} picks");
 }
 
 #[test]

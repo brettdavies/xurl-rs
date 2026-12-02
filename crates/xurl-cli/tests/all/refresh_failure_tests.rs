@@ -330,6 +330,44 @@ async fn a_refresh_rate_limited_is_rate_limited_as_any_other_request_is() {
     assert_warns_of_the_refresh(&envelope);
 }
 
+/// A 5xx and a 429 read as they do on any request, even when their JSON body
+/// names one of RFC 6749's refusal codes: the sign-in is still good.
+#[tokio::test]
+async fn a_server_error_or_a_rate_limit_that_names_a_refusal_code_is_no_refusal() {
+    let reset_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock after epoch")
+        .as_secs()
+        + 600;
+    for (why, response, reason, exit_code) in [
+        (
+            "a 503",
+            oauth_error(503, "invalid_grant"),
+            "server-error",
+            xdk::error::EXIT_GENERAL_ERROR,
+        ),
+        (
+            "a 429",
+            oauth_error(429, "invalid_grant")
+                .insert_header("x-rate-limit-reset", reset_at.to_string()),
+            "rate-limited",
+            xdk::error::EXIT_RATE_LIMITED,
+        ),
+    ] {
+        let (code, envelope) = whoami_answered_with(response).await;
+
+        assert_reason(code, &envelope, reason, exit_code);
+        assert!(
+            envelope["next_step"]["command"].is_null()
+                || !envelope["next_step"]["command"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .contains("auth oauth2"),
+            "{why}: no sign-in: {envelope}"
+        );
+    }
+}
+
 /// A text `warning:` line goes to the process's own stderr, which the
 /// in-process runner's writer never sees, so this test spawns the built `xr`.
 #[tokio::test(flavor = "multi_thread")]
@@ -668,6 +706,21 @@ async fn a_failure_answer_of_a_large_page_is_cut_short() {
         assert!(message.starts_with("<html>blocked"), "{status}: {message}");
         assert!(message.contains("more bytes"), "{status}: {message}");
     }
+}
+
+/// The cut falls inside a two-byte character, so it moves back before it and
+/// the count of bytes left out includes both of that character's bytes.
+#[tokio::test]
+async fn a_failure_answer_is_cut_before_the_character_the_limit_would_split() {
+    let page = format!("{}é{}", "a".repeat(1_023), "b".repeat(100));
+
+    let (_code, envelope) =
+        whoami_answered_with(ResponseTemplate::new(403).set_body_string(page)).await;
+
+    let message = envelope["message"].as_str().unwrap_or_default();
+    assert!(message.contains(&"a".repeat(1_023)), "{message}");
+    assert!(!message.contains('é'), "{message}");
+    assert!(message.contains(" [102 more bytes]"), "{message}");
 }
 
 /// An answer with an empty body is said to be empty, not printed as `{}`.

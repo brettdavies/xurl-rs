@@ -666,6 +666,46 @@ fn a_link_at_the_old_pending_path_is_not_carried() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn a_link_that_points_nowhere_at_the_new_pending_path_keeps_its_name() {
+    let layout = Layout::single_file(false);
+    save_flow(&layout.single, "before-the-move");
+    layout.crash_after_the_renames();
+    let new_pending = pending_path_for_store(&layout.store);
+    std::os::unix::fs::symlink(layout.single.join("nowhere"), &new_pending)
+        .expect("a dangling link");
+
+    let _ = layout.xr_call();
+    assert!(
+        fs::symlink_metadata(&new_pending)
+            .expect("the link is still there")
+            .file_type()
+            .is_symlink(),
+        "the old flow replaced a name something already held"
+    );
+    assert!(!pending_path_for_store(&layout.single).exists());
+}
+
+/// With no store directory yet, the link to the new pending path fails because
+/// the directory is missing, and so does the rename that follows: the flow stays
+/// where step 1 saved it.
+#[test]
+fn a_flow_beside_a_missing_store_directory_stays_where_it_is() {
+    let home = TempDir::new().expect("tempdir");
+    let single = home.path().join(".xurl");
+    save_flow(&single, "waiting");
+    let pending = pending_path_for_store(&single);
+    assert!(pending.exists(), "the flow was saved");
+
+    let _ = adopt_directory_layout(&single.join("auth.yml"));
+
+    assert!(
+        pending.exists(),
+        "the flow beside a missing store directory was deleted"
+    );
+}
+
 #[test]
 fn the_flow_beside_the_stranded_store_wins_the_finished_move() {
     let layout = Layout::single_file(false);
