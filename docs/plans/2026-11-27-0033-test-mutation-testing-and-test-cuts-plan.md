@@ -747,6 +747,8 @@ server: `store` at `4f966b3` and `auth` at `34a7e0d`.
 - **Load:** the 1-minute load is above 16 in 88% of the `auth` batch's samples and 48% of the rerun's.
 - **By-name rerun:** 114 mutants at `-j1` in 347.9 min, 183 s of wall time per mutant, 66 of them timeouts: the 111
   expected names, the two fillers, and the struct-field mutant `types.rs:258:13` that `-f` brings along.
+- **Second by-name rerun:** 8 mutants in 11 min: the 6 expected names and 2 fillers, of which 7 are caught and the
+  consumer-check filler is missed, as it was in the first rerun.
 - **Doctests:** no doctest that runs reaches `store` or `auth`. The one `rust,no_run` fence under them, in
   `store/mod.rs`, only compiles, and `auth/` has no fence.
 
@@ -1524,11 +1526,21 @@ REPORT".
   no findings at any severity. The reviewer applied the four mutant diffs again and saw the same failures. No second
   round. #691 merged as `fb8b1e0`.
 - 2026-12-02: M6's `auth` batch at `34a7e0d` ended with the canary never tripped: of 334 mutants, 219 caught, 23 missed,
-  35 unviable, 57 timed out. The gap PR closes 43 of list 1's 57 with 25 tests, excludes 9 with 8 entries, and leaves
-  4 to #691 and 1 to #690. Its by-name rerun at `90fdb73` ended with the real store unchanged: the 45 live list-1 names
+  35 unviable, 57 timed out. The gap PR closes 43 of list 1's 57 with 25 tests, excludes 9 with 8 entries, and leaves 4
+  to #691 and 1 to #690. Its by-name rerun at `90fdb73` ended with the real store unchanged: the 45 live list-1 names
   are caught, and the 66 timeouts time out again at `-j1`, so `-j2` causes none (KTD24).
 - 2026-12-02: `/compound-engineering:ce-code-review` round 1 of M6's PR #695 started, on Opus, as its own process from a
   clone of the commit that adds this line.
+- 2026-12-02: `/compound-engineering:ce-code-review` round 1 of M6's PR #695 ended on Opus at `d4610dd`: ready with
+  fixes, no P0 or P1, one P2 and seven P3 (one advisory), all fixed in this PR. The P2 was an exclusion a test can
+  replace: with no store directory yet, `adopt_directory_layout`'s link and rename both fail, so a test of that call
+  catches both `carry_pending` mutants, and their two entries are gone. The two and the four callback mutants whose
+  tests the P3 fixes changed ran again by name at `2cccac5` with the real store unchanged: all six are caught. No second
+  round.
+- 2026-12-02: #696's review found two mutants of `xurl-rs` that send every spawned `xr` test to the real store:
+  `delete !` in `run`, which drops a set `XURL_TOKEN_STORE`, and `from_process` replaced by `Default::default()`, which
+  leaves `token_store` unset. #695 excludes both as safety entries in `38a0997` (no review: its `--list` diff is its
+  check, and the workspace's list goes from 4518 to 4516, the two names).
 
 ## GSTACK REVIEW REPORT
 
