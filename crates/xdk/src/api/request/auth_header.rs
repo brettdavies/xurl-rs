@@ -57,7 +57,8 @@ pub struct AuthPreflight {
 impl Client {
     /// Gets the authorization header for a request (public accessor for command layer).
     /// An `OAuth1` header signs the request's body when a send would carry it
-    /// form-encoded.
+    /// form-encoded, which is for POST, PUT, PATCH, and DELETE;
+    /// [`Client::stream_request`] signs a body it sends on any method.
     ///
     /// # Errors
     ///

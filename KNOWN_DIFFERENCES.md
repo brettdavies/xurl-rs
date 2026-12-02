@@ -199,17 +199,18 @@ the URL's query and the request body as the two places those parameters come fro
 
 The Rust version signs what the RFC collects:
 
-| Request                                                                                                           | Go `xurl`       | Rust version                                                 |
-| ----------------------------------------------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------ |
-| A form-encoded body: `-d 'a=b'` with no `Content-Type`, or `-H 'Content-Type: application/x-www-form-urlencoded'` | not signed      | its pairs sign with the query's                              |
-| A JSON or multipart body                                                                                          | not signed      | not signed, since the RFC signs a single-part form body only |
-| A query name that repeats: `ids=3&ids=20`                                                                         | the first value | every value                                                  |
-| Parameter order                                                                                                   | by raw name     | by encoded name, then encoded value                          |
-| An `oauth_signature` pair in the query                                                                            | signed          | left out, as section 3.4.1.3.1 requires                      |
+| Request                                                                                                                   | Go `xurl`       | Rust version                                                 |
+| ------------------------------------------------------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------ |
+| A form-encoded body: `-X POST -d 'a=b'` with no `Content-Type`, or `-H 'Content-Type: application/x-www-form-urlencoded'` | not signed      | its pairs sign with the query's                              |
+| A JSON or multipart body                                                                                                  | not signed      | not signed, since the RFC signs a single-part form body only |
+| A query name that repeats: `ids=3&ids=20`                                                                                 | the first value | every value                                                  |
+| Parameter order                                                                                                           | by raw name     | by encoded name, then encoded value                          |
+| An `oauth_signature` pair in the query                                                                                    | signed          | left out, as section 3.4.1.3.1 requires                      |
 
 A form-encoded `POST` is the request this changes most: Go `xurl` sends it with a signature that leaves the body's pairs
-out, which a verifier that follows the RFC does not accept. A request with no form body whose query names are letters,
-digits, `-`, `.`, `_`, and `~`, each given once, signs the same in both.
+out, which a verifier that follows the RFC does not accept. A request with no form body signs the same in both when its
+query names are letters, digits, `-`, `.`, `_`, and `~`, each given once and none of them `oauth_signature`, and its
+values carry none of the characters in the encoding table above (a space, `~`, `*`).
 
 ## A wait on media processing has a deadline (intentional improvement)
 
