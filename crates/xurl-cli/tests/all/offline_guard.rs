@@ -11,8 +11,9 @@
 //!   out `api_base_url` or `token_url`, falls back to X, and one that takes its
 //!   rest from another value is as complete as the literal that value came
 //!   from.
-//! - A `Client::builder()` chain names `.base_url(`, and `.token_url(` when
-//!   it takes an OAuth2 credential.
+//! - A `Client::builder()` chain names `.base_url(`, and a statement that gives
+//!   a client an OAuth2 credential names `.token_url(`, unless it writes the
+//!   credential inline with no refresh token.
 //! - A test names no production origin or default constant as an endpoint, and
 //!   builds no config from the process, which carries the production defaults
 //!   when its variables are unset.
@@ -257,14 +258,23 @@ fn builder_violations(source: &Scanned) -> Vec<Violation> {
                 offset,
                 "builds a client with no `.base_url(`, so it sends to X's production host",
             ));
-        } else if chain.contains(".oauth2(")
-            && !chain.contains("refresh_token: None")
-            && !chain.contains(".token_url(")
+        }
+    }
+    for (offset, _) in text.match_indices(".oauth2(") {
+        let before = &text[..offset];
+        let start = before
+            .rfind(';')
+            .max(before.rfind("fn "))
+            .map_or(0, |n| n + 1);
+        let statement = &text[start..expression_end(text, offset)];
+        if !in_comment(text, offset)
+            && !statement.contains("refresh_token: None")
+            && !statement.contains(".token_url(")
         {
             found.push(Violation::new(
                 source,
                 offset,
-                "builds a client with an OAuth2 credential and no `.token_url(`, so a refresh goes to X's token endpoint",
+                "gives a client an OAuth2 credential and no `.token_url(` in its statement, so a refresh goes to X's token endpoint",
             ));
         }
     }
@@ -542,11 +552,21 @@ fn flagged(rule: Rule, file: &str, text: &str) -> bool {
 #[test]
 fn each_rule_flags_what_it_names_and_passes_what_it_does_not() {
     const IN_ALL: &str = "crates/xdk/tests/all/probe.rs";
-    let bad_and_good: [(Rule, &str, &str); 12] = [
+    let bad_and_good: [(Rule, &str, &str); 14] = [
         (
             builder_violations,
             "Client::builder().oauth2(live_oauth2()).base_url(u).build()",
             "Client::builder().oauth2(live_oauth2()).base_url(u).token_url(t).build()",
+        ),
+        (
+            builder_violations,
+            "let b = Client::builder().base_url(u); let c = b.oauth2(live_oauth2()).build();",
+            "let b = Client::builder().base_url(u); let c = b.oauth2(live_oauth2()).token_url(t).build();",
+        ),
+        (
+            builder_violations,
+            "let c = mock.builder().oauth2(live_oauth2()).build();",
+            "let c = mock.builder().oauth2(live_oauth2()).token_url(t).build();",
         ),
         (
             builder_violations,
