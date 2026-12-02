@@ -968,6 +968,54 @@ async fn exchange_code_for_token_nonempty_username_skips_me_and_saves_named() {
 }
 
 #[tokio::test]
+async fn an_exchanged_token_expires_expires_in_seconds_from_now() {
+    let ts = TestServer::new().await;
+    let tmp = TempDir::new().unwrap();
+    let mut auth = create_test_auth(ts.uri(), &tmp);
+    let pending_path = tmp.path().join(".xurl.pending");
+
+    auth.remote_oauth2_step1(&pending_path).unwrap();
+    let state = pending::load(&pending_path).unwrap();
+
+    ts.mount(
+        Mock::given(method("POST"))
+            .and(path("/2/oauth2/token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "access_token": "alice-access",
+                "refresh_token": "alice-refresh",
+                "expires_in": 3600
+            }))),
+    )
+    .await;
+
+    let mut redirect = Url::parse("http://localhost:8080/callback").unwrap();
+    redirect
+        .query_pairs_mut()
+        .append_pair("code", "good-code")
+        .append_pair("state", &state.state);
+    let redirect_url = redirect.to_string();
+    let epoch_secs = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+    };
+
+    let before = epoch_secs();
+    auth.remote_oauth2_step2(&http(), &redirect_url, "alice", &pending_path)
+        .await
+        .expect("the exchange succeeds");
+    let after = epoch_secs();
+
+    let token = auth.token_store.get_oauth2_token("alice").unwrap();
+    let expires_at = token.oauth2.as_ref().unwrap().expiration_time;
+    assert!(
+        (before + 3600..=after + 3600).contains(&expires_at),
+        "expires at {expires_at}, answered 3600 s between {before} and {after}"
+    );
+}
+
+#[tokio::test]
 async fn test_exchange_code_for_token_empty_username_me_ok_saves_named() {
     // Empty caller + /me Ok -> token saved under the discovered name;
     // unnamed slot untouched.

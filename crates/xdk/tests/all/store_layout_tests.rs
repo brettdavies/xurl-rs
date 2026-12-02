@@ -666,6 +666,27 @@ fn a_link_at_the_old_pending_path_is_not_carried() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn a_link_that_points_nowhere_at_the_new_pending_path_keeps_its_name() {
+    let layout = Layout::single_file(false);
+    save_flow(&layout.single, "before-the-move");
+    layout.crash_after_the_renames();
+    let new_pending = pending_path_for_store(&layout.store);
+    std::os::unix::fs::symlink(layout.single.join("nowhere"), &new_pending)
+        .expect("a dangling link");
+
+    let _ = layout.xr_call();
+    assert!(
+        fs::symlink_metadata(&new_pending)
+            .expect("the link is still there")
+            .file_type()
+            .is_symlink(),
+        "the old flow replaced a name something already held"
+    );
+    assert!(!pending_path_for_store(&layout.single).exists());
+}
+
 #[test]
 fn the_flow_beside_the_stranded_store_wins_the_finished_move() {
     let layout = Layout::single_file(false);

@@ -103,6 +103,49 @@ async fn a_refresh_whose_username_lookup_fails_warns_on_stderr() {
     );
 }
 
+/// The lookup that fails here belongs to a login stored under a name, which the
+/// refresh keeps where it is, so no warning says it moved to the unnamed slot.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_named_login_whose_username_lookup_fails_is_not_reported_as_unnamed() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/2/oauth2/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "access_token": "new-at",
+            "refresh_token": "new-rt",
+            "expires_in": 7200
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/2/users/me"))
+        .respond_with(ResponseTemplate::new(500))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/2/tweets/search/recent"))
+        .and(header("Authorization", "Bearer new-at"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(serde_json::json!({"data": [{"id": "1", "text": "hi"}]})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let tmp = TempDir::new().expect("tempdir");
+    let store = expired_store(&tmp, Some("alice"));
+
+    let (code, stderr) = run(store, server.uri(), &["search", "hi"]).await;
+
+    assert_eq!(code, 0, "search after a refresh failed: {stderr}");
+    assert!(
+        !stderr.contains("token stored under unnamed slot"),
+        "a named login was reported as moved to the unnamed slot: {stderr:?}"
+    );
+}
+
 /// Two `xr` processes that find the same expired login refresh it once. A
 /// refresh token is single-use, so the second process waits on the store's
 /// refresh lock and sends its request with the pair the first one saved.

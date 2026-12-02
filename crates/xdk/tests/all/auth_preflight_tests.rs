@@ -282,6 +282,33 @@ async fn a_client_built_from_credentials_reports_its_token_without_a_name() {
     assert_eq!(requests(&server).await, 0, "the preflight sent a request");
 }
 
+#[tokio::test]
+async fn a_client_built_from_a_credential_that_has_not_expired_reports_it_fresh() {
+    let server = MockServer::start().await;
+    let client = Client::builder()
+        .base_url(server.uri())
+        .token_url(format!("{}/token", server.uri()))
+        .oauth2(OAuth2Credential {
+            client_id: "CLIENT-ID".to_string(),
+            client_secret: "CLIENT-SECRET".to_string(),
+            access_token: "ACCESS".to_string(),
+            refresh_token: Some("REFRESH".to_string()),
+            expires_at: Some(SystemTime::now() + Duration::from_secs(3_600)),
+        })
+        .build()
+        .expect("client builds");
+
+    let found = client
+        .get_me()
+        .auth_preflight()
+        .await
+        .expect("the credential serves the call")
+        .expect("the client attaches a credential");
+
+    assert_eq!(found.scheme, WireScheme::OAuth2);
+    assert!(!found.token_expired);
+}
+
 /// The app named is the one whose stored credential is sent. A bearer token
 /// from the environment outranks the stored one and belongs to no stored
 /// app, so it names none.

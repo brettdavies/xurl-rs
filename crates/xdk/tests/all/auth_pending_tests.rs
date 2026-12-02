@@ -151,6 +151,96 @@ fn file_permissions_are_0600() {
     assert_eq!(mode, 0o600, "expected 0600, got {mode:04o}");
 }
 
+/// A directory that takes new files but cannot be opened for reading: the
+/// rename lands, and syncing the directory is what fails.
+#[cfg(unix)]
+#[test]
+fn a_save_whose_directory_cannot_be_opened_to_sync_it_is_refused() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let tmp = TempDir::new().unwrap();
+    let dir = tmp.path().join("store");
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join(".xurl.pending");
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o300)).unwrap();
+    // A process that may read any directory (root) cannot be refused this way.
+    let readable = std::fs::read_dir(&dir).is_ok();
+
+    let saved = pending::save(&sample_state(), &path);
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+    if readable {
+        return;
+    }
+
+    assert!(
+        saved.is_err(),
+        "a save whose directory could not be synced reported success"
+    );
+}
+
+/// A lookup that fails for any reason but a missing file is the filesystem's
+/// own error: here the path's parent is a file.
+#[cfg(unix)]
+#[test]
+fn a_pending_path_under_a_file_is_an_io_error_not_a_missing_flow() {
+    let tmp = TempDir::new().unwrap();
+    let blocker = tmp.path().join("blocker");
+    std::fs::write(&blocker, b"").unwrap();
+
+    let error = pending::load(&blocker.join(".xurl.pending")).unwrap_err();
+
+    assert!(matches!(error, xdk::Error::Io { .. }), "{error:?}");
+}
+
+/// The file's mode and owner are right and reading it fails with something
+/// other than a missing file.
+#[cfg(unix)]
+#[test]
+fn a_directory_at_the_pending_path_is_an_io_error_not_a_missing_flow() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join(".xurl.pending");
+    std::fs::create_dir(&path).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+
+    let error = pending::load(&path).unwrap_err();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+    assert!(matches!(error, xdk::Error::Io { .. }), "{error:?}");
+}
+
+#[test]
+fn a_flow_exactly_fifteen_minutes_old_is_still_good() {
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join(".xurl.pending");
+    for _ in 0..100 {
+        let before = now_secs();
+        let mut state = sample_state();
+        state.created_at = before - 15 * 60;
+        pending::save(&state, &path).unwrap();
+
+        let loaded = pending::load(&path);
+
+        // Another second between the two readings may have made it older.
+        if now_secs() != before {
+            continue;
+        }
+        assert_eq!(loaded.expect("a flow at the limit loads"), state);
+        return;
+    }
+    panic!("the clock ticked during every attempt");
+}
+
+#[test]
+fn deleting_a_path_that_is_a_directory_is_refused() {
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("a-directory");
+    std::fs::create_dir(&path).unwrap();
+
+    assert!(pending::delete(&path).is_err());
+}
+
 #[test]
 fn load_rejects_expired_state() {
     let tmp = TempDir::new().unwrap();
