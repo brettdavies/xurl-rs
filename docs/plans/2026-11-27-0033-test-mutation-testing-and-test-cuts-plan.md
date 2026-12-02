@@ -1603,6 +1603,15 @@ REPORT".
   request: the signer reads the request body and the caller's `Content-Type`, so the review asks whether any header or
   body shape makes it sign something other than what goes out, and whether a secret can reach a log, an error, or the
   base string.
+- 2026-12-02: `/cso` over the stack (#697, #698, #703) ended, on Opus at `15e3604`: status partial (a static read;
+  nothing ran, and the `xurl-cli` callers were not read), no P0, P1, or P2, and one P3. The P3: `signed_body` read only
+  the first of two `Content-Type` headers while `with_headers` sends both, so a form type first and JSON second signed a
+  body the server could read as JSON. It now signs only when every `Content-Type` the caller supplied names the form
+  type, with a test for each order; the case with the form type first fails on the first-header rule (`08172b1`). No
+  secret reaches a log, an error, a tracing event, or the base string, and the pending read change reveals less than
+  before. The coordinating session then asked for `oauth1_tests.rs` to be split by unit: the request layer's 23 tests
+  moved to `oauth1_request_tests.rs`, the check both halves share to `tests/common/oauth1.rs`, as a pure move with the
+  same 3,146 test names (`c25683a`).
 
 ## GSTACK REVIEW REPORT
 
