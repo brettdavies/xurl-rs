@@ -31,6 +31,8 @@ use xdk::auth::oauth2::{run_oauth2_flow, run_oauth2_flow_on};
 use xdk::config::Config;
 
 use common::CLOSED;
+use common::bounded::{PATIENCE, within};
+use common::stub::Stub;
 use common::token_endpoint::{
     Echo, NoRefusal, Redirecting, TOKEN_ENDPOINT_DOCS, big_page, no_refusal_answers,
 };
@@ -203,12 +205,15 @@ async fn listener_bound_before_browser_opener_invoked() {
         let mut auth = test_auth(cfg, &tmp, &redirect_uri);
 
         let flow_started_at = Instant::now();
-        match run_oauth2_flow(
-            &mut auth,
-            &reqwest::Client::new(),
-            "testuser",
-            CancellationToken::new(),
-            recording_opener,
+        match within(
+            "the sign-in flow",
+            run_oauth2_flow(
+                &mut auth,
+                &reqwest::Client::new(),
+                "testuser",
+                CancellationToken::new(),
+                recording_opener,
+            ),
         )
         .await
         {
@@ -894,13 +899,16 @@ async fn run_interactive_after(
     let mut auth = test_auth(cfg, &tmp, &redirect_uri);
     change(&tmp.path().join(".xurl"));
     let cancel = CancellationToken::new();
-    let returned = run_oauth2_flow_on(
-        &mut auth,
-        &reqwest::Client::new(),
-        "testuser",
-        listener,
-        cancel.clone(),
-        move |url| opener(url, &target),
+    let returned = within(
+        "the sign-in flow",
+        run_oauth2_flow_on(
+            &mut auth,
+            &reqwest::Client::new(),
+            "testuser",
+            listener,
+            cancel.clone(),
+            move |url| opener(url, &target),
+        ),
     )
     .await;
     #[cfg(unix)]
@@ -1012,18 +1020,21 @@ async fn an_interactive_sign_in_for_an_app_removed_during_consent_sends_no_code(
     let mut auth = Auth::new_with_store_path_and_overrides(&cfg, &store, &common::offline());
     let other_process = store.to_str().unwrap().to_string();
 
-    let returned = run_oauth2_flow_on(
-        &mut auth,
-        &reqwest::Client::new(),
-        "testuser",
-        listener,
-        CancellationToken::new(),
-        move |url| {
-            xdk::store::TokenStore::new_with_path(&other_process)
-                .remove_app("work")
-                .map_err(std::io::Error::other)?;
-            follow_redirect(&target, &state_of(url))
-        },
+    let returned = within(
+        "the sign-in flow",
+        run_oauth2_flow_on(
+            &mut auth,
+            &reqwest::Client::new(),
+            "testuser",
+            listener,
+            CancellationToken::new(),
+            move |url| {
+                xdk::store::TokenStore::new_with_path(&other_process)
+                    .remove_app("work")
+                    .map_err(std::io::Error::other)?;
+                follow_redirect(&target, &state_of(url))
+            },
+        ),
     )
     .await;
 
@@ -1052,7 +1063,7 @@ fn follow_redirect(target: &str, state: &str) -> std::io::Result<()> {
 /// `query` to `target`.
 fn send_callback(target: &str, query: &str) -> std::io::Result<()> {
     let mut stream = StdTcpStream::connect(target)?;
-    stream.set_read_timeout(Some(Duration::from_secs(30)))?;
+    stream.set_read_timeout(Some(PATIENCE))?;
     let request =
         format!("GET /callback?{query} HTTP/1.1\r\nHost: {target}\r\nConnection: close\r\n\r\n");
     stream.write_all(request.as_bytes())?;
@@ -2207,12 +2218,15 @@ async fn the_interactive_flow_does_not_spend_the_code_when_the_store_cannot_keep
             let _ = stream.read_to_string(&mut String::new());
             Ok(())
         };
-        match run_oauth2_flow(
-            &mut auth,
-            &reqwest::Client::new(),
-            "testuser",
-            CancellationToken::new(),
-            breaking_opener,
+        match within(
+            "the sign-in flow",
+            run_oauth2_flow(
+                &mut auth,
+                &reqwest::Client::new(),
+                "testuser",
+                CancellationToken::new(),
+                breaking_opener,
+            ),
         )
         .await
         {
@@ -3632,25 +3646,12 @@ async fn step2_whose_error_answer_breaks_off_is_a_network_error_that_names_the_e
         "403 Forbidden",
         "408 Request Timeout",
     ] {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback port");
-        let port = listener.local_addr().expect("its address").port();
-        let answer = format!("HTTP/1.1 {status_line}\r\ncontent-length: 100\r\n\r\npartial");
-        let stub = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().expect("the exchange connects");
-            let mut request = Vec::new();
-            let mut buf = [0u8; 4096];
-            while !request.windows(4).any(|w| w == b"\r\n\r\n") {
-                let n = stream.read(&mut buf).expect("read the request");
-                if n == 0 {
-                    break;
-                }
-                request.extend_from_slice(&buf[..n]);
-            }
-            stream.write_all(answer.as_bytes()).expect("answer in part");
-        });
+        let stub = Stub::answering(format!(
+            "HTTP/1.1 {status_line}\r\ncontent-length: 100\r\n\r\npartial"
+        ));
 
-        let (code, envelope) = step2_at(&format!("http://127.0.0.1:{port}")).await;
-        stub.join().expect("the stub ends");
+        let (code, envelope) = step2_at(&stub.base()).await;
+        stub.finish();
 
         assert_eq!(
             code,

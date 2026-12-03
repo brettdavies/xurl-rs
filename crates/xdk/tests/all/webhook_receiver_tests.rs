@@ -19,6 +19,8 @@ use xdk::webhooks::{
     SignedSample, SigningSecrets,
 };
 
+use crate::common::bounded::within;
+
 const CLIENT_SECRET: &str = "client-secret";
 const CONSUMER_SECRET: &str = "consumer-secret";
 const CRC_TOKEN: &str = "challenge_string";
@@ -71,8 +73,13 @@ async fn take_delivery(request: reqwest::RequestBuilder, receiver: &mut Receiver
             .status()
             .as_u16()
     });
-    let event = receiver.next_event().await.expect("an event");
-    (sent.await.expect("the delivery task"), event)
+    let event = within("the receiver's event", receiver.next_event())
+        .await
+        .expect("an event");
+    let status = within("the delivery's answer", sent)
+        .await
+        .expect("the delivery task");
+    (status, event)
 }
 
 fn header<'a>(event: &'a Event, name: &str) -> Option<&'a str> {
@@ -467,9 +474,16 @@ async fn the_testing_sender_delivers_a_sample_the_receiver_verifies() {
             .await
             .expect("the receiver answers")
     });
-    let event = receiver.next_event().await.expect("the sample");
+    let event = within("the receiver's event", receiver.next_event())
+        .await
+        .expect("the sample");
 
-    assert_eq!(sent.await.expect("the delivery task"), 200);
+    assert_eq!(
+        within("the delivery's answer", sent)
+            .await
+            .expect("the delivery task"),
+        200
+    );
     assert_eq!(event.signature, Signature::OAuth2);
     let body: serde_json::Value = serde_json::from_slice(&event.body).expect("a JSON body");
     assert_eq!(body["xr_test_event"], true);
@@ -665,12 +679,18 @@ async fn x_is_told_an_event_arrived_only_for_an_event_the_caller_took() {
     // Both deliveries reach the receiver before the caller takes one.
     tokio::time::sleep(Duration::from_millis(300)).await;
 
-    receiver.next_event().await.expect("an event");
+    within("the receiver's event", receiver.next_event())
+        .await
+        .expect("an event");
     drop(receiver);
 
     let mut statuses = Vec::new();
     for delivery in deliveries {
-        statuses.push(delivery.await.expect("the delivery task"));
+        statuses.push(
+            within("the delivery's answer", delivery)
+                .await
+                .expect("the delivery task"),
+        );
     }
     let answered_ok = statuses
         .iter()

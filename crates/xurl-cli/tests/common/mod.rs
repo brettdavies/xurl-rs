@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use assert_cmd::Command;
 use clap::CommandFactory;
 
+#[path = "../../../xdk/tests/support/bounded.rs"]
+pub mod bounded;
 pub mod env_allowlist;
 pub mod invoke;
 pub mod listen;
@@ -17,6 +19,7 @@ pub mod offline;
 pub mod production_source;
 pub mod scan;
 pub mod shapes;
+pub mod stub;
 pub mod token_endpoint;
 
 pub use offline::{CLOSED, offline};

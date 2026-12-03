@@ -591,6 +591,14 @@ tokio defers to the scheduler that blocked thread would have to run. Run such a 
 `tokio::task::yield_now().await`, which refills the budget. `crates/xurl-cli/tests/all/walk_tests.rs` holds `walk` to
 this.
 
+A test waits on the code under test only for a bounded time, so a change that never delivers what it waits for fails the
+test in seconds and does not hold the run until the runner's five-minute kill. `crates/xdk/tests/support/bounded.rs`
+(`common::bounded` in both crates) holds `PATIENCE` and `within`, which awaits a future for that long and panics naming
+the wait; a test on a paused clock takes `within_for` with its limit in that clock's time. A server a test stands up
+to send what a mock cannot, such as an answer that breaks off, is `common::stub::Stub` in `crates/xurl-cli`, whose
+`finish` fails the test when no request reached it. A wait that spins or blocks the test's own thread never reaches a
+timer, so it has no bounded form.
+
 `scripts/hooks/` holds a pair, activated together by `git config core.hooksPath scripts/hooks`: `pre-commit` runs
 format, workflow, and markdown checks when a file of their kind is staged (the format check is `cargo fmt -- --check`
 over every crate, the others read only the staged files), and `pre-push` runs the CI mirror over the repo. Run

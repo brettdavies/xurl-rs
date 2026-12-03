@@ -27,10 +27,7 @@ mod port_band;
 
 use port_band::{band_port, failed_to_bind};
 
-/// How long a test waits for the listener to bind or to return. It is only
-/// reached when something is wrong, so it is generous enough for a host
-/// loaded with other test binaries.
-const WAIT: Duration = Duration::from_secs(30);
+use crate::common::bounded::{PATIENCE, within};
 
 /// Drives the listener future to completion on a runtime private to the
 /// calling thread, so a test can poke the socket with blocking I/O from its
@@ -70,7 +67,7 @@ impl Running {
     fn finish(self) -> XurlResult<String> {
         let result = self
             .result
-            .recv_timeout(WAIT)
+            .recv_timeout(PATIENCE)
             .expect("the listener returns");
         self.thread.join().expect("the listener thread");
         result
@@ -160,7 +157,7 @@ fn serve_on(
     let (running, bound) = spawn_listener(port, on_bound, move |on_bound| async move {
         wait_for_callback_on(listener, &uri, state, cancel, on_bound).await
     });
-    if bound.recv_timeout(WAIT).is_err() {
+    if bound.recv_timeout(PATIENCE).is_err() {
         panic!("the listener did not start: {:?}", running.finish());
     }
     running
@@ -191,7 +188,7 @@ fn start_listener<H>(
         let (running, bound) = spawn_listener(port, on_bound.clone(), move |on_bound| async move {
             wait_for_callback_with(&uri, "STATE", listener_cancel, on_bound).await
         });
-        if bound.recv_timeout(WAIT).is_ok() {
+        if bound.recv_timeout(PATIENCE).is_ok() {
             if !running.warnings.text().contains("failed to bind 127.0.0.1") {
                 return (running, held);
             }
@@ -240,7 +237,7 @@ fn get_request(addr: &str, path: &str) -> String {
 fn send_parts(addr: &str, parts: &[&str], pause: Duration) -> String {
     let mut stream =
         StdTcpStream::connect(addr).unwrap_or_else(|e| panic!("connect to {addr}: {e}"));
-    stream.set_read_timeout(Some(WAIT)).unwrap();
+    stream.set_read_timeout(Some(PATIENCE)).unwrap();
     for part in parts {
         thread::sleep(pause);
         stream.write_all(part.as_bytes()).expect("write request");
@@ -352,7 +349,10 @@ fn both_binds_fail_returns_error() {
     let uri = Url::parse(&format!("http://127.0.0.1:{port}/callback")).unwrap();
     let cancel = CancellationToken::new();
 
-    let res = block_on_listener(wait_for_callback_with(&uri, "STATE", cancel, || {}));
+    let res = block_on_listener(within(
+        "the listener",
+        wait_for_callback_with(&uri, "STATE", cancel, || {}),
+    ));
     assert!(res.is_err(), "expected bind failure error");
     let msg = res.unwrap_err().to_string();
     assert!(
@@ -425,7 +425,7 @@ fn a_connection_that_sends_nothing_is_closed_unanswered() {
     let addr = format!("127.0.0.1:{}", listener.port);
 
     let mut silent = StdTcpStream::connect(&addr).expect("connect");
-    silent.set_read_timeout(Some(WAIT)).unwrap();
+    silent.set_read_timeout(Some(PATIENCE)).unwrap();
     silent
         .shutdown(std::net::Shutdown::Write)
         .expect("end the request without a byte");
@@ -473,7 +473,7 @@ fn connect_when_accepting(
     addr: &str,
     running: &Running,
 ) -> Result<StdTcpStream, XurlResult<String>> {
-    let deadline = Instant::now() + WAIT;
+    let deadline = Instant::now() + PATIENCE;
     loop {
         if let Ok(stream) = StdTcpStream::connect(addr) {
             return Ok(stream);
@@ -501,7 +501,7 @@ fn the_plain_wait_returns_the_code_the_redirect_carries() {
 
         match connect_when_accepting(&addr, &running) {
             Ok(mut stream) => {
-                stream.set_read_timeout(Some(WAIT)).unwrap();
+                stream.set_read_timeout(Some(PATIENCE)).unwrap();
                 let request = get_request(&addr, "/callback?code=plaincode&state=STATE");
                 stream.write_all(request.as_bytes()).expect("write request");
                 let mut answered = String::new();
@@ -685,12 +685,11 @@ async fn a_held_listener_on_a_port_the_uri_does_not_name_is_refused() {
     let named = port.checked_add(1).unwrap_or(port - 1);
     let uri = Url::parse(&format!("http://127.0.0.1:{named}/callback")).unwrap();
 
-    let refused = tokio::time::timeout(
-        WAIT,
+    let refused = within(
+        "the listener",
         wait_for_callback_on(listener, &uri, "STATE", CancellationToken::new(), || {}),
     )
     .await
-    .expect("refused before it serves")
     .expect_err("a listener the URI does not name");
 
     assert!(

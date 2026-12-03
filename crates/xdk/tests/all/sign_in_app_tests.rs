@@ -4,7 +4,7 @@
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use tempfile::TempDir;
 use tokio_util::sync::CancellationToken;
@@ -16,6 +16,8 @@ use xdk::auth::oauth2::run_oauth2_flow_on;
 use xdk::auth::pending::{self, PendingOAuth2State, pending_path_for_store};
 use xdk::config::{Config, EnvOverrides};
 use xdk::store::TokenStore;
+
+use crate::common::bounded::{PATIENCE, within};
 
 fn now() -> u64 {
     SystemTime::now()
@@ -215,7 +217,7 @@ fn follow_redirect(target: &str, auth_url: &str) -> std::io::Result<()> {
         .map(|(_, value)| value.into_owned())
         .expect("the authorize URL carries a state");
     let mut stream = TcpStream::connect(target)?;
-    stream.set_read_timeout(Some(Duration::from_secs(30)))?;
+    stream.set_read_timeout(Some(PATIENCE))?;
     let request = format!(
         "GET /callback?code=ALICE-CODE&state={state} HTTP/1.1\r\nHost: {target}\r\nConnection: close\r\n\r\n"
     );
@@ -235,16 +237,19 @@ async fn a_browser_sign_in_stores_under_its_app_when_another_becomes_the_default
     let mut auth = no_app_named(&store, &server, Some(format!("http://{target}/callback")));
     let other_process = store.clone();
 
-    run_oauth2_flow_on(
-        &mut auth,
-        &reqwest::Client::new(),
-        "alice",
-        listener,
-        CancellationToken::new(),
-        move |url| {
-            sign_bob_in_under_second(&other_process);
-            follow_redirect(&target, url)
-        },
+    within(
+        "the sign-in flow",
+        run_oauth2_flow_on(
+            &mut auth,
+            &reqwest::Client::new(),
+            "alice",
+            listener,
+            CancellationToken::new(),
+            move |url| {
+                sign_bob_in_under_second(&other_process);
+                follow_redirect(&target, url)
+            },
+        ),
     )
     .await
     .expect("the sign-in succeeds");
