@@ -612,15 +612,17 @@ The decisions below settle what the sources leave open.
   catches the rest. (xurl-rs-prime.) So may a mutant in code behind a `cfg` the run's host never compiles, such as
   `#[cfg(not(unix))]` on the Linux host: the build the run tests does not contain the mutated code. Its comment names
   the `cfg` and says that no test job runs that code on any platform. (xurl-rs-prime.) A mutant whose tests would open
-  the real token store takes an entry whether or not the suite catches it, with a comment that names it a safety entry.
-  `TokenStore::default()` is `TokenStore::new()`, which opens `~/.xurl`, so a store constructor or `Auth::token_store`
-  replaced by `Default::default()` hands every test beside it the real store: the tests write their fixture apps into it
-  and send requests to X under its credentials. Each area's run finds these before its first batch by reading which
-  tests write through a path a mutated function returns. (xurl-rs-prime.) A struct-field mutant cannot take an entry,
-  because `exclude_re` never reaches that genre (KTD10). One that changes no behavior goes in the accepted list (KTD18)
-  by file, function, and field, with its reason, and the gap PR body quotes it. The script reports it apart from list 1
-  on every later run, and an accepted entry that matches no missed mutant is reported too, so it is dropped once a test
-  catches it or the field goes.
+  the real token store or send a request to X takes an entry whether or not the suite catches it, with a comment that
+  names it a safety entry. `TokenStore` has no `Default`, so a store constructor or `Auth::token_store` replaced by
+  `Default::default()` does not compile. `EnvOverrides::from_env` replaced by `Default::default()` drops the loopback
+  URLs `common::xr()` gives a spawned `xr`, which then sends its requests to X under its stored login, and
+  `env::from_process` replaced the same way drops `XURL_TOKEN_STORE`, so a spawned `xr` falls back to the real store.
+  Each area's run finds these before its first batch by reading which tests write through a path a mutated function
+  returns or send through a URL it returns. (xurl-rs-prime.) A struct-field mutant cannot take an entry, because
+  `exclude_re` never reaches that genre (KTD10). One that changes no behavior goes in the accepted list (KTD18) by file,
+  function, and field, with its reason, and the gap PR body quotes it. The script reports it apart from list 1 on every
+  later run, and an accepted entry that matches no missed mutant is reported too, so it is dropped once a test catches
+  it or the field goes.
 - KTD23. **The areas and their sizes,** with `-E` as in KTD10, at 492e187. "Serial" estimates 46 s per viable mutant: a
   build of about 6 s once R's merged test layout lands (the spike measured the rebuild of every test target after an
   `xdk` edit falling from 66.7 s and 56.5 s to 5.9 s and 6.0 s) plus a full suite of about 40 s (39.3 s locally after
