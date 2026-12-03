@@ -132,7 +132,7 @@ pub struct OutputConfig {
     pub raw: bool,
     /// Set when the user passed `--no-interactive` (or `XURL_NO_INTERACTIVE`).
     ///
-    /// Routed into `OutputConfig` so dialoguer-gating call sites can ask
+    /// Routed into `OutputConfig` so call sites that prompt can ask
     /// [`Self::is_interactive_terminal`] without re-reading the parsed `Cli`
     /// struct. Constructors default this to `false`; the runner sets it via
     /// [`Self::with_no_interactive`] right after construction.
@@ -283,11 +283,11 @@ impl OutputConfig {
     /// True only when:
     /// - `--no-interactive` is NOT set,
     /// - stdin is a TTY,
-    /// - stderr is a TTY (dialoguer renders prompts on stderr).
+    /// - stderr is a TTY (prompts render on stderr).
     ///
-    /// Call sites that drive `dialoguer::Select` / `dialoguer::Confirm`
-    /// MUST gate on this — auto-engaging a prompt under a non-TTY session
-    /// leaves the dialoguer state machine waiting on `/dev/null`.
+    /// A call site that prompts gates on this: without a terminal nobody is
+    /// there to answer, and the prompt would read piped input or an EOF as
+    /// the answer.
     #[must_use]
     pub fn is_interactive_terminal(&self) -> bool {
         !self.no_interactive && std::io::stdin().is_terminal() && std::io::stderr().is_terminal()
@@ -1102,7 +1102,7 @@ pub(crate) fn without_rendered_url(error: &Error) -> Option<Error> {
 }
 
 /// The reason for a library error: its `kind()`, which the set spells the
-/// same way. `tests/golden_tests.rs` reads every kind the library declares
+/// same way. `tests/all/golden_tests.rs` reads every kind the library declares
 /// and fails for one the set does not hold, so no released build takes the
 /// `internal` fallback.
 fn reason_of(error: &Error) -> Reason {

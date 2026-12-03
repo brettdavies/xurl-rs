@@ -32,7 +32,8 @@ pub enum LoadState {
     Fresh,
     /// The file parsed as YAML or as the legacy JSON format.
     Loaded,
-    /// The file exists but could not be read (permissions, a directory).
+    /// The file exists but could not be read (permissions, a directory), or
+    /// a move into the directory layout took it from the store's path.
     Unreadable,
     /// The file was read but neither parser accepted its contents.
     Unparseable,
@@ -125,7 +126,6 @@ pub enum TokenType {
 /// helper on [`crate::store::TokenStore`] (`get_oauth1_tokens`,
 /// `get_oauth2_token`, `get_bearer_token`) rather than reading these fields
 /// directly.
-#[allow(clippy::struct_field_names)]
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Token {
     /// Discriminator for which payload field is populated.

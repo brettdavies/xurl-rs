@@ -32,7 +32,6 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-#[allow(unused_imports)] // Re-exported for library consumers and integration tests
 pub use types::{App, LoadState, OAuth1Token, OAuth2Token, Token, TokenType};
 
 use crate::error::{Error, Result};
@@ -120,15 +119,6 @@ impl std::fmt::Debug for TokenStore {
     }
 }
 
-impl Default for TokenStore {
-    /// Constructs a `TokenStore` from the default location, identical to
-    /// calling [`TokenStore::new`].
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-#[allow(dead_code)] // Public library API — used by consumers and integration tests
 impl TokenStore {
     /// Creates a new `TokenStore`, loading from `~/.xurl/auth.yml` (auto-migrating
     /// legacy JSON).
@@ -136,6 +126,10 @@ impl TokenStore {
     /// A single-file store still at `~/.xurl` is opened where it is; nothing is
     /// moved. See [`locate_store`] and [`adopt_directory_layout`].
     #[must_use]
+    #[expect(
+        clippy::new_without_default,
+        reason = "a default must not open the real home directory"
+    )]
     pub fn new() -> Self {
         Self::with_credentials("", "")
     }
@@ -165,7 +159,6 @@ impl TokenStore {
 
         store.load_backing_file();
 
-        // Backfill credentials into any app that has tokens but no client ID/secret
         for app in store.apps.values_mut() {
             if app.has_tokens() {
                 if app.client_id.is_empty() && !client_id.is_empty() {
@@ -177,7 +170,6 @@ impl TokenStore {
             }
         }
 
-        // Import from .twurlrc if we have no apps or the default app is missing OAuth1/Bearer
         let needs_import = match store.active_app() {
             None => true,
             Some(app) => app.oauth1_token.is_none() || app.bearer_token.is_none(),
@@ -259,7 +251,12 @@ impl TokenStore {
                     LoadState::Unparseable
                 }
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => LoadState::Fresh,
+            Err(e)
+                if e.kind() == std::io::ErrorKind::NotFound
+                    && layout::moved_to(&self.file_path).is_none() =>
+            {
+                LoadState::Fresh
+            }
             Err(_) => LoadState::Unreadable,
         };
     }
@@ -651,7 +648,9 @@ impl TokenStore {
     /// Returns the active app; creates "default" if none exist.
     pub(crate) fn active_app_or_create(&mut self) -> &mut App {
         if !self.apps.contains_key(&self.default_app) {
-            self.apps.insert("default".to_string(), App::new());
+            self.apps
+                .entry("default".to_string())
+                .or_insert_with(App::new);
             if self.default_app.is_empty() {
                 self.default_app = "default".to_string();
             }
@@ -859,7 +858,8 @@ impl TokenStore {
 }
 
 impl TokenStore {
-    /// Whether the backing file existed but could not be read or parsed.
+    /// Whether the backing file existed but could not be read or parsed, or a
+    /// move into the directory layout took it from this store's path.
     #[must_use]
     pub fn load_failed(&self) -> bool {
         matches!(
@@ -889,15 +889,23 @@ impl TokenStore {
     ///
     /// Returns a token-store error naming the path when the file exists but
     /// could not be loaded, so a store the loader did not understand is
-    /// never overwritten.
+    /// never overwritten, or naming where the store is now when a move into
+    /// the directory layout took the file from this path.
     pub(crate) fn refuse_if_load_failed(&self) -> Result<()> {
-        if self.load_failed() {
+        if !self.load_failed() {
+            return Ok(());
+        }
+        if let Some(now) = layout::moved_to(&self.file_path) {
             return Err(Error::token_store(format!(
-                "refusing to write {}: the file exists but could not be loaded; fix or move it, then retry",
-                self.file_path.display()
+                "refusing to write {}: the token store moved to {}; open it there, then retry",
+                self.file_path.display(),
+                now.display()
             )));
         }
-        Ok(())
+        Err(Error::token_store(format!(
+            "refusing to write {}: the file exists but could not be loaded; fix or move it, then retry",
+            self.file_path.display()
+        )))
     }
 
     /// The refusals a save meets that do not depend on what it writes, met

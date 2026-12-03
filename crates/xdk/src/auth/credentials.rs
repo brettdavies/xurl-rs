@@ -105,6 +105,23 @@ pub trait OnTokenRefreshed: Send + Sync + 'static {
         &'a self,
         credential: &'a OAuth2Credential,
     ) -> Pin<Box<dyn Future<Output = std::result::Result<(), BoxError>> + Send + 'a>>;
+
+    /// Persists `credential`, the pair the client minted by spending
+    /// `spent_refresh_token`. The client calls this method, and the default
+    /// hands `credential` to [`Self::on_token_refreshed`].
+    ///
+    /// A hook that keeps several logins can write the pair only where
+    /// `spent_refresh_token` is stored, the login it rotates. A hook that
+    /// wraps another reaches that check only by forwarding this method, since
+    /// the default drops `spent_refresh_token`.
+    fn on_token_rotated<'a>(
+        &'a self,
+        credential: &'a OAuth2Credential,
+        spent_refresh_token: &'a str,
+    ) -> Pin<Box<dyn Future<Output = std::result::Result<(), BoxError>> + Send + 'a>> {
+        let _ = spent_refresh_token;
+        self.on_token_refreshed(credential)
+    }
 }
 
 /// The credentials a client built with [`crate::api::ClientBuilder`] holds.
@@ -135,7 +152,12 @@ impl DirectCredentials {
             .collect()
     }
 
-    pub(crate) fn oauth1_header(&self, method: &str, url: &str) -> Result<String> {
+    pub(crate) fn oauth1_header(
+        &self,
+        method: &str,
+        url: &str,
+        form_body: Option<&str>,
+    ) -> Result<String> {
         let credential = self
             .oauth1
             .as_ref()
@@ -149,7 +171,7 @@ impl DirectCredentials {
             account_username: None,
             display_name: None,
         };
-        oauth1::build_oauth1_header(method, url, &token, None)
+        oauth1::build_oauth1_header_for_request(method, url, &token, form_body)
     }
 
     pub(crate) fn bearer_header(&self) -> Result<String> {
@@ -189,7 +211,7 @@ impl DirectCredentials {
         if !credential.is_expired() {
             return Ok(credential.access_token.clone());
         }
-        let refresh_token = credential.refresh_token.as_deref().ok_or_else(|| {
+        let spent = credential.refresh_token.clone().ok_or_else(|| {
             Error::auth("TokenExpired: oauth2 access token expired and no refresh token was given")
         })?;
         let refreshed = oauth2::refresh_grant(
@@ -197,7 +219,7 @@ impl DirectCredentials {
             timeout,
             &credential.client_id,
             &credential.client_secret,
-            refresh_token,
+            &spent,
         )
         .await?;
         credential.access_token = refreshed.access_token;
@@ -206,7 +228,7 @@ impl DirectCredentials {
         }
         credential.expires_at = Some(refreshed.expires_at);
         if let Some(hook) = hook {
-            hook.on_token_refreshed(credential)
+            hook.on_token_rotated(credential, &spent)
                 .await
                 .map_err(|e| Error::token_store(format!("token refresh hook failed: {e}")))?;
         }

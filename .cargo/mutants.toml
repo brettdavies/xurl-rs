@@ -1,0 +1,130 @@
+# cargo-mutants runs `cargo test` unless told otherwise. The suite is built for
+# nextest, which runs each test in its own process.
+test_tool = "nextest"
+
+# By default only the package that holds a mutant is tested, so no `xr` test
+# would run against a mutated `xdk`.
+test_workspace = true
+
+# nextest stops at the first failing test, which would leave every later test
+# that also fails on a mutant out of its log.
+additional_cargo_test_args = ["--no-fail-fast"]
+
+# `[profile.mutants]` in the root Cargo.toml: no debug info.
+profile = "mutants"
+
+# The copied tree has no `.git` by default. Tests that read the commit or list
+# tracked files fail without it, and a failed baseline tests no mutant.
+copy_vcs = true
+
+# `with Call::` is a constructor guess that cannot compile: `Call::new` takes a
+# client and a request, and `Call` has no `From` or `FromIterator`. A
+# hand-written `Debug` impl's only mutant prints nothing, and the impls are
+# developer diagnostics. Neither pattern, nor any other entry here, reaches a
+# struct-field mutant: https://github.com/sourcefrog/cargo-mutants/issues/666
+exclude_re = [
+    "with Call::",
+    "<impl (std::)?fmt::Debug for",
+    # With this guard replaced by `true`, `receive_event` answers 503 and leaves
+    # the delivery's claim open. The mutant then differs only when `next_event` on
+    # another thread overlaps `receive_event` between the deadline's poll of the
+    # delivery and its return, or when a stop finds the 503 unwritten and drops
+    # the connection without waiting for it. No deterministic test can set up
+    # either: the first needs a second thread inside a span with no await, and the
+    # second needs the socket to stall, since hyper writes the 503 in the poll
+    # that produces it. `an_untaken_delivery_frees_its_slot_once_x_stops_waiting`
+    # catches the guard replaced by `false`.
+    'crates/xdk/src/webhooks/mod\.rs:[0-9]+:[0-9]+: replace match guard claim\.end\(\) with true in receive_event',
+    # Safety entry. `EnvOverrides::from_env` reads the client variables that
+    # `common::xr()` and its siblings point a spawned `xr` with, `API_BASE_URL`,
+    # `TOKEN_URL` and `AUTH_URL`, and `env::from_process` takes them from it. With
+    # its body replaced by `Default::default()` every one is dropped,
+    # `Config::from_overrides` falls back to `https://api.x.com`, and each test
+    # that spawns `xr` sends its request there under the credentials of its stored
+    # login.
+    'crates/xdk/src/config/mod\.rs:[0-9]+:[0-9]+: replace EnvOverrides::from_env -> Self with Default::default\(\)',
+    # `default_store_path` is `store_path_under` of the home directory, or of `.`
+    # when none resolves, a function whose own mutants a test catches. The mutant
+    # returns an empty path in both cases. No test may resolve the real home
+    # directory (`store_isolation_guard.rs`). The one test that reaches the
+    # function, the allowlisted
+    # `test_from_env_without_client_id_builds_a_store_backed_client` through
+    # `Client::from_env` and `Auth::new`, asserts only that a client builds and
+    # checks no path. Its other callers, `Config::default_store_path`,
+    # `default_pending_path`, and `xr` without `XURL_TOKEN_STORE`, are the ones
+    # the tests keep off the real store.
+    'crates/xdk/src/store/layout\.rs:[0-9]+:[0-9]+: replace default_store_path -> PathBuf with Default::default\(\)',
+    # `finish_interrupted_move` is called only when a regular file holds the store
+    # directory's place or a store is stranded beside it, and `||` for `&&` differs
+    # on one more input: both at once. The mutant then takes the stranded store's
+    # two lock files, fails to create the directory over the file, and returns
+    # with nothing changed. The `move_into_directory` that follows takes the same
+    # two lock files itself and `adopt_directory_layout` removes them once the
+    # move is made, so a listing of the directory after the call is the same for
+    # both builds, with the older store kept as a `.bak` in each. The other input
+    # it changes, a stranded path missing with the directory not a file, never
+    # reaches the function, since `adopt_directory_layout` returns first on it.
+    'crates/xdk/src/store/layout\.rs:[0-9]+:[0-9]+: replace \|\| with && in finish_interrupted_move',
+    # With either of these two guards of `sync_parent` replaced, the only difference
+    # is for a file system whose directory handle fails to sync: swallowing every
+    # error, or returning the unsupported ones. The open of the directory comes
+    # before the guard, so `a_save_whose_directory_cannot_be_opened_to_sync_it_is_refused`
+    # does not reach it. Some FUSE and network file systems fail the sync this way,
+    # and the local file systems the run uses do not.
+    'crates/xdk/src/store/atomic\.rs:[0-9]+:[0-9]+: replace match guard matches!\( e\.kind\(\), io::ErrorKind::Unsupported \| io::ErrorKind::InvalidInput \) with (true|false) in sync_parent',
+    # `default_pending_path` is `pending_path_for_store` of `locate_store` of the
+    # real home directory's store path, or an auth error when no home directory
+    # resolves, and `pending_path_for_store`'s own mutants are caught by a test.
+    # The mutant answers `Ok` with an empty path in both cases and skips
+    # `locate_store`, which picks a single-file store's path. No test may resolve
+    # the real home directory (`store_isolation_guard.rs`), and nothing in
+    # `xurl-rs` calls the function, so no test or spawned `xr` reaches it.
+    'crates/xdk/src/auth/pending\.rs:[0-9]+:[0-9]+: replace default_pending_path -> Result<PathBuf> with Ok\(Default::default\(\)\)',
+    # A `DirectCredentials` with no `OAuth2` credential reaches `oauth2_bearer`
+    # only under `--auth oauth2`. With `has_oauth2` true that request goes on to
+    # `refresh_oauth2`, whose first statement answers `NO_OAUTH2_TOKEN`, the same
+    # error before any request, hook, or store access. Each build gives the same
+    # `Err` and sends nothing, with and without a username.
+    'crates/xdk/src/auth/credentials\.rs:[0-9]+:[0-9]+: replace DirectCredentials::has_oauth2 -> bool with true',
+    # With `None`, `oauth2_bearer` falls to `refresh_oauth2`, whose
+    # `!credential.is_expired()` early return gives back the same access token
+    # before it takes the refresh token, sends a request, or calls the hook. The
+    # one difference is a token whose expiry falls between the two clock reads,
+    # microseconds apart. The same function replaced on `Auth`, which is public,
+    # is caught by `only_a_login_that_has_not_expired_hands_over_its_access_token`.
+    'crates/xdk/src/auth/credentials\.rs:[0-9]+:[0-9]+: replace DirectCredentials::unexpired_oauth2_access_token -> Option<String> with None',
+    # `read` answers a missing pending file as `PendingStateNotFound` and any other
+    # failure of `fs::read` as an I/O error. With this guard replaced by `false`,
+    # the two differ only when the file vanishes between the `symlink_metadata`
+    # that found it and the read: a link is refused, and a directory fails with
+    # another error, before that. The same guard replaced by `true`, its `==`
+    # replaced by `!=`, and the first match's guard replaced by `true` are caught
+    # by `a_directory_at_the_pending_path_is_an_io_error_not_a_missing_flow` and
+    # `a_pending_path_under_a_file_is_an_io_error_not_a_missing_flow`. The column
+    # picks the guard of `fs::read`'s match from the guard of the
+    # `symlink_metadata` match, at column 23, whose `false` a test catches. An
+    # edit that moves this guard off column 19 leaves the entry matching nothing,
+    # and the mutant shows as missed on the next run.
+    'crates/xdk/src/auth/pending\.rs:[0-9]+:19: replace match guard e\.kind\(\) == std::io::ErrorKind::NotFound with false in read',
+    # Safety entry. `run` takes the store path from `XURL_TOKEN_STORE`, and its
+    # filter drops an empty value. With the `!` deleted the filter keeps only the
+    # empty one, so a set variable is dropped and the path falls back to
+    # `Config::default_store_path`, the store under the real home directory. Each
+    # `xr` a test spawns through `common::xr()` or `common::xr_with_store` keeps
+    # the real `HOME`, so it then reads, refreshes, and saves the token store of
+    # whoever runs the mutation, and one that sends a request sends it under that
+    # store's credentials. The end anchor keeps the entry off the `delete !` in
+    # `run_inner`, and no column anchors it, because an edit that moved the column
+    # would leave this mutant in the run.
+    'crates/xurl-cli/src/cli/runner\.rs:[0-9]+:[0-9]+: delete ! in run$',
+    # Safety entry. With its body replaced by `Default::default()`, `from_process`
+    # answers an `EnvOverrides` whose `token_store` is `None`, which `run` treats
+    # as a variable that is not set: the same fall back to the real store, for
+    # every spawned `xr` the tests start. `flags_from_process` and
+    # `skill_from_process` are not matched, since the pattern starts at `replace`.
+    'crates/xurl-cli/src/cli/env\.rs:[0-9]+:[0-9]+: replace from_process -> EnvOverrides with Default::default\(\)',
+]
+
+# The default is `mutants.out` in the workspace root. The path is used as
+# written, so only an absolute one is outside every clone from any directory.
+output = "/tmp/xurl-rs-mutants"

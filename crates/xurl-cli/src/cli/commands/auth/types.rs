@@ -10,7 +10,7 @@ use serde::Serialize;
 
 use xdk::config::ResolveSource;
 
-/// Origin of the bearer token an `AppStatusEntry` reports as present.
+/// Origin of the bearer token an app's entry reports as present.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum BearerSource {
@@ -37,9 +37,9 @@ pub(crate) struct RedirectUriGetResponse {
     pub app: String,
     /// Effective redirect URI after applying the precedence chain.
     pub effective_redirect_uri: String,
-    /// Precedence layer that produced [`Self::effective_redirect_uri`].
+    /// Precedence layer that produced `effective_redirect_uri`.
     pub effective_source: ResolveSource,
-    /// Stored per-app redirect URI; `None` when no value is stored.
+    /// Stored per-app redirect URI; `null` when no value is stored.
     pub stored_redirect_uri: Option<String>,
 }
 

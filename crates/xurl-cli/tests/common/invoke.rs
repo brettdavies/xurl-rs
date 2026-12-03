@@ -297,12 +297,18 @@ pub async fn run_xr(origin: &str, seed: &Seed, name: &str, args: &[String], dry_
         auth_url: Some(format!("{origin}/authorize")),
         token_url: Some(format!("{origin}/token")),
         info_url: Some(format!("{origin}/me")),
-        ..EnvOverrides::default()
+        ..super::offline()
     };
     let skill_env = SkillEnv {
         home: None,
         skill_home: Some(skill_home.to_string_lossy().into_owned()),
         config_dirs: BTreeMap::new(),
+        // Git's hardening allows only https, so a skill clone from here is
+        // refused at once and never reaches the network.
+        clone_url: Some(format!(
+            "file://{}",
+            tmp.path().join("no-skill-repo").display()
+        )),
     };
     let flag_env = xurl::cli::env::FlagEnv::default();
     let file_arg = file.to_string_lossy().into_owned();

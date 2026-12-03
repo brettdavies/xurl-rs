@@ -37,14 +37,12 @@
 //! - `GIT_HARDEN_FLAGS` — five `-c key=value` pairs (`credential.helper`,
 //!   `core.askPass`, `protocol.allow=never`, `protocol.https.allow=always`,
 //!   `http.followRedirects=false`).
-//! - `GIT_HARDEN_ENV_REMOVE` — five env vars stripped before spawn (SSH /
-//!   proxy / askpass / exec-path overrides).
+//! - `GIT_HARDEN_ENV_REMOVE` — fourteen env vars stripped before spawn (SSH /
+//!   proxy / askpass / exec-path / protocol / injected-config / template /
+//!   repository-path / TLS-verification overrides).
 //! - `GIT_HARDEN_ENV_SET` — `GIT_CONFIG_GLOBAL=/dev/null`,
 //!   `GIT_CONFIG_SYSTEM=/dev/null`, `GIT_TERMINAL_PROMPT=0` — disable every
 //!   layer of user-controlled git config and block credential prompts.
-//!
-//! Mirrors `agentnative-cli/src/skill_install.rs` so the two CLIs reject the
-//! same malformed inputs and apply identical hardening.
 
 use std::io::Write;
 
@@ -71,9 +69,9 @@ use render::{emit_envelope, render_envelope, render_multi, render_structured};
 
 // `SkillHost`, `KNOWN_HOSTS`, `resolve_host`, `host_envelope_str`,
 // `config_dir_env`, `CONFIG_DIR_VARS`, `base_dir_env`, `BASE_DIR_VARS`, and
-// `legacy_destination` are auto-generated at build time from
-// `src/cli/skill_install/skill.json`. Edit the JSON file to add or remove hosts
-// or change a host's variables; `cargo build` regenerates this file.
+// `legacy_destination` are generated at build time from
+// `src/cli/skill_install/skill.json`, which is where a host is added,
+// removed, or given different variables.
 #[allow(missing_docs)]
 mod generated_hosts {
     include!(concat!(env!("OUT_DIR"), "/generated_hosts.rs"));
@@ -332,6 +330,7 @@ pub fn compute_install_envelope(
 
 fn install_envelope(host: SkillHost, dry_run: bool, skill_env: &SkillEnv) -> InstallEnvelope {
     let (url, dest_template) = resolve_host(host);
+    let clone_url = skill_env.clone_url.as_deref().unwrap_or(url);
     let host_str = host_envelope_str(host);
 
     // Step 1: resolve the destination. MissingHome surfaces as an envelope error.
@@ -340,7 +339,7 @@ fn install_envelope(host: SkillHost, dry_run: bool, skill_env: &SkillEnv) -> Ins
         Err(InstallError::MissingHome) => {
             // Without a home we cannot show the resolved destination. Surface
             // the template (with its literal `~`) and the matching command.
-            let command_preview = format_clone_command(url, dest_template);
+            let command_preview = format_clone_command(clone_url, dest_template);
             return InstallEnvelope {
                 action: ACTION_INSTALL,
                 host: host_str,
@@ -361,7 +360,7 @@ fn install_envelope(host: SkillHost, dry_run: bool, skill_env: &SkillEnv) -> Ins
     };
 
     let dest_display = dest.display().to_string();
-    let command_preview = format_clone_command(url, &dest_display);
+    let command_preview = format_clone_command(clone_url, &dest_display);
 
     // Step 2: destination check.
     let dest_status = match check_destination(&dest) {
@@ -412,7 +411,7 @@ fn install_envelope(host: SkillHost, dry_run: bool, skill_env: &SkillEnv) -> Ins
     }
 
     // Step 3: spawn `git`.
-    let mut cmd = build_clone_command(url, &dest);
+    let mut cmd = build_clone_command(clone_url, &dest);
     match spawn_git_clone(&mut cmd) {
         Ok(()) => InstallEnvelope {
             action: ACTION_INSTALL,
@@ -498,8 +497,6 @@ pub fn run_install_multi(
         return run_for_all_hosts(dry_run, out, stdout, skill_env);
     }
     let Some(host) = host else {
-        // Missing host AND missing --all. Emit a hint envelope listing the
-        // known hosts and return EXIT_USAGE_ERROR (2).
         return emit_missing_host_envelope(out, stdout);
     };
     run_install(host, dry_run, out, stdout, skill_env)

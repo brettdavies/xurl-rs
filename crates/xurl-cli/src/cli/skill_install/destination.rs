@@ -23,6 +23,10 @@ pub struct SkillEnv {
     pub skill_home: Option<String>,
     /// The host config- and base-directory variables that are set, by name.
     pub config_dirs: BTreeMap<String, String>,
+    /// Where a clone fetches the bundle from, in place of the host's
+    /// repository. No variable sets it, so `xr` always clones the repository,
+    /// and an installed bundle is recognized by the repository's URL either way.
+    pub clone_url: Option<String>,
 }
 
 impl SkillEnv {
@@ -245,6 +249,7 @@ mod tests {
                 .iter()
                 .map(|(var, dir)| ((*var).to_string(), (*dir).to_string()))
                 .collect(),
+            clone_url: None,
         }
     }
 

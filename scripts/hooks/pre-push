@@ -211,6 +211,21 @@ if $run_cargo; then
   # warnings treats every doc warning as an error.
   step "doc" "cargo doc --workspace --no-deps (RUSTDOCFLAGS=-D warnings)" check_doc || exit 1
 
+  # The same build over private items, in the two feature sets CI's `Doc build`
+  # job documents (workspace defaults, then xdk-rs with every feature). rustdoc
+  # resolves a private item's doc links only under --document-private-items. The
+  # build above stays: it is what a consumer's `cargo doc` renders. The
+  # all-features build runs only when the push reaches crates/xdk, as step 9
+  # does: it builds native-tls, which needs OpenSSL headers.
+  check_doc_private() {
+    cargo_ready "doc (private items)" || return
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --document-private-items --quiet 2>&1 || return
+    if library_touched; then
+      RUSTDOCFLAGS="-D warnings" cargo doc -p xdk-rs --no-deps --all-features --document-private-items --quiet 2>&1
+    fi
+  }
+  step "doc (private items)" "cargo doc --no-deps --document-private-items: --workspace, then -p xdk-rs --all-features when crates/xdk is pushed (RUSTDOCFLAGS=-D warnings)" check_doc_private || exit 1
+
   # ── Library battery (steps 6-10), only when the push reaches crates/xdk ──
   if library_touched; then
     # 6. Examples compile under the default features; the one that needs the
@@ -358,21 +373,33 @@ else
   note "actionlint (no workflow in this push)"
 fi
 
-# 18. The release scripts' bats suites. Mirrors CI's `Release scripts` job.
-# Each test builds its own repository under a temporary directory, so the suite
-# shares nothing with the steps beside it. Its output prints only on a failure.
-check_release_scripts() {
-  have bats || skip "release scripts (bats)" "run \`scripts/dev-setup.sh\` to install bats-core" || return
+# 18. The bats suites of the release scripts and of the run-mutants skill's
+# scripts. Mirrors CI's `Release scripts` job. Each test works under a temporary
+# directory of its own, so a suite shares nothing with the steps beside it. Its
+# output prints only on a failure.
+check_bats() { # <label> <suite directory>
+  have bats || skip "$1 (bats)" "run \`scripts/dev-setup.sh\` to install bats-core" || return
   local out
-  out=$(bats scripts/release/tests 2>&1) || {
+  out=$(bats "$2" 2>&1) || {
     printf '%s\n' "$out"
     return 1
   }
 }
 if touched '^scripts/release/'; then
-  step_bg "release scripts (bats)" "bats scripts/release/tests" check_release_scripts
+  step_bg "release scripts (bats)" "bats scripts/release/tests" check_bats "release scripts" scripts/release/tests
 else
   note "release scripts (nothing in this push under scripts/release/)"
+fi
+# The run-mutants scripts run on the Linux server only, and call GNU timeout,
+# realpath -m, and find -printf.
+check_run_mutants_scripts() {
+  [ "$(uname -s)" = Linux ] || skip "run-mutants scripts (bats)" "the scripts need Linux: GNU timeout, realpath -m, find -printf" || return
+  check_bats "run-mutants scripts" .claude/skills/run-mutants/tests
+}
+if touched '^\.claude/skills/run-mutants/'; then
+  step_bg "run-mutants scripts (bats)" "bats .claude/skills/run-mutants/tests" check_run_mutants_scripts
+else
+  note "run-mutants scripts (nothing in this push under .claude/skills/run-mutants/)"
 fi
 
 step_wait || exit 1

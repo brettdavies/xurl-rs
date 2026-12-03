@@ -1,5 +1,5 @@
 # cargo-nextest runs the tests, locally and in CI's `Tests` jobs.
-# crates/xurl-cli/tests/nextest_config_guard.rs holds every profile to two rules:
+# crates/xurl-cli/tests/all/nextest_config_guard.rs holds every profile to two rules:
 # a retry never turns a test green, and a hung test is ended and named.
 
 # The release .github/tool-versions names, which scripts/dev-setup.sh installs and

@@ -2,6 +2,57 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.10.0] - 2026-12-03
+
+### Breaking changes
+
+- Remove `impl Default for TokenStore`, which opened the store under the home directory without naming it. Call `TokenStore::new()` for that store, or `TokenStore::new_with_path(path)` for one at a path you name: by @brettdavies in [#706](https://github.com/brettdavies/xurl-rs/pull/706)
+
+  ```rust
+  // before
+  let store = TokenStore::default();
+
+  // after
+  let store = TokenStore::new();
+  let store = TokenStore::new_with_path("auth.yml");
+  ```
+
+### Added
+
+- Add `webhooks::Receiver::close`, which stops the receiver and returns once X's deliveries whose events the caller took have been answered, for a caller that ends its runtime or process next. by @brettdavies in [#647](https://github.com/brettdavies/xurl-rs/pull/647)
+- Add `OnTokenRefreshed::on_token_rotated`, a provided method that receives the rotated pair with the refresh token the client spent, so a hook that keeps several logins can write the pair over the one that minted it. The client calls it after every refresh, and its default calls `on_token_refreshed`. by @brettdavies in [#651](https://github.com/brettdavies/xurl-rs/pull/651)
+
+### Changed
+
+- Change `webhooks::Receiver` to answer X's delivery only once `Receiver::next_event` returns its event, and to answer 503 and drop an event the caller has not taken within X's 10-second wait. A caller that awaits slow work, such as a forward, before it takes the next event loses the events behind it. Hand each event to a task or a channel, as the `UrlTarget` example does. by @brettdavies in [#647](https://github.com/brettdavies/xurl-rs/pull/647)
+- Change `testing::deliver_signed_sample` to return its status only once the receiver's caller has taken the event, as every delivery to a `webhooks::Receiver` now waits. A test that awaits it before `Receiver::next_event` waits forever. Run it beside the call that takes the event, as its example does.
+- Change the vendored X API spec to the 2026-12-02 upstream content of 2.175, which adds two optional pinned-message key fields to the XChat group key rotation bundles and no longer requires `base64_encoded_encrypted_pmk` in them; `API_SPEC_SHA256` and `API_SPEC_DATE` follow, and no shortcut or type changes. by @brettdavies in [#692](https://github.com/brettdavies/xurl-rs/pull/692)
+- `Client::stream_request` puts `options.data` on the wire only under POST, PUT, PATCH, and DELETE, the methods `Client::send_request` sends it under; a streamed `GET` carrying data goes out with no body, where it went out with one. by @brettdavies in [#703](https://github.com/brettdavies/xurl-rs/pull/703)
+
+### Fixed
+
+- Fix `Auth`'s OAuth2 refresh storing the rotated pair only after its `/2/users/me` lookup answered, so a process that ended during the lookup lost the login: the pair is now stored before the lookup. by @brettdavies in [#645](https://github.com/brettdavies/xurl-rs/pull/645)
+- Fix `TokenStore::new`, `TokenStore::with_credentials`, and `TokenStore::import_from_twurlrc` replacing a stored bearer token with the `.twurlrc` one: the import now fills only a bearer the app does not hold. by @brettdavies in [#646](https://github.com/brettdavies/xurl-rs/pull/646)
+- Fix `webhooks::Receiver` answering X's delivery with 200 before the caller took the event: the answer now waits for `Receiver::next_event` to return it, and an event the caller does not take in time is answered 503. by @brettdavies in [#647](https://github.com/brettdavies/xurl-rs/pull/647)
+- Fix `Client::upload_media` sending APPEND segments that disagree with the size INIT declared when the file changed size during the upload: it now returns `Error::Io` before FINALIZE. by @brettdavies in [#648](https://github.com/brettdavies/xurl-rs/pull/648)
+- Fix the token store's refresh hook (`TokenStore`, `TokenStore::refresh_hook_for`) writing the pair a client rotated over another login, or bringing back a cleared one: another app's login after the default app changed, or the default user's cleared login. It now writes only over the login that holds the spent refresh token, and refuses with `Error::TokenStore` when no login in the app holds it, an app with no OAuth2 login included. by @brettdavies in [#651](https://github.com/brettdavies/xurl-rs/pull/651)
+- Fix `TokenStore` replacing a stored app named `default`, with its client and logins, when it writes to the default app while the store's `default_app` names no app.
+- Fix a refresh through an `Auth` with no app name leaving the rotated pair unsaved when another process makes a second app the default during the grant; the pair is now stored in the app the login was read from. by @brettdavies in [#653](https://github.com/brettdavies/xurl-rs/pull/653)
+- Fix a lost write: a `TokenStore` opened at the single-file path or its `.migrating` path, after a move into the directory layout took the file away, now refuses to save with an `Error::TokenStore` that names where the store is, instead of writing a file no later call reads. by @brettdavies in [#659](https://github.com/brettdavies/xurl-rs/pull/659)
+- Fix `adopt_directory_layout` moving the token store while a refresh through `~/.xurl` or a stranded `~/.xurl.migrating` had its grant out, which sent one refresh token in two grants or lost the rotated pair: the move now takes each path's refresh lock before its store lock and holds them until the file is in the directory or kept as a backup. by @brettdavies in [#661](https://github.com/brettdavies/xurl-rs/pull/661)
+- Fix `adopt_directory_layout` leaving the pending sign-in state behind when a move died after renaming the store, so `run_remote_step2` found no flow; the next call carries it, never over state saved since. by @brettdavies in [#666](https://github.com/brettdavies/xurl-rs/pull/666)
+- Fix `Auth::remote_oauth2_step2` and the browser sign-in spending the code on tokens the store then refused, when `adopt_directory_layout` moved the store during the exchange: the exchange holds the store's refresh lock, and the move waits for it. by @brettdavies in [#670](https://github.com/brettdavies/xurl-rs/pull/670)
+- Fix `Auth::remote_oauth2_step2` and the browser sign-in, on an `Auth` with no app named, storing the login under the store's default at the save rather than the app the `Auth` took its client from. by @brettdavies in [#671](https://github.com/brettdavies/xurl-rs/pull/671)
+- Fix `build_oauth1_header` and `build_oauth1_header_with_nonce_ts` for a URL whose port is not the scheme's default, whose query repeats a name, or whose query carries a percent-escape that is not UTF-8: the port is part of the signed URL, every value of a repeated name signs, the query's bytes sign as the bytes they are, and the parameters sort by encoded name and then encoded value. An additional parameter with the name of a query parameter signs beside it, and a query or additional parameter named like one the signer adds (`oauth_consumer_key`, `oauth_nonce`, `oauth_signature_method`, `oauth_timestamp`, `oauth_token`, `oauth_version`) signs beside the signer's value, where the signer's value replaced it. by @brettdavies in [#697](https://github.com/brettdavies/xurl-rs/pull/697)
+- Fix `auth::pending::load` on non-Unix targets to return `Error::Io` (`exit_code()` 5) where it returned the `Error::Auth` with `PENDING_NOT_FOUND` (77), when the pending file's metadata cannot be read for a reason other than the file being missing. by @brettdavies in [#698](https://github.com/brettdavies/xurl-rs/pull/698)
+- Fix `Client::send_request`, `Client::stream_request`, and `Client::get_auth_header_public` under `OAuth1` for a body that goes out as `application/x-www-form-urlencoded`, under the caller's own `Content-Type` or the default for a body that is not JSON: the signature covers the body's parameters. `build_oauth1_header` and `build_oauth1_header_with_nonce_ts` leave an `oauth_signature` pair in the query or the additional parameters out of the base string. by @brettdavies in [#703](https://github.com/brettdavies/xurl-rs/pull/703)
+
+### Documentation
+
+- Document that an in-code `OAuth2Credential` copied from a stored login shares that login's single-use refresh token, so only one client can refresh it, and that a client built over the token store shares the login with `xr`. by @brettdavies in [#655](https://github.com/brettdavies/xurl-rs/pull/655)
+
+**Full Changelog**: [xdk-rs-v0.9.1...xdk-rs-v0.10.0](https://github.com/brettdavies/xurl-rs/compare/xdk-rs-v0.9.1...xdk-rs-v0.10.0)
+
 ## [0.9.1] - 2026-11-26
 
 ### Changed

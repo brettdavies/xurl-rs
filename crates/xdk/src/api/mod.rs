@@ -10,7 +10,6 @@ pub mod shortcuts;
 mod url_authority;
 
 pub use endpoints::is_streaming_endpoint;
-#[allow(unused_imports)]
 pub use media::{DEFAULT_PROCESSING_WAIT, MEDIA_TARGET, MediaUploadOutcome, execute_media_status};
 pub use media_upload::MediaUpload;
 // Media plumbing the binary drives by hand: `xr <URL>` services an append
@@ -19,24 +18,17 @@ pub use media_upload::MediaUpload;
 // check what those phases can be checked for unsent; an embedder uploads
 // through `Client::upload_media`.
 #[doc(hidden)]
-#[allow(unused_imports)]
 pub use media::{
     MEDIA_ENDPOINT, execute_media_upload, extract_media_id, extract_segment_index,
     handle_media_append_request, is_media_append_request, media_status_auth_preflight,
     media_upload_preflight,
 };
-// The cut of a URL around its authority, which `validate_webhook_url` reads
-// the userinfo and port from and `xr webhooks add` and `xr webhooks listen
-// --forward` print their URL without the userinfo of; an embedder reads a URL
-// with `url::Url`.
 pub(crate) use request::api_error;
 pub use request::{
     AuthPreflight, Call, Client, ClientBuilder, DEFAULT_TIMEOUT_SECS, MultipartOptions,
     RequestOptions, RequestTarget, StreamLines, WIRE_TARGET,
 };
-#[allow(unused_imports)]
 pub use request::{DEFAULT_USER_AGENT, RateLimit};
-#[allow(unused_imports)]
 pub use response::types::{
     AccountActivitySubscription, AccountActivitySubscriptionCount, AccountActivitySubscriptions,
     AnalyticsBucket, AnalyticsMetrics, ApiError, ApiResponse, ArticleDraft, ArticlePublished,
@@ -57,7 +49,10 @@ pub use response::types::{
     WebhookValidation, XCall, deserialize_response,
 };
 pub use response::vocabulary::VOCABULARY_TARGET;
-#[allow(unused_imports)]
 pub use shortcuts::{VideoCategory, resolve_post_id, resolve_username};
+// The cut of a URL around its authority, which `validate_webhook_url` reads
+// the userinfo and port from and `xr webhooks add` and `xr webhooks listen
+// --forward` print their URL without the userinfo of; an embedder reads a URL
+// with `url::Url`.
 #[doc(hidden)]
 pub use url_authority::{UrlParts, split_special_url};

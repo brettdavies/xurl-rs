@@ -247,7 +247,6 @@ fn list(ctx: AuthCtx<'_>) -> CommandResult<()> {
         } else {
             format!(" (client_id: {}...)", entry.client_id_hint)
         };
-        // Inline the effective redirect URI and its source.
         out.print_message(
             stdout,
             &format!(

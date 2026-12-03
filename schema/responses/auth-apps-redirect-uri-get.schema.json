@@ -15,7 +15,7 @@
         },
         {
           "const": "built-in-default",
-          "description": "Fell through to [`DEFAULT_REDIRECT_URI`].",
+          "description": "Fell through to the built-in default, `http://localhost:8080/callback`.",
           "type": "string"
         }
       ]
@@ -34,10 +34,10 @@
     },
     "effective_source": {
       "$ref": "#/$defs/ResolveSource",
-      "description": "Precedence layer that produced [`Self::effective_redirect_uri`]."
+      "description": "Precedence layer that produced `effective_redirect_uri`."
     },
     "stored_redirect_uri": {
-      "description": "Stored per-app redirect URI; `None` when no value is stored.",
+      "description": "Stored per-app redirect URI; `null` when no value is stored.",
       "type": [
         "string",
         "null"

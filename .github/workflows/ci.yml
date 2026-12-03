@@ -188,12 +188,13 @@ jobs:
           cargo build --locked --bin xr
           cargo build --release --locked --bin xr
 
-  # actionlint + markdownlint from the org reusable. The markdownlint glob set
-  # matches scripts/hooks/pre-push step 10 verbatim, so the hook and this job
-  # cannot reach different verdicts. A crate's CHANGELOG.md is generated and
-  # wraps where the generator wraps; the root one is hand-written prose routing
-  # to them, so it is linted. .claude/ is a gitignored symlink to the global
-  # template store, absent from this checkout and linted at its source.
+  # actionlint + markdownlint from the org reusable. The markdownlint job lints
+  # the same files as the markdownlint step of scripts/hooks/pre-push, so the
+  # hook and this job cannot reach different verdicts. A crate's CHANGELOG.md
+  # is generated and wraps where the generator wraps; the root one is
+  # hand-written prose routing to them, so it is linted. .claude/ is a
+  # gitignored symlink to the global template store, absent from this checkout
+  # and linted at its source.
   lint:
     if: github.event_name == 'pull_request'
     uses: brettdavies/.github/.github/workflows/lint-basics.yml@main
@@ -222,10 +223,12 @@ jobs:
       - name: Check concurrency group namespacing
         run: bash scripts/check-workflow-concurrency.sh
 
-  # The release scripts' bats suites, which scripts/hooks/pre-push runs when a
-  # push changes scripts/release/. Each test builds a repository of its own
-  # under a temporary directory, with `gh` stubbed, and reads a workspace with
-  # the runner's cargo, so the job keeps no cache.
+  # The bats suites of the release scripts and of the run-mutants skill's
+  # scripts, which scripts/hooks/pre-push runs when a push changes
+  # scripts/release/ or .claude/skills/run-mutants/. Each release test builds a
+  # repository of its own under a temporary directory, with `gh` stubbed, and
+  # reads a workspace with the runner's cargo; each run-mutants test works on
+  # scratch run directories with its signals stubbed. The job keeps no cache.
   release-scripts:
     name: Release scripts
     if: github.event_name == 'pull_request'
@@ -243,12 +246,17 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: bats scripts/release/tests
         run: bats scripts/release/tests
+      - name: bats .claude/skills/run-mutants/tests
+        run: bats .claude/skills/run-mutants/tests
 
   # Docs build with warnings denied; a broken intra-doc link or bad code
   # fence fails here instead of surfacing after publish. Two builds: the
   # workspace with default features is what `cargo doc` gives a consumer,
   # and xdk-rs with every feature is what docs.rs documents, the only
-  # build that reaches the `testing` module.
+  # build that reaches the `testing` module. A third step repeats both feature
+  # sets over private items, whose doc links rustdoc resolves only under
+  # `--document-private-items`. The two public builds stay: they are what a
+  # consumer's `cargo doc` and docs.rs render.
   docs:
     name: Doc build
     needs: scope
@@ -277,6 +285,12 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc -p xdk-rs --no-deps --all-features --locked
+      - name: cargo doc over private items
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: |
+          cargo doc --workspace --no-deps --document-private-items --locked
+          cargo doc -p xdk-rs --no-deps --all-features --document-private-items --locked
 
   # A textual diff of the library sources cannot answer whether the public API
   # broke: it misses pub fields, consts, type aliases, and traits. This reads
@@ -364,9 +378,9 @@ jobs:
         with:
           cache-on-failure: ${{ github.event_name == 'pull_request' }}
       - name: Program-target tests
-        run: cargo test --locked -p xurl-rs --test webhooks_program_tests ${{ env.TEST_NO_RUN }}
+        run: "cargo test --locked -p xurl-rs --test all webhooks_program_tests:: ${{ env.TEST_NO_RUN }}"
       - name: The signed test request
-        run: cargo test --locked -p xurl-rs --test webhooks_tests listen_hands_out_a_signed_test_request ${{ env.TEST_NO_RUN }}
+        run: cargo test --locked -p xurl-rs --test all webhooks_tests::listen_hands_out_a_signed_test_request ${{ env.TEST_NO_RUN }}
 
   # A package-scoped test run proves nothing about an out-of-package consumer,
   # so an embedder-shaped crate compiles and runs a read against the
@@ -552,7 +566,10 @@ jobs:
           save-if: false
       - name: Install cargo-binstall
         timeout-minutes: 1 # slowest healthy run: 1 s
-        uses: cargo-bins/cargo-binstall@5885714d0a40a14b2535c6ffc051fd8e49aa9665 # v1.27.0
+        uses: cargo-bins/cargo-binstall@4b6fa09d0d1ef9740a0c332e31b9ae336f97efa0 # v1.28.0
+        # The pinned commit fixes the action's script; `version` fixes the binary.
+        with:
+          version: 1.28.0
       # This step and Install anc install a prebuilt binary only, and pass the
       # job token. binstall looks the release up on api.github.com. Without a
       # token that lookup shares the runner's per-IP rate limit, and its 403
@@ -564,7 +581,7 @@ jobs:
       # the step timer. binstall retries a failed request itself, and a rate
       # limit lasts minutes on the runner it hits, so there is one attempt.
       # Each step names its crate and reads its version in its own text, which
-      # crates/xurl-cli/tests/dev_setup_tests.rs checks step by step, so the
+      # crates/xurl-cli/tests/all/dev_setup_tests.rs checks step by step, so the
       # two blocks cannot share a YAML anchor.
       - name: Install cargo-hack
         timeout-minutes: 1 # slowest healthy run: 4 s
@@ -658,7 +675,10 @@ jobs:
           save-if: false
       - name: Install cargo-binstall
         timeout-minutes: 1 # slowest healthy run: 2 s
-        uses: cargo-bins/cargo-binstall@5885714d0a40a14b2535c6ffc051fd8e49aa9665 # v1.27.0
+        uses: cargo-bins/cargo-binstall@4b6fa09d0d1ef9740a0c332e31b9ae336f97efa0 # v1.28.0
+        # The pinned commit fixes the action's script; `version` fixes the binary.
+        with:
+          version: 1.28.0
       # Same deadline, single attempt, and token as Install cargo-hack.
       - name: Install anc
         timeout-minutes: 1 # slowest healthy run: 2 s

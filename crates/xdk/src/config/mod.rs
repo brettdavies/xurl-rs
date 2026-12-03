@@ -354,7 +354,7 @@ pub enum ResolveSource {
     EnvVar,
     /// Resolved from the per-app value stored in `~/.xurl`.
     AppConfig,
-    /// Fell through to [`DEFAULT_REDIRECT_URI`].
+    /// Fell through to the built-in default, `http://localhost:8080/callback`.
     BuiltInDefault,
 }
 
@@ -448,7 +448,7 @@ pub fn resolve_redirect_uri(store_path: &Path, app_name: &str) -> ResolvedRedire
 // In-source unit tests cover the doc-hidden resolver internals, which carry
 // no published contract. Tests touching only the embedder-facing API
 // (`resolve_redirect_uri`, `validate_redirect_uri`, `DEFAULT_REDIRECT_URI`)
-// live in `tests/config_tests.rs`.
+// live in `tests/all/config_tests.rs`.
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -190,7 +190,10 @@ async fn phase_auth_preflight(
 /// APPEND, FINALIZE) fails. A processing failure or timeout after FINALIZE is
 /// reported in [`MediaUploadOutcome::processing`], not here.
 #[doc(hidden)]
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "doc-hidden plumbing that `xr media upload` passes each of its inputs through"
+)]
 pub async fn execute_media_upload(
     file_path: &str,
     media_type: &str,
@@ -284,7 +287,9 @@ fn needs_processing(media_category: &str, finalize: &MediaUploadResponse) -> boo
             .is_some_and(|info| !matches!(info.state.as_str(), "succeeded" | "failed"))
 }
 
-/// Uploads file data in 4 MB chunks via APPEND requests.
+/// Uploads file data in 4 MB chunks via APPEND requests: exactly the
+/// `file_size` bytes INIT declared, since FINALIZE asks X to assemble that
+/// many.
 async fn upload_chunks(
     file_path: &str,
     media_id: &str,
@@ -299,11 +304,17 @@ async fn upload_chunks(
     let mut buffer = vec![0u8; chunk_size];
     let mut segment_index = 0;
     let mut bytes_uploaded: u64 = 0;
+    let changed_size = || {
+        Error::io(format!(
+            "{file_path} changed size while it was uploading; INIT declared {file_size} bytes"
+        ))
+    };
 
-    loop {
-        let bytes_read = file.read(&mut buffer)?;
+    while bytes_uploaded < file_size {
+        let left = usize::try_from(file_size - bytes_uploaded).unwrap_or(chunk_size);
+        let bytes_read = file.read(&mut buffer[..left.min(chunk_size)])?;
         if bytes_read == 0 {
-            break;
+            return Err(changed_size());
         }
 
         let file_name = Path::new(file_path)
@@ -339,12 +350,14 @@ async fn upload_chunks(
         bytes_uploaded += bytes_read as u64;
         segment_index += 1;
 
-        #[allow(clippy::cast_precision_loss)]
         let pct = (bytes_uploaded as f64 / file_size as f64) * 100.0;
         tracing::debug!(
             target: MEDIA_TARGET,
             "Uploaded {bytes_uploaded} of {file_size} bytes ({pct:.2}%)"
         );
+    }
+    if file.read(&mut [0u8; 1])? != 0 {
+        return Err(changed_size());
     }
 
     tracing::info!(target: MEDIA_TARGET, "Upload complete!");
@@ -538,7 +551,6 @@ pub fn extract_media_id(url: &str) -> String {
         return String::new();
     }
 
-    // Extract media ID from path for append/finalize endpoints
     if let Some(rest) = url
         .split(MEDIA_ENDPOINT)
         .nth(1)
@@ -551,7 +563,6 @@ pub fn extract_media_id(url: &str) -> String {
         }
     }
 
-    // Try query parameters
     if let Some(query) = url.split('?').nth(1) {
         for param in query.split('&') {
             if let Some(value) = param.strip_prefix("media_id=") {

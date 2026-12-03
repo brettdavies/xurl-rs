@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.9.2] - 2026-12-03
+
+### Changed
+
+- Change `xr` to build its command tree once per run instead of at each step that reads it, which takes about 4 ms off every invocation. by @brettdavies in [#642](https://github.com/brettdavies/xurl-rs/pull/642)
+- `xr -s` sends a `-d` body only with POST, PUT, PATCH, or DELETE, as a request without `-s` does; a streamed `GET` with `-d` goes out with no body. by @brettdavies in [#703](https://github.com/brettdavies/xurl-rs/pull/703)
+
+### Fixed
+
+- Fix a token refresh that could lose an OAuth2 login when the run ended while `xr` looked up which account the login belongs to: the refreshed tokens are now stored before that lookup. by @brettdavies in [#645](https://github.com/brettdavies/xurl-rs/pull/645)
+- Fix `xr` replacing the bearer token stored with `xr auth app --bearer-token` with the one in `~/.twurlrc` on the next command, when the store holds no OAuth1 pair. by @brettdavies in [#646](https://github.com/brettdavies/xurl-rs/pull/646)
+- Fix `xr webhooks listen` telling X that events arrived when they were still waiting in its buffer and were dropped at the stop (`--max-events`, a signal): X's delivery is now answered 200 only once `xr` has the event. by @brettdavies in [#647](https://github.com/brettdavies/xurl-rs/pull/647)
+- Fix `xr media upload` going on to FINALIZE with a file whose size changed after the upload began: it now stops with an `io` error naming the file. by @brettdavies in [#648](https://github.com/brettdavies/xurl-rs/pull/648)
+- Fix a refreshed login being lost when `xr auth default <app>` runs in another terminal while a command with no `--app` is refreshing it; the store kept the retired refresh token and the next command had to sign in again. by @brettdavies in [#653](https://github.com/brettdavies/xurl-rs/pull/653)
+- Fix `xr skill install` and `xr skill update` letting the caller's environment turn off TLS certificate verification for the bundle clone, allow another transport, rewrite the clone URL, install git hooks, or write outside the clone's destination (`GIT_SSL_NO_VERIFY`, `GIT_ALLOW_PROTOCOL`, `GIT_CONFIG_COUNT`, `GIT_CONFIG_PARAMETERS`, `GIT_TEMPLATE_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY`, `GIT_COMMON_DIR`); git config passed in the environment, such as an `http.proxy` setting, no longer applies to the clone, while a custom CA set through `GIT_SSL_CAINFO` still works. by @brettdavies in [#654](https://github.com/brettdavies/xurl-rs/pull/654)
+- Fix a forced sign-in when `xr` moved the token store into `~/.xurl/` while another process was refreshing the same login through `~/.xurl`: the move now waits for that refresh, so the refresh token is sent once. by @brettdavies in [#661](https://github.com/brettdavies/xurl-rs/pull/661)
+- Fix `xr auth oauth2 --no-browser` step 2 finding no sign-in in progress after an `xr` run died while moving the token store into `~/.xurl/`. by @brettdavies in [#666](https://github.com/brettdavies/xurl-rs/pull/666)
+- Fix a sign-in through the single-file token store losing its login when another `xr` run moved the store into `~/.xurl/` while X answered the code. by @brettdavies in [#670](https://github.com/brettdavies/xurl-rs/pull/670)
+- Fix `xr auth oauth2` with no `--app` storing the login under another app when a sign-in for that app finished first and made it the default. by @brettdavies in [#671](https://github.com/brettdavies/xurl-rs/pull/671)
+- Fix `--auth oauth1` requests to a URL with a port other than the scheme's default, with a query name that repeats, or with a percent-escape that is not UTF-8 (`?q=caf%E9`), which signed a string the server does not build. The parameters now sort by encoded name and then encoded value. by @brettdavies in [#697](https://github.com/brettdavies/xurl-rs/pull/697)
+- Fix `xr auth oauth2 --step 2` on Windows to report the I/O error that stopped the read of the pending sign-in state, at exit 5, when the file cannot be read for a reason other than being missing. It reported that no pending state exists, at exit 77. by @brettdavies in [#698](https://github.com/brettdavies/xurl-rs/pull/698)
+- Fix `--auth oauth1` requests whose body goes out form-encoded (`xr -X POST <path> -d 'a=b'`, or any body under `-H 'Content-Type: application/x-www-form-urlencoded'`): the signature covers the body's parameters, where it left them out. A query that carries an `oauth_signature` pair no longer signs it. by @brettdavies in [#703](https://github.com/brettdavies/xurl-rs/pull/703)
+
+**Full Changelog**: [v4.9.1...v4.9.2](https://github.com/brettdavies/xurl-rs/compare/v4.9.1...v4.9.2)
+
 ## [4.9.1] - 2026-11-26
 
 ### Changed

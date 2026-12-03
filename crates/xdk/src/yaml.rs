@@ -14,8 +14,9 @@ use serde::de::DeserializeOwned;
 /// Returns the serializer's error when `value` cannot be represented in YAML.
 pub fn to_string<T: Serialize>(value: &T) -> Result<String, serde_saphyr::SerializeError> {
     // A single-line string longer than the serializer's default 80 columns
-    // would be written as a folded block; tokens and post text stay on one
-    // line, as the store has always held them.
+    // would be written as a folded block. Tokens stay on one line, the form
+    // existing store files hold them in, and so does post text under
+    // `--output yaml`.
     serde_saphyr::to_string_with_options(
         value,
         serde_saphyr::ser_options! { folded_wrap_chars: usize::MAX },

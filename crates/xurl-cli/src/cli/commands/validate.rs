@@ -3,7 +3,7 @@
 //! Reads a JSON document from stdin or a file path, attempts to deserialize
 //! it into the requested typed response struct, and emits an `ok` /
 //! `validation-failed` envelope. The schema catalog mirrors the response
-//! types exported from `src/api/response/types.rs` so the CLI's input-
+//! types exported from `src/api/response/types/` so the CLI's input-
 //! validation surface is the same shape downstream agents see when they
 //! deserialize an API response themselves.
 
