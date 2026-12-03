@@ -2,9 +2,11 @@
 #
 # The run-mutants scripts' guards: the run-directory check every script that
 # takes <run> makes, watch.sh's reading of a tripped canary, seed.sh's refusal
-# to resume one, and cleanup.sh's last compare of the canary. Every run
-# directory and canary is a scratch one under RUN_MUTANTS_ROOT, and every
-# script runs with no-signals.bash, so none signals, waits, or deletes.
+# to resume one and its carry and by-name checks, cleanup.sh's last compare of
+# the canary, and default-scan.sh's split of the mutants it names into excluded
+# and open. Every run directory and canary is a scratch one under
+# RUN_MUTANTS_ROOT, and every script runs with no-signals.bash, so none
+# signals, waits, or deletes.
 
 setup() {
   SCRIPTS="$(cd "$BATS_TEST_DIRNAME/../scripts" && pwd)"
@@ -22,6 +24,16 @@ setup() {
   stubs=$(BASH_ENV="$BATS_TEST_DIRNAME/no-signals.bash" bash -c 'type -t kill trash cargo sleep' | sort -u)
   [ "$stubs" = function ] || {
     echo "no-signals.bash did not load its stubs; no script runs without them" >&2
+    return 1
+  }
+  stubs=$(BASH_ENV="$BATS_TEST_DIRNAME/seed-stubs.bash" NO_SIGNALS_LOG="$LOG" bash -c 'type -t kill trash cargo sleep pgrep df' | sort -u)
+  [ "$stubs" = function ] || {
+    echo "seed-stubs.bash did not load its stubs; seed.sh runs no further without them" >&2
+    return 1
+  }
+  stubs=$(BASH_ENV="$BATS_TEST_DIRNAME/scan-stubs.bash" NO_SIGNALS_LOG="$LOG" bash -c 'type -t kill trash cargo sleep' | sort -u)
+  [ "$stubs" = function ] || {
+    echo "scan-stubs.bash did not load its stubs; default-scan.sh runs no further without them" >&2
     return 1
   }
 }
@@ -218,4 +230,116 @@ refused_outside() {
   [ "$status" -eq 0 ]
   [ ! -e "$dir/store-canary" ]
   grep -qx "trash $dir/canary-base" "$LOG"
+}
+
+# A scratch git checkout that holds a copy of the scripts at one commit, so
+# seed.sh's HEAD and clean-tree checks read a tree this test owns. Sets
+# CHECKOUT_SCRIPTS.
+make_checkout() {
+  mkdir -p "$T/checkout"
+  cp -R "$SCRIPTS" "$T/checkout/scripts"
+  git -C "$T/checkout" init -q
+  git -C "$T/checkout" add scripts
+  git -C "$T/checkout" -c user.name=test -c user.email=test@example.invalid \
+    -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -q -m scripts
+  CHECKOUT_SCRIPTS="$T/checkout/scripts"
+}
+
+# A stopped run on the scratch checkout's commit with one filler crate, whose
+# outcome files and list the test writes.
+make_seed_run() { # <name>
+  local dir
+  dir=$(make_run "$1")
+  git -C "$T/checkout" rev-parse HEAD >"$dir/commit"
+  echo 'cargo-mutants 27.1.0' >"$dir/cargo-mutants-version"
+  echo 1 >"$dir/jobs"
+  echo 0 >"$dir/floor"
+  echo crates/filler/src/f.rs >"$dir/fillers"
+  mkdir -p "$dir/out/mutants.out"
+  echo "$dir"
+}
+
+mutant() { printf 'crates/xdk/src/%s.rs:1:1: replace %s -> bool with true\n' "$1" "$1"; }
+filler_mutant() { printf 'crates/filler/src/f.rs:3:3: replace f -> bool with true\n'; }
+
+# seed.sh on the scratch checkout, with cargo-mutants listing SEED_LIST for the
+# batch, and for the resume what SEED_LIST holds less the names seed.sh seeded,
+# unless SEED_ITERATE names a different list.
+seed_script() { # <run> <next>
+  BASH_ENV="$BATS_TEST_DIRNAME/seed-stubs.bash" NO_SIGNALS_LOG="$LOG" \
+    SEED_LIST="$SEED_LIST" SEED_ITERATE="${SEED_ITERATE:-}" \
+    timeout 20 bash "$CHECKOUT_SCRIPTS/seed.sh" "$@"
+}
+
+@test "seed.sh carries the caught, missed, timeout, unviable, and previously caught names into <next>, less the fillers'" {
+  local dir
+  make_checkout
+  dir=$(make_seed_run carry)
+  mutant caught_a >"$dir/out/mutants.out/caught.txt"
+  mutant missed_b >"$dir/out/mutants.out/missed.txt"
+  mutant timeout_c >"$dir/out/mutants.out/timeout.txt"
+  mutant unviable_d >"$dir/out/mutants.out/unviable.txt"
+  { mutant earlier_p; mutant earlier_q; filler_mutant; } >"$dir/out/mutants.out/previously_caught.txt"
+  {
+    mutant caught_a; mutant missed_b; mutant timeout_c; mutant unviable_d
+    mutant earlier_p; mutant earlier_q; mutant rest_r; filler_mutant
+  } >"$dir/list.txt"
+  SEED_LIST="$dir/list.txt" SEED_ITERATE=""
+  run seed_script "$dir" "$ROOT/carry-next"
+  [ "$status" -eq 0 ]
+  [ "$(sort "$ROOT/carry-next/out/mutants.out/previously_caught.txt")" \
+    = "$({ mutant caught_a; mutant missed_b; mutant timeout_c; mutant unviable_d; mutant earlier_p; mutant earlier_q; } | sort)" ]
+}
+
+@test "seed.sh prints <next> and writes no names when the resume runs exactly the remainder" {
+  local dir
+  make_checkout
+  dir=$(make_seed_run match)
+  mutant caught_a >"$dir/out/mutants.out/caught.txt"
+  { mutant caught_a; mutant rest_b; mutant rest_c; filler_mutant; } >"$dir/list.txt"
+  SEED_LIST="$dir/list.txt" SEED_ITERATE=""
+  run seed_script "$dir" "$ROOT/match-next"
+  [ "$status" -eq 0 ]
+  [ "${lines[-1]}" = "$ROOT/match-next" ]
+  [ ! -e "$ROOT/match-next.names" ]
+  run grep -qx "trash $ROOT/match-next" "$LOG"
+  [ "$status" -eq 1 ]
+}
+
+@test "seed.sh refuses a resume that is not the remainder, writes it to <next>.names, and keeps no <next>" {
+  local dir
+  make_checkout
+  dir=$(make_seed_run shard)
+  { mutant caught_a; mutant caught_b; } >"$dir/out/mutants.out/caught.txt"
+  { mutant caught_a; mutant caught_b; mutant rest_c; mutant rest_d; filler_mutant; } >"$dir/list.txt"
+  { mutant rest_c; mutant outside_x; filler_mutant; } >"$T/iterate.txt"
+  SEED_LIST="$dir/list.txt" SEED_ITERATE="$T/iterate.txt"
+  run seed_script "$dir" "$ROOT/shard-next"
+  [ "$status" -eq 1 ]
+  [[ $output == *"the resume would run 1 mutants outside the batch's remainder and skip 1 of it"* ]]
+  [[ $output == *"run the remainder by name: preflight.sh --area <area> --names $ROOT/shard-next.names"* ]]
+  [ "$(cat "$ROOT/shard-next.names")" = "$({ mutant rest_c; mutant rest_d; } | sort)" ]
+  grep -qx "trash $ROOT/shard-next" "$LOG"
+}
+
+# default-scan.sh with cargo-mutants listing SCAN_ALL without the config and
+# SCAN_CONFIGURED with it.
+scan_script() { # <arg>...
+  BASH_ENV="$BATS_TEST_DIRNAME/scan-stubs.bash" NO_SIGNALS_LOG="$LOG" \
+    SCAN_ALL="$SCAN_ALL" SCAN_CONFIGURED="$SCAN_CONFIGURED" \
+    timeout 20 bash "$SCRIPTS/default-scan.sh" "$@"
+}
+
+@test "default-scan.sh names a Default::default() mutant of Config or EnvOverrides excluded or open, and exits 1 for an open one" {
+  local from_env from_overrides
+  from_env='crates/xdk/src/config/mod.rs:193:9: replace EnvOverrides::from_env -> Self with Default::default()'
+  from_overrides='crates/xdk/src/config/mod.rs:243:9: replace Config::from_overrides -> Self with Default::default()'
+  SCAN_ALL="$T/all.txt" SCAN_CONFIGURED="$T/configured.txt"
+  printf '%s\n' "$from_env" "$from_overrides" >"$SCAN_ALL"
+  printf '%s\n' "$from_overrides" >"$SCAN_CONFIGURED"
+  run scan_script -- -f crates/xdk/src/config/mod.rs
+  [ "$status" -eq 1 ]
+  [ "$output" = "$(printf 'excluded\t%s\nopen\t%s\ndefault-scan.sh: open mutants: 1' "$from_env" "$from_overrides")" ]
+  grep -qx 'cargo mutants --workspace --list -f crates/xdk/src/config/mod.rs' "$LOG"
+  grep -qx 'cargo mutants --workspace --list --no-config -f crates/xdk/src/config/mod.rs' "$LOG"
 }
