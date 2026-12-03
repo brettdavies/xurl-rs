@@ -265,19 +265,24 @@ seed_script() { # <run> <next>
     timeout 20 bash "$CHECKOUT_SCRIPTS/seed.sh" "$@"
 }
 
-@test "seed.sh carries previously_caught.txt into <next>, less the fillers' names" {
+@test "seed.sh carries the caught, missed, timeout, unviable, and previously caught names into <next>, less the fillers'" {
   local dir
   make_checkout
   dir=$(make_seed_run carry)
   mutant caught_a >"$dir/out/mutants.out/caught.txt"
   mutant missed_b >"$dir/out/mutants.out/missed.txt"
+  mutant timeout_c >"$dir/out/mutants.out/timeout.txt"
+  mutant unviable_d >"$dir/out/mutants.out/unviable.txt"
   { mutant earlier_p; mutant earlier_q; filler_mutant; } >"$dir/out/mutants.out/previously_caught.txt"
-  { mutant caught_a; mutant missed_b; mutant earlier_p; mutant earlier_q; mutant rest_r; filler_mutant; } >"$dir/list.txt"
+  {
+    mutant caught_a; mutant missed_b; mutant timeout_c; mutant unviable_d
+    mutant earlier_p; mutant earlier_q; mutant rest_r; filler_mutant
+  } >"$dir/list.txt"
   SEED_LIST="$dir/list.txt" SEED_ITERATE=""
   run seed_script "$dir" "$ROOT/carry-next"
   [ "$status" -eq 0 ]
   [ "$(sort "$ROOT/carry-next/out/mutants.out/previously_caught.txt")" \
-    = "$({ mutant caught_a; mutant missed_b; mutant earlier_p; mutant earlier_q; } | sort)" ]
+    = "$({ mutant caught_a; mutant missed_b; mutant timeout_c; mutant unviable_d; mutant earlier_p; mutant earlier_q; } | sort)" ]
 }
 
 @test "seed.sh prints <next> and writes no names when the resume runs exactly the remainder" {
