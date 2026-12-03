@@ -2,8 +2,9 @@
 #
 # The run-mutants scripts' guards: the run-directory check every script that
 # takes <run> makes, watch.sh's reading of a tripped canary, seed.sh's refusal
-# to resume one and its carry and by-name checks, and cleanup.sh's last compare
-# of the canary. Every run directory and canary is a scratch one under
+# to resume one and its carry and by-name checks, cleanup.sh's last compare of
+# the canary, and default-scan.sh's split of the mutants it names into excluded
+# and open. Every run directory and canary is a scratch one under
 # RUN_MUTANTS_ROOT, and every script runs with no-signals.bash, so none
 # signals, waits, or deletes.
 
@@ -28,6 +29,11 @@ setup() {
   stubs=$(BASH_ENV="$BATS_TEST_DIRNAME/seed-stubs.bash" NO_SIGNALS_LOG="$LOG" bash -c 'type -t kill trash cargo sleep pgrep df' | sort -u)
   [ "$stubs" = function ] || {
     echo "seed-stubs.bash did not load its stubs; seed.sh runs no further without them" >&2
+    return 1
+  }
+  stubs=$(BASH_ENV="$BATS_TEST_DIRNAME/scan-stubs.bash" NO_SIGNALS_LOG="$LOG" bash -c 'type -t kill trash cargo sleep' | sort -u)
+  [ "$stubs" = function ] || {
+    echo "scan-stubs.bash did not load its stubs; default-scan.sh runs no further without them" >&2
     return 1
   }
 }
@@ -314,4 +320,26 @@ seed_script() { # <run> <next>
   [[ $output == *"run the remainder by name: preflight.sh --area <area> --names $ROOT/shard-next.names"* ]]
   [ "$(cat "$ROOT/shard-next.names")" = "$({ mutant rest_c; mutant rest_d; } | sort)" ]
   grep -qx "trash $ROOT/shard-next" "$LOG"
+}
+
+# default-scan.sh with cargo-mutants listing SCAN_ALL without the config and
+# SCAN_CONFIGURED with it.
+scan_script() { # <arg>...
+  BASH_ENV="$BATS_TEST_DIRNAME/scan-stubs.bash" NO_SIGNALS_LOG="$LOG" \
+    SCAN_ALL="$SCAN_ALL" SCAN_CONFIGURED="$SCAN_CONFIGURED" \
+    timeout 20 bash "$SCRIPTS/default-scan.sh" "$@"
+}
+
+@test "default-scan.sh names a Default::default() mutant of Config or EnvOverrides excluded or open, and exits 1 for an open one" {
+  local from_env from_overrides
+  from_env='crates/xdk/src/config/mod.rs:193:9: replace EnvOverrides::from_env -> Self with Default::default()'
+  from_overrides='crates/xdk/src/config/mod.rs:243:9: replace Config::from_overrides -> Self with Default::default()'
+  SCAN_ALL="$T/all.txt" SCAN_CONFIGURED="$T/configured.txt"
+  printf '%s\n' "$from_env" "$from_overrides" >"$SCAN_ALL"
+  printf '%s\n' "$from_overrides" >"$SCAN_CONFIGURED"
+  run scan_script -- -f crates/xdk/src/config/mod.rs
+  [ "$status" -eq 1 ]
+  [ "$output" = "$(printf 'excluded\t%s\nopen\t%s\ndefault-scan.sh: open mutants: 1' "$from_env" "$from_overrides")" ]
+  grep -qx 'cargo mutants --workspace --list -f crates/xdk/src/config/mod.rs' "$LOG"
+  grep -qx 'cargo mutants --workspace --list --no-config -f crates/xdk/src/config/mod.rs' "$LOG"
 }
