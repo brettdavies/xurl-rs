@@ -813,3 +813,5 @@ For the rollout (what Brett finishes, per Operational / Rollout Notes):
   `spec-drift.yml` marks its comment. Handed to `/plan-eng-review`: whether the stall alarm's condition moves into a
   tested script. One question went to Brett through xurl-rs-prime: whether account-wide email for his own updates is
   acceptable noise for the trial. Decision guide unchanged.
+- 2026-12-04: `/plan-eng-review` round 1 started, the plan's one eng round, on Opus, effort high, as its own process
+  from a clone of the commit that adds this line.
