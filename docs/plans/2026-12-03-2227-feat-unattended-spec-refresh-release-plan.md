@@ -634,3 +634,16 @@ For the rollout (what Brett finishes, per Operational / Rollout Notes):
    and its id as the variable `CLAUDE_SPEC_REFRESH_TRIGGER_ID`.
 7. Watch three trial refreshes and finish each release with a `manual` dispatch of `spec-refresh-release.yml`.
 8. Set `SPEC_REFRESH_RELEASE` to `full`.
+
+---
+
+## Review log
+
+- 2026-12-03: plan written, with the decision guide, in 41a0efc. It had one review before it landed, which left no
+  record of which skill ran, so this log counts it as none of the three below.
+- 2026-12-03: reviews picked, all three, run one after another: `/plan-eng-review` for the release scripts, the gate
+  script, the workflow, and their bats suites; `/plan-devex-review` for the skill an agent runs, the setup and rollout
+  Brett runs, and the workflow's `manual` dispatch; `/compound-engineering:ce-doc-review` for the process prose and the
+  docs U7 rewrites. None skipped.
+- 2026-12-03: `/plan-eng-review` round 1 started, on Opus, effort high, as its own process from a clone of the commit
+  that adds this line.
