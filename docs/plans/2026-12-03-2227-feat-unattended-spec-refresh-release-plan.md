@@ -815,3 +815,8 @@ For the rollout (what Brett finishes, per Operational / Rollout Notes):
   acceptable noise for the trial. Decision guide unchanged.
 - 2026-12-04: `/plan-eng-review` round 1 started, the plan's one eng round, on Opus, effort high, as its own process
   from a clone of the commit that adds this line.
+- 2026-12-04: Brett answered the doc review's two decisions, through xurl-rs-prime. Whether the fine-grained token can
+  merge the release PR past `main`'s review (KTD6, Rollout step 2): (a), keep the plan as written and learn at the
+  first `manual` dispatch, where a refusal is the implementer's ruleset stop (Deferred to Implementation). The cloud
+  agent being able to merge to `main` directly (R11, KTD15): nothing, no Risks row, no gate check, and no access
+  change. The plan's text on both stays as it is. The devex question on email for his own updates is with him.
