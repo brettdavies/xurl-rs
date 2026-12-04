@@ -652,3 +652,5 @@ For the rollout (what Brett finishes, per Operational / Rollout Notes):
   `/plan-eng-review`, so the eng round that runs after devex is this plan's one eng round.
 - 2026-12-03: order set by Brett, through xurl-rs-prime: `/compound-engineering:ce-doc-review` first, then
   `/plan-devex-review`, then `/plan-eng-review`.
+- 2026-12-03: `/compound-engineering:ce-doc-review` round 1 started, `mode:non-interactive`, on Opus, effort high, as
+  its own process from a clone of the commit that adds this line.
