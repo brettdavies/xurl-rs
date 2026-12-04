@@ -689,3 +689,6 @@ For the rollout (what Brett finishes, per Operational / Rollout Notes):
   decisions went to Brett through xurl-rs-prime: whether a fine-grained token can merge past `main`'s review (KTD6,
   Rollout step 2), and the agent's admin role being able to merge to `main` directly (R11, KTD15). Decision guide
   unchanged: every fact it checked held.
+- 2026-12-03: `/plan-devex-review` round 1 started, on Opus, effort high, as its own process from a clone of the commit
+  that adds this line, for three personas: the cloud agent that follows the skill, Brett running the setup and the
+  trial, and a developer cutting a normal release after refresh releases.
