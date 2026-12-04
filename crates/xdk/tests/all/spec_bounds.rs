@@ -13,8 +13,10 @@ use xdk::api::shortcuts::{
     CALL_TIME_ZONE_MAX_CHARS, CALL_TITLE_MAX_CHARS, CHANGED_CALL_INVITEES_MAX, CHAT_OPTION_MAX,
     DM_GROUP_PARTICIPANTS_MAX, DM_GROUP_PARTICIPANTS_MIN, LIST_DESCRIPTION_MAX_CHARS,
     LIST_NAME_MAX_CHARS, LOOKUP_IDS_MAX, NEW_CALL_INVITEES_MAX, POST_MEDIA_MAX,
-    USER_SEARCH_QUERY_MAX_CHARS, WEBHOOK_URL_MAX_CHARS, validate_broadcast_id,
-    validate_clip_post_id, validate_space_id, validate_user_search_query,
+    USER_SEARCH_QUERY_MAX_CHARS, WEBHOOK_URL_MAX_CHARS, validate_bookmark_folder_name,
+    validate_broadcast_id, validate_clip_post_id, validate_conversation_id, validate_dm_body,
+    validate_media_attachments, validate_new_list, validate_space_id, validate_user_search_query,
+    validate_username,
 };
 
 /// Integer constants in `shortcuts.rs` that mirror no spec bound, each with
@@ -240,6 +242,11 @@ const PATTERNS: &[Pattern] = &[
         check: validate_user_search_query,
         sites: &[Site::Query("GET /2/users/search", "query")],
     },
+    Pattern {
+        validator: "validate_conversation_id",
+        check: validate_conversation_id,
+        sites: &[Site::Path("GET /2/dm_conversations/{id}/dm_events", "id")],
+    },
 ];
 
 /// Inputs on both sides of each pattern above: lengths at and past each
@@ -260,6 +267,8 @@ fn samples() -> Vec<String> {
         "rust#lang",
         "rust_lang",
         "@jack",
+        "1-2",
+        "abc-1",
         "O'Brien",
         "O\u{2019}Brien",
         "A&B",
@@ -459,4 +468,28 @@ fn every_integer_constant_in_shortcuts_has_a_bound_row() {
         stale.is_empty(),
         "rows here name constants crates/xdk/src/api/shortcuts.rs no longer declares: {stale:?}"
     );
+}
+
+/// Each upper bound is inclusive, and a direct message needs one character.
+#[test]
+fn a_validator_takes_an_input_of_exactly_its_bound() {
+    let text = |chars: usize| "a".repeat(chars);
+    assert_eq!(
+        validate_media_attachments(&vec!["1".to_string(); POST_MEDIA_MAX]),
+        Ok(())
+    );
+    assert_eq!(validate_username(&text(15)), Ok(()));
+    assert_eq!(
+        validate_new_list(
+            &text(LIST_NAME_MAX_CHARS),
+            Some(&text(LIST_DESCRIPTION_MAX_CHARS))
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        validate_bookmark_folder_name(&text(BOOKMARK_FOLDER_NAME_MAX_CHARS)),
+        Ok(())
+    );
+    assert_eq!(validate_dm_body("a"), Ok(()));
+    assert_eq!(validate_dm_body(""), Err("empty-body"));
 }

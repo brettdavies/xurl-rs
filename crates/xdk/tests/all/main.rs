@@ -53,6 +53,7 @@ mod streaming_table;
 mod time_window_tests;
 mod tls_backend;
 mod unknown_app_tests;
+mod url_authority_property_tests;
 mod user_fields_tests;
 mod vocabulary_event_guard;
 mod vocabulary_table;
