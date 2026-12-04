@@ -155,9 +155,11 @@ repo's docs reserve every decision for a person.
   chose over both.
 - Considered and not built: a release-gate refusal of crate code a refresh changed. A Mode 2 refresh changes crate code
   by design, its one `ce-code-review` round (KTD12) and `dev`'s required checks review it, and the code runs in
-  `release.yml` only after the tags exist. U4's gate refuses only the paths that run with the bypass token or set the
-  agent's authority (`.github/`, `scripts/`, `.claude/`). A refresh release that ships wrong crate code would change
-  that.
+  `release.yml` only after the tags exist. A refresh release that ships wrong crate code would change that.
+- Considered and not built: a release-gate refusal of a release that changes `.github/`, `scripts/`, or `.claude/`,
+  and a stop before the cut when `main`'s vendored spec differs from the spec under the refresh on `dev`. Brett chose
+  to leave both out. A refresh release therefore runs the merged `tag-release.sh` and `_lib.sh` with both tokens in
+  the job's environment, and takes the refresh's side of conflicting vendored files (KTD3).
 
 #### Deferred to Follow-Up Work
 
@@ -185,14 +187,8 @@ repo's docs reserve every decision for a person.
   agent to read that number and confirm it through the API.
 - KTD3. **A refresh release cherry-picks the refresh's squash commit from `dev` onto `release/v<version>-spec-refresh`
   cut from `origin/main`.** This uses `RELEASES.md` § "Exception: cherry-pick". The reason it records under Project
-  specifics is that `dev` holds unreleased work a refresh release must not ship. Before it cuts the branch, the run
-  compares `scripts/normalize-x-openapi.sh` output for the vendored spec on `origin/main` and at the squash commit's
-  parent on `dev`. When they differ, a spec change on `dev` that `main` lacks sits under this refresh, such as an
-  earlier refresh Brett cleared without releasing, and the run stops with `earlier-refresh-unreleased`, naming the `dev`
-  PRs that changed `crates/xdk/vendor/` since `main`'s spec. When they match, the vendored files cannot conflict in the
-  pick. This replaces the guide's Mode 1 step 8 rule of taking the refresh's side of conflicting vendored files: that
-  rule would ship the earlier refresh's spec without its code and outside its changelog, and the guide's claim that the
-  gates catch it is its own inference [I], which no gate covers for a field X stopped sending.
+  specifics is that `dev` holds unreleased work a refresh release must not ship. When the vendored files alone conflict,
+  the release takes the refresh's side of them and lets the gates decide, as the guide's Mode 1 step 8 says.
 - KTD4. **`generate-changelog.py` gains a PR filter for `--from-dev-prs`, used for both crates and for `--bump`.** The
   filter keeps only the named PRs from the window the generator already computes. For the next normal release, the
   window already drops every PR the changelog lists outside the new section (`listed_before`), and the backport copies
@@ -346,7 +342,7 @@ flowchart TB
   I --> J
   J -->|yes| S[Draft, comment, issue, needs-brett]
   J -->|no| K[Merge to dev; cut release branch; cherry-pick]
-  K --> L{Main's spec matches the refresh's parent, pick clean, and gates green?}
+  K --> L{Pick clean and gates green?}
   L -->|no| S
   L -->|yes| M{SPEC_REFRESH_RELEASE is full?}
   M -->|no| N[Issue: release PR ready; release hold]
@@ -531,12 +527,6 @@ built. U8 packages the setup that the rollout uses. All of them ship in the one 
      - It refuses, naming the paths, when the PR changes any file outside #n's files and the release carriers
        (`Cargo.toml` and `Cargo.lock` at any depth, the crate changelogs, the completions), so a release PR cannot ship
        code its refresh did not merge (R8).
-     - It refuses, naming the paths, when the PR changes any file under `.github/`, `scripts/`, or `.claude/`, even one
-       inside #n's files. After the merge the job runs `tag-release.sh` and the `_lib.sh` it sources from the merged
-       `main` with both tokens in its environment, and the next run loads its skill from `main`, so a refresh that
-       changed them would run code or rules no review saw with the bypass token. None of the 27 refresh squash commits
-       on `dev` touched `scripts/` or `.claude/`, and one touched `.github/` (#252, run by hand), so the refusal costs a
-       refresh nothing. Such a refresh waits for Brett's normal release, which a person reviews.
      - `tag-only` answers a PR that is already merged when its merge commit is `main`'s head and `v<version>` is not on
        the remote: the merge succeeded and `tag-release.sh` failed, as a `runners-busy` past its retries does, since the
        runner check reads every repository the account owns. A merged PR whose merge commit is not `main`'s head refuses
@@ -557,7 +547,7 @@ built. U8 packages the setup that the rollout uses. All of them ship in the one 
      gate refuses through the shape `tag-release.sh`'s `refuse` prints: an `error[<code>]:` line with the values behind
      it, a `next:` line, and a `see:` line naming a `RELEASES.md` heading per code. The codes form a closed set
      (`wrong-ref`, `pr-not-open`, `wrong-base`, `wrong-head`, `missing-label`, `head-behind-main`, `check-not-green`,
-     `trial-needs-manual`, `refresh-not-merged`, `unexpected-files`, `privileged-path`, `main-moved`, `already-tagged`).
+     `trial-needs-manual`, `refresh-not-merged`, `unexpected-files`, `main-moved`, `already-tagged`).
      The comment and the issue quote those lines, or `tag-release.sh`'s own, and a token GitHub rejects names the secret
      to rotate. A failure after the merge says the PR merged and the tags are missing, and gives the dispatch that takes
      the `tag-only` path. The job opens the issue and comments with its own `GITHUB_TOKEN` (`issues: write`,
@@ -583,7 +573,6 @@ built. U8 packages the setup that the rollout uses. All of them ship in the one 
   - The named refresh PR open, or merged from a head other than `spec-refresh`: refuses with `refresh-not-merged`.
   - A PR that changes the refresh's files plus `crates/xurl-cli/Cargo.toml` and both crate changelogs: `merge`.
   - A PR that also changes a source file the refresh's squash commit did not touch: refuses, naming that file.
-  - A refresh whose own files include `scripts/release/_lib.sh`: refuses with `privileged-path`, naming it.
   - A merged PR whose merge commit is `main`'s head, with no `v<version>` tag on the remote: `tag-only`.
   - The same after another commit landed on `main`: refuses with `main-moved`; the same with the tag present: refuses
     with `already-tagged`.
@@ -616,8 +605,7 @@ built. U8 packages the setup that the rollout uses. All of them ship in the one 
      - no `.context/` copy of the body, since the hold prevents the rewrite it guarded against;
      - one `ce-code-review` subagent round for Mode 2 (KTD12);
      - changelog bullets per KTD11.
-  3. Release: KTD3 with U1's filter, starting with KTD3's spec comparison, which replaces the guide's Mode 1 step 8 rule
-     for conflicting vendored files. The offline preflight gates run by name, as the guide's §6 lists. The release PR's
+  3. Release: KTD3 with U1's filter. The offline preflight gates run by name, as the guide's §6 lists. The release PR's
      body opens with `<!-- spec-refresh-release: #<n> -->` for its refresh (U4), the PR gets the `spec-refresh-release`
      label, and the run then dispatches U4 or stops per KTD10. After `finalize-release` flips the release to latest, the
      backport runs and merges through auto-merge (R12, KTD15). The refresh PR merges to `dev` through auto-merge too.
@@ -629,10 +617,7 @@ built. U8 packages the setup that the rollout uses. All of them ship in the one 
   4. Stops: the guide's §6 table, with these amendments:
      - drop "an `xdk-rs` break X forced" when a replacement exists (R7);
      - drop "a decision outside §4" for decisions that match a precedent (R6);
-     - add "the skill is missing from the clone", "the release workflow refused or failed", and
-       `earlier-refresh-unreleased` (KTD3);
-     - read "files outside the refresh's surfaces" to include every file under `.github/`, `scripts/`, and `.claude/`, a
-       stop before the merge to `dev`, since U4's gate refuses a release that carries one (`privileged-path`);
+     - add "the skill is missing from the clone" and "the release workflow refused or failed";
      - give each kept stop a kebab-case reason from a closed set, which the stop comment's marker and the issue title
        (`spec-refresh stop: <reason> (#<n>)`) carry;
      - replace the guide's write of the state to `.context/` in the prime checkout, which a cloud session lacks, with
@@ -927,3 +912,7 @@ For the rollout (what Brett finishes, per Operational / Rollout Notes):
   setting is gone and the later steps renumbered. Every stop prefixes the title of each PR it comments on with
   `[needs Brett]`, and the run that takes the work after he clears the hold removes it (R13, U5 step 4, Risks, Scope
   Boundaries, Definition of Done). The eng question on the two stops that round added is with him.
+- 2026-12-04: Brett answered the eng question, through xurl-rs-prime: C, drop both. The plan carries neither the
+  `privileged-path` refusal nor the `earlier-refresh-unreleased` stop: U4's gate, its codes and test scenarios, U5's
+  stop table, and the run flowchart lose them, and KTD3 and U5 step 3 take the refresh's side of conflicting vendored
+  files, as the guide's Mode 1 step 8 says. Scope Boundaries names both as considered and not built.
