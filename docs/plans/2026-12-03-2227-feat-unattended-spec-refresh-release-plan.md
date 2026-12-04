@@ -151,6 +151,11 @@ repo's docs reserve every decision for a person.
   release cut beside an open refresh release would change that.
 - Considered and not built: a separate push channel for stops. The stop's issue stays the channel (Key Decisions), and
   Rollout step 7 makes GitHub email it.
+- Considered and not built: a release-gate refusal of crate code a refresh changed. A Mode 2 refresh changes crate code
+  by design, its one `ce-code-review` round (KTD12) and `dev`'s required checks review it, and the code runs in
+  `release.yml` only after the tags exist. U4's gate refuses only the paths that run with the bypass token or set the
+  agent's authority (`.github/`, `scripts/`, `.claude/`). A refresh release that ships wrong crate code would change
+  that.
 
 #### Deferred to Follow-Up Work
 
@@ -178,8 +183,14 @@ repo's docs reserve every decision for a person.
   agent to read that number and confirm it through the API.
 - KTD3. **A refresh release cherry-picks the refresh's squash commit from `dev` onto `release/v<version>-spec-refresh`
   cut from `origin/main`.** This uses `RELEASES.md` § "Exception: cherry-pick". The reason it records under Project
-  specifics is that `dev` holds unreleased work a refresh release must not ship. When the vendored files alone conflict,
-  the release takes the refresh's side of them and lets the gates decide, as the guide's Mode 1 step 8 says.
+  specifics is that `dev` holds unreleased work a refresh release must not ship. Before it cuts the branch, the run
+  compares `scripts/normalize-x-openapi.sh` output for the vendored spec on `origin/main` and at the squash commit's
+  parent on `dev`. When they differ, a spec change on `dev` that `main` lacks sits under this refresh, such as an
+  earlier refresh Brett cleared without releasing, and the run stops with `earlier-refresh-unreleased`, naming the `dev`
+  PRs that changed `crates/xdk/vendor/` since `main`'s spec. When they match, the vendored files cannot conflict in the
+  pick. This replaces the guide's Mode 1 step 8 rule of taking the refresh's side of conflicting vendored files: that
+  rule would ship the earlier refresh's spec without its code and outside its changelog, and the guide's claim that the
+  gates catch it is its own inference [I], which no gate covers for a field X stopped sending.
 - KTD4. **`generate-changelog.py` gains a PR filter for `--from-dev-prs`, used for both crates and for `--bump`.** The
   filter keeps only the named PRs from the window the generator already computes. For the next normal release, the
   window already drops every PR the changelog lists outside the new section (`listed_before`), and the backport copies
@@ -197,11 +208,15 @@ repo's docs reserve every decision for a person.
   holds a fine-grained token that can bypass `main`'s review. (session-settled: user-directed — chosen over reusing
   `CI_RELEASE_TOKEN`.) It runs only on `main`, only for an open PR from `release/v*-spec-refresh` to `main` that carries
   the `spec-refresh-release` label and green required checks, and it refuses an agent-started run while the trial
-  setting is on (KTD10). Conflict call-out: `tag-release.sh` reads the runs of every repository Brett owns before it
-  tags, and a fine-grained token grants the same permissions on every repository it covers. One token would therefore
-  need write access everywhere. The plan keeps the settled bypass token limited to `xurl-rs` (`RELEASE_TAG_TOKEN`) and
-  adds a read-only token for the runner check (`RUNNER_CHECK_TOKEN`: Actions read and Metadata read on all of Brett's
-  repositories).
+  setting is on (KTD10). `main`'s ruleset gives its admin bypass `bypass_mode: always` over every rule in the ruleset
+  (`.github/rulesets/protect-main.json`), so a token that bypasses the review also skips the required checks and the
+  rule that a head be current with `main` (`strict_required_status_checks_policy`). The gate therefore enforces both
+  itself: it reads the required checks from the live ruleset (`repos/{o}/{r}/rules/branches/main`), not a copied list,
+  and refuses a head that is behind `main` (U4). Conflict call-out: `tag-release.sh` reads the runs of every repository
+  Brett owns before it tags, and a fine-grained token grants the same permissions on every repository it covers. One
+  token would therefore need write access everywhere. The plan keeps the settled bypass token limited to `xurl-rs`
+  (`RELEASE_TAG_TOKEN`) and adds a read-only token for the runner check (`RUNNER_CHECK_TOKEN`: Actions read and Metadata
+  read on all of Brett's repositories).
 - KTD7. **`tag-release.sh` leaves its own workflow run out of the runner check.** Inside Actions it skips the run named
   by `GITHUB_RUN_ID`. Without that, its own in-progress run would make it refuse every time with `runners-busy`. The
   workflow retries a `runners-busy` refusal a bounded number of times (three, five minutes apart) before failing, since
@@ -215,14 +230,16 @@ repo's docs reserve every decision for a person.
   so anyone can post a comment that reads like a claim, and the task acts as Brett's account, so a comment Brett writes
   by hand is never read as a claim. When two claims exist, the earliest one posted since the hold was last abandoned
   wins and the other run exits. The run posts a progress comment at each phase, through the release and backport. A hold
-  whose newest claim or progress comment is more than four hours old is abandoned (R3). A stop swaps the label for
-  `spec-refresh:needs-brett`. A stop after the refresh PR has merged puts that label on the stop's issue instead, since
-  the closed PR is no longer read. The drift workflow's schedule path stands down while the open refresh PR carries
-  either label or any open issue or PR carries `spec-refresh:needs-brett`, and every run makes the same check before it
-  takes any work, pending work included (R13, KTD14). Brett clears a hold by removing the label from the PR or by
-  closing the stop's issue. An open issue labeled `spec-refresh:needs-brett` is also the off switch: it holds every run
-  and the drift workflow's schedule path until it closes. Its `workflow_dispatch` path, which the agent uses to
-  re-vendor, ignores the labels and never fires the task.
+  whose newest claim or progress comment is more than four hours old is abandoned (R3). One script,
+  `scripts/release/spec-refresh-hold.sh` (U6), applies these rules for both readers: the agent at run start and the
+  drift workflow's stall alarm, so the marker, author, earliest-claim, and four-hour rules have one implementation and
+  one bats suite. A stop swaps the label for `spec-refresh:needs-brett`. A stop after the refresh PR has merged puts
+  that label on the stop's issue instead, since the closed PR is no longer read. The drift workflow's schedule path
+  stands down while the open refresh PR carries either label or any open issue or PR carries `spec-refresh:needs-brett`,
+  and every run makes the same check before it takes any work, pending work included (R13, KTD14). Brett clears a hold
+  by removing the label from the PR or by closing the stop's issue. An open issue labeled `spec-refresh:needs-brett` is
+  also the off switch: it holds every run and the drift workflow's schedule path until it closes. Its
+  `workflow_dispatch` path, which the agent uses to re-vendor, ignores the labels and never fires the task.
 - KTD9. **The agent's procedure lives in a repo skill, `.claude/skills/spec-refresh/`.** The refresh PR's body shrinks
   to the PR's own data (drift detail, covered operations) and a pointer to the skill. The task's prompt is short and
   names the skill. The procedure is then reviewed in PRs like code, and cloud sessions load repo skills from the clone.
@@ -251,13 +268,15 @@ repo's docs reserve every decision for a person.
   `spec-refresh:needs-brett` hold (KTD8) and exits while one stands, so a stop after the merge holds the release it
   stopped instead of the next run finishing it. It then checks for an open release PR from `release/v*-spec-refresh`, a
   merged refresh PR that still carries `spec-refresh:agent-running` (auto-merge can land after the session that enabled
-  it has ended, and the hold lifts only after the backport), a refresh release whose tags are pushed but whose backport
-  has not merged, and a release workflow still running. The run exits while the run that merged that refresh still holds
-  it (its newest claim or progress comment on the merged refresh PR is under four hours old, KTD8), while a release
-  workflow runs, or while a trial release PR waits for Brett's `manual` dispatch. Otherwise it completes the pending
-  work, and only then reads the refresh PR. That covers crashed runs and the trial, where Brett finishes the release by
-  hand, and keeps a second refresh release from being cut from the same `main`, under the same version, while one is in
-  flight.
+  it has ended, and the hold lifts only after the backport), a refresh release PR that merged to `main` while its tags
+  were not pushed (the release workflow merged and `tag-release.sh` then failed; the run finishes it by dispatching the
+  workflow again, which takes U4's `tag-only` path, or in trial by the command the stop's issue gives), a refresh
+  release whose tags are pushed but whose backport has not merged, and a release workflow still running. The run exits
+  while the run that merged that refresh still holds it (its newest claim or progress comment on the merged refresh PR
+  is under four hours old, KTD8), while a release workflow runs, or while a trial release PR waits for Brett's `manual`
+  dispatch. Otherwise it completes the pending work, and only then reads the refresh PR. That covers crashed runs and
+  the trial, where Brett finishes the release by hand, and keeps a second refresh release from being cut from the same
+  `main`, under the same version, while one is in flight.
 - KTD15. **The agent merges every PR it merges through GitHub's auto-merge, never a direct merge.** The cloud session
   acts with Brett's admin role, which the `dev` and `main` rulesets let bypass required checks, so a direct REST merge
   could land a red PR. Auto-merge (the proxy's `/pulls/{n}/ccr/auto_merge` route) waits for the required checks. This
@@ -325,7 +344,7 @@ flowchart TB
   I --> J
   J -->|yes| S[Draft, comment, issue, needs-brett]
   J -->|no| K[Merge to dev; cut release branch; cherry-pick]
-  K --> L{Pick clean and gates green?}
+  K --> L{Main's spec matches the refresh's parent, pick clean, and gates green?}
   L -->|no| S
   L -->|yes| M{SPEC_REFRESH_RELEASE is full?}
   M -->|no| N[Issue: release PR ready; release hold]
@@ -390,9 +409,9 @@ flowchart TB
 
 ### Sequencing
 
-U1 to U4 change scripts and workflows that U5's procedure calls, so they come first. U6 depends on U5 for the body's
-pointer and the label names. U7 records what U1 to U6 built. U8 packages the setup that the rollout uses. All of them
-ship in the one PR (KTD13).
+U1 to U4 change scripts and workflows that U5's procedure calls, so they come first, and so does U6's hold script, which
+U5's run start calls. The rest of U6 depends on U5 for the body's pointer and the label names. U7 records what U1 to U6
+built. U8 packages the setup that the rollout uses. All of them ship in the one PR (KTD13).
 
 ---
 
@@ -417,7 +436,9 @@ ship in the one PR (KTD13).
      PR and not the other unreleased PRs on `dev`.
   4. In `RELEASES.md` § "Exception: cherry-pick", replace the instruction to run `--from-dev-prs` over every unreleased
      PR with the filtered form for a release that carries a subset. Record the spec-refresh reason under Project
-     specifics.
+     specifics. Say that the triple-diff's check B (`git diff HEAD..origin/dev`, "no missed picks") lists every
+     unreleased `dev` PR on a subset release by design, so a refresh release reads it as the work it leaves for the next
+     normal release, not as a missed pick.
 - **Patterns to follow:** the existing `--crate` and `--dry-run` option handling in `scripts/generate-changelog.py`. The
   fixture-repository setup and `gh` stub in `scripts/release/tests/tag-release.bats`.
 - **Test scenarios:** (the suite builds a scratch repository with `main`, `dev`, tags, and squash commits carrying
@@ -491,87 +512,125 @@ ship in the one PR (KTD13).
 - **Requirements:** R11, R14.
 - **Dependencies:** U3.
 - **Files:** `.github/workflows/spec-refresh-release.yml` (new), `scripts/release/refresh-release-gate.sh` (new),
-  `scripts/release/tests/refresh-release-gate.bats` (new), `scripts/check-workflow-concurrency.sh` if the new workflow
-  needs registering there.
+  `scripts/release/tests/refresh-release-gate.bats` (new), `.github/tool-versions` (a `jaq` pin),
+  `scripts/check-workflow-concurrency.sh` if the new workflow needs registering there.
 - **Approach:**
   1. `workflow_dispatch` with inputs `pr` (number) and `manual` (boolean, default false).
-  2. The gate script takes the PR's JSON, its check runs, the ref, the trial variable, and `manual`, and answers go or a
-     named refusal. It refuses unless the ref is `refs/heads/main`, the PR is open, based on `main`, from
-     `release/v*-spec-refresh`, and labeled `spec-refresh-release`, and every required check the `main` ruleset lists is
-     green. It also refuses when `SPEC_REFRESH_RELEASE` is not `full` and `manual` is false (KTD10). It refuses, naming
-     the paths, when the PR changes any file outside the refresh's squash commit on `dev` and the release carriers
-     (`Cargo.toml` and `Cargo.lock` at any depth, the crate changelogs, the completions), so a release PR cannot ship
-     code its refresh did not merge (R8). Keeping the checks in a script lets bats test them.
-  3. The workflow reads the PR and its checks over REST with `RELEASE_TAG_TOKEN`, runs the gate, then squash-merges with
-     `RELEASE_TAG_TOKEN`. It checks out the `main` branch, never the merge commit's bare SHA, since `tag-release.sh`
-     refuses a detached HEAD and a `main` that differs from `origin/main` (`main-not-current`), confirms that its head
-     is the merge commit, and runs `tag-release.sh` with `GH_TOKEN` set to `RUNNER_CHECK_TOKEN` and git pushing with
-     `RELEASE_TAG_TOKEN`, retrying `runners-busy` as KTD7 says.
+  2. The gate script takes the PR's JSON, its files, its check runs, the required checks of the live `main` ruleset, how
+     far its head is behind `main`, the named refresh PR's JSON and files, the ref, the trial variable, `manual`,
+     `main`'s head, and the remote's tags, and answers `merge`, `tag-only`, or a named refusal.
+     - `merge` needs the ref to be `refs/heads/main` and the PR to be open, based on `main`, from
+       `release/v*-spec-refresh`, labeled `spec-refresh-release`, and not behind `main`, with every required check the
+       live ruleset lists green (KTD6).
+     - It refuses when `SPEC_REFRESH_RELEASE` is not `full` and `manual` is false (KTD10).
+     - The release PR's body opens with `<!-- spec-refresh-release: #<n> -->`, naming its refresh. The gate refuses
+       unless #n merged into `dev` from `spec-refresh` with "refresh vendored X API spec" in its title, so the
+       agent-written body cannot point the file check at another PR.
+     - It refuses, naming the paths, when the PR changes any file outside #n's files and the release carriers
+       (`Cargo.toml` and `Cargo.lock` at any depth, the crate changelogs, the completions), so a release PR cannot ship
+       code its refresh did not merge (R8).
+     - It refuses, naming the paths, when the PR changes any file under `.github/`, `scripts/`, or `.claude/`, even one
+       inside #n's files. After the merge the job runs `tag-release.sh` and the `_lib.sh` it sources from the merged
+       `main` with both tokens in its environment, and the next run loads its skill from `main`, so a refresh that
+       changed them would run code or rules no review saw with the bypass token. None of the 27 refresh squash commits
+       on `dev` touched `scripts/` or `.claude/`, and one touched `.github/` (#252, run by hand), so the refusal costs a
+       refresh nothing. Such a refresh waits for Brett's normal release, which a person reviews.
+     - `tag-only` answers a PR that is already merged when its merge commit is `main`'s head and `v<version>` is not on
+       the remote: the merge succeeded and `tag-release.sh` failed, as a `runners-busy` past its retries does, since the
+       runner check reads every repository the account owns. A merged PR whose merge commit is not `main`'s head refuses
+       with `main-moved`; one whose tag exists refuses with `already-tagged`.
+
+     Keeping the checks in a script lets bats test them.
+  3. The workflow reads the PR, its files, its checks, the refresh PR, the live ruleset, and the compare with `main`
+     over REST with `RELEASE_TAG_TOKEN`, runs the gate, then, on `merge`, squash-merges with `RELEASE_TAG_TOKEN`. It
+     checks out the `main` branch, never the merge commit's bare SHA, since `tag-release.sh` refuses a detached HEAD and
+     a `main` that differs from `origin/main` (`main-not-current`), confirms that its head is the merge commit, and runs
+     `tag-release.sh` with `GH_TOKEN` set to `RUNNER_CHECK_TOKEN` and git pushing with `RELEASE_TAG_TOKEN`, retrying
+     `runners-busy` as KTD7 says. A runner has neither `jaq`, which `tag-release.sh` requires (`require_bin jaq`), nor a
+     git identity, which its `git tag -a` needs, so the job installs `jaq` at the version `.github/tool-versions` pins
+     and sets `user.name` and `user.email` to `github-actions[bot]` before the script runs. Both would otherwise fail
+     after the merge. No workflow verifies a tag's signature, so an unsigned tag from the runner releases as a signed
+     one from Brett's machine does.
   4. On any refusal or failure, it comments on the PR and opens an issue assigned to Brett, both naming the step. The
      gate refuses through the shape `tag-release.sh`'s `refuse` prints: an `error[<code>]:` line with the values behind
      it, a `next:` line, and a `see:` line naming a `RELEASES.md` heading per code. The codes form a closed set
-     (`wrong-ref`, `pr-not-open`, `wrong-base`, `wrong-head`, `missing-label`, `check-not-green`, `trial-needs-manual`,
-     `unexpected-files`). The comment and the issue quote those lines, or `tag-release.sh`'s own, and a token GitHub
-     rejects names the secret to rotate. The job opens the issue and comments with its own `GITHUB_TOKEN`
-     (`issues: write`, `pull-requests: write`), since `RELEASE_TAG_TOKEN`'s scopes (Rollout step 2) carry no Issues
-     permission, and an issue from `github-actions[bot]` notifies its assignee where one from Brett's own account would
-     not. The issue carries `spec-refresh:needs-brett`, so the hold stands whether or not an agent run saw the failure
-     (KTD8).
+     (`wrong-ref`, `pr-not-open`, `wrong-base`, `wrong-head`, `missing-label`, `head-behind-main`, `check-not-green`,
+     `trial-needs-manual`, `refresh-not-merged`, `unexpected-files`, `privileged-path`, `main-moved`, `already-tagged`).
+     The comment and the issue quote those lines, or `tag-release.sh`'s own, and a token GitHub rejects names the secret
+     to rotate. A failure after the merge says the PR merged and the tags are missing, and gives the dispatch that takes
+     the `tag-only` path. The job opens the issue and comments with its own `GITHUB_TOKEN` (`issues: write`,
+     `pull-requests: write`), since `RELEASE_TAG_TOKEN`'s scopes (Rollout step 2) carry no Issues permission, and an
+     issue from `github-actions[bot]` notifies its assignee where one from Brett's own account would not. The issue
+     carries `spec-refresh:needs-brett`, so the hold stands whether or not an agent run saw the failure (KTD8).
   5. Concurrency group with a literal leading token and no cancel-in-progress, so two dispatches never race.
 - **Patterns to follow:** `.github/workflows/spec-drift.yml` for pinned actions, step summaries, and token use.
-  `.github/workflows/release.yml` for dispatching on `main`. `scripts/release/tests/tag-release.bats` for fixtures.
+  `.github/workflows/release.yml` for dispatching on `main`. `scripts/release/tests/tag-release.bats` for fixtures. CI's
+  `Install bats-core` step and `scripts/tool-version.sh` for a pinned install.
 - **Test scenarios:** (the suite feeds the gate fixture JSON; it catches guard logic but not GitHub's real merge or
   bypass behavior, which the trial's first dispatch checks)
-  - An open PR from `release/v4.9.3-spec-refresh` to `main`, labeled, all required checks green, ref `main`, variable
-    `full`: go.
+  - An open PR from `release/v4.9.3-spec-refresh` to `main`, labeled, current with `main`, all required checks green,
+    naming a merged refresh PR, ref `main`, variable `full`: `merge`.
   - The same with variable `trial` and `manual` false: refuses, naming the trial setting.
-  - The same with variable unset and `manual` true: go.
+  - The same with variable unset and `manual` true: `merge`.
   - Head `release/v4.9.3` (no `-spec-refresh` suffix): refuses, naming the branch.
   - One required check pending or failed: refuses, naming the check.
+  - A check the live ruleset requires that has no run on the head: refuses, naming the check.
+  - The head one commit behind `main`: refuses with `head-behind-main`.
   - Ref `refs/heads/dev`: refuses, naming the ref.
-  - A closed or already-merged PR: refuses.
-  - A PR that changes the refresh's files plus `crates/xurl-cli/Cargo.toml` and both crate changelogs: go.
+  - A closed PR that never merged: refuses.
+  - The named refresh PR open, or merged from a head other than `spec-refresh`: refuses with `refresh-not-merged`.
+  - A PR that changes the refresh's files plus `crates/xurl-cli/Cargo.toml` and both crate changelogs: `merge`.
   - A PR that also changes a source file the refresh's squash commit did not touch: refuses, naming that file.
+  - A refresh whose own files include `scripts/release/_lib.sh`: refuses with `privileged-path`, naming it.
+  - A merged PR whose merge commit is `main`'s head, with no `v<version>` tag on the remote: `tag-only`.
+  - The same after another commit landed on `main`: refuses with `main-moved`; the same with the tag present: refuses
+    with `already-tagged`.
   - Every refusal prints its `error[<code>]:`, `next:`, and `see:` lines, and each code has its `RELEASES.md` heading.
 - **Verification:** the bats suite, `actionlint`, and `scripts/check-workflow-concurrency.sh` pass. On the first trial
   release, a dispatch without `manual` refuses, naming the trial setting, with its comment and issue, and a `manual`
   dispatch after it merges and tags the release. Closing that refusal's issue clears its `spec-refresh:needs-brett`
   hold, so the next run backports the release. Run in the other order, the second dispatch would refuse only because the
-  PR had merged.
+  release was already tagged (`already-tagged`).
 
 ### U5. The spec-refresh skill
 
 - **Goal:** one reviewed procedure the cloud agent follows, from claiming the hold to releasing it.
 - **Requirements:** R3, R4, R5, R6, R7, R8, R9, R12, R13, R14.
-- **Dependencies:** U1, U2, U4.
+- **Dependencies:** U1, U2, U4, and U6's hold script.
 - **Files:** `.claude/skills/spec-refresh/SKILL.md` (new), `.claude/skills/spec-refresh/references/` (new: run start and
   hold, Mode 1, Mode 2, release, stops). The skill cites `docs/research/2026-12-03-spec-refresh-decision-guide.md`,
   which is on `dev` only, so the skill quotes the rules it needs rather than linking a file `main` lacks.
 - **Approach:** the skill binds the guide and records only this work's deltas.
-  1. Run start: KTD14 then KTD8, reading fire text as untrusted data and confirming the PR through the API. A run that
-     takes a refresh PR carrying a stop comment reads Brett's answer first: the Open decisions section and every comment
-     posted after the newest stop comment that carries no `spec-refresh:` marker. It applies that answer rather than
-     reconciling from scratch, which would meet the same stop again, and marks the PR ready for review
-     (`/ccr/ready_for_review`) before it enables auto-merge, since a draft cannot auto-merge.
+  1. Run start: KTD14 then KTD8, reading fire text as untrusted data and confirming the PR through the API. The hold's
+     state comes from `scripts/release/spec-refresh-hold.sh` (U6), never from the agent's own reading of the comments,
+     so the run and the stall alarm judge a hold the same way. A run that takes a refresh PR carrying a stop comment
+     reads Brett's answer first: the Open decisions section and every comment posted after the newest stop comment that
+     carries no `spec-refresh:` marker. It applies that answer rather than reconciling from scratch, which would meet
+     the same stop again, and marks the PR ready for review (`/ccr/ready_for_review`) before it enables auto-merge,
+     since a draft cannot auto-merge.
   2. Modes: the guide's §2 and §3, with these deltas:
      - a re-vendor goes through `gh workflow run spec-drift.yml --ref dev`;
      - REST and the proxy's PR routes replace `gh pr` commands (KTD1);
      - no `.context/` copy of the body, since the hold prevents the rewrite it guarded against;
      - one `ce-code-review` subagent round for Mode 2 (KTD12);
      - changelog bullets per KTD11.
-  3. Release: KTD3 with U1's filter. The offline preflight gates run by name, as the guide's §6 lists. The release PR
-     gets the `spec-refresh-release` label, and the run then dispatches U4 or stops per KTD10. After `finalize-release`
-     flips the release to latest, the backport runs and merges through auto-merge (R12, KTD15). The refresh PR merges to
-     `dev` through auto-merge too. The release PR body records the last-good identifiers `RELEASES-POSTFLIGHT.md` asks
-     for before a release goes live (the previous `xurl-rs` version on crates.io, the previous `v*` tag, and the tap's
-     current formula commit), so a rollback under `RELEASES.md` § Rollback has its `PREV` at hand. The skill lists each
-     gate step a cloud session skips and why, such as the pre-push hook's Windows cross-clippy step and
-     `oauth2-interactive`'s comparison with the previous release, which skips with no Homebrew `xr` unless
-     `PREVIOUS_BIN_PATH` names one.
+  3. Release: KTD3 with U1's filter, starting with KTD3's spec comparison, which replaces the guide's Mode 1 step 8 rule
+     for conflicting vendored files. The offline preflight gates run by name, as the guide's §6 lists. The release PR's
+     body opens with `<!-- spec-refresh-release: #<n> -->` for its refresh (U4), the PR gets the `spec-refresh-release`
+     label, and the run then dispatches U4 or stops per KTD10. After `finalize-release` flips the release to latest, the
+     backport runs and merges through auto-merge (R12, KTD15). The refresh PR merges to `dev` through auto-merge too.
+     The release PR body records the last-good identifiers `RELEASES-POSTFLIGHT.md` asks for before a release goes live
+     (the previous `xurl-rs` version on crates.io, the previous `v*` tag, and the tap's current formula commit), so a
+     rollback under `RELEASES.md` § Rollback has its `PREV` at hand. The skill lists each gate step a cloud session
+     skips and why, such as the pre-push hook's Windows cross-clippy step and `oauth2-interactive`'s comparison with the
+     previous release, which skips with no Homebrew `xr` unless `PREVIOUS_BIN_PATH` names one.
   4. Stops: the guide's §6 table, with these amendments:
      - drop "an `xdk-rs` break X forced" when a replacement exists (R7);
      - drop "a decision outside §4" for decisions that match a precedent (R6);
-     - add "the skill is missing from the clone" and "the release workflow refused or failed";
+     - add "the skill is missing from the clone", "the release workflow refused or failed", and
+       `earlier-refresh-unreleased` (KTD3);
+     - read "files outside the refresh's surfaces" to include every file under `.github/`, `scripts/`, and `.claude/`, a
+       stop before the merge to `dev`, since U4's gate refuses a release that carries one (`privileged-path`);
      - give each kept stop a kebab-case reason from a closed set, which the stop comment's marker and the issue title
        (`spec-refresh stop: <reason> (#<n>)`) carry;
      - replace the guide's write of the state to `.context/` in the prime checkout, which a cloud session lacks, with
@@ -602,13 +661,18 @@ ship in the one PR (KTD13).
 - **Goal:** the drift workflow checks hourly, starts the task after a content change, and respects the hold, and the PR
   body points at the skill.
 - **Requirements:** R1, R2, R3, R15.
-- **Dependencies:** U5.
-- **Files:** `.github/workflows/spec-drift.yml`, `scripts/open-spec-refresh-pr.sh`.
+- **Dependencies:** U5 for the body's pointer and the label names. The hold script in step 7 comes before U5, which
+  calls it.
+- **Files:** `.github/workflows/spec-drift.yml`, `scripts/open-spec-refresh-pr.sh`,
+  `scripts/release/spec-refresh-hold.sh` (new), `scripts/release/tests/spec-refresh-hold.bats` (new).
 - **Approach:**
-  1. Cron becomes hourly at a fixed minute. The endpoint-decision trigger report stays daily, at the 09:00 UTC run.
+  1. Cron becomes hourly at a fixed minute other than 0, beside the daily `0 9 * * *` line, and the endpoint-decision
+     trigger report runs only when `github.event.schedule` is the daily line. GitHub delays scheduled runs, so a check
+     of the clock's hour could skip the report or run it twice.
   2. The schedule path ends early, with a step-summary line, when the open refresh PR carries
      `spec-refresh:agent-running` or `spec-refresh:needs-brett`, or any open issue or PR carries
-     `spec-refresh:needs-brett`. `workflow_dispatch` keeps running (KTD8).
+     `spec-refresh:needs-brett`. `workflow_dispatch` keeps running (KTD8). The job's permissions gain `issues: read`
+     for the issue reads here and in step 7, beside the `contents: read` and `pull-requests: write` it holds.
   3. `open-spec-refresh-pr.sh` writes `changed=true` to `GITHUB_OUTPUT` when it created the PR or changed its content.
   4. A last step, on a schedule run with `changed=true`, POSTs to the task's `/fire` endpoint with the PR number. A
      failure warns and does not fail the job. The warning gives the HTTP status, names the secret and the variable the
@@ -618,9 +682,16 @@ ship in the one PR (KTD13).
   5. The body keeps the marker line, the run link, the files, the drift detail, and the covered operations, and replaces
      the runbook sections with a pointer to `.claude/skills/spec-refresh/SKILL.md`.
   6. The header comment drops "a human reviews and merges the refresh PR" (guide Q10).
-  7. A stall alarm runs on every schedule run, whatever the drift result. It fails the job, which GitHub emails to the
-     user who last changed the workflow's cron, when all of these hold: `CLAUDE_SPEC_REFRESH_TRIGGER_ID` is set, so
-     setup has finished; a refresh PR is open; no open issue or PR carries `spec-refresh:needs-brett`; no
+  7. A stall alarm runs on every schedule run, whatever the drift result, through
+     `scripts/release/spec-refresh-hold.sh --alarm`. The script reads over REST only (KTD5) the open refresh PR, its
+     labels, newest commit, and comments, the open issues and PRs labeled `spec-refresh:needs-brett`, the open
+     `release/v*-spec-refresh` PRs, and `SPEC_REFRESH_RELEASE`. It counts a comment only when it opens with a KTD8
+     marker and its author is the login it is given: the workflow passes `${{ github.repository_owner }}`, the account
+     the task acts as, and the skill passes the login `gh api user` returns. It prints the hold's state (`free`,
+     `held`, `abandoned`, `needs-brett`, or `stalled`), the winning claim, and the time of the newest marked activity,
+     and U5's run start reads the same output. With `--alarm` it fails the job, which GitHub emails to the user who
+     last changed the workflow's cron, when all of these hold: `CLAUDE_SPEC_REFRESH_TRIGGER_ID` is set, so setup has
+     finished; a refresh PR is open; no open issue or PR carries `spec-refresh:needs-brett`; no
      `release/v*-spec-refresh` PR is open while `SPEC_REFRESH_RELEASE` is not `full`, since a trial release PR waits on
      Brett, who has its issue; and the refresh PR's newest commit and newest marked claim or progress comment from the
      task's account (KTD8) are both more than eight hours old. Eight hours is the six-hourly backstop plus a margin, and
@@ -628,13 +699,26 @@ ship in the one PR (KTD13).
      newest activity, and the next step: check that the task is enabled and its trigger token valid at
      claude.ai/code/routines, start a run with the task's run-now control or the `/fire` command in `task-setup.md`, or
      open an issue labeled `spec-refresh:needs-brett`, which holds the work and silences the alarm. It fails again on
-     each hourly run until one of those clears it.
+     each hourly run until one of those clears it. The condition sits in a script rather than the workflow because a
+     mistake in it is silent in one direction (an alarm that never fires) and hourly noise in the other, and the
+     trial cannot produce an eight-hour stall on demand.
 - **Patterns to follow:** the existing step-summary and output-variable style in `.github/workflows/spec-drift.yml`.
-- **Test scenarios:** Test expectation: none — the workflow and the body script run only in Actions. `actionlint` and
-  `shellcheck` check them, and the trial's first refresh exercises the fire and the stand-down.
-- **Verification:** `actionlint` and `shellcheck` pass. During the trial, a schedule run with the hold label present
-  leaves the PR untouched and fires nothing, and a content change fires once. The stall alarm's condition gets its proof
-  from `/plan-eng-review`, which decides whether it moves into a script with a bats suite.
+  `scripts/release/tests/tag-release.bats` for the `gh` stub that answers REST paths from fixtures.
+- **Test scenarios:** the workflow and the body script run only in Actions, so `actionlint` and `shellcheck` check
+  them and the trial's first refresh exercises the fire and the stand-down. The hold script's bats suite answers `gh
+  api` from fixture JSON and a fixed clock; it catches rule mistakes but not GitHub's real comment or label data:
+  - newest marked progress comment from the owner three hours old: `held`; five hours old: `abandoned`;
+  - a marked claim from another account, and an unmarked comment from the owner, change nothing;
+  - two marked claims since the last abandonment: the earlier one wins;
+  - an open issue labeled `spec-refresh:needs-brett`: `needs-brett`, and `--alarm` exits 0;
+  - newest commit and newest marked activity both nine hours old, trigger variable set: `--alarm` exits non-zero with
+    the `::error title=spec-refresh-stalled::` line naming the PR and the time;
+  - the same with a newest commit two hours old, or with the trigger variable unset: `--alarm` exits 0;
+  - the same with an open `release/v4.9.3-spec-refresh` PR and `SPEC_REFRESH_RELEASE` unset: exits 0; with it `full`:
+    exits non-zero;
+  - no open refresh PR: `free`, and `--alarm` exits 0.
+- **Verification:** `actionlint`, `shellcheck`, and the hold script's bats suite pass. During the trial, a schedule run
+  with the hold label present leaves the PR untouched and fires nothing, and a content change fires once.
 
 ### U7. Repo docs
 
@@ -709,7 +793,7 @@ ship in the one PR (KTD13).
 
 | Check | Command or evidence | Applies to |
 | --- | --- | --- |
-| Release script suites | `bats scripts/release/tests` | U1, U2, U3, U4 |
+| Release script suites | `bats scripts/release/tests` | U1, U2, U3, U4, U6 |
 | Real-history changelog dry run | U1's Verification, on a throwaway clone | U1 |
 | Workflow lint | `actionlint`, `scripts/check-workflow-concurrency.sh` | U4, U6 |
 | Shell lint | `shellcheck` on changed scripts | U2, U3, U6, U8 |
@@ -820,3 +904,21 @@ For the rollout (what Brett finishes, per Operational / Rollout Notes):
   first `manual` dispatch, where a refusal is the implementer's ruleset stop (Deferred to Implementation). The cloud
   agent being able to merge to `main` directly (R11, KTD15): nothing, no Risks row, no gate check, and no access
   change. The plan's text on both stays as it is. The devex question on email for his own updates is with him.
+- 2026-12-04: `/plan-eng-review` round 1 ended, having reviewed 2cddaba (`claude-opus-5-5` only, 911 s; no Outside
+  Voice, no cross-model peer): ready to build once its fixes are in, 0 P0, 1 P1, 6 P2, 3 P3, all folded in. P1: the
+  release workflow installs a pinned `jaq` and sets a `github-actions[bot]` git identity, since `tag-release.sh`
+  requires `jaq` (line 92) and runs `git tag -a` (line 251), and a runner has neither (U4). P2: the gate reads the
+  required checks from the live `main` ruleset and refuses a head behind `main`, since the admin bypass is `always`
+  over every rule (KTD6, U4); a `tag-only` path finishes a release whose merge landed and whose tagging failed (U4,
+  KTD14); from the doc review, the gate refuses `privileged-path` for `.github/`, `scripts/`, or `.claude/`, and the
+  skill stops on such a refresh before it merges (U4, U5); from the doc review, KTD3 compares `main`'s spec with the
+  refresh's parent and stops with `earlier-refresh-unreleased`, in place of taking the refresh's side of the vendored
+  files (KTD3, U5, the run flowchart); the release PR body names its refresh, and the gate refuses
+  `refresh-not-merged` (U4); and from the devex review, the hold rules and the stall alarm live in
+  `scripts/release/spec-refresh-hold.sh` with a bats suite (KTD8, U5, U6). P3: the daily report keys on
+  `github.event.schedule`, the drift job gains `issues: read`, and U1 says the triple-diff's check B lists the other
+  unreleased PRs by design. One item went under Scope Boundaries. The cited facts held: `.github/tool-versions` pins no
+  `jaq`, `protect-main.json` sets an `always` bypass and a strict checks policy, the runner check lists every owned
+  repository (line 210), no tag ruleset exists live or in the repo, and `generate-changelog.py`'s GraphQL prefetch
+  falls back to REST. One question went to Brett through xurl-rs-prime: whether the two stops this round added to the
+  skill's table stand. Decision guide unchanged.
