@@ -2,6 +2,16 @@
 //! vendored OpenAPI document and following its `$ref`s.
 #![allow(dead_code)]
 
+pub mod auth_stores;
+#[path = "../support/bounded.rs"]
+pub mod bounded;
+pub mod oauth1;
+#[path = "../support/offline.rs"]
+pub mod offline;
+
+#[allow(unused_imports)]
+pub use offline::{CLOSED, CLOSED_TOKEN_URL, offline};
+
 use serde_json::Value;
 use xdk::api::auth_matrix::Endpoint;
 

@@ -10,7 +10,7 @@ use super::{
 };
 
 /// `xr auth oauth2 alice --no-browser --step 1` binds the positional to
-/// `alice`. Driving the flow end to end lives in `tests/auth_remote_tests.rs`.
+/// `alice`. Driving the flow end to end lives in `tests/all/auth_remote_tests.rs`.
 #[test]
 fn oauth2_positional_username_binds() {
     let parsed = Cli::try_parse_from([

@@ -184,7 +184,7 @@
       "type": "object"
     },
     "MediaAnalyticsBucket": {
-      "description": "The video metrics for one bucket of a [`MediaAnalytics`] window.",
+      "description": "The video metrics for one bucket of a media analytics window.",
       "properties": {
         "metrics": {
           "additionalProperties": true,

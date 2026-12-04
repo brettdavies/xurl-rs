@@ -327,9 +327,9 @@ pub fn validate(
         return Ok(());
     }
 
-    // Rule 4/5: explicit auth must be in the supported set. Use the static
-    // wire list for the membership check (no allocation) and only build the
-    // owned envelope list on the Err branch below.
+    // Rule 4/5: explicit auth must be in the supported set. The check
+    // compares borrowed wire names, and only the `Err` branch below copies
+    // them into the envelope's owned list.
     let requested_norm = requested_auth.to_ascii_lowercase();
     let static_supported = schemes_to_wire_list(schemes);
     if static_supported.iter().any(|s| *s == requested_norm) {

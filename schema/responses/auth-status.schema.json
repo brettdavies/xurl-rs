@@ -1,7 +1,7 @@
 {
   "$defs": {
     "AppStatusEntry": {
-      "description": "Per-app status/list entry rendered under `--output json`.\n\nBuilt field-by-field from named accessors on `App` and `TokenStore`.\n`From<&App>` and `Serialize`-on-`App` are forbidden: `App` holds\n`client_secret`, OAuth2/OAuth1 tokens, and the bearer string, so\nwholesale-forwarding would leak credentials.\n\nA secret-exclusion test in `tests/cli_tests.rs` asserts no credential\nfield name or value appears in the rendered JSON.",
+      "description": "Per-app status/list entry rendered under `--output json`. It carries no\nclient secret or token.",
       "properties": {
         "bearer": {
           "description": "Whether a bearer credential is available for the app: stored on it,\nor supplied by `XURL_BEARER_TOKEN` for the active app (presence only).",
@@ -53,7 +53,7 @@
           "type": "array"
         },
         "oauth2_unnamed": {
-          "description": "Whether the app has an unnamed (`/me`-failed salvage) `OAuth2` token.\n\nOmitted from JSON output when `false`; a `true` value signals\nthat `App.unnamed_oauth2_token.is_some()`.",
+          "description": "Whether the app holds an `OAuth2` login stored without a username,\nbecause `/2/users/me` failed.\n\nOmitted from JSON output when `false`.",
           "type": "boolean"
         },
         "oauth2_users": {
@@ -64,12 +64,12 @@
           "type": "array"
         },
         "redirect_uri": {
-          "description": "Effective `OAuth2` redirect URI from the resolver.",
+          "description": "The `OAuth2` redirect URI in effect for the app.",
           "type": "string"
         },
         "redirect_uri_source": {
           "$ref": "#/$defs/ResolveSource",
-          "description": "Precedence layer that produced [`Self::redirect_uri`]."
+          "description": "Precedence layer that produced `redirect_uri`."
         },
         "redirect_uri_stored": {
           "description": "Stored per-app redirect URI; only present when the env var overrides it.",
@@ -94,7 +94,7 @@
       "type": "object"
     },
     "BearerSource": {
-      "description": "Origin of the bearer token an `AppStatusEntry` reports as present.",
+      "description": "Origin of the bearer token an app's entry reports as present.",
       "oneOf": [
         {
           "const": "env",
@@ -123,7 +123,7 @@
         },
         {
           "const": "built-in-default",
-          "description": "Fell through to [`DEFAULT_REDIRECT_URI`].",
+          "description": "Fell through to the built-in default, `http://localhost:8080/callback`.",
           "type": "string"
         }
       ]

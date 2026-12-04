@@ -90,10 +90,7 @@ impl Client {
 
         let mut builder = self.http().request(req_method, &url).timeout(timeout);
 
-        // Add body for POST/PUT/PATCH/DELETE; the spec gives some DELETE
-        // endpoints a required body (`/2/media/subtitles`, `/2/connections`).
-        let sends_body =
-            !options.data.is_empty() && matches!(method, "POST" | "PUT" | "PATCH" | "DELETE");
+        let sends_body = send_carries_body(options, method);
         if sends_body {
             builder = with_body(builder, options);
         }
@@ -142,7 +139,6 @@ impl Client {
 
         let mut form = multipart::Form::new();
 
-        // Add file from path or data
         if !options.file_field.is_empty() && !options.file_path.is_empty() {
             let part = multipart::Part::file(&options.file_path)
                 .await
@@ -154,7 +150,6 @@ impl Client {
             form = form.part(options.file_field.clone(), part);
         }
 
-        // Add form fields
         for (key, value) in &options.form_fields {
             form = form.text(key.clone(), value.clone());
         }
@@ -178,7 +173,9 @@ impl Client {
     ///
     /// The connection stays open until the returned stream is dropped or
     /// the server ends it; the caller decides what to print. Streaming
-    /// requests carry no total timeout.
+    /// requests carry no total timeout. `options.data` goes out only under
+    /// POST, PUT, PATCH, and DELETE, as with [`Self::send_request`]; under any
+    /// other method it is not sent, and an `OAuth1` signature leaves it out.
     ///
     /// # Errors
     ///
@@ -197,7 +194,7 @@ impl Client {
 
         let mut builder = self.http().request(req_method, &url);
 
-        let sends_body = !options.data.is_empty();
+        let sends_body = send_carries_body(options, method);
         if sends_body {
             builder = with_body(builder, options);
         }
@@ -226,14 +223,15 @@ impl Client {
     ///
     /// An auth failure (a mismatch, or no token for the resolved app) is
     /// returned rather than sending the request unauthenticated, which would
-    /// surface as a confusing 401 from upstream. `sets_content_type` says
-    /// whether the caller of this function set a `Content-Type` of its own,
-    /// so the override note covers it.
+    /// surface as a confusing 401 from upstream. `sends_body` says whether
+    /// the request carries `options.data`. The override note then covers the
+    /// `Content-Type` the caller of this function set for it, and an `OAuth1`
+    /// signature covers the body when it is form-encoded.
     async fn with_headers(
         &self,
         mut builder: reqwest::RequestBuilder,
         options: &RequestOptions,
-        sets_content_type: bool,
+        sends_body: bool,
     ) -> Result<(reqwest::RequestBuilder, Option<String>)> {
         for header in &options.headers {
             if let Some((key, value)) = header.split_once(':') {
@@ -242,7 +240,9 @@ impl Client {
         }
 
         let authorization = if attaches_credential(options) {
-            let auth_header = self.get_auth_header(options).await?;
+            let auth_header = self
+                .get_auth_header(options, signed_body(options, sends_body))
+                .await?;
             builder = builder.header("Authorization", auth_header.as_str());
             Some(auth_header)
         } else {
@@ -259,7 +259,7 @@ impl Client {
 
         note_header_overrides(
             &options.headers,
-            sets_content_type,
+            sends_body,
             !options.no_auth,
             options.trace,
         );
@@ -285,6 +285,9 @@ impl Client {
     }
 }
 
+const JSON_CONTENT_TYPE: &str = "application/json";
+const FORM_CONTENT_TYPE: &str = "application/x-www-form-urlencoded";
+
 /// Attaches the request body, with the `Content-Type` its shape implies
 /// unless the caller supplied one.
 fn with_body(
@@ -292,14 +295,52 @@ fn with_body(
     options: &RequestOptions,
 ) -> reqwest::RequestBuilder {
     if !user_supplied_header(&options.headers, "Content-Type") {
-        let content_type = if serde_json::from_str::<serde_json::Value>(&options.data).is_ok() {
-            "application/json"
-        } else {
-            "application/x-www-form-urlencoded"
-        };
-        builder = builder.header("Content-Type", content_type);
+        builder = builder.header("Content-Type", default_content_type(&options.data));
     }
     builder.body(options.data.clone())
+}
+
+fn default_content_type(data: &str) -> &'static str {
+    if serde_json::from_str::<serde_json::Value>(data).is_ok() {
+        JSON_CONTENT_TYPE
+    } else {
+        FORM_CONTENT_TYPE
+    }
+}
+
+/// Whether a send puts `options.data` on the wire. `method` is upper case.
+///
+/// The body goes with POST, PUT, PATCH, and DELETE; the spec gives some
+/// DELETE endpoints a required body (`/2/media/subtitles`, `/2/connections`).
+pub(super) fn send_carries_body(options: &RequestOptions, method: &str) -> bool {
+    !options.data.is_empty() && matches!(method, "POST" | "PUT" | "PATCH" | "DELETE")
+}
+
+/// The body whose pairs an `OAuth1` signature covers: `options.data` when the
+/// request carries it (`sends_body`) and it goes out as
+/// `application/x-www-form-urlencoded`, either under the caller's own
+/// `Content-Type` headers, every one of which must say so, or, with none,
+/// under the one `with_body` gives a body that is not JSON.
+pub(super) fn signed_body(options: &RequestOptions, sends_body: bool) -> Option<&str> {
+    if !sends_body {
+        return None;
+    }
+    let mut content_types = supplied_header_values(&options.headers, "Content-Type").peekable();
+    let is_form = if content_types.peek().is_none() {
+        default_content_type(&options.data) == FORM_CONTENT_TYPE
+    } else {
+        content_types.all(names_form_type)
+    };
+    is_form.then_some(options.data.as_str())
+}
+
+/// Whether a `Content-Type` value names the form type, whatever its case,
+/// padding, or parameters.
+fn names_form_type(value: &str) -> bool {
+    let media_type = value
+        .split_once(';')
+        .map_or(value, |(media_type, _)| media_type);
+    media_type.trim().eq_ignore_ascii_case(FORM_CONTENT_TYPE)
 }
 
 /// Reads a finished response into the value or the error the caller gets.
@@ -436,10 +477,19 @@ impl Stream for StreamLines {
 /// abstract; many servers (and HTTP signatures like Authorization) treat
 /// duplicates as undefined.
 fn user_supplied_header(headers: &[String], name: &str) -> bool {
+    supplied_header_values(headers, name).next().is_some()
+}
+
+/// The value of each header the caller supplied under `name`.
+fn supplied_header_values<'a>(
+    headers: &'a [String],
+    name: &'a str,
+) -> impl Iterator<Item = &'a str> {
     headers
         .iter()
         .filter_map(|h| h.split_once(':'))
-        .any(|(key, _)| key.trim().eq_ignore_ascii_case(name))
+        .filter(move |(key, _)| key.trim().eq_ignore_ascii_case(name))
+        .map(|(_, value)| value.trim())
 }
 
 /// Whether the client attaches a credential of its own to `options`: not

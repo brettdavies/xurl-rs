@@ -3,10 +3,10 @@
 //! Mirrors the Go `auth.Auth` struct. Credentials are resolved in order:
 //! env-var config -> active app in `.xurl` store.
 
+mod answer_text;
 // The listener, the signing primitives, and the two-step pending state are
 // driven by `oauth2::run_oauth2_flow`, the client's headers, and `xr auth`;
 // an embedder reaches them through those, not directly.
-mod answer_text;
 #[doc(hidden)]
 pub mod callback;
 pub mod credentials;
@@ -23,16 +23,15 @@ pub use credentials::{BoxError, OAuth1Credential, OAuth2Credential, OnTokenRefre
 
 use crate::config::Config;
 use crate::error::{Error, Result};
-use crate::store::{OAuth2Token, TokenStore};
+use crate::store::{OAuth1Token, OAuth2Token, TokenStore};
 
 /// Manages authentication for X API requests.
 ///
 /// Holds the credential matrix (env-supplied vs store-derived `client_id` /
 /// `client_secret`), the active app name, and the [`TokenStore`] that
-/// persists tokens to disk. Constructed via [`Auth::new`] (legacy
-/// `~/.xurl` path) or [`Auth::new_with_store_path`] (test-friendly explicit
+/// persists tokens to disk. Constructed via [`Auth::new`] (the default
+/// store path) or [`Auth::new_with_store_path`] (test-friendly explicit
 /// path).
-#[allow(clippy::struct_field_names)]
 pub struct Auth {
     /// Token store backing this `Auth` instance.
     pub token_store: TokenStore,
@@ -55,6 +54,9 @@ pub struct Auth {
     /// Counterpart to [`Self::client_id_from_env`] for client_secret.
     client_secret_from_env: bool,
     app_name: String,
+    /// The app [`Self::client_id`] was read with, a sign-in's login is stored
+    /// under: see [`client_app`].
+    client_app: String,
     /// The `REDIRECT_URI` value supplied at construction, retained raw.
     ///
     /// [`Self::with_app_name`] re-runs the three-level resolution against the
@@ -108,6 +110,20 @@ impl std::fmt::Debug for Auth {
                 &self.bearer_token_override.as_ref().map(|_| REDACTED),
             )
             .finish_non_exhaustive()
+    }
+}
+
+/// The app a sign-in on an `Auth` named `app_name` stores its login under,
+/// read when the `Auth` reads its client: the app `app_name` names, or with
+/// none named the store's default when the store holds it. A reload of the
+/// store since, or a default another sign-in sets meanwhile, does not move
+/// it. Empty for a default the store does not hold, which the save creates.
+fn client_app(store: &TokenStore, app_name: &str) -> String {
+    let active = store.get_active_app_name(app_name);
+    if store.get_app(active).is_some() {
+        active.to_string()
+    } else {
+        app_name.to_string()
     }
 }
 
@@ -172,6 +188,7 @@ impl Auth {
         let app_name = cfg.app_name.clone();
 
         let app = ts.resolve_app(&app_name);
+        let client_app = client_app(&ts, &app_name);
         if !client_id_from_env {
             client_id.clone_from(&app.client_id);
         }
@@ -196,6 +213,7 @@ impl Auth {
             client_id_from_env,
             client_secret_from_env,
             app_name,
+            client_app,
             redirect_uri_override: overrides.redirect_uri.clone(),
             bearer_token_override: overrides.bearer_token.clone(),
             oauth2_scopes: None,
@@ -268,6 +286,7 @@ impl Auth {
     /// is that check on its own.
     pub fn with_app_name(&mut self, app_name: &str) {
         self.app_name = app_name.to_string();
+        self.client_app = client_app(&self.token_store, app_name);
         let app = self.token_store.resolve_app(app_name);
         if !self.client_id_from_env {
             self.client_id = app.client_id.clone();
@@ -296,23 +315,31 @@ impl Auth {
         url_str: &str,
         additional_params: Option<&std::collections::BTreeMap<String, String>>,
     ) -> Result<String> {
+        oauth1::build_oauth1_header(method, url_str, self.oauth1_token()?, additional_params)
+    }
+
+    /// The `OAuth1` Authorization header of a request whose body, when set,
+    /// goes out form-encoded.
+    pub(crate) fn oauth1_header_for_request(
+        &self,
+        method: &str,
+        url_str: &str,
+        form_body: Option<&str>,
+    ) -> Result<String> {
+        oauth1::build_oauth1_header_for_request(method, url_str, self.oauth1_token()?, form_body)
+    }
+
+    fn oauth1_token(&self) -> Result<&OAuth1Token> {
         // Multi-app resolution: read the OAuth1 token from the active app
         // (set by `with_app_name` from the `--app NAME` CLI flag) rather
-        // than from the legacy no-arg `get_oauth1_tokens()` which falls
+        // than from the no-arg `get_oauth1_tokens()` which falls
         // back to the default app. Without this scoping, a token saved
         // under NAME via `xr auth oauth1 --app NAME` would be invisible
         // to subsequent `--app NAME --auth oauth1` invocations.
-        let token = self
-            .token_store
+        self.token_store
             .get_oauth1_tokens_for_app(&self.app_name)
-            .ok_or_else(|| Error::auth(crate::error::NO_OAUTH1_TOKEN))?;
-
-        let oauth1_token = token
-            .oauth1
-            .as_ref()
-            .ok_or_else(|| Error::auth(crate::error::NO_OAUTH1_TOKEN))?;
-
-        oauth1::build_oauth1_header(method, url_str, oauth1_token, additional_params)
+            .and_then(|token| token.oauth1.as_ref())
+            .ok_or_else(|| Error::auth(crate::error::NO_OAUTH1_TOKEN))
     }
 
     /// Gets or refreshes an `OAuth2` token and returns the Authorization header.
@@ -429,11 +456,15 @@ impl Auth {
     /// or a 401 with no RFC 6749 section 5.2 error code and a redirect among
     /// them, [`Error::InvalidUrl`] when the token URL is not one a request can
     /// go to, and [`Error::Auth`] when it refuses the code or the client with
-    /// such a code. A store file that exists but cannot be loaded, or that holds no
-    /// app by the name set with [`Self::with_app_name`], is
-    /// [`Error::TokenStore`], and a store the save cannot write is
-    /// [`Error::Io`] as the save would return it, each met before the listener
-    /// binds and again before the code is sent.
+    /// such a code. A store file that exists but cannot be loaded is
+    /// [`Error::TokenStore`]; one that holds no app by the name set with
+    /// [`Self::with_app_name`], or with none set no longer holds the default
+    /// app this `Auth` read its client with, is [`Error::AppNotFound`]; and a
+    /// store the save cannot write is [`Error::Io`] as the save would return
+    /// it, each met before the listener binds and again before the code is
+    /// sent. A refresh lock beside the
+    /// store that cannot be opened or locked is [`Error::Io`], before the code
+    /// is sent.
     pub async fn oauth2_flow<F>(
         &mut self,
         http: &reqwest::Client,
@@ -546,8 +577,8 @@ impl Auth {
     /// Production code reads `XURL_BEARER_TOKEN` from the process environment.
     /// The resolution logic is factored into [`resolve_bearer_token`] so unit
     /// tests can exercise every precedence path without mutating the global
-    /// environment (the project policy in MEMORY: no env mutation in tests,
-    /// no `#[serial]`).
+    /// environment, which tests never set or remove: a test that did would
+    /// race every test beside it that reads the process.
     ///
     /// # Errors
     ///
@@ -609,10 +640,10 @@ impl Auth {
     /// active app. Replaces the older equality-based heuristic
     /// (`self.client_id == old_app.client_id`) which produced false
     /// negatives when the old and new stores happened to share a value.
-    #[allow(dead_code)] // Public library API — used by consumers and integration tests
     #[must_use]
     pub fn with_token_store(mut self, token_store: TokenStore) -> Self {
         let new_app = token_store.resolve_app(&self.app_name);
+        self.client_app = client_app(&token_store, &self.app_name);
         if !self.client_id_from_env {
             self.client_id = new_app.client_id.clone();
         }
@@ -624,7 +655,6 @@ impl Auth {
     }
 
     /// Returns a reference to the token store.
-    #[allow(dead_code)] // Public library API — used by consumers and integration tests
     #[must_use]
     pub fn token_store(&self) -> &TokenStore {
         &self.token_store
@@ -641,6 +671,9 @@ impl Auth {
     #[must_use]
     pub fn client_id(&self) -> &str {
         &self.client_id
+    }
+    pub(crate) fn client_app(&self) -> &str {
+        &self.client_app
     }
     /// Returns the active `OAuth2` client secret (env-supplied or store-derived).
     #[must_use]
@@ -690,7 +723,7 @@ impl Auth {
 /// `app_name` scopes the store lookup so multi-app callers reading a bearer
 /// via `xr <cmd> --app NAME --auth app` correctly target NAME's stored
 /// bearer rather than the default app's. Pass an empty string to fall back
-/// to the default app (the legacy no-arg behavior).
+/// to the default app.
 ///
 /// # Errors
 ///

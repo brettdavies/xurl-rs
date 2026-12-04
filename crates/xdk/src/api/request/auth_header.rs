@@ -9,7 +9,7 @@ use crate::error::{AuthMismatch, Error, Result};
 
 use super::render_template_template;
 use super::source::{CredentialSource, SchemeFacts, StoredAccount};
-use super::transport::attaches_credential;
+use super::transport::{attaches_credential, send_carries_body, signed_body};
 use super::{Client, RequestOptions, RequestTarget};
 
 /// What scheme selection decided for one request: a header computed from
@@ -56,6 +56,9 @@ pub struct AuthPreflight {
 
 impl Client {
     /// Gets the authorization header for a request (public accessor for command layer).
+    /// An `OAuth1` header signs the request's body when the request carries it
+    /// form-encoded, which is for POST, PUT, PATCH, and DELETE, as
+    /// [`Client::send_request`] and [`Client::stream_request`] send it.
     ///
     /// # Errors
     ///
@@ -64,7 +67,9 @@ impl Client {
     /// credentials at hand and the endpoint's accepted schemes — an
     /// [`Error::AuthMethodMismatch`] in the empty-intersection shape.
     pub async fn get_auth_header_public(&self, options: &RequestOptions) -> Result<String> {
-        self.get_auth_header(options).await
+        let sends_body = send_carries_body(options, &options.method.to_uppercase());
+        self.get_auth_header(options, signed_body(options, sends_body))
+            .await
     }
 
     /// Reports the credential `options` would be sent with, or `None` for a
@@ -113,7 +118,7 @@ impl Client {
             return Ok(None);
         }
         let credentials = self.credentials().await;
-        let preflight = match self.select_scheme(&credentials, options)? {
+        let preflight = match self.select_scheme(&credentials, options, None)? {
             Selection::Header { scheme, .. } => {
                 let account = match scheme {
                     WireScheme::OAuth1 => credentials.oauth1_account(),
@@ -152,10 +157,14 @@ impl Client {
     /// Scheme selection runs under the credential lock and never awaits; an
     /// OAuth2 token that needs refreshing is refreshed afterwards through
     /// [`Self::oauth2_bearer`], which takes the lock again for the rotation.
-    pub(super) async fn get_auth_header(&self, options: &RequestOptions) -> Result<String> {
+    pub(super) async fn get_auth_header(
+        &self,
+        options: &RequestOptions,
+        form_body: Option<&str>,
+    ) -> Result<String> {
         let selected = {
             let credentials = self.credentials().await;
-            self.select_scheme(&credentials, options)?
+            self.select_scheme(&credentials, options, form_body)?
         };
         match selected {
             Selection::Header { header, .. } => Ok(header),
@@ -216,6 +225,7 @@ impl Client {
         &self,
         credentials: &CredentialSource,
         options: &RequestOptions,
+        form_body: Option<&str>,
     ) -> Result<Selection> {
         credentials.refuse_unheld_app()?;
         let method_raw = options.method.to_uppercase();
@@ -228,9 +238,9 @@ impl Client {
         // validation and the auto-detect intersection both consume it.
         let endpoint = Endpoint::of(&options.target, method);
         if options.auth_type.is_empty() {
-            self.detect_scheme(credentials, options, method, endpoint.as_ref())
+            self.detect_scheme(credentials, options, method, endpoint.as_ref(), form_body)
         } else {
-            self.explicit_scheme(credentials, options, method, endpoint.as_ref())
+            self.explicit_scheme(credentials, options, method, endpoint.as_ref(), form_body)
         }
     }
 
@@ -243,6 +253,7 @@ impl Client {
         options: &RequestOptions,
         method: &str,
         endpoint: Option<&Endpoint<'_>>,
+        form_body: Option<&str>,
     ) -> Result<Selection> {
         let auth_type = &options.auth_type;
         if let Some(endpoint) = endpoint {
@@ -256,7 +267,9 @@ impl Client {
         }
         let url = self.build_url(&options.target)?;
         match WireScheme::from_wire(auth_type) {
-            Some(scheme) => self.selection(credentials, options, method, scheme, || Ok(url)),
+            Some(scheme) => {
+                self.selection(credentials, options, method, scheme, form_body, || Ok(url))
+            }
             None => Err(Error::auth(format!("invalid auth type: {auth_type}"))),
         }
     }
@@ -270,6 +283,7 @@ impl Client {
         options: &RequestOptions,
         method: &str,
         scheme: WireScheme,
+        form_body: Option<&str>,
         url: impl FnOnce() -> Result<String>,
     ) -> Result<Selection> {
         let header = match scheme {
@@ -278,7 +292,7 @@ impl Client {
                     username: options.username.clone(),
                 });
             }
-            WireScheme::OAuth1 => credentials.oauth1_header(method, &url()?)?,
+            WireScheme::OAuth1 => credentials.oauth1_header(method, &url()?, form_body)?,
             WireScheme::App => credentials.bearer_header()?,
         };
         Ok(Selection::Header { scheme, header })
@@ -305,6 +319,7 @@ impl Client {
         options: &RequestOptions,
         method: &str,
         endpoint: Option<&Endpoint<'_>>,
+        form_body: Option<&str>,
     ) -> Result<Selection> {
         let facts = credentials.scheme_facts();
         let accepted: Vec<WireScheme> = WireScheme::ALL_BY_PREFERENCE
@@ -332,7 +347,7 @@ impl Client {
             WireScheme::OAuth1 => false,
         };
         match accepted.iter().copied().find(serves_the_login) {
-            Some(scheme) => self.selection(credentials, options, method, scheme, || {
+            Some(scheme) => self.selection(credentials, options, method, scheme, form_body, || {
                 self.build_url(&options.target)
             }),
             None if accepted.is_empty() => Err(no_scheme(credentials, facts, endpoint)),

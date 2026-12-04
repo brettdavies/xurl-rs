@@ -112,11 +112,14 @@ pub(crate) fn refresh_lock_path_for(store_path: &Path) -> PathBuf {
 ///
 /// A refresh token is single-use, so two processes holding the same expired
 /// login must not both spend it: the second waits here, then reads the pair
-/// the first saved. The lock is a second sidecar rather than [`StoreLock`]
-/// because it is held across the token request. `StoreLock` records what each
-/// thread holds, and an `.await` can resume on another thread, which would
-/// leave that record naming the wrong one. This lock keeps no record; the save
-/// a refresh ends with takes the store lock on its own.
+/// the first saved. A sign-in holds it across its code exchange too, so the
+/// move into the directory layout, which takes it first, cannot take the
+/// path the sign-in saves through. The lock is a second sidecar rather than
+/// [`StoreLock`] because it is held across the token request. `StoreLock`
+/// records what each thread holds, and an `.await` can resume on another
+/// thread, which would leave that record naming the wrong one. This lock
+/// keeps no record; the save a refresh ends with takes the store lock on its
+/// own.
 ///
 /// Like every lock here it is as strong as the filesystem's: on a network
 /// mount that ignores `flock`, two hosts can still refresh at once.

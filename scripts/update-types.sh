@@ -11,7 +11,7 @@
 # summary always describes the spec revision the crate actually builds
 # against.
 #
-# The hand-written types in crates/xdk/src/api/response/types.rs are reviewed by hand:
+# The hand-written types under crates/xdk/src/api/response/types/ are reviewed by hand:
 # cargo-typify consumes JSON Schema documents, not OpenAPI, so generating
 # reference types from the spec produces a typeless stub. Field-level drift
 # review runs against the structural report from
@@ -41,4 +41,4 @@ fi
 
 echo ""
 echo "Review the spec and promote new fields from 'extra' to named struct fields as needed."
-echo "Then run: cargo test --test spec_types_validation"
+echo "Then run: cargo test -p xdk-rs --test all spec_types_validation::"

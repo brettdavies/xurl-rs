@@ -93,7 +93,7 @@ pub struct RequestOptions {
     /// first stored OAuth2 token. Under auto-detect, a named login is served
     /// only by its OAuth2 token, or by a bearer token on an endpoint that
     /// accepts no OAuth2; any other request that names one fails with
-    /// [`Error::Auth`](crate::Error::Auth).
+    /// [`Error::Auth`].
     pub username: String,
     /// Skip auth-header attachment entirely. Used for unauthenticated probes.
     pub no_auth: bool,

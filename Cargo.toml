@@ -13,7 +13,7 @@ rust-version = "1.96.0"
 # Versions shared by both members live here so the two manifests cannot drift
 # apart on a dependency they both compile.
 [workspace.dependencies]
-xdk-rs = { version = "0.9.1", path = "crates/xdk" }
+xdk-rs = { version = "0.10.0", path = "crates/xdk" }
 # No TLS backend on this entry: `xdk-rs` selects one through its own
 # `rustls` / `native-tls` features, and a backend named here would be on in
 # every configuration, including the ones meant to prove it absent.
@@ -39,7 +39,7 @@ regex = "1"
 # Cargo reads profiles from the workspace root only, so this table builds every
 # workspace binary and the release archives. `cargo install xurl-rs` builds the
 # published crate as its own root and reads the copy in crates/xurl-cli/Cargo.toml
-# instead; crates/xurl-cli/tests/release_profile_guard.rs holds the two equal.
+# instead; crates/xurl-cli/tests/all/release_profile_guard.rs holds the two equal.
 #
 # Of the profiles measured on 4 cores, thin LTO over 4 units at opt-level "z"
 # builds fastest (44 s cold) and gives the smallest `xr` (9.2 MB). CPU-bound
@@ -51,3 +51,11 @@ lto = "thin"
 codegen-units = 4
 opt-level = "z"
 panic = "abort"
+
+# cargo-mutants builds each mutant under this profile (`profile` in
+# .cargo/mutants.toml). Debug info costs build time and disk in every build
+# directory. Inheriting `test` keeps the dependency opt-levels in
+# .cargo/config.toml.
+[profile.mutants]
+inherits = "test"
+debug = "none"

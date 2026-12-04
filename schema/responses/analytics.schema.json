@@ -1,7 +1,7 @@
 {
   "$defs": {
     "AnalyticsBucket": {
-      "description": "The metrics for one bucket of a [`PostAnalytics`] window.",
+      "description": "The metrics for one bucket of a post's analytics window.",
       "properties": {
         "metrics": {
           "anyOf": [

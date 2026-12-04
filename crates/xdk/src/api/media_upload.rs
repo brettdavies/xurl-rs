@@ -147,7 +147,8 @@ impl MediaUpload {
     /// [`Error::Validation`] when no media type was set and none can be
     /// inferred from the file's extension, or when the path is not valid
     /// UTF-8; otherwise everything the upload phases return: [`Error::Io`]
-    /// when the file cannot be read and an [`Error::Api`] for a refused phase.
+    /// when the file cannot be read or changes size after INIT declared it,
+    /// and an [`Error::Api`] for a refused phase.
     /// A processing failure or timeout after the upload itself completed is
     /// reported in [`MediaUploadOutcome::processing`].
     pub async fn send(self) -> Result<MediaUploadOutcome> {

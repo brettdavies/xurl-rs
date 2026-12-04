@@ -26,13 +26,9 @@ pub(crate) use types::{RedirectUriGetResponse, RedirectUriSetResponse};
 /// Bundle of global flags relevant to auth subcommands.
 ///
 /// Mirrors the parent module's `GlobalFlags`, scoped to the subset auth needs.
-/// `verbose` is reserved for future auth handlers that surface verbose request
-/// tracing (e.g. the manual OAuth2 step exchange).
 #[derive(Debug, Clone, Copy)]
 pub(super) struct AuthGlobalFlags {
     pub(super) no_interactive: bool,
-    #[allow(dead_code)]
-    pub(super) verbose: bool,
     pub(super) dry_run: bool,
     pub(super) quiet: bool,
     pub(super) app_explicit: bool,
@@ -42,7 +38,6 @@ impl From<&GlobalFlags> for AuthGlobalFlags {
     fn from(flags: &GlobalFlags) -> Self {
         Self {
             no_interactive: flags.no_interactive,
-            verbose: flags.verbose,
             dry_run: flags.dry_run,
             quiet: flags.quiet,
             app_explicit: flags.app_explicit,
@@ -50,24 +45,23 @@ impl From<&GlobalFlags> for AuthGlobalFlags {
     }
 }
 
-/// Per-app status/list entry rendered under `--output json`.
-///
-/// Built field-by-field from named accessors on `App` and `TokenStore`.
-/// `From<&App>` and `Serialize`-on-`App` are forbidden: `App` holds
-/// `client_secret`, OAuth2/OAuth1 tokens, and the bearer string, so
-/// wholesale-forwarding would leak credentials.
-///
-/// A secret-exclusion test in `tests/cli_tests.rs` asserts no credential
-/// field name or value appears in the rendered JSON.
+/// Per-app status/list entry rendered under `--output json`. It carries no
+/// client secret or token.
+// Built field-by-field from named accessors on `App` and `TokenStore`, never
+// from a `From<&App>` conversion or `App`'s own `Serialize`, which writes the
+// store file: `App` holds `client_secret`, OAuth2/OAuth1 tokens, and the
+// bearer string, so forwarding it whole would leak credentials. A
+// secret-exclusion test asserts no credential field name or value appears in
+// the rendered JSON.
 #[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub(crate) struct AppStatusEntry {
     /// App name as stored in `~/.xurl`.
     name: String,
     /// First 8 characters of `client_id` (never the full value, never `client_secret`).
     client_id_hint: String,
-    /// Effective `OAuth2` redirect URI from the resolver.
+    /// The `OAuth2` redirect URI in effect for the app.
     redirect_uri: String,
-    /// Precedence layer that produced [`Self::redirect_uri`].
+    /// Precedence layer that produced `redirect_uri`.
     redirect_uri_source: ResolveSource,
     /// Stored per-app redirect URI; only present when the env var overrides it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -91,10 +85,10 @@ pub(crate) struct AppStatusEntry {
     bearer_source: Option<BearerSource>,
     /// Whether this app is the default.
     default: bool,
-    /// Whether the app has an unnamed (`/me`-failed salvage) `OAuth2` token.
+    /// Whether the app holds an `OAuth2` login stored without a username,
+    /// because `/2/users/me` failed.
     ///
-    /// Omitted from JSON output when `false`; a `true` value signals
-    /// that `App.unnamed_oauth2_token.is_some()`.
+    /// Omitted from JSON output when `false`.
     #[serde(skip_serializing_if = "is_false")]
     oauth2_unnamed: bool,
 }
@@ -132,7 +126,6 @@ impl StoredAccountEntry {
 }
 
 /// Helper for `#[serde(skip_serializing_if)]` on `bool` fields that default false.
-#[allow(clippy::trivially_copy_pass_by_ref)]
 fn is_false(b: &bool) -> bool {
     !*b
 }
@@ -373,8 +366,8 @@ fn env_bearer_app(auth: &Auth) -> Option<String> {
 
 /// Builds the typed JSON intermediate for `auth status` and `auth apps list`.
 ///
-/// Constructs each `AppStatusEntry` field-by-field from named accessors;
-/// no `From<&App>` and no `Serialize`-on-`App`. The caller
+/// Constructs each `AppStatusEntry` field-by-field from named accessors,
+/// never through a `From<&App>` or by serializing `App`. The caller
 /// supplies the `REDIRECT_URI` value that drives the resolver and, when
 /// `XURL_BEARER_TOKEN` is set, the name of the app the env bearer applies to.
 fn build_app_status_entries(

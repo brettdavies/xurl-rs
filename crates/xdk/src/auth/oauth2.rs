@@ -150,35 +150,56 @@ pub(crate) fn build_auth_url(auth: &Auth, state: &str, challenge: &str) -> Resul
 ///
 /// Performs the full post-authorization pipeline: POST to token endpoint,
 /// parse response, resolve the storage key, compute expiration, and save to
-/// the token store. The storage key is resolved in three branches:
+/// the token store under `app_name`, the app `auth` read its client with. The
+/// storage key is resolved in three branches:
 ///
 /// - caller supplied non-empty `username` -> save under that name, with no
 ///   `/2/users/me` lookup;
 /// - caller supplied empty `username` and the lookup succeeds -> save under
 ///   the username X answered with, with the account's id beside the token;
-/// - caller supplied empty `username` and the lookup fails -> save into the
-///   active app's unnamed (`/me`-failed salvage) slot and warn with a
+/// - caller supplied empty `username` and the lookup fails -> save into
+///   `app_name`'s unnamed (`/me`-failed salvage) slot and warn with a
 ///   `tracing` warning, so the access token isn't discarded along with the
 ///   lookup failure.
+///
+/// The flow saved at `pending_path`, when there is one, is deleted after the
+/// save and before the store's refresh lock is released.
 ///
 /// # Errors
 ///
 /// Returns the store's refusal, before the code is sent, when the store file
 /// exists but cannot be loaded or cannot be written, or holds no app by the
-/// name the sign-in is for. Returns an error if the
-/// token-exchange request fails or the response is missing an access token. A
-/// failed `/2/users/me` lookup is warned, not returned.
+/// name the sign-in is for, and an error naming the store's refresh lock
+/// when it cannot be opened or locked. Returns an error if the
+/// token-exchange request fails or the response is missing an access token,
+/// and the error [`pending::delete`] returns. A failed `/2/users/me` lookup is
+/// warned, not returned.
 pub(crate) async fn exchange_code_for_token(
     auth: &mut Auth,
     http: &reqwest::Client,
     code: &str,
     verifier: &str,
     username: &str,
+    app_name: &str,
+    pending_path: Option<&std::path::Path>,
 ) -> Result<String> {
     // A code is single-use: the store refuses before the code is spent on
     // tokens it could not keep.
     auth.token_store.reload();
-    refuse_unless_store_keeps(auth)?;
+    refuse_unless_store_keeps(auth, app_name)?;
+    // Held to the save, so a move of the store waits for the exchange rather
+    // than take the path the tokens are saved through. A store not written
+    // yet takes it too, since another writer can create the file meanwhile;
+    // only a missing directory, where no lock file can go, takes none.
+    let store_dir = auth.token_store.file_path.parent();
+    let _refresh_lock = if store_dir.is_some_and(std::path::Path::is_dir) {
+        let lock = RefreshLock::acquire_off_runtime(auth.token_store.file_path.clone()).await?;
+        auth.token_store.reload();
+        refuse_unless_store_keeps(auth, app_name)?;
+        Some(lock)
+    } else {
+        None
+    };
     let token_url = auth.token_url().to_string();
     let request = token_endpoint::post(&token_url)?
         .timeout(Duration::from_secs(auth.http_timeout_secs()))
@@ -212,8 +233,6 @@ pub(crate) async fn exchange_code_for_token(
 
     let expiration_time = epoch_secs(SystemTime::now()) + expires_in;
 
-    let app_name = auth.app_name().to_string();
-
     let mut token = OAuth2Token {
         access_token: access_token.clone(),
         refresh_token,
@@ -227,7 +246,7 @@ pub(crate) async fn exchange_code_for_token(
             Ok(identity) => {
                 identity.record_on(&mut token);
                 auth.token_store.put_answered_oauth2_token(
-                    &app_name,
+                    app_name,
                     Some(&identity.username),
                     token,
                     false,
@@ -239,12 +258,12 @@ pub(crate) async fn exchange_code_for_token(
                     "token exchange succeeded but /2/users/me lookup failed; token stored under unnamed slot"
                 );
                 auth.token_store
-                    .put_oauth2_token(&app_name, None, token, false)?;
+                    .put_oauth2_token(app_name, None, token, false)?;
             }
         }
     } else {
         auth.token_store
-            .put_oauth2_token(&app_name, Some(username), token, false)?;
+            .put_oauth2_token(app_name, Some(username), token, false)?;
     }
 
     // First-signed-in-app auto-default: if the user authenticated against a
@@ -254,7 +273,13 @@ pub(crate) async fn exchange_code_for_token(
     // when the user has already configured a credentialed default.
     let _ = auth
         .token_store
-        .promote_to_default_if_first_credentialed(&app_name)?;
+        .promote_to_default_if_first_credentialed(app_name)?;
+
+    // Before the lock goes, so a move waiting for it has no spent flow to
+    // carry into the directory.
+    if let Some(pending_path) = pending_path {
+        pending::delete(pending_path)?;
+    }
 
     Ok(access_token)
 }
@@ -324,10 +349,11 @@ async fn run_flow<F>(
 where
     F: Fn(&str) -> std::io::Result<()> + Send + Sync + 'static,
 {
+    let app_name = auth.client_app().to_string();
     // The person's consent is asked for only when the store can keep the
     // tokens it buys.
     auth.token_store.reload();
-    refuse_unless_store_keeps(auth)?;
+    refuse_unless_store_keeps(auth, &app_name)?;
     let state = new_state();
 
     let (verifier, challenge) = generate_code_verifier_and_challenge();
@@ -378,7 +404,7 @@ where
     }
 
     let code = code_result?;
-    exchange_code_for_token(auth, http, &code, &verifier, username).await
+    exchange_code_for_token(auth, http, &code, &verifier, username, &app_name, None).await
 }
 
 /// Runs step 1 of the remote `OAuth2` PKCE flow (headless machines).
@@ -457,16 +483,21 @@ pub async fn run_remote_step2(
     username: &str,
     pending_path: &std::path::Path,
 ) -> Result<String> {
+    let app_name = auth.client_app().to_string();
     let pending_state = pending::load(pending_path)?;
     check_flow(auth, &pending_state)?;
     let code = redirect_code(&pending_state, redirect_url)?;
 
-    // Exchange code for token
-    let access_token =
-        exchange_code_for_token(auth, http, &code, &pending_state.code_verifier, username).await?;
-
-    // Only delete on success
-    pending::delete(pending_path)?;
+    let access_token = exchange_code_for_token(
+        auth,
+        http,
+        &code,
+        &pending_state.code_verifier,
+        username,
+        &app_name,
+        Some(pending_path),
+    )
+    .await?;
 
     Ok(access_token)
 }
@@ -479,7 +510,7 @@ pub async fn run_remote_step2(
 ///
 /// As [`run_remote_step1`], up to the save.
 pub(crate) fn check_remote_step1(auth: &Auth, pending_path: &std::path::Path) -> Result<()> {
-    refuse_unless_store_keeps(auth)?;
+    refuse_unless_store_keeps(auth, auth.app_name())?;
     authorize_url(auth)?;
     pending::check_save_target(pending_path)?;
     if std::fs::symlink_metadata(pending_path).is_ok_and(|meta| meta.is_file()) {
@@ -504,20 +535,19 @@ pub(crate) fn check_remote_step2(
     if let Some(redirect_url) = redirect_url {
         redirect_code(&pending_state, redirect_url)?;
     }
-    refuse_unless_store_keeps(auth)
+    refuse_unless_store_keeps(auth, auth.client_app())
 }
 
 /// The store's refusal of the tokens a sign-in would buy: the file cannot be
-/// loaded or written, or holds no app by the name the sign-in is for.
-fn refuse_unless_store_keeps(auth: &Auth) -> Result<()> {
+/// loaded or written, or holds no app named `app_name`.
+fn refuse_unless_store_keeps(auth: &Auth, app_name: &str) -> Result<()> {
     auth.token_store.refuse_unless_writable()?;
-    auth.token_store.refuse_if_app_missing(auth.app_name())
+    auth.token_store.refuse_if_app_missing(app_name)
 }
 
 /// Refuses a saved flow that belongs to another client or names other scopes
 /// than this run chose.
 fn check_flow(auth: &Auth, pending_state: &pending::PendingOAuth2State) -> Result<()> {
-    // Validate client_id matches runtime context
     if pending_state.client_id != auth.client_id() {
         return Err(Error::auth(format!(
             "{PENDING_APP_MISMATCH} {:?} (client_id: {}), \
@@ -548,7 +578,6 @@ fn redirect_code(
     pending_state: &pending::PendingOAuth2State,
     redirect_url: &str,
 ) -> Result<String> {
-    // Parse redirect URL to extract query parameters
     let parsed = Url::parse(redirect_url)
         .map_err(|e| Error::auth_with_cause(REDIRECT_INVALID_URL, &e).with_source(e))?;
 
@@ -739,7 +768,6 @@ pub async fn refresh_oauth2_token(
     let oauth2 = stored_oauth2_token(auth, username)
         .ok_or_else(|| Error::auth(crate::error::NO_OAUTH2_TOKEN))?;
 
-    // Token is still valid
     if !is_expired(&oauth2) {
         return Ok(oauth2.access_token.clone());
     }
@@ -756,6 +784,12 @@ pub async fn refresh_oauth2_token(
     if !is_expired(&oauth2) {
         return Ok(oauth2.access_token.clone());
     }
+    // The default app is resolved at the read, so another app made the
+    // default while the grant is out does not move where the pair is stored.
+    let app_name = auth
+        .token_store
+        .get_active_app_name(auth.app_name())
+        .to_string();
 
     let refreshed = refresh_grant(
         auth.token_url(),
@@ -771,7 +805,6 @@ pub async fn refresh_oauth2_token(
         .refresh_token
         .unwrap_or_else(|| oauth2.refresh_token.clone());
 
-    let app_name = auth.app_name().to_string();
     // The new pair replaces the one it was minted from, where that one is
     // stored, and keeps the account id stored with it: a refresh never
     // changes whose token it is.
@@ -792,55 +825,45 @@ pub async fn refresh_oauth2_token(
         slot: stored_as.as_deref(),
         refresh_token: &oauth2.refresh_token,
     };
-    if username.is_empty() && complete {
-        auth.token_store.put_refreshed_oauth2_token(
-            &app_name,
-            &from,
-            stored_as.as_deref(),
-            token,
-            false,
-            false,
-        )?;
-    } else if username.is_empty() {
-        match auth.fetch_identity(http, &new_access_token).await {
-            Ok(identity) => {
-                identity.record_on(&mut token);
-                let name = stored_as.as_deref().unwrap_or(&identity.username);
-                auth.token_store.put_refreshed_oauth2_token(
-                    &app_name,
-                    &from,
-                    Some(name),
-                    token,
-                    stored_as.is_none(),
-                    true,
-                )?;
-            }
-            Err(_) => {
-                if stored_as.is_none() {
-                    tracing::warn!(
-                        target: "xdk::auth",
-                        "refresh succeeded but /2/users/me lookup failed; token stored under unnamed slot"
-                    );
-                }
-                auth.token_store.put_refreshed_oauth2_token(
-                    &app_name,
-                    &from,
-                    stored_as.as_deref(),
-                    token,
-                    false,
-                    false,
-                )?;
-            }
+    // X retired the refresh token at the grant, so the new pair is the only
+    // one that still refreshes: it is stored before the lookup, which a run
+    // can end during.
+    auth.token_store.put_refreshed_oauth2_token(
+        &app_name,
+        &from,
+        stored_as.as_deref(),
+        token.clone(),
+        false,
+        false,
+    )?;
+    if !username.is_empty() || complete {
+        return Ok(new_access_token);
+    }
+    match auth.fetch_identity(http, &new_access_token).await {
+        Ok(identity) => {
+            identity.record_on(&mut token);
+            let name = stored_as.as_deref().unwrap_or(&identity.username);
+            let rotated_refresh_token = token.refresh_token.clone();
+            let stored = MintedFrom {
+                slot: stored_as.as_deref(),
+                refresh_token: &rotated_refresh_token,
+            };
+            auth.token_store.put_refreshed_oauth2_token(
+                &app_name,
+                &stored,
+                Some(name),
+                token,
+                stored_as.is_none(),
+                true,
+            )?;
         }
-    } else {
-        auth.token_store.put_refreshed_oauth2_token(
-            &app_name,
-            &from,
-            Some(username),
-            token,
-            false,
-            false,
-        )?;
+        Err(_) if stored_as.is_none() => {
+            tracing::warn!(
+                target: "xdk::auth",
+                "refresh succeeded but /2/users/me lookup failed; token stored under unnamed slot"
+            );
+        }
+        Err(_) => {}
     }
 
     Ok(new_access_token)

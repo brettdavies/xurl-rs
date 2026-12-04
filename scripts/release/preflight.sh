@@ -468,7 +468,7 @@ gate_smoke() {
 
   # Typed wire vocabulary
   if out=$(XURL_TOKEN_STORE="$store" XURL_LIVE_SMOKE=1 XURL_LIVE_SMOKE_AUTH=app XURL_APP=bird_dev \
-    cargo test --test live_smoke -- --ignored 2>&1); then
+    cargo test -p xdk-rs --test all live_smoke:: -- --ignored 2>&1); then
     gate_pass "Typed wire vocabulary (one post read + one user read deserialize into the library's typed structs)"
   else
     gate_fail "Typed wire vocabulary" "$(printf '%s\n' "$out" | grep -m1 -E 'panicked|error' || printf '%s' "$out" | tail -n 3)"

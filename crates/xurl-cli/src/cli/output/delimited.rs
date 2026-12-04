@@ -33,7 +33,6 @@ pub(super) fn write_flattened(
         other => vec![other],
     };
 
-    // Collect the union of object keys to use as the column header.
     let mut header: Vec<String> = Vec::new();
     let mut all_objects = true;
     for row in &rows {
@@ -49,7 +48,6 @@ pub(super) fn write_flattened(
     }
 
     if !all_objects || header.is_empty() {
-        // Scalar / mixed shapes: single-column "value" table.
         writeln!(out, "value")?;
         for row in &rows {
             let cell = scalar_cell(row);
@@ -84,7 +82,6 @@ pub(super) fn write_flattened(
         })
         .collect();
 
-    // Header line.
     let mut header_out: Vec<String> = header.iter().map(|h| delimited_escape(h, sep)).collect();
     if needs_warning {
         header_out.push(delimited_escape("_warning", sep));

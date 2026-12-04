@@ -21,10 +21,7 @@ struct LegacyStore {
 // ── Twurlrc structures ──────────────────────────────────────────────
 
 #[derive(Debug, Deserialize)]
-#[allow(dead_code)] // Fields populated by serde deserialization
 struct TwurlrcProfile {
-    username: Option<String>,
-    consumer_key: Option<String>,
     consumer_secret: Option<String>,
     token: Option<String>,
     secret: Option<String>,
@@ -46,8 +43,8 @@ impl TokenStore {
     /// parser understands return `false` so the caller can record the store
     /// as unparseable and refuse to overwrite it.
     pub(crate) fn load_from_data(&mut self, data: &[u8]) -> bool {
-        // Try new YAML format first. Legacy JSON is also valid YAML, so a
-        // parse that yields no apps must still fall through to the JSON path.
+        // Legacy JSON is also valid YAML, so a YAML parse that yields no apps
+        // must still fall through to the JSON path.
         let yaml_parsed = match serde_saphyr::from_slice::<StoreFile>(data) {
             Ok(sf) => {
                 if !sf.apps.is_empty() {
@@ -96,7 +93,9 @@ impl TokenStore {
         yaml_parsed
     }
 
-    /// Imports tokens from a `.twurlrc` file into the active app.
+    /// Imports tokens from a `.twurlrc` file into the active app: its first
+    /// OAuth1 profile and its first bearer token, each only where the app
+    /// holds none.
     ///
     /// # Errors
     ///
@@ -118,12 +117,10 @@ impl TokenStore {
         })
     }
 
-    /// Copies the first OAuth1 profile and the first bearer token of a parsed
-    /// `.twurlrc` into the active app, in memory.
+    /// [`TokenStore::import_from_twurlrc`] on a parsed `.twurlrc`, in memory.
     fn import_twurlrc_tokens(&mut self, twurlrc: &TwurlrcConfig) {
         let app = self.active_app_or_create();
 
-        // Import the first OAuth1 tokens from twurlrc
         if let Some(profiles) = &twurlrc.profiles {
             'outer: for consumer_keys in profiles.values() {
                 if let Some((consumer_key, profile)) = consumer_keys.iter().next() {
@@ -151,8 +148,8 @@ impl TokenStore {
             }
         }
 
-        // Import the first bearer token from twurlrc
-        if let Some(bearer_tokens) = &twurlrc.bearer_tokens
+        if app.bearer_token.is_none()
+            && let Some(bearer_tokens) = &twurlrc.bearer_tokens
             && let Some(bearer_token) = bearer_tokens.values().next()
         {
             app.bearer_token = Some(Token {
@@ -223,5 +220,81 @@ configuration:
             oauth1_token.unwrap().oauth1.as_ref().unwrap().access_token,
             "test_access_token"
         );
+    }
+
+    /// The import fills what the default app lacks. A bearer token the store
+    /// holds, stored by `xr auth app` or a caller, is the user's choice, so
+    /// a `.twurlrc` that names another does not replace it.
+    #[test]
+    fn an_import_keeps_the_bearer_token_the_store_holds() {
+        let tmp = TempDir::new().unwrap();
+        fs::write(
+            tmp.path().join(".twurlrc"),
+            format!("{TWURLRC}\nbearer_tokens:\n  test_consumer_key: TWURLRC-BEARER\n"),
+        )
+        .unwrap();
+        let mut seeded = TokenStore::new_with_path(
+            &super::super::store_path_under(tmp.path()).to_string_lossy(),
+        );
+        seeded.save_bearer_token("STORED-BEARER").unwrap();
+
+        let store = TokenStore::from_home(tmp.path(), "", "");
+
+        assert_eq!(
+            store
+                .get_bearer_token()
+                .and_then(|token| token.bearer.as_deref()),
+            Some("STORED-BEARER")
+        );
+        assert!(
+            store.get_oauth1_tokens().is_some(),
+            "the OAuth1 pair the store lacked is imported"
+        );
+    }
+
+    /// Only an app that holds tokens takes the passed credentials, and an
+    /// empty passed value fills nothing.
+    #[test]
+    fn from_home_fills_the_credentials_of_an_app_with_tokens_and_none() {
+        let tmp = TempDir::new().unwrap();
+        let mut seeded = TokenStore::new_with_path(
+            &super::super::store_path_under(tmp.path()).to_string_lossy(),
+        );
+        seeded.add_app("bare", "", "").unwrap();
+        seeded
+            .save_bearer_token_for_app("bare", "BARE-BEARER")
+            .unwrap();
+        seeded.add_app("tokenless", "", "").unwrap();
+
+        let store = TokenStore::from_home(tmp.path(), "passed-id", "passed-secret");
+
+        assert_eq!(store.apps["bare"].client_id, "passed-id");
+        assert_eq!(store.apps["bare"].client_secret, "passed-secret");
+        assert_eq!(store.apps["tokenless"].client_id, "");
+        assert_eq!(store.apps["tokenless"].client_secret, "");
+
+        let store = TokenStore::from_home(tmp.path(), "", "");
+
+        assert_eq!(store.apps["bare"].client_id, "");
+        assert_eq!(store.apps["bare"].client_secret, "");
+    }
+
+    #[test]
+    fn from_home_keeps_the_credentials_an_app_holds() {
+        let tmp = TempDir::new().unwrap();
+        let mut seeded = TokenStore::new_with_path(
+            &super::super::store_path_under(tmp.path()).to_string_lossy(),
+        );
+        seeded
+            .add_app("held", "stored-id", "stored-secret")
+            .unwrap();
+        seeded
+            .save_bearer_token_for_app("held", "HELD-BEARER")
+            .unwrap();
+
+        let store = TokenStore::from_home(tmp.path(), "passed-id", "passed-secret");
+
+        assert_eq!(store.apps["held"].client_id, "stored-id");
+        assert_eq!(store.apps["held"].client_secret, "stored-secret");
     }
 }

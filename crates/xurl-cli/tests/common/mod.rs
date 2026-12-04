@@ -7,17 +7,22 @@ use std::path::{Path, PathBuf};
 use assert_cmd::Command;
 use clap::CommandFactory;
 
+#[path = "../../../xdk/tests/support/bounded.rs"]
+pub mod bounded;
+pub mod env_allowlist;
 pub mod invoke;
 pub mod listen;
+pub mod modules;
+#[path = "../../../xdk/tests/support/offline.rs"]
+pub mod offline;
 #[path = "../../../xdk/tests/support/production_source.rs"]
 pub mod production_source;
+pub mod scan;
 pub mod shapes;
+pub mod stub;
 pub mod token_endpoint;
 
-/// An address no test answers. Port 1 sits below every port a test binds: a
-/// port-0 bind draws from the ephemeral range (32768 and up on Linux, 49152 and
-/// up on macOS and Windows), and `band_port` from 20000 to 32767.
-pub const CLOSED: &str = "http://127.0.0.1:1";
+pub use offline::{CLOSED, offline};
 
 /// Store path for spawns that never touch credentials. Its parent directory
 /// does not exist, so a read loads an empty store and a write fails loudly
@@ -81,7 +86,8 @@ pub fn xr_bin() -> &'static str {
 
 /// Strips every variable `xr` reads from the inherited environment except
 /// `HOME` and the XDG base-directory variables, which stay as the machine set
-/// them, then points the child at `store`.
+/// them, then points the child at `store` and its endpoints at [`CLOSED`]. A
+/// test that talks to a mock sets its own URL on the command afterwards.
 fn hermetic<C: EnvBuilder>(cmd: &mut C, store: &Path) {
     for (key, _) in std::env::vars_os() {
         if key.to_string_lossy().starts_with("XURL_") {
@@ -92,9 +98,6 @@ fn hermetic<C: EnvBuilder>(cmd: &mut C, store: &Path) {
         "CLIENT_ID",
         "CLIENT_SECRET",
         "REDIRECT_URI",
-        "AUTH_URL",
-        "TOKEN_URL",
-        "API_BASE_URL",
         "INFO_URL",
         "NO_COLOR",
     ] {
@@ -103,20 +106,23 @@ fn hermetic<C: EnvBuilder>(cmd: &mut C, store: &Path) {
     for key in xurl::cli::skill_install::CONFIG_DIR_VARS {
         cmd.remove(std::ffi::OsStr::new(key));
     }
-    cmd.set("XURL_TOKEN_STORE", store);
+    cmd.set("XURL_TOKEN_STORE", store.as_os_str());
+    for (key, value) in offline::ENDPOINT_VARS {
+        cmd.set(key, std::ffi::OsStr::new(value));
+    }
 }
 
 /// The two command types share the environment-editing surface the seam needs.
 trait EnvBuilder {
     fn remove(&mut self, key: &std::ffi::OsStr);
-    fn set(&mut self, key: &str, value: &Path);
+    fn set(&mut self, key: &str, value: &std::ffi::OsStr);
 }
 
 impl EnvBuilder for Command {
     fn remove(&mut self, key: &std::ffi::OsStr) {
         self.env_remove(key);
     }
-    fn set(&mut self, key: &str, value: &Path) {
+    fn set(&mut self, key: &str, value: &std::ffi::OsStr) {
         self.env(key, value);
     }
 }
@@ -125,7 +131,7 @@ impl EnvBuilder for std::process::Command {
     fn remove(&mut self, key: &std::ffi::OsStr) {
         self.env_remove(key);
     }
-    fn set(&mut self, key: &str, value: &Path) {
+    fn set(&mut self, key: &str, value: &std::ffi::OsStr) {
         self.env(key, value);
     }
 }
@@ -163,6 +169,14 @@ pub fn member_dirs() -> Vec<PathBuf> {
 
 /// Every `.rs` file under `dir`, recursively, sorted.
 pub fn rust_files(dir: &Path) -> Vec<PathBuf> {
+    files_under(dir)
+        .into_iter()
+        .filter(|path| path.extension().is_some_and(|e| e == "rs"))
+        .collect()
+}
+
+/// Every file under `dir`, recursively, sorted.
+pub fn files_under(dir: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
     let mut stack = vec![dir.to_path_buf()];
     while let Some(dir) = stack.pop() {
@@ -172,7 +186,7 @@ pub fn rust_files(dir: &Path) -> Vec<PathBuf> {
             let path = entry.expect("dir entry").path();
             if path.is_dir() {
                 stack.push(path);
-            } else if path.extension().is_some_and(|e| e == "rs") {
+            } else {
                 files.push(path);
             }
         }
@@ -185,23 +199,15 @@ pub fn rust_files(dir: &Path) -> Vec<PathBuf> {
 /// `mod.rs`, `lib.rs`, or `main.rs`, and in a directory named for the file
 /// otherwise.
 pub fn declared_test_module(declaring: &Path, name: &str) -> PathBuf {
-    let dir = declaring.parent().expect("a file has a directory");
-    let stem = declaring.file_stem().and_then(|s| s.to_str());
-    let base = match stem {
-        Some("mod" | "lib" | "main") => dir.to_path_buf(),
-        _ => dir.join(stem.expect("a file name")),
+    let module = modules::Declared {
+        name: name.to_string(),
+        path: None,
     };
-    [
-        base.join(format!("{name}.rs")),
-        base.join(name).join("mod.rs"),
-    ]
-    .into_iter()
-    .find(|candidate| candidate.is_file())
-    .unwrap_or_else(|| {
+    modules::file_of(declaring, &module).unwrap_or_else(|| {
         panic!(
             "{}: `#[cfg(test)] mod {name};` names no file under {}",
             declaring.display(),
-            base.display()
+            modules::module_dir(declaring).display()
         )
     })
 }
@@ -279,6 +285,16 @@ pub fn enclosing_test(source: &str, offset: usize) -> String {
         .unwrap_or_else(|| "<unknown>".to_string())
 }
 
+/// The full name of the test `name` declared in the module `module_path`, for a
+/// test that runs its own binary again filtered to one test: `module_path!()`
+/// leads with the crate's name, which a test filter leaves out.
+pub fn test_path(module_path: &str, name: &str) -> String {
+    module_path.split_once("::").map_or_else(
+        || name.to_string(),
+        |(_, module)| format!("{module}::{name}"),
+    )
+}
+
 /// Every command clap parses, as its path from the root (`["auth", "apps",
 /// "list"]`), depth-first in declaration order with a parent before its
 /// children. Read from `Cli::command()` so a family added to clap reaches
@@ -346,7 +362,7 @@ pub fn oauth1_store(dir: &Path) -> PathBuf {
 pub async fn run_in_process(store: &Path, base_url: &str, args: &[&str]) -> (i32, String, String) {
     let overrides = xdk::config::EnvOverrides {
         api_base_url: Some(base_url.to_string()),
-        ..xdk::config::EnvOverrides::default()
+        ..offline()
     };
     let mut argv = vec!["xr"];
     argv.extend_from_slice(args);
