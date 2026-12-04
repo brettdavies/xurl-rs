@@ -95,9 +95,10 @@ repo's docs reserve every decision for a person.
 **Stops and control**
 
 - R13. A run that meets a stop condition (guide §6, as amended in U5) turns the refresh PR into a draft with the
-  question and a recommendation under Open decisions, comments on it, opens an issue assigned to Brett, and holds all
-  further refresh work until Brett clears it. Once the refresh PR has merged it cannot be drafted, so a stop then
-  comments on the merged refresh PR and on the open release PR, if any, and its issue carries the hold (KTD8). Every
+  question and a recommendation under Open decisions, comments on it, prefixes its title with `[needs Brett]`, opens an
+  issue assigned to Brett, and holds all further refresh work until Brett clears it. Once the refresh PR has merged it
+  cannot be drafted, so a stop then comments on the merged refresh PR and on the open release PR, if any, prefixes
+  their titles the same way, and its issue carries the hold (KTD8). Every
   stop tells Brett how to answer, how to clear the hold, and how to start the next run without waiting for the schedule
   (U5).
 - R14. A trial setting, on by default, has the agent prepare the release PR and stop before the merge to `main` and the
@@ -149,8 +150,9 @@ repo's docs reserve every decision for a person.
 - Considered and not built: a refusal in `cut-release-branch.sh` while a refresh release PR is open. `drift.sh`'s gate 0
   already refuses a normal cut until a refresh release's backport merges, and U7 documents the open-PR check. A normal
   release cut beside an open refresh release would change that.
-- Considered and not built: a separate push channel for stops. The stop's issue stays the channel (Key Decisions), and
-  Rollout step 7 makes GitHub email it.
+- Considered and not built: a separate push channel for stops, such as email for Brett's own updates or an Actions
+  failure per hold. A stop marks the PR's title and comments on it, beside its issue (Key Decisions, R13), which Brett
+  chose over both.
 - Considered and not built: a release-gate refusal of crate code a refresh changed. A Mode 2 refresh changes crate code
   by design, its one `ce-code-review` round (KTD12) and `dev`'s required checks review it, and the code runs in
   `release.yml` only after the tags exist. U4's gate refuses only the paths that run with the bypass token or set the
@@ -368,7 +370,7 @@ flowchart TB
 | --- | --- |
 | The task's `/fire` endpoint ships under a dated beta header and may change. | A failed fire only warns in the drift workflow. The six-hourly schedule picks the PR up (KTD2). |
 | The task stops starting (an expired trigger token, a deleted or paused task, an account limit), and the six-hourly backstop runs inside that same task, so refresh PRs sit with no run and no signal. | The drift workflow's scheduled run fails, which GitHub emails to Brett, once refresh work has stalled for eight hours with nobody told (U6 step 7). |
-| The task acts as Brett's account, and GitHub sends no notification for a user's own activity, so a stop's draft, comment, issue, and self-assignment can reach no inbox. | Rollout step 7 turns on GitHub's email for his own updates, and the Definition of Done's trial stop checks that the email arrived. A failed workflow run notifies its actor regardless, which is why the release workflow's refusals (U4) and the stall alarm (U6) use failures and `GITHUB_TOKEN` issues. |
+| The task acts as Brett's account, and GitHub sends no notification for a user's own activity, so a stop's draft, comment, issue, and self-assignment can reach no inbox. | A stop prefixes the PR's title with `[needs Brett]` and comments on it, so the stop shows in Brett's pull request list without a notification (R13), and the Definition of Done's trial stop checks the title. A failed workflow run notifies its actor regardless, which is why the release workflow's refusals (U4) and the stall alarm (U6) use failures and `GITHUB_TOKEN` issues. |
 | Auto mode in cloud runs may block an action, such as dispatching the release workflow, and leave the run waiting for approval. | The trial runs show which actions block. A run waiting for approval posts nothing, so its hold goes stale: the next run takes the work over after four hours (R3), and the stall alarm fails the drift workflow after eight (U6 step 7). |
 | A code refresh that cannot cherry-pick blocks every later refresh release until Brett's next normal release, since later refreshes need its code. | The stop opens an issue naming the blocker. Brett can cut a normal release to clear it. |
 | A cloud session may clone a branch other than `main`, or run before the skill reaches `main`. | The task prompt checks for the skill, and when it is missing, exits with an issue rather than improvising. |
@@ -641,12 +643,13 @@ built. U8 packages the setup that the rollout uses. All of them ship in the one 
      open), so Brett knows what not to redo; the question and the recommendation; and the next step, which says how to
      answer (a reply on the refresh PR, or on the issue once that PR has merged), how to clear the hold (remove the
      label, or close the issue), and how to start the next run at once (the task's run-now control, or the `/fire`
-     command in `task-setup.md`) rather than wait for the six-hourly schedule. A stop before the merge drafts the
-     refresh PR (R13). A stop after it, such as a cherry-pick that does not apply, a failed release gate, a refused or
-     failed release workflow, or a red link in the tag chain, comments on the merged refresh PR and on the open release
-     PR, if any, leaves the release branch, the release PR, and any pushed tags as they are, and puts
-     `spec-refresh:needs-brett` on its issue (KTD8). The run that takes the work after Brett clears it finishes the
-     pending release (KTD14).
+     command in `task-setup.md`) rather than wait for the six-hourly schedule. Every stop also prefixes the title of
+     each PR it comments on with `[needs Brett]`, keeping the rest of the title, since the drift workflow finds the
+     refresh PR by its title phrase. A stop before the merge drafts the refresh PR (R13). A stop after it, such as a
+     cherry-pick that does not apply, a failed release gate, a refused or failed release workflow, or a red link in the
+     tag chain, comments on the merged refresh PR and on the open release PR, if any, leaves the release branch, the
+     release PR, and any pushed tags as they are, and puts `spec-refresh:needs-brett` on its issue (KTD8). The run that
+     takes the work after Brett clears it removes the title prefix and finishes the pending release (KTD14).
   5. Endpoint decisions per the guide's §4 rule, with `"by": "agent, on #<N>, per <precedent-id>"` and an
      `### Agent decisions` list in the PR body's Summary.
 - **Patterns to follow:** `.claude/skills/run-mutants/SKILL.md` for the shape of a repo skill with references and stop
@@ -814,9 +817,9 @@ For the rollout (what Brett finishes, per Operational / Rollout Notes):
 - After Brett's next normal release, `main` carries the skill, the workflows, and the script changes.
 - Three trial refreshes each end with a release PR that passes every gate and lists only its refresh, and Brett finishes
   each through the workflow's `manual` dispatch with no edits.
-- One trial stop by the agent shows the draft, the comment, the issue, and the drift workflow standing down, and the
-  issue's email reaches Brett's inbox. Labeling a PR `spec-refresh:needs-brett` by hand shows the stand-down alone,
-  since only the agent's stop path drafts, comments, and opens the issue.
+- One trial stop by the agent shows the draft, the `[needs Brett]` title, the comment, the issue, and the drift
+  workflow standing down. Labeling a PR `spec-refresh:needs-brett` by hand shows the stand-down alone, since only the
+  agent's stop path drafts, retitles, comments, and opens the issue.
 
 ---
 
@@ -836,11 +839,8 @@ For the rollout (what Brett finishes, per Operational / Rollout Notes):
    an API trigger, and a schedule every six hours. Save the trigger's token as the secret `CLAUDE_SPEC_REFRESH_TOKEN`
    and its id as the variable `CLAUDE_SPEC_REFRESH_TRIGGER_ID`. Set the variable last: the stall alarm (U6 step 7) stays
    off until it is set.
-7. In GitHub's notification settings, turn on email for Brett's own updates, since every stop's comment and issue come
-   from Brett's own account (Risks), and keep email on for failed Actions runs, which carry the stall alarm and the
-   release workflow's failures.
-8. Watch three trial refreshes and finish each release with the `manual` dispatch the trial issue gives (KTD10).
-9. Set `SPEC_REFRESH_RELEASE` to `full`: `gh variable set SPEC_REFRESH_RELEASE --body full`.
+7. Watch three trial refreshes and finish each release with the `manual` dispatch the trial issue gives (KTD10).
+8. Set `SPEC_REFRESH_RELEASE` to `full`: `gh variable set SPEC_REFRESH_RELEASE --body full`.
 
 ---
 
@@ -922,3 +922,8 @@ For the rollout (what Brett finishes, per Operational / Rollout Notes):
   repository (line 210), no tag ruleset exists live or in the repo, and `generate-changelog.py`'s GraphQL prefetch
   falls back to REST. One question went to Brett through xurl-rs-prime: whether the two stops this round added to the
   skill's table stand. Decision guide unchanged.
+- 2026-12-04: Brett answered the devex question, through xurl-rs-prime: "neither. update the PR title and add a
+  comment". The plan takes neither email for his own updates nor an Actions failure per hold. Rollout step 7's email
+  setting is gone and the later steps renumbered. Every stop prefixes the title of each PR it comments on with
+  `[needs Brett]`, and the run that takes the work after he clears the hold removes it (R13, U5 step 4, Risks, Scope
+  Boundaries, Definition of Done). The eng question on the two stops that round added is with him.
