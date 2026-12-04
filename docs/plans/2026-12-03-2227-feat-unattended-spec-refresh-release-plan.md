@@ -647,3 +647,8 @@ For the rollout (what Brett finishes, per Operational / Rollout Notes):
   docs U7 rewrites. None skipped.
 - 2026-12-03: `/plan-eng-review` round 1 started, on Opus, effort high, as its own process from a clone of the commit
   that adds this line.
+- 2026-12-03: `/plan-eng-review` round 1 stopped and discarded at xurl-rs-prime's instruction, before any of its edits
+  landed: its process was killed, and its clone and ledger were deleted. Brett's rule runs `/plan-devex-review` before
+  `/plan-eng-review`, so the eng round that runs after devex is this plan's one eng round.
+- 2026-12-03: order set by Brett, through xurl-rs-prime: `/compound-engineering:ce-doc-review` first, then
+  `/plan-devex-review`, then `/plan-eng-review`.
