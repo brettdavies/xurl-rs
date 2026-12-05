@@ -396,6 +396,26 @@ pub struct BroadcastChanges {
     pub live_category_id: Option<String>,
 }
 
+/// Another host's broadcast chats, for a mute the authenticated user makes
+/// as that host's moderator.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChatMuteScope<'a> {
+    /// The host of a live (`RUNNING`) broadcast, by that broadcast's id.
+    Broadcast(&'a str),
+    /// A host, by user id, whether or not they are live.
+    Host(&'a str),
+}
+
+impl<'a> ChatMuteScope<'a> {
+    /// The request field that carries the scope, and its value.
+    fn field(self) -> (&'static str, &'a str) {
+        match self {
+            Self::Broadcast(id) => ("broadcast_id", id),
+            Self::Host(id) => ("host_id", id),
+        }
+    }
+}
+
 /// A part of another post's video, shared as a post's clip: the spec's
 /// `CreatePostsClip`. X sets how long a clip may be and which posts can be
 /// clipped, and answers a clip it refuses.
@@ -986,6 +1006,18 @@ pub fn validate_note_text(text: &str) -> std::result::Result<(), &'static str> {
 pub fn validate_broadcast_id(id: &str) -> std::result::Result<(), &'static str> {
     if id.is_empty() || id.len() > 24 || !id.bytes().all(|b| b.is_ascii_alphanumeric()) {
         return Err("invalid-broadcast-id");
+    }
+    Ok(())
+}
+
+/// Validates the user id of a chat mute's host against the spec's pattern:
+/// 1 to 19 digits, the first not 0.
+///
+/// # Errors
+/// Returns `invalid-host-id` for anything else, a handle included.
+pub fn validate_host_id(id: &str) -> std::result::Result<(), &'static str> {
+    if !is_numeric_id(id) || id.starts_with('0') {
+        return Err("invalid-host-id");
     }
     Ok(())
 }
@@ -3983,22 +4015,23 @@ impl Client {
 
     /// Mutes a user, by id, in every chat of the authenticated user's
     /// broadcasts until `until` (RFC 3339), or for good. A moderator names
-    /// `broadcast_id` to mute them in every chat of that broadcast's host
-    /// instead, and `message_id` to remove one of their messages from that
-    /// broadcast's chat. A time outside RFC 3339 fails the call with
-    /// `invalid-time-window` before anything is sent.
+    /// another host in `scope` to mute them in every chat of that host
+    /// instead. `message_id` removes one of their messages from that
+    /// broadcast's chat: it applies only with [`ChatMuteScope::Broadcast`],
+    /// and X refuses it otherwise. A time outside RFC 3339 fails the call
+    /// with `invalid-time-window` before anything is sent.
     pub fn add_chat_mute(
         &self,
         user_id: &str,
-        broadcast_id: Option<&str>,
+        scope: Option<ChatMuteScope<'_>>,
         until: Option<&str>,
         message_id: Option<&str>,
     ) -> Call<ApiResponse<ChatMutedResult>> {
         let Some(mut body) = chat_mute_body(user_id, until, message_id) else {
             return Call::failed(self, crate::error::Error::validation("invalid-time-window"));
         };
-        if let Some(broadcast_id) = broadcast_id {
-            body.insert("broadcast_id".into(), broadcast_id.into());
+        if let Some((field, id)) = scope.map(ChatMuteScope::field) {
+            body.insert(field.into(), id.into());
         }
         self.post_json(
             template(endpoints::ADD_CHAT_MUTE.path, HashMap::new(), Vec::new()),
@@ -4007,15 +4040,16 @@ impl Client {
     }
 
     /// Unmutes a user, by id, in every chat of the authenticated user's
-    /// broadcasts, or with `broadcast_id`, in every chat of that broadcast's
-    /// host.
+    /// broadcasts, or, with another host named in `scope`, in every chat of
+    /// that host, as their moderator.
     pub fn remove_chat_mute(
         &self,
         user_id: &str,
-        broadcast_id: Option<&str>,
+        scope: Option<ChatMuteScope<'_>>,
     ) -> Call<ApiResponse<ChatMutedResult>> {
-        let query = broadcast_id
-            .map(|id| vec![("broadcast_id".to_string(), id.to_string())])
+        let query = scope
+            .map(ChatMuteScope::field)
+            .map(|(field, id)| vec![(field.to_string(), id.to_string())])
             .unwrap_or_default();
         self.call(
             endpoints::REMOVE_CHAT_MUTE.method,

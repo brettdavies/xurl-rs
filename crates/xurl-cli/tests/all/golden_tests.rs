@@ -1171,6 +1171,20 @@ fn dry_run_cases() -> Vec<Case> {
             ],
         ),
         case(
+            "dry-run-invalid-host-id",
+            &[
+                "--output",
+                "json",
+                "--dry-run",
+                "broadcasts",
+                "mutes",
+                "add",
+                "@troll",
+                "--host",
+                "0123",
+            ],
+        ),
+        case(
             "dry-run-invalid-broadcast-id",
             &[
                 "--output",

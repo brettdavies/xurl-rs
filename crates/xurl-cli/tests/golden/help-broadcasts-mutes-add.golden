@@ -1,12 +1,12 @@
 args: ["broadcasts", "mutes", "add", "--help"]
 store: empty
 exit_code: 0
-stdout_len: 8175
+stdout_len: 8756
 stderr_len: 0
 --- stdout ---
 Mute someone in every chat of your broadcasts
 
-A moderator passes `--broadcast` to mute them in every chat of that broadcast's host instead.
+A moderator passes `--broadcast`, naming a live (`RUNNING`) broadcast, or `--host`, naming the host, live or not, to mute them in every chat of that host instead.
 
 Usage: xr broadcasts mutes add [OPTIONS] <ACCOUNT>
 
@@ -19,7 +19,10 @@ Options:
           When the mute ends (RFC 3339 with a zone); for good when unset
 
       --broadcast <BROADCAST_ID>
-          A broadcast you moderate: mute them in its host's chats
+          A live (`RUNNING`) broadcast you moderate: mute them in its host's chats
+
+      --host <ACCOUNT>
+          A host you moderate, live or not: mute them in that host's chats. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @. A host's user id does not start with 0.
 
       --auth <AUTH_TYPE>
           Authentication type (this command accepts: oauth2, oauth1). Unset, xr uses the first of these it holds a credential for
@@ -182,6 +185,9 @@ Examples:
     xr broadcasts mutes add @troll --until 2026-11-02T17:00:00Z
   Time out (JSON envelope):
     xr broadcasts mutes add @troll --until 2026-11-02T17:00:00Z --output json
+  As a moderator, in another host's chats (text):
+    xr broadcasts mutes add @troll --broadcast 1DXxyRYNejbKM
+    xr broadcasts mutes add @troll --host @jack
 
 Response schema:
   xr schema broadcasts mutes add

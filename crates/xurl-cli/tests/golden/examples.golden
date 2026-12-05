@@ -1,7 +1,7 @@
 args: ["examples"]
 store: empty
 exit_code: 0
-stdout_len: 13099
+stdout_len: 13231
 stderr_len: 0
 --- stdout ---
 xr examples — common invocations for the X API CLI
@@ -188,6 +188,9 @@ BROADCASTS:
   Time someone out of every chat of your broadcasts, then see who is muted:
     xr broadcasts mutes add @troll --until 2026-11-02T17:00:00Z --output json
     xr broadcasts mutes list --output json
+
+  As a moderator, mute someone in every chat of a host you moderate:
+    xr broadcasts mutes add @troll --host @jack --output json
 
   Create a stream source in the nearest region, stream to its rtmps_url with its stream_key, and check it is live:
     xr broadcasts sources region --output json
