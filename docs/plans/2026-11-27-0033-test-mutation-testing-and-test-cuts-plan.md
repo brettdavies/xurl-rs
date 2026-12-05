@@ -755,6 +755,31 @@ server: `store` at `4f966b3` and `auth` at `34a7e0d`.
   consumer-check filler is missed, as it was in the first rerun.
 - **Doctests:** no doctest that runs reaches `store` or `auth`. The one `rust,no_run` fence under them, in
   `store/mod.rs`, only compiles, and `auth/` has no fence.
+- **Run outputs:** the run directories of the `store` and `auth` batches are gone, and `store/` differs in 2 files and
+  `auth/` in 4 from their commits (#697, #698, #703, #706). M9 builds the area's matrix from a run of the whole area at
+  its cut's base, 757 mutants at `41a0efc` and about 7 h in two batches. (xurl-rs-prime.)
+
+### Rest of `xdk` measurements
+
+M7 runs `crates/xdk/src/**` less `store`, `auth`, and `webhooks` at `41a0efc` with both fillers, at `-j2` on the 16-CPU
+server, 1,146 mutants split by file: batch A takes `api/shortcuts.rs`, `api/media.rs`, and `api/media_upload.rs`, and
+batch B the rest.
+
+| Batch | Mutants | Caught | Missed | Timeout | Unviable | Wall time | Wall time per mutant |
+| ----- | ------: | -----: | -----: | ------: | -------: | --------: | -------------------: |
+| A     |     541 |    426 |     78 |       2 |       35 | 335.5 min |               37.2 s |
+
+- **Timeouts:** batch A's two are `>` in `wait_for_media_processing` replaced by `<` and by `==`. Each fails media tests
+  and then runs to the 210 s test timeout in tests that wait with no bound.
+- **Baseline:** batch A's suite takes 40.9 s to build and 45.4 s to test.
+- **Load:** batch A's 1-minute load has a median of 64 and is above 16 in 99% of samples, from its own suites and other
+  work on the machine.
+- **Disk:** batch A's `out/` is 1.4 MiB per mutant.
+- **Memory:** batch A keeps at least 70.7 GiB available. `render_template_path` with `+=` replaced by `*=` (`url.rs`)
+  stops the loop index, so every test that renders a URL template grows without bound: in batch B available memory falls
+  from 75 GiB to 2 GiB and the kernel kills processes outside the batch, the user's systemd manager among them. Each
+  batch runs inside a memory-capped cgroup, which the run-mutants scripts gain in a fix PR of their own, and no batch or
+  rerun runs without it. (Brett.)
 
 ### Assumptions
 
