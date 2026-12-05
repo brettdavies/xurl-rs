@@ -76,11 +76,10 @@ pub(crate) fn sentence(rule: &str, value: Option<&str>) -> Option<String> {
             "A Community Note's text carries a source URL, http:// or https://.".to_string()
         }
         "invalid-broadcast-id" => "A broadcast id is 1 to 24 letters and digits.".to_string(),
-        "invalid-host-id" => {
-            "A host given as digits is a user id of 1 to 19 digits that does not start with 0; \
-             an all-digit username takes its @."
-                .to_string()
-        }
+        "invalid-host-id" => format!(
+            "{}. {HOST_ID_RULE}; an all-digit username takes its @.",
+            user_id_rule()
+        ),
         "no-broadcast-changes" => {
             "Nothing would change; give --title or --chat-option.".to_string()
         }
@@ -255,6 +254,14 @@ fn username_rule() -> String {
 /// that a handle is not one, for `invalid-user-id`.
 fn user_id_rule() -> String {
     "A user id is 1 to 19 digits".to_string()
+}
+
+/// What a host's user id follows beyond [`user_id_rule`].
+const HOST_ID_RULE: &str = "A host's user id does not start with 0";
+
+/// The rules for the account `--host` names, as its help states them.
+pub(crate) fn host_account_rule() -> String {
+    format!("{} {HOST_ID_RULE}.", account_rule())
 }
 
 /// The rules for an account given as a username or a user id, as the help

@@ -18,7 +18,7 @@ mod format;
 mod message;
 mod validation;
 mod warnings;
-pub(crate) use validation::account_rule;
+pub(crate) use validation::{account_rule, host_account_rule};
 
 pub(crate) use diagnostics::Diagnostics;
 pub(crate) use validation::user_search_rule;

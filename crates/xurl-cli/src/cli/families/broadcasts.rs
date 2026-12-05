@@ -792,7 +792,7 @@ pub enum MutesCommands {
         /// A live (`RUNNING`) broadcast you moderate: mute them in its host's chats
         #[arg(long, value_name = "BROADCAST_ID")]
         broadcast: Option<String>,
-        #[arg(long, value_name = "ACCOUNT", conflicts_with = "broadcast", help = format!("A host you moderate, live or not: mute them in that host's chats. {}", output::account_rule()))]
+        #[arg(long, value_name = "ACCOUNT", conflicts_with = "broadcast", help = format!("A host you moderate, live or not: mute them in that host's chats. {}", output::host_account_rule()))]
         host: Option<String>,
         /// Shortcut flags shared with every other shortcut command.
         #[command(flatten)]
@@ -810,7 +810,7 @@ pub enum MutesCommands {
         /// A live (`RUNNING`) broadcast you moderate: unmute them in its host's chats
         #[arg(long, value_name = "BROADCAST_ID")]
         broadcast: Option<String>,
-        #[arg(long, value_name = "ACCOUNT", conflicts_with = "broadcast", help = format!("A host you moderate, live or not: unmute them in that host's chats. {}", output::account_rule()))]
+        #[arg(long, value_name = "ACCOUNT", conflicts_with = "broadcast", help = format!("A host you moderate, live or not: unmute them in that host's chats. {}", output::host_account_rule()))]
         host: Option<String>,
         /// Shortcut flags shared with every other shortcut command.
         #[command(flatten)]

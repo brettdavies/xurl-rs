@@ -260,7 +260,8 @@ async fn a_dry_run_names_the_host_as_it_was_given() {
         let body = json_out(&stdout);
         assert_eq!(body["would_succeed"], true, "{verb}: {body}");
         assert_eq!(body["target_username"], "@troll", "{verb}: {body}");
-        assert_eq!(body["host"], "@jack", "{verb}: {body}");
+        assert_eq!(body["host_account"], "@jack", "{verb}: {body}");
+        assert!(body.get("host").is_none(), "{verb}: {body}");
     }
     assert_eq!(server.received_requests().await.expect("recorded").len(), 0);
 }

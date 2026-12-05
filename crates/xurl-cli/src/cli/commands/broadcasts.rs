@@ -176,7 +176,7 @@ async fn mutes(action: MutesCommands, run: Run<'_>) -> CommandResult<()> {
                 "command": "broadcasts-mutes-add",
                 "target_username": target_username,
                 "broadcast_id": broadcast,
-                "host": host,
+                "host_account": host,
                 "until": until,
             });
             let validate = || {
@@ -201,7 +201,7 @@ async fn mutes(action: MutesCommands, run: Run<'_>) -> CommandResult<()> {
                 "command": "broadcasts-mutes-remove",
                 "target_username": target_username,
                 "broadcast_id": broadcast,
-                "host": host,
+                "host_account": host,
             });
             let validate = || {
                 validate_account(&target_username)?;
