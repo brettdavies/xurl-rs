@@ -11,6 +11,10 @@ DEFAULT_FILLERS=(crates/xurl-cli/src/cli/commands/examples.rs crates/xdk-consume
 DEFAULT_FLOOR_GB=60
 PER_JOB_GB=20
 BUILD_PROCS='cargo|rustc|cargo-nextest'
+# The most memory a batch's processes share: over four times the largest fall in
+# available memory a healthy run's samples show (under 7 GiB), and about a third
+# of the 93 GiB machine.
+BATCH_MEMORY=32G
 
 usage_error() { # <script> <message>
   printf '%s: %s (see --help)\n' "$1" "$2" >&2
@@ -21,6 +25,16 @@ usage_error() { # <script> <message>
 # cargo-mutants command runs.
 cd_checkout_root() {
   cd "$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)" || exit 1
+}
+
+# Sets scope to the words that run a command in a new systemd user scope whose
+# processes share <limit> of memory and no swap. At the limit the kernel kills
+# the scope's largest process alone: OOMPolicy=continue keeps the scope running,
+# where the user manager's default, stop, ends every process in it. No argument
+# is expanded, so a filter's $ reaches cargo-mutants as written.
+memory_scope() { # <limit>
+  scope=(systemd-run --user --scope --expand-environment=no
+    -p "MemoryMax=$1" -p MemorySwapMax=0 -p OOMPolicy=continue --)
 }
 
 is_count() { [[ $1 =~ ^[1-9][0-9]*$ ]]; }
