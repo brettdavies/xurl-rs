@@ -890,7 +890,10 @@ for `auth` and `store` (F's U5, Phase 3, step 13); the Phase 4 comment sweep.
 M1 can land as soon as it's written: it changes no test and no `src`. M2 waits for #645 to #647, R's lever 8 and merged
 test layout, and M1. M3 follows M2, from its logs. M4 follows M2 and M3. M5 follows M3. M6, M7, and M8 each wait for
 their gates, in that order. Each gap PR follows its run. M9's PRs wait for KTD21's gate, the `xdk` cut PRs follow M8's
-run (M9), and the CLI's lands before R's `cli_tests.rs` split.
+run (M9), and the CLI's lands before R's `cli_tests.rs` split. The M7 gap PR, and the safety PR stacked on it, are
+pushed as drafts once M7's by-name and `-j1` timeout reruns end. Another job then takes the machine, holding
+`perf-measure.lock` until it finishes, M8 runs after it, and the M7 PRs' reviews follow M8's run (Brett, relayed by
+xurl-rs-prime).
 
 ---
 
@@ -1073,7 +1076,8 @@ The keys of `.cargo/mutants.toml`:
 
 - **Requirements:** R4, R8, R9. KTD6, KTD16, KTD23.
 - **Dependencies:** R's source splits merged (R's U5 to U7, Phase 2, steps 1 to 3, and the `hints.rs` test move, R's
-  U9); the sweep landed in `crates/xurl-cli/src/`; M3.
+  U9); the sweep landed in `crates/xurl-cli/src/`; M3; #709 merged, so the run's commit holds the `--host` option of
+  `broadcasts mutes` and the `invalid-host-id` rule.
 - **Approach:** run under KTD16 over `crates/xurl-cli/src/**` as batches on one commit, split by file: each batch names
   its files with `-f`, is sized to KTD16's 6 hours, and takes `--filler crates/xdk/src/testing/webhooks.rs` and
   `--filler crates/xdk-consumer-check/src/main.rs` in place of the default fillers. `--shard k/n` would put a filler in
