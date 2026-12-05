@@ -879,8 +879,8 @@ for `auth` and `store` (F's U5, Phase 3, step 13); the Phase 4 comment sweep.
 
 M1 can land as soon as it's written: it changes no test and no `src`. M2 waits for #645 to #647, R's lever 8 and merged
 test layout, and M1. M3 follows M2, from its logs. M4 follows M2 and M3. M5 follows M3. M6, M7, and M8 each wait for
-their gates, in that order. Each gap PR follows its run. M9's PRs wait for KTD21's gate, and the CLI's lands before R's
-`cli_tests.rs` split.
+their gates, in that order. Each gap PR follows its run. M9's PRs wait for KTD21's gate, the `xdk` cut PRs follow M8's
+run (M9), and the CLI's lands before R's `cli_tests.rs` split.
 
 ---
 
@@ -1075,6 +1075,13 @@ The keys of `.cargo/mutants.toml`:
 - **Requirements:** R4, R10, R11. KTD7, KTD19 to KTD21.
 - **Dependencies (the gate, KTD21):** `xdk`'s cut PRs after M7's run, and the CLI's after M8's. The CLI's cut PR lands
   before R's `cli_tests.rs` split.
+- **Order and PRs (xurl-rs-prime):** M8's run comes before the `store` and `auth` whole-area rerun and the `xdk` cut
+  PRs, which follow it. Batches run one at a time, and the CLI's cut PR waits for M8's run. The `xdk` cuts buy M8 little
+  time. In the four webhook test files, deleting every redundant or inert test but the wire-format tests and guards
+  removes 1.5 of the 623 test-seconds summed over a baseline. For the rest of `xdk`, a matrix without wire-format seeds
+  or `store` and `auth` data lists 486 more tests as redundant, 58 test-seconds, which overcounts. The `webhooks` cuts
+  go in the rest-of-`xdk` cut PR, so `webhooks` has no cut PR of its own. KTD6 and R10 give each area a cut PR, so that
+  fold needs Brett's say-so.
 - **Approach:**
   1. Refresh the matrix for every file changed since its run (KTD20).
   2. Run the script with the keep list. Take list 3 and the deletable part of list 2 as candidates, grouped by home area
