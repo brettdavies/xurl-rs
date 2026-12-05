@@ -320,7 +320,7 @@ The decisions below settle what the sources leave open.
   subshell and, before it starts, checks that `cargo metadata --no-deps --format-version 1` reports `target_directory`
   as the checkout's own `target`, which catches a config file setting as well.
 - KTD16. **The run procedure.** Each guardrail of KTD8 is a step. A run is one cargo-mutants invocation over one area or
-  one shard of an area (a batch).
+  one part of an area (a batch).
 
   **Filler mutants** (xurl-rs-prime). cargo-mutants 27.1.0's baseline tests only the packages that hold the run's
   mutants, whatever `test_workspace` says (`run_baseline` in `src/lab.rs`; sourcefrog/cargo-mutants#662, open, and
@@ -333,9 +333,9 @@ The decisions below settle what the sources leave open.
   step 5 adds each to its filters with `-f`, and a run that filters by name also adds a `-F '^<escaped path>:'` for
   each, since `-F` would drop its mutant otherwise. Nothing judges a filler's mutant (KTD18, KTD20). A plain unfiltered
   run needs none, and the rule retires once a release fixes #662 and a filtered run's `baseline.log` names every
-  package. Two limits fall to a run that mutates no `xdk-rs` file or splits into shards (M8): `xdk-rs` has no one-mutant
-  file (the fewest is `crates/xdk/src/testing/webhooks.rs`, with 2), and `--shard` splits the filtered list, so a filler
-  lands in one shard only.
+  package. Two limits shape M8, which mutates no `xdk-rs` file: `xdk-rs` has no one-mutant file (the fewest is
+  `crates/xdk/src/testing/webhooks.rs`, with 2), and `--shard` splits the filtered list, so a filler would land in one
+  shard only. M8 splits by file.
 
   1. **Clean start.** `git status --porcelain` prints nothing. The run directory is
      `~/.cache/xurl-rs-mutants/<area>-<short sha>-<YYYYMMDD-HHMM>/` (`<run>` below), made with `mkdir -p <run>/tmp`
@@ -394,8 +394,8 @@ The decisions below settle what the sources leave open.
      none, so the run sets it to `/run/user/<uid>`, and it starts nothing when the scope cannot start. Restarting that
      manager (`user@<uid>.service`) ends a running batch.
   6. **Overnight batch size.** A batch's estimate (mutants times the measured per-mutant time, divided by the measured
-     `-j` gain) is at most 6 hours, so its bound fits a night. The CLI area splits into shards with `--shard k/n` on one
-     commit (KTD23).
+     `-j` gain) is at most 6 hours, so its bound fits a night. The CLI area splits into batches by file on one commit
+     (M8, KTD23).
   7. **Read `<run>/exit-code`.** cargo-mutants' codes come through `timeout` unchanged; `timeout` and `flock` add three.
      - **0, 2, 3:** results (all caught, some missed, some timed out). Step 8, then the script (KTD18).
      - **4:** the baseline failed in the copy. Stop and read `<run>/out/mutants.out/log/baseline.log`; a test that needs
@@ -479,7 +479,7 @@ The decisions below settle what the sources leave open.
     workspace root, since it compares the runs' commits with `git`. Each `<run>` is a run directory of KTD16. The script
     writes into `<dir>`, creating it when absent and replacing the files it writes, by convention
     `~/.cache/xurl-rs-mutants/matrix-<area>-<short sha>/`. It takes `--out` because most of its calls read several runs
-    (the CLI's shards, a batch and its resume, M9's tree-wide matrix), so "the run directory" would name none of them.
+    (the CLI's batches, a batch and its resume, M9's tree-wide matrix), so "the run directory" would name none of them.
     It needs `uv` on `PATH`: without it, `env` reports `uv` missing and the shebang exits 127.
   - **Input:** for each run, `<run>/commit` (KTD16 step 1), the commit's full SHA, which the runs are matched by, and
     `<run>/out/mutants.out`, holding `mutants.json` (each mutant's name, file, function, and genre), `outcomes.json`
@@ -489,7 +489,7 @@ The decisions below settle what the sources leave open.
     no outcome, the mutant in flight at the interrupt, is skipped. The mutants of the files `<run>/fillers` names
     (KTD16) are dropped from that run before any list or self-check, so a filler that ends missed or timed out fails
     nothing and appears nowhere. Each run's baseline log supplies the full test list. No two runs at one commit may hold
-    the same mutant, since neither outranks the other: KTD16's shards and resumes hold none in common, and a rerun at a
+    the same mutant, since neither outranks the other: KTD16's batches and resumes hold none in common, and a rerun at a
     run's own commit (KTD24) is not given beside that run. An optional keep list names tests that are never cut, one per
     line as `credit` or `no-credit`, a tab, and nextest's `<binary-id> <test-name>` (KTD19). An optional accepted list
     names missed struct-field mutants a gap PR accepted (KTD22), one per line as file, function, field, and reason,
@@ -521,7 +521,7 @@ The decisions below settle what the sources leave open.
     from the newest run that mutated it, which must hold the file's content at the newest commit given, the one every
     other run's commit is an ancestor of (`git merge-base --is-ancestor`, then `git diff --quiet`), or the file fails
     (`file-content`, R4). So a per-file refresh (KTD20) passed beside the run it refreshes supersedes that run's records
-    of the file, runs at one commit (shards, a batch and its resume) are read together, and a set of runs with no such
+    of the file, runs at one commit (batches, a batch and its resume) are read together, and a set of runs with no such
     newest commit fails on every file. A `file-content` line says what clears it: a run of the file at the newest commit
     beside the others, or, for a file gone at that commit, which no run there can mutate, leaving out the runs that
     mutated it and running what they mutated there. A caught mutant left with no catching test in the matrix fails
@@ -641,7 +641,8 @@ The decisions below settle what the sources leave open.
   - `store` and `auth` run as one area because F changes both and their tests overlap.
   - `-j2` or `-j3` cuts the wall time by somewhat less than 2 or 3 times, so the whole tree is about four to six
     overnight batches.
-  - The CLI area runs as shards on one commit, each kept as its own `out` directory, and the script reads them together.
+  - The CLI area runs as batches on one commit, each kept as its own `out` directory, and the script reads them
+    together.
   - The counts move with R's splits and the fix PRs, and each run records its own.
 
 - KTD24. **The pilot is the first area.** Its gap PR (M5) follows the pilot. Its cuts go through M9 like every area's.
@@ -817,7 +818,7 @@ M1 config PR ──► M2 pilot run (webhooks, 151) ──► M3 script PR (from
 M5 webhooks gap PR ◄───────────────────────────────────────┘
 M6 store+auth run ──► gap PR      (after F's fix PRs and the sweep)
 M7 rest-of-xdk run ──► gap PR     (after #648, R's types.rs split, and the sweep)
-M8 CLI run (shards) ──► gap PR    (after R's source splits and the sweep)
+M8 CLI run (batches) ──► gap PR   (after R's source splits and the sweep)
 M9 cut PRs, one per area          (gate: KTD21) ──► R's cli_tests.rs split
 ```
 
