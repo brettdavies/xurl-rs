@@ -771,25 +771,37 @@ server: `store` at `4f966b3` and `auth` at `34a7e0d`.
 
 ### Rest of `xdk` measurements
 
-M7 runs `crates/xdk/src/**` less `store`, `auth`, and `webhooks` at `41a0efc` with both fillers, at `-j2` on the 16-CPU
-server, 1,146 mutants split by file: batch A takes `api/shortcuts.rs`, `api/media.rs`, and `api/media_upload.rs`, and
-batch B the rest.
+M7 runs `crates/xdk/src/**` less `store`, `auth`, and `webhooks` with both fillers on the 16-CPU server, split by file.
+Batch A takes `api/shortcuts.rs`, `api/media.rs`, and `api/media_upload.rs` and batch B the rest, 1,146 mutants at
+`41a0efc`. Batch B stops 34 mutants short, so batch C at `0b95652` runs its unfinished files, `api/request/url.rs`,
+`api/response/types/mod.rs`, and `api/response/vocabulary.rs`, along with `time.rs`, which gains a test row after batch
+A. Both reruns are at `0a79fc0`, the gap PR's branch with `dev` at `166db03` merged.
 
-| Batch | Mutants | Caught | Missed | Timeout | Unviable | Wall time | Wall time per mutant |
-| ----- | ------: | -----: | -----: | ------: | -------: | --------: | -------------------: |
-| A     |     541 |    426 |     78 |       2 |       35 | 335.5 min |               37.2 s |
+| Run           | Commit    | Jobs | Mutants | Caught | Missed | Timeout | Unviable | Wall time | Per mutant |
+| ------------- | --------- | ---: | ------: | -----: | -----: | ------: | -------: | --------: | ---------: |
+| Batch A       | `41a0efc` |    2 |     541 |    426 |     78 |       2 |       35 | 335.6 min |     37.2 s |
+| Batch B       | `41a0efc` |    2 |     571 |    398 |     46 |       8 |      119 | 312.1 min |     32.8 s |
+| Batch C       | `0b95652` |    2 |     151 |    141 |      1 |       2 |        7 | 137.7 min |     54.7 s |
+| By-name rerun | `0a79fc0` |    2 |     111 |    110 |      1 |       0 |        0 |  79.8 min |     43.2 s |
+| Timeout rerun | `0a79fc0` |    1 |      31 |     22 |      1 |       8 |        0 |  57.2 min |    110.7 s |
 
-- **Timeouts:** batch A's two are `>` in `wait_for_media_processing` replaced by `<` and by `==`. Each fails media tests
-  and then runs to the 210 s test timeout in tests that wait with no bound.
-- **Baseline:** batch A's suite takes 40.9 s to build and 45.4 s to test.
-- **Load:** batch A's 1-minute load has a median of 64 and is above 16 in 99% of samples, from its own suites and other
-  work on the machine.
+- **Misses:** read together, batches A to C miss 120 mutants outside the fillers. 20 take an `exclude_re` entry, and the
+  by-name rerun catches the other 100, their names in `shortcuts.rs` moved to the lines #709 leaves them at. In every
+  run one miss is the consumer-check filler.
+- **Doctests:** one running doctest sits in the area, on `deliver_signed_sample`, and it reaches no missed mutant.
+- **Timeouts:** ten across batches A to C. Alone at `-j1`, `>` in `wait_for_media_processing` replaced by `<` and by
+  `==` are caught, since the media waits are bounded. The other eight time out again at a 259 s test timeout: six in
+  `api/request/transport.rs`, in `Client::rate_limit_pause` and `StreamLines`, and `+=` replaced by `-=` and by `*=` in
+  `render_template_path` (`url.rs`). None passes alone, so the config takes no `timeout_multiplier` (KTD24).
+- **Baseline:** the suite takes 36.8 to 55.6 s to build and 41.5 to 66.6 s to test.
+- **Load:** the batches' 1-minute load has medians of 62 to 72 and is above 16 in at least 99% of samples, from their
+  own suites and other work on the machine. The timeout rerun's median is 31.
 - **Disk:** batch A's `out/` is 1.4 MiB per mutant.
-- **Memory:** batch A keeps at least 70.7 GiB available. `render_template_path` with `+=` replaced by `*=` (`url.rs`)
-  stops the loop index, so every test that renders a URL template grows without bound: in batch B available memory falls
-  from 75 GiB to 2 GiB and the kernel kills processes outside the batch, the user's systemd manager among them. Each
-  batch runs inside a memory-capped cgroup, which the run-mutants scripts gain in a fix PR of their own, and no batch or
-  rerun runs without it. (Brett.)
+- **Memory:** batch A keeps at least 70.7 GiB available. `render_template_path` with `+=` replaced by `*=` stops the
+  loop index, so every test that renders a URL template grows without bound: in batch B available memory falls from 75
+  GiB to 2 GiB and the kernel kills processes outside the batch, the user's systemd manager among them. Each batch
+  therefore runs in a memory-capped scope (KTD16 step 5, Brett). Under it, batch C and the timeout rerun keep at least
+  45 GiB available while the kernel kills 34 and 26 processes inside their scopes.
 
 ### Assumptions
 
