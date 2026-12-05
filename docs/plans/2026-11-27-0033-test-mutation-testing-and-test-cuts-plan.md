@@ -1064,10 +1064,13 @@ The keys of `.cargo/mutants.toml`:
 - **Requirements:** R4, R8, R9. KTD6, KTD16, KTD23.
 - **Dependencies:** R's source splits merged (R's U5 to U7, Phase 2, steps 1 to 3, and the `hints.rs` test move, R's
   U9); the sweep landed in `crates/xurl-cli/src/`; M3.
-- **Approach:** run under KTD16 with `-f 'crates/xurl-cli/src/**'`, as `--shard k/n` batches on one commit, each sized
-  to KTD16's 6 hours. The gap PR follows, as M5 does, with tests through `xr` (the spawned binary or the in-process
-  run).
-- **Verification:** as M2 and M5. Every shard's `out` directory has the same commit and the same `--list` count.
+- **Approach:** run under KTD16 over `crates/xurl-cli/src/**` as batches on one commit, split by file: each batch names
+  its files with `-f`, is sized to KTD16's 6 hours, and takes `--filler crates/xdk/src/testing/webhooks.rs` and
+  `--filler crates/xdk-consumer-check/src/main.rs` in place of the default fillers. `--shard k/n` would put a filler in
+  one shard only (KTD16), and `seed.sh` can't resume a shard. The gap PR follows, as M5 does, with tests through `xr`
+  (the spawned binary or the in-process run).
+- **Verification:** as M2 and M5. Every batch's `out` directory has the same commit, and the batches' `--list` outputs,
+  fillers aside, share no mutant and together hold every mutant of the area's `--list`.
 
 ### M9. Cut PRs, one per area
 
