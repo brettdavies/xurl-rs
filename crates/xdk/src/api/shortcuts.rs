@@ -3982,11 +3982,11 @@ impl Client {
     }
 
     /// Mutes a user, by id, in every chat of the authenticated user's
-    /// broadcasts until `until` (RFC 3339), or for good. A moderator names
-    /// `broadcast_id` to mute them in every chat of that broadcast's host
-    /// instead, and `message_id` to remove one of their messages from that
-    /// broadcast's chat. A time outside RFC 3339 fails the call with
-    /// `invalid-time-window` before anything is sent.
+    /// broadcasts until `until` (RFC 3339), or for good. A moderator names a
+    /// live broadcast in `broadcast_id` to mute them in every chat of that
+    /// broadcast's host instead, and `message_id` to remove one of their
+    /// messages from that broadcast's chat. A time outside RFC 3339 fails the
+    /// call with `invalid-time-window` before anything is sent.
     pub fn add_chat_mute(
         &self,
         user_id: &str,
@@ -4007,8 +4007,8 @@ impl Client {
     }
 
     /// Unmutes a user, by id, in every chat of the authenticated user's
-    /// broadcasts, or with `broadcast_id`, in every chat of that broadcast's
-    /// host.
+    /// broadcasts, or with `broadcast_id`, naming a live broadcast, in every
+    /// chat of that broadcast's host.
     pub fn remove_chat_mute(
         &self,
         user_id: &str,

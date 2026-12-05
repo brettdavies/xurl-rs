@@ -1,7 +1,7 @@
 args: ["broadcasts", "mutes", "remove", "--help"]
 store: empty
 exit_code: 0
-stdout_len: 7899
+stdout_len: 7904
 stderr_len: 0
 --- stdout ---
 Unmute someone in your broadcast chats
@@ -14,7 +14,7 @@ Arguments:
 
 Options:
       --broadcast <BROADCAST_ID>
-          A broadcast you moderate: unmute them in its host's chats
+          A live broadcast you moderate: unmute them in its host's chats
 
       --auth <AUTH_TYPE>
           Authentication type (this command accepts: oauth2, oauth1). Unset, xr uses the first of these it holds a credential for

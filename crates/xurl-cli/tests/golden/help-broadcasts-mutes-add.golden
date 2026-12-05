@@ -1,12 +1,12 @@
 args: ["broadcasts", "mutes", "add", "--help"]
 store: empty
 exit_code: 0
-stdout_len: 8175
+stdout_len: 8206
 stderr_len: 0
 --- stdout ---
 Mute someone in every chat of your broadcasts
 
-A moderator passes `--broadcast` to mute them in every chat of that broadcast's host instead.
+A moderator passes `--broadcast`, naming a live broadcast, to mute them in every chat of that broadcast's host instead.
 
 Usage: xr broadcasts mutes add [OPTIONS] <ACCOUNT>
 
@@ -19,7 +19,7 @@ Options:
           When the mute ends (RFC 3339 with a zone); for good when unset
 
       --broadcast <BROADCAST_ID>
-          A broadcast you moderate: mute them in its host's chats
+          A live broadcast you moderate: mute them in its host's chats
 
       --auth <AUTH_TYPE>
           Authentication type (this command accepts: oauth2, oauth1). Unset, xr uses the first of these it holds a credential for
