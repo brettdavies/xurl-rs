@@ -20,6 +20,11 @@ Every run keeps these limits:
   on any other and names the install command.
 - One run at a time, on a machine where no `cargo`, `rustc`, or `cargo-nextest` runs. `preflight.sh` and `launch.sh`
   check that, and the run holds `~/dev/xurl-rs/.context/perf-measure.lock` (KTD16 step 2).
+- A batch's processes share 32 GiB of memory and no swap, in a systemd user scope `launch.sh` starts it in, so a mutant
+  that allocates without end runs out inside the batch. At the limit the kernel kills the scope's largest process alone
+  and the batch goes on: a test killed that way shows `SIGKILL` in its mutant's log under `<run>/out/mutants.out/log/`
+  and counts as failed. The first line of `<run>/cargo-mutants.log` names the scope, and `journalctl -k --grep <scope>`
+  shows each kill in it.
 - Nothing touches `~/.xurl`. § 1 keeps out each mutant whose tests would open the real token store, and `launch.sh`
   compares the directory's listing every 10 seconds and stops the run on any change. The canary sees writes only:
   KTD22's safety entries and the tests' offline default, a closed loopback port for a test that names no base URL, keep
@@ -56,8 +61,9 @@ the real store, and `EnvOverrides::from_env`, which `from_process` takes the cli
 every spawned test to X. Each holds an entry already, so a scan that prints either one `open` has lost it.
 
 A batch's estimate is its mutant count times the per-mutant wall time in the plan's § "Pilot measurements" (34.1 s at
-`-j2`), and stays at most 6 hours; the CLI area splits into `--shard k/n` batches on one commit (KTD23). Its bound is
-1.5 times the estimate, in seconds. Runs use `-j2`, the default.
+`-j2`), and stays at most 6 hours; the CLI area splits into batches by file on one commit (M8), each naming its files
+with `-f` and taking `--filler crates/xdk/src/testing/webhooks.rs --filler crates/xdk-consumer-check/src/main.rs`. Its
+bound is 1.5 times the estimate, in seconds. Runs use `-j2`, the default.
 
 ## 2. Preflight (KTD16 steps 1 to 4)
 
@@ -84,11 +90,15 @@ bash $M/launch.sh "$run" --bound <seconds>
 timeout -k 10 6600 bash $M/watch.sh "$run"   # in the background; start it again on 124
 ```
 
-`launch.sh` checks the machine and the lock, detaches the run under `setsid -f`, and returns; start the watcher only on
-its exit 0. On 75 wait as in § 2 and launch the same `<run>` again; on 1 make a new run directory. The run records load,
-memory, and build-directory sizes in `<run>/samples` and `<run>/sizes`, and reads the floor `preflight.sh` recorded.
-`watch.sh` prints one line when the run ends. `quiet:` comes after 30 minutes with nothing written under `<run>/out`
-since the launch: read the tail of the newest file in `<run>/out/mutants.out/log/`, then stop the run with
+`launch.sh` checks that the memory-limited scope starts, the machine, and the lock, detaches the run under `setsid -f`,
+and returns; start the watcher only on its exit 0. On 75 wait as in § 2 and launch the same `<run>` again. On 1 with
+`launched before`, make a new run directory. On 1 naming the scope, nothing started and no batch runs without it: report
+to the coordinating session that the user manager (`systemctl status user@$(id -u).service`) cannot start it, and launch
+the same `<run>` once it can. On 1 naming the lock file, nothing started: launch the same `<run>` once `flock` can open
+it. On 1 with `being launched by another call`, leave `<run>` to that call. The run records load, memory, and
+build-directory sizes in `<run>/samples` and `<run>/sizes`, and reads the floor `preflight.sh` recorded. `watch.sh`
+prints one line when the run ends. `quiet:` comes after 30 minutes with nothing written under `<run>/out` since the
+launch: read the tail of the newest file in `<run>/out/mutants.out/log/`, then stop the run with
 `kill -INT "$(cat "$run/pid")"` and watch it to its end. `died:` means the run ended with no exit code: read
 `<run>/launch.log`, then clean up and resume, or, with `<run>/store-canary`, clean up and go to § 4.1.
 
@@ -104,7 +114,7 @@ since the launch: read the tail of the newest file in `<run>/out/mutants.out/log
 | 4                    | The baseline failed in the copy                          | Cleanup; read `out/mutants.out/log/baseline.log` (KTD9's class); stop and report |
 | 1, `disk-floor`      | Free space fell below the floor                          | Cleanup, free space, resume                                                      |
 | 1, log `interrupted` | Stopped by `SIGINT` (a stall, or by hand)                | Cleanup, resume                                                                  |
-| 1, otherwise         | A usage error                                            | Read `<run>/cargo-mutants.log`                                                   |
+| 1, otherwise         | A usage error, or the scope did not start                | Read `<run>/cargo-mutants.log`                                                   |
 | 75                   | Another run took the lock first; nothing started         | A new run directory once the lock is free; never remove the lock                 |
 | 124                  | The bound was reached                                    | Cleanup, resume, sized again by the per-mutant time in `outcomes.json`           |
 | 137                  | cargo-mutants was killed 5 minutes after the bound       | Cleanup, resume                                                                  |
