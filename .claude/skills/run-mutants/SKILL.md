@@ -93,12 +93,13 @@ timeout -k 10 6600 bash $M/watch.sh "$run"   # in the background; start it again
 and returns; start the watcher only on its exit 0. On 75 wait as in § 2 and launch the same `<run>` again. On 1 with
 `launched before`, make a new run directory. On 1 naming the scope, nothing started and no batch runs without it: report
 to the coordinating session that the user manager (`systemctl status user@$(id -u).service`) cannot start it, and launch
-the same `<run>` once it can. The run records load, memory, and build-directory sizes in `<run>/samples` and
-`<run>/sizes`, and reads the floor `preflight.sh` recorded. `watch.sh` prints one line when the run ends. `quiet:` comes
-after 30 minutes with nothing written under `<run>/out` since the launch: read the tail of the newest file in
-`<run>/out/mutants.out/log/`, then stop the run with `kill -INT "$(cat "$run/pid")"` and watch it to its end. `died:`
-means the run ended with no exit code: read `<run>/launch.log`, then clean up and resume, or, with `<run>/store-canary`,
-clean up and go to § 4.1.
+the same `<run>` once it can. On 1 naming the lock file, nothing started: launch the same `<run>` once `flock` can open
+it. On 1 with `being launched by another call`, leave `<run>` to that call. The run records load, memory, and
+build-directory sizes in `<run>/samples` and `<run>/sizes`, and reads the floor `preflight.sh` recorded. `watch.sh`
+prints one line when the run ends. `quiet:` comes after 30 minutes with nothing written under `<run>/out` since the
+launch: read the tail of the newest file in `<run>/out/mutants.out/log/`, then stop the run with
+`kill -INT "$(cat "$run/pid")"` and watch it to its end. `died:` means the run ended with no exit code: read
+`<run>/launch.log`, then clean up and resume, or, with `<run>/store-canary`, clean up and go to § 4.1.
 
 ## 4. Read the exit code (KTD16 step 7)
 
