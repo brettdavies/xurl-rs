@@ -4550,7 +4550,7 @@ Register-ArgumentCompleter -Native -CommandName 'xr' -ScriptBlock {
         }
         'xr;broadcasts;mutes;add' {
             [CompletionResult]::new('--until', '--until', [CompletionResultType]::ParameterName, 'When the mute ends (RFC 3339 with a zone); for good when unset')
-            [CompletionResult]::new('--broadcast', '--broadcast', [CompletionResultType]::ParameterName, 'A live broadcast you moderate: mute them in its host''s chats')
+            [CompletionResult]::new('--broadcast', '--broadcast', [CompletionResultType]::ParameterName, 'A live (`RUNNING`) broadcast you moderate: mute them in its host''s chats')
             [CompletionResult]::new('--auth', '--auth', [CompletionResultType]::ParameterName, 'Authentication type (this command accepts: oauth2, oauth1). Unset, xr uses the first of these it holds a credential for')
             [CompletionResult]::new('-u', '-u', [CompletionResultType]::ParameterName, '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`')
             [CompletionResult]::new('--username', '--username', [CompletionResultType]::ParameterName, '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`')
@@ -4581,7 +4581,7 @@ Register-ArgumentCompleter -Native -CommandName 'xr' -ScriptBlock {
             break
         }
         'xr;broadcasts;mutes;remove' {
-            [CompletionResult]::new('--broadcast', '--broadcast', [CompletionResultType]::ParameterName, 'A live broadcast you moderate: unmute them in its host''s chats')
+            [CompletionResult]::new('--broadcast', '--broadcast', [CompletionResultType]::ParameterName, 'A live (`RUNNING`) broadcast you moderate: unmute them in its host''s chats')
             [CompletionResult]::new('--auth', '--auth', [CompletionResultType]::ParameterName, 'Authentication type (this command accepts: oauth2, oauth1). Unset, xr uses the first of these it holds a credential for')
             [CompletionResult]::new('-u', '-u', [CompletionResultType]::ParameterName, '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`')
             [CompletionResult]::new('--username', '--username', [CompletionResultType]::ParameterName, '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`')

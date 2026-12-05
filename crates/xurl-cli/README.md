@@ -442,7 +442,7 @@ and `xr` sends them as the milliseconds since the Unix epoch X takes. X takes bo
 broadcast live at its start time.
 
 `xr broadcasts mutes add` mutes someone in every chat of your broadcasts, until `--until` or for good. A moderator adds
-`--broadcast`, naming a live broadcast, to mute or unmute someone in every chat of that broadcast's host.
+`--broadcast`, naming a live (`RUNNING`) broadcast, to mute or unmute someone in every chat of that broadcast's host.
 
 A stream source is a persistent ingest point: point an encoder at its `rtmps_url` (or `rtmp_url`) with its `stream_key`,
 then poll `get` until `is_stream_active` is true. `add` answers the stream key and

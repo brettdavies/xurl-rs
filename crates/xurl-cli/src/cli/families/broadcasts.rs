@@ -721,8 +721,8 @@ pub enum MutesCommands {
     },
     /// Mute someone in every chat of your broadcasts
     ///
-    /// A moderator passes `--broadcast`, naming a live broadcast, to mute them
-    /// in every chat of that broadcast's host instead.
+    /// A moderator passes `--broadcast`, naming a live (`RUNNING`) broadcast, to
+    /// mute them in every chat of that broadcast's host instead.
     #[command(after_help = broadcast_mutes::FAMILY.verb_page(&broadcast_mutes::ADD))]
     Add {
         #[arg(value_name = "ACCOUNT", help = format!("The account to mute. {}", output::account_rule()))]
@@ -730,7 +730,7 @@ pub enum MutesCommands {
         /// When the mute ends (RFC 3339 with a zone); for good when unset
         #[arg(long, value_name = "TIME")]
         until: Option<String>,
-        /// A live broadcast you moderate: mute them in its host's chats
+        /// A live (`RUNNING`) broadcast you moderate: mute them in its host's chats
         #[arg(long, value_name = "BROADCAST_ID")]
         broadcast: Option<String>,
         /// Shortcut flags shared with every other shortcut command.
@@ -742,7 +742,7 @@ pub enum MutesCommands {
     Remove {
         #[arg(value_name = "ACCOUNT", help = format!("The account to unmute. {}", output::account_rule()))]
         target_username: String,
-        /// A live broadcast you moderate: unmute them in its host's chats
+        /// A live (`RUNNING`) broadcast you moderate: unmute them in its host's chats
         #[arg(long, value_name = "BROADCAST_ID")]
         broadcast: Option<String>,
         /// Shortcut flags shared with every other shortcut command.

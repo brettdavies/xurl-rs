@@ -4311,7 +4311,7 @@ set edit:completion:arg-completer[xr] = {|@words|
         }
         &'xr;broadcasts;mutes;add'= {
             cand --until 'When the mute ends (RFC 3339 with a zone); for good when unset'
-            cand --broadcast 'A live broadcast you moderate: mute them in its host''s chats'
+            cand --broadcast 'A live (`RUNNING`) broadcast you moderate: mute them in its host''s chats'
             cand --auth 'Authentication type (this command accepts: oauth2, oauth1). Unset, xr uses the first of these it holds a credential for'
             cand -u '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`'
             cand --username '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`'
@@ -4341,7 +4341,7 @@ set edit:completion:arg-completer[xr] = {|@words|
             cand --help 'Print help (see more with ''--help'')'
         }
         &'xr;broadcasts;mutes;remove'= {
-            cand --broadcast 'A live broadcast you moderate: unmute them in its host''s chats'
+            cand --broadcast 'A live (`RUNNING`) broadcast you moderate: unmute them in its host''s chats'
             cand --auth 'Authentication type (this command accepts: oauth2, oauth1). Unset, xr uses the first of these it holds a credential for'
             cand -u '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`'
             cand --username '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`'

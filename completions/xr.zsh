@@ -6135,7 +6135,7 @@ never\:"Never emit ANSI color escapes"))' \
 (add)
 _arguments "${_arguments_options[@]}" : \
 '--until=[When the mute ends (RFC 3339 with a zone); for good when unset]:TIME:_default' \
-'--broadcast=[A live broadcast you moderate\: mute them in its host'\''s chats]:BROADCAST_ID:_default' \
+'--broadcast=[A live (\`RUNNING\`) broadcast you moderate\: mute them in its host'\''s chats]:BROADCAST_ID:_default' \
 '--auth=[Authentication type (this command accepts\: oauth2, oauth1). Unset, xr uses the first of these it holds a credential for]:AUTH_TYPE:_default' \
 '-u+[\`OAuth2\` login to act as, by the name it is stored under\: its username, or the name given to \`xr auth oauth2\`]:USERNAME:_default' \
 '--username=[\`OAuth2\` login to act as, by the name it is stored under\: its username, or the name given to \`xr auth oauth2\`]:USERNAME:_default' \
@@ -6176,7 +6176,7 @@ never\:"Never emit ANSI color escapes"))' \
 ;;
 (remove)
 _arguments "${_arguments_options[@]}" : \
-'--broadcast=[A live broadcast you moderate\: unmute them in its host'\''s chats]:BROADCAST_ID:_default' \
+'--broadcast=[A live (\`RUNNING\`) broadcast you moderate\: unmute them in its host'\''s chats]:BROADCAST_ID:_default' \
 '--auth=[Authentication type (this command accepts\: oauth2, oauth1). Unset, xr uses the first of these it holds a credential for]:AUTH_TYPE:_default' \
 '-u+[\`OAuth2\` login to act as, by the name it is stored under\: its username, or the name given to \`xr auth oauth2\`]:USERNAME:_default' \
 '--username=[\`OAuth2\` login to act as, by the name it is stored under\: its username, or the name given to \`xr auth oauth2\`]:USERNAME:_default' \
