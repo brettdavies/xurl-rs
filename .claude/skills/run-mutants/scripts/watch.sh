@@ -47,7 +47,7 @@ meaning() { # <run> <code>
       elif grep -q interrupted < <(tail -n 5 "$run/cargo-mutants.log"); then
         echo "interrupted: cleanup.sh, then seed.sh"
       else
-        echo "a usage error: read $run/cargo-mutants.log"
+        echo "a usage error, or the memory-limited scope did not start: read $run/cargo-mutants.log"
       fi
       ;;
     75) echo "another run holds the lock and nothing started: make a new run directory once it is free; never remove the lock" ;;

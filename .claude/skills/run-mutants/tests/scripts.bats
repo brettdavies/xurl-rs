@@ -3,10 +3,11 @@
 # The run-mutants scripts' guards: the run-directory check every script that
 # takes <run> makes, watch.sh's reading of a tripped canary, seed.sh's refusal
 # to resume one and its carry and by-name checks, cleanup.sh's last compare of
-# the canary, and default-scan.sh's split of the mutants it names into excluded
-# and open. Every run directory and canary is a scratch one under
-# RUN_MUTANTS_ROOT, and every script runs with no-signals.bash, so none
-# signals, waits, or deletes.
+# the canary, default-scan.sh's split of the mutants it names into excluded
+# and open, and launch.sh's memory-limited scope. Every run directory and canary
+# is a scratch one, and every script runs with no-signals.bash, so none signals,
+# waits, or deletes, but for the launch.sh runs under make_launch_stubs, whose
+# stand-ins on PATH keep a batch from starting.
 
 setup() {
   SCRIPTS="$(cd "$BATS_TEST_DIRNAME/../scripts" && pwd)"
@@ -342,4 +343,75 @@ scan_script() { # <arg>...
   [ "$output" = "$(printf 'excluded\t%s\nopen\t%s\ndefault-scan.sh: open mutants: 1' "$from_env" "$from_overrides")" ]
   grep -qx 'cargo mutants --workspace --list -f crates/xdk/src/config/mod.rs' "$LOG"
   grep -qx 'cargo mutants --workspace --list --no-config -f crates/xdk/src/config/mod.rs' "$LOG"
+}
+
+# Puts a stand-in on PATH for every command launch.sh could start a batch with,
+# each recording its arguments in LOG. pgrep reads the machine as idle.
+# systemd-run records its PID and XDG_RUNTIME_DIR in LOG.scope, runs nothing,
+# and fails as it does with no user manager.
+make_launch_stubs() {
+  local name code
+  mkdir -p "$T/bin" "$T/canary"
+  for name in pgrep flock setsid cargo; do
+    code=0
+    [ "$name" != pgrep ] || code=1
+    printf '#!/usr/bin/env bash\necho "%s $*" >>"$NO_SIGNALS_LOG"\nexit %s\n' "$name" "$code" >"$T/bin/$name"
+  done
+  cat >"$T/bin/systemd-run" <<'EOF'
+#!/usr/bin/env bash
+echo "systemd-run $*" >>"$NO_SIGNALS_LOG"
+echo "$$ ${XDG_RUNTIME_DIR-unset}" >>"$NO_SIGNALS_LOG.scope"
+echo 'Failed to connect to bus: No such file or directory' >&2
+exit 1
+EOF
+  chmod +x "$T"/bin/*
+  for name in systemd-run pgrep flock setsid cargo; do
+    [ "$(PATH="$T/bin:$PATH" bash -c 'command -v "$1"' _ "$name")" = "$T/bin/$name" ] || {
+      echo "$name is not the stand-in; launch.sh does not run without it" >&2
+      return 1
+    }
+  done
+}
+
+launch_script() { # <arg>...
+  PATH="$T/bin:$PATH" NO_SIGNALS_LOG="$LOG" timeout 30 bash "$SCRIPTS/launch.sh" "$@"
+}
+
+# The XDG_RUNTIME_DIR launch.sh gives systemd-run when its caller has none.
+default_runtime_dir() {
+  local dir
+  dir=/run/user/$(id -u)
+  [ -d "$dir" ] || dir=unset
+  echo "$dir"
+}
+
+@test "launch.sh refuses a batch whose memory-limited scope cannot start, and leaves <run> unlaunched" {
+  local dir
+  make_launch_stubs
+  dir=$(make_run noscope)
+  unset XDG_RUNTIME_DIR
+  run launch_script "$dir" --bound 60 --canary "$T/canary"
+  [ "$status" -eq 1 ]
+  [[ $output == *"the memory-limited scope cannot start, so nothing started"*"Failed to connect to bus"* ]]
+  [ ! -e "$dir/pid" ]
+  run grep -E '^(setsid|flock|cargo) ' "$LOG"
+  [ "$status" -eq 1 ]
+  [ "$(cut -d' ' -f2 "$LOG.scope")" = "$(default_runtime_dir)" ]
+}
+
+@test "launch.sh runs the batch only through the memory-limited scope, in the process <run>/pid names" {
+  local dir
+  make_launch_stubs
+  dir=$(make_run scoped)
+  mkdir "$dir/tmp"
+  echo 1 >"$dir/jobs"
+  # The canary guard's sleep outlives the run, so nothing here may hold bats's
+  # output or fd 3.
+  RUN_MUTANTS_DETACHED=1 launch_script "$dir" --bound 60 --floor 0 --canary "$T/canary" \
+    >"$T/batch.log" 2>&1 3>&-
+  grep -qE "^systemd-run --user --scope --expand-environment=no -p MemoryMax=32G -p MemorySwapMax=0 -p OOMPolicy=continue -- flock -n -E 75 -F [^ ]+ timeout -s INT -k 300 60 cargo mutants --workspace -j1 --output $dir/out\$" "$LOG"
+  [ "$(cut -d' ' -f1 "$LOG.scope")" = "$(cat "$dir/pid")" ]
+  [ "$(cat "$dir/exit-code")" = 1 ]
+  run grep '^cargo ' "$LOG"
+  [ "$status" -eq 1 ]
 }
