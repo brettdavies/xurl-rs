@@ -24,6 +24,7 @@
 //! same fixtures.
 
 use crate::common;
+use crate::common::bounded::PATIENCE;
 
 use clap::CommandFactory;
 use xurl::cli::commands::schema::{invocation, registered_commands};
@@ -32,8 +33,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Instant;
 
 use pretty_assertions::StrComparison;
 use tempfile::TempDir;
@@ -1851,20 +1852,19 @@ fn capture(case: &Case, bin: &str, api: &MockApi, scratch: &Scratch) -> Captured
             .iter()
             .map(|arg| arg.replace(HELD_PORT_PLACEHOLDER, &held_port)),
     );
-    cmd.stdin(if case.stdin.is_some() {
-        Stdio::piped()
-    } else {
-        Stdio::null()
-    });
-    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
-
-    let mut child = cmd.spawn().expect("spawn xr");
+    let mut cmd = assert_cmd::Command::from_std(cmd);
     if let Some(input) = case.stdin {
-        let mut stdin = child.stdin.take().expect("piped stdin");
-        stdin.write_all(input.as_bytes()).expect("write stdin");
-        drop(stdin);
+        cmd.write_stdin(input);
     }
-    let output = child.wait_with_output().expect("wait for xr");
+    let started = Instant::now();
+    // A killed `xr` still answers with an output, and on Windows its status
+    // reads as an ordinary failure, so the elapsed time is what tells.
+    let output = cmd.timeout(PATIENCE).output().expect("run xr");
+    assert!(
+        started.elapsed() < PATIENCE,
+        "golden case {}: xr did not exit within {PATIENCE:?}",
+        case.name
+    );
 
     // `xr` names itself in a usage line as it was invoked, `xr.exe` on
     // Windows; the fixtures carry `xr`.

@@ -1,6 +1,7 @@
 //! `Client::upload_media` runs INIT, APPEND, and FINALIZE with the media
 //! type and category inferred from the file, and reports the media id.
 
+use crate::common::bounded::within;
 use tempfile::TempDir;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -191,14 +192,17 @@ async fn a_wait_past_its_deadline_is_a_processing_timeout_carrying_the_id_and_th
     status_mock(in_progress()).mount(&server).await;
     let client = user_client(server.uri());
 
-    let error = execute_media_status(
-        "m1",
-        "",
-        "",
-        Some(Duration::from_secs(2)),
-        false,
-        &[],
-        &client,
+    let error = within(
+        "a wait on media processing with a two-second deadline",
+        execute_media_status(
+            "m1",
+            "",
+            "",
+            Some(Duration::from_secs(2)),
+            false,
+            &[],
+            &client,
+        ),
     )
     .await
     .expect_err("the job never finishes");
@@ -277,10 +281,13 @@ async fn an_upload_reports_a_processing_timeout_beside_its_media_id() {
     let file = tmp.path().join("clip.mp4");
     std::fs::write(&file, b"not really a video").expect("write");
 
-    let outcome = user_client(server.uri())
+    let client = user_client(server.uri());
+    let upload = client
         .upload_media(&file)
         .processing_deadline(Duration::from_secs(1))
-        .send()
+        .send();
+
+    let outcome = within("an upload with a one-second processing deadline", upload)
         .await
         .expect("the upload itself completes");
 
@@ -394,7 +401,11 @@ async fn the_response_is_finalize_unchanged_when_the_wait_did_not_complete() {
     mount_phases_finalizing(&server, pending_finalize()).await;
     status_mock(in_progress()).mount(&server).await;
 
-    let outcome = upload_a_video(&server).await;
+    let outcome = within(
+        "an upload whose video never finishes processing",
+        upload_a_video(&server),
+    )
+    .await;
 
     assert!(matches!(outcome.processing, Some(Err(_))));
     let info = outcome
