@@ -4016,10 +4016,10 @@ impl Client {
     /// Mutes a user, by id, in every chat of the authenticated user's
     /// broadcasts until `until` (RFC 3339), or for good. A moderator names
     /// another host in `scope` to mute them in every chat of that host
-    /// instead. `message_id` removes one of their messages from a broadcast's
-    /// chat, and X takes it only with [`ChatMuteScope::Broadcast`]. A time
-    /// outside RFC 3339 fails the call with `invalid-time-window` before
-    /// anything is sent.
+    /// instead. `message_id` removes one of their messages from that
+    /// broadcast's chat: it applies only with [`ChatMuteScope::Broadcast`],
+    /// and X refuses it otherwise. A time outside RFC 3339 fails the call
+    /// with `invalid-time-window` before anything is sent.
     pub fn add_chat_mute(
         &self,
         user_id: &str,
