@@ -14,7 +14,8 @@
 //! sees the mismatch without grepping the spec.
 
 use xdk::api::auth_matrix::{
-    AUTH_MATRIX, SHORTCUT_TEMPLATES, WireScheme, supported_auth, supported_auth_for_request,
+    AUTH_MATRIX, AuthScheme, SHORTCUT_TEMPLATES, WireScheme, auth_scheme_wire_str, supported_auth,
+    supported_auth_for_request,
 };
 
 #[test]
@@ -146,7 +147,7 @@ fn a_concrete_path_resolves_to_the_template_it_fits() {
 /// `/2/users/me/following` is not read as `/2/users/{id}/following`.
 #[test]
 fn a_literal_path_keeps_its_own_entry_over_a_template() {
-    let wire = |listed: &[xdk::api::auth_matrix::AuthScheme]| {
+    let wire = |listed: &[AuthScheme]| {
         WireScheme::ALL_BY_PREFERENCE
             .into_iter()
             .filter(|scheme| listed.iter().any(|entry| entry.wire() == *scheme))
@@ -196,6 +197,26 @@ fn a_request_path_is_matched_without_its_case_or_trailing_slash_in_the_method_or
         supported_auth_for_request("GET", "/2/users/me/"),
         supported_auth_for_request("GET", "/2/users/me")
     );
+}
+
+/// One word names each scheme, whatever case a caller writes it in.
+#[test]
+fn a_scheme_is_named_by_one_word_in_any_case() {
+    for (word, scheme) in [
+        ("aPp", Some(WireScheme::App)),
+        ("oAuth1", Some(WireScheme::OAuth1)),
+        ("oAuth2", Some(WireScheme::OAuth2)),
+        ("basic", None),
+    ] {
+        assert_eq!(WireScheme::from_wire(word), scheme, "{word}");
+    }
+    for (listed, word) in [
+        (AuthScheme::Bearer, "app"),
+        (AuthScheme::OAuth1User, "oauth1"),
+        (AuthScheme::OAuth2User(&[]), "oauth2"),
+    ] {
+        assert_eq!(auth_scheme_wire_str(listed), word);
+    }
 }
 
 #[test]

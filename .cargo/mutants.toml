@@ -106,6 +106,70 @@ exclude_re = [
     # edit that moves this guard off column 19 leaves the entry matching nothing,
     # and the mutant shows as missed on the next run.
     'crates/xdk/src/auth/pending\.rs:[0-9]+:19: replace match guard e\.kind\(\) == std::io::ErrorKind::NotFound with false in read',
+    # `wait_for_media_processing` gives up when the next status read would start
+    # past its deadline. With `>=` for `>` it also gives up when the time elapsed
+    # plus the wait equals the deadline exactly. The elapsed time counts each
+    # read over its socket, and a paused clock jumps ahead while a read waits on
+    # one, so no test can place the sum on the deadline. `>` replaced by `<` or
+    # `==` runs past the deadline, and
+    # `an_upload_reports_a_processing_timeout_beside_its_media_id` catches both.
+    'crates/xdk/src/api/media\.rs:[0-9]+:[0-9]+: replace > with >= in wait_for_media_processing',
+    # With the second `||` of this refusal replaced by `&&`, a URL is refused for
+    # credentials when its authority holds an `@`, or when the parser reports
+    # both a username and a password. The parser reports either only for a URL
+    # whose authority, as `split_special_url` cuts it, holds an `@`, so the `@`
+    # check decides alone and both builds refuse the same URLs. The column picks
+    # this `||` from the first, at column 32, whose replacement a test catches.
+    'crates/xdk/src/api/shortcuts\.rs:[0-9]+:65: replace \|\| with && in validate_webhook_url',
+    # Each literal arm of `from_wire` lists spellings that the guarded arm for
+    # the same scheme accepts too, through `eq_ignore_ascii_case`, so deleting a
+    # literal arm changes no result.
+    'crates/xdk/src/api/auth_matrix\.rs:[0-9]+:[0-9]+: delete match arm "[^"]+" \| "[^"]+" \| "[^"]+" in WireScheme::from_wire',
+    # `supported_auth` answers `None` early for a method longer than 8 bytes.
+    # With `>=` for `>` an 8-byte method returns early too. The longest method in
+    # the generated matrix is `DELETE`, so the lookup that follows answers `None`
+    # for an 8-byte method either way.
+    'crates/xdk/src/api/auth_matrix\.rs:[0-9]+:[0-9]+: replace > with >= in supported_auth$',
+    # A template segment is a parameter when it starts with `{` and ends with
+    # `}`, here and in the testing mock's `pattern`. With `||` for `&&` either
+    # differs only on a segment with a brace at one end, and the vendored spec
+    # writes every parameter as a whole segment.
+    'crates/xdk/src/api/auth_matrix\.rs:[0-9]+:[0-9]+: replace && with \|\| in literal_segments_fitting',
+    'crates/xdk/src/testing/mod\.rs:[0-9]+:[0-9]+: replace && with \|\| in pattern$',
+    # For a request path that fits several templates, `supported_auth_for_request`
+    # keeps the one with the most literal segments, and templates that tie share
+    # the schemes both accept. The only paths in the generated matrix that fit
+    # two templates and are not listed themselves are
+    # `GET /2/broadcasts/scheduled/chat` and `PUT /2/broadcasts/scheduled/state`,
+    # and each fits two templates with the same schemes and the same number of
+    # literal segments. So every way these mutants pick between two templates, or
+    # count their literals, answers alike. The entries rest on that: a spec with
+    # an overlap whose templates differ gives the mutants a behavior that these
+    # entries hide. The column on the last one picks the `==` of the tie guard
+    # from the one in the scheme filter, which a test catches.
+    'crates/xdk/src/api/auth_matrix\.rs:[0-9]+:[0-9]+: replace \+= with \*= in literal_segments_fitting',
+    'crates/xdk/src/api/auth_matrix\.rs:[0-9]+:[0-9]+: replace match guard held (>|==) literals with (true|false) in supported_auth_for_request',
+    'crates/xdk/src/api/auth_matrix\.rs:[0-9]+:[0-9]+: replace > with (==|<|>=) in supported_auth_for_request',
+    'crates/xdk/src/api/auth_matrix\.rs:[0-9]+:42: replace == with != in supported_auth_for_request',
+    # With either body replaced, `Client::oauth2_bearer` takes the refresh path
+    # in place of one of its early answers, and the refresh gives the same answer
+    # before it sends a request, takes the refresh lock, or writes the store.
+    # With `has_oauth2_token` true, a request no stored login serves, one for an
+    # app the store does not hold included, reaches a refresh whose first check
+    # answers `NO_OAUTH2_TOKEN`. With `unexpired_oauth2_access_token` `None`, a
+    # login that has not expired reaches the same refresh, which returns its
+    # access token. The one difference is a login that expires, or that another
+    # request replaces, between the two takes of the credential lock, which no
+    # test can place.
+    'crates/xdk/src/api/request/source\.rs:[0-9]+:[0-9]+: replace CredentialSource::has_oauth2_token -> bool with true',
+    'crates/xdk/src/api/request/source\.rs:[0-9]+:[0-9]+: replace CredentialSource::unexpired_oauth2_access_token -> Option<String> with None',
+    # `Config::default_store_path` hands off to `store::default_store_path`,
+    # which has an entry of its own above. The mutant returns an empty path. Its
+    # callers, `Auth::new` and `xr` without `XURL_TOKEN_STORE`, open the store
+    # under the real home directory, which no test may resolve
+    # (`store_isolation_guard.rs`), and the one test that reaches it through
+    # `Client::from_env` asserts only that a client builds.
+    'crates/xdk/src/config/mod\.rs:[0-9]+:[0-9]+: replace Config::default_store_path -> std::path::PathBuf with Default::default\(\)',
     # Safety entry. `run` takes the store path from `XURL_TOKEN_STORE`, and its
     # filter drops an empty value. With the `!` deleted the filter keeps only the
     # empty one, so a set variable is dropped and the path falls back to

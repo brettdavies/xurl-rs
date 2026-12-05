@@ -6,6 +6,8 @@
 //! rather than reading its route table catches a pattern that never matches
 //! the path a shortcut really sends.
 
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use crate::common;
 
 use common::{Reply, check, load_spec, response_schema};
@@ -26,6 +28,13 @@ fn materialize(path: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("a clock after 1970")
+        .as_secs()
 }
 
 #[tokio::test]
@@ -67,6 +76,7 @@ fn materialize_fills_every_parameter() {
 #[tokio::test]
 async fn every_mock_reply_is_the_shape_the_spec_gives_its_endpoint() {
     let spec = load_spec();
+    let started = unix_now();
     let mock = MockX::start().await;
     let http = reqwest::Client::new();
     let mut failures = Vec::new();
@@ -79,6 +89,15 @@ async fn every_mock_reply_is_the_shape_the_spec_gives_its_endpoint() {
             .await
             .unwrap_or_else(|e| panic!("{method} {path}: the mock did not answer: {e}"));
         let status = response.status().as_u16();
+        let reset: u64 = response.headers()["x-rate-limit-reset"]
+            .to_str()
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .expect("an epoch second");
+        assert!(
+            (started..=unix_now() + 900).contains(&reset),
+            "{method} {path}: the rate-limit window resets at {reset}, not ahead of {started}"
+        );
         let body = response.text().await.expect("a readable body");
         let mut errors = Vec::new();
         match response_schema(&spec, &endpoint, status) {

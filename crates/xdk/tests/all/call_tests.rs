@@ -278,6 +278,7 @@ async fn respond_to_scheduled_call_posts_the_answer() {
         .expect("answered");
 
     assert_eq!(resp.data.response, "tentative");
+    assert_eq!(RsvpAnswer::Tentative.wire_name(), "tentative");
 }
 
 #[test]
@@ -298,6 +299,7 @@ fn a_call_time_is_rfc_3339_with_a_zone() {
         "2026-13-01T00:00:00Z",
         "2026-10-32T00:00:00Z",
         "2026-10-23T24:00:00Z",
+        "2026-10-23T1::00:00Z",
         "2026-10-23T15:60:00Z",
         "2026-10-23T15:00:00.Z",
         "2026-10-23T15:00:00.1234567890Z",
