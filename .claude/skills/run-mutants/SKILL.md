@@ -61,8 +61,9 @@ the real store, and `EnvOverrides::from_env`, which `from_process` takes the cli
 every spawned test to X. Each holds an entry already, so a scan that prints either one `open` has lost it.
 
 A batch's estimate is its mutant count times the per-mutant wall time in the plan's § "Pilot measurements" (34.1 s at
-`-j2`), and stays at most 6 hours; the CLI area splits into `--shard k/n` batches on one commit (KTD23). Its bound is
-1.5 times the estimate, in seconds. Runs use `-j2`, the default.
+`-j2`), and stays at most 6 hours; the CLI area splits into batches by file on one commit (M8), each naming its files
+with `-f` and taking `--filler crates/xdk/src/testing/webhooks.rs --filler crates/xdk-consumer-check/src/main.rs`. Its
+bound is 1.5 times the estimate, in seconds. Runs use `-j2`, the default.
 
 ## 2. Preflight (KTD16 steps 1 to 4)
 
