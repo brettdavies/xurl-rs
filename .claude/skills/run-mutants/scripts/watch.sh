@@ -44,7 +44,7 @@ meaning() { # <run> <code>
     1)
       if [ -e "$run/disk-floor" ]; then
         echo "the disk floor tripped: cleanup.sh, free space, then seed.sh"
-      elif tail -n 5 "$run/cargo-mutants.log" | grep -q interrupted; then
+      elif grep -q interrupted < <(tail -n 5 "$run/cargo-mutants.log"); then
         echo "interrupted: cleanup.sh, then seed.sh"
       else
         echo "a usage error: read $run/cargo-mutants.log"

@@ -260,11 +260,13 @@ installs at the destination, and an install reports the copy and leaves it in pl
 The release check that compares the crate's public Rust surface against the last released tag and fails when the version
 bump a change requires exceeds the one being claimed.
 
-It reasons over the language's own compatibility model rather than a textual diff, so an added field, a changed variant
-shape, or a new attribute are all visible to it regardless of which module declares them. Distinct from the command
-surface check, which covers what the binary exposes rather than what downstream crates compile against. The baseline is
-the last released tag rather than the integration branch, because a type introduced and reshaped between releases was
-never something a consumer could depend on.
+It reasons over the language's own compatibility model rather than a textual diff, and it sees only the kinds of break
+it has a lint for. A removed public field or a changed variant shape is visible to it whichever module declares the
+item; a changed return type or a removed hand-written trait impl passes it unseen, and the changelog's breaking-change
+entry is then the only record of the break. Distinct from the command surface check, which covers what the binary
+exposes rather than what downstream crates compile against. The baseline is the last released tag rather than the
+integration branch, because a type introduced and reshaped between releases was never something a consumer could depend
+on.
 
 ### Accepted break
 

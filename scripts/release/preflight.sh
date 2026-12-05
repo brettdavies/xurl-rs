@@ -471,7 +471,7 @@ gate_smoke() {
     cargo test -p xdk-rs --test all live_smoke:: -- --ignored 2>&1); then
     gate_pass "Typed wire vocabulary (one post read + one user read deserialize into the library's typed structs)"
   else
-    gate_fail "Typed wire vocabulary" "$(printf '%s\n' "$out" | grep -m1 -E 'panicked|error' || printf '%s' "$out" | tail -n 3)"
+    gate_fail "Typed wire vocabulary" "$(grep -m1 -E 'panicked|error' <<<"$out" || printf '%s' "$out" | tail -n 3)"
   fi
 
   # Media upload
@@ -960,7 +960,7 @@ migration_guide_check() {
   previous=$(git tag --list 'v[0-9]*' --sort=-version:refname | grep -vxF "v$version" | head -n 1 || true)
   [[ "$previous" =~ ^v([0-9]+)\. && "${BASH_REMATCH[1]}" -eq "$major" ]] || return 0
   guide="docs/migrating/v$version.md"
-  if [[ -f "$guide" ]] && head -n 1 "$guide" | grep -qi 'small-break exception'; then
+  if [[ -f "$guide" ]] && grep -qi 'small-break exception' < <(head -n 1 "$guide"); then
     gate_pass "$guide opens by naming the small-break exception ($version keeps major $major over $previous with ### Breaking changes)"
   else
     gate_fail "migration guide" "$version keeps major $major over $previous, its changelog carries ### Breaking changes, and $guide $([[ -f "$guide" ]] && echo "does not name the small-break exception on its first line" || echo "does not exist")
