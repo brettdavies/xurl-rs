@@ -1093,8 +1093,8 @@ The keys of `.cargo/mutants.toml`:
   time. In the four webhook test files, deleting every redundant or inert test but the wire-format tests and guards
   removes 1.5 of the 623 test-seconds summed over a baseline. For the rest of `xdk`, a matrix without wire-format seeds
   or `store` and `auth` data lists 486 more tests as redundant, 58 test-seconds, which overcounts. The `webhooks` cuts
-  go in the rest-of-`xdk` cut PR, so `webhooks` has no cut PR of its own. KTD6 and R10 give each area a cut PR, so that
-  fold needs Brett's say-so.
+  go in the rest-of-`xdk` cut PR, so `webhooks` has no cut PR of its own: Brett's exception (relayed by xurl-rs-prime)
+  to KTD6 and R10, which give each area a cut PR.
 - **Approach:**
   1. Refresh the matrix for every file changed since its run (KTD20).
   2. Run the script with the keep list. Take list 3 and the deletable part of list 2 as candidates, grouped by home area
