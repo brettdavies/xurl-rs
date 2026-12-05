@@ -12,7 +12,12 @@ Plan M's KTD16 step 5. Starts the batch that preflight.sh or seed.sh wrote into
     <filters> <filler flags> --output <run>/out
 with TMPDIR=<run>/tmp, writing timeout's PID to <run>/pid, its log to
 <run>/cargo-mutants.log, and its exit status to <run>/exit-code. --iterate is
-added when seed.sh seeded <run>. Every 10 seconds it compares <dir>'s listing
+added when seed.sh seeded <run>.
+The run is in a systemd user scope (MemoryMax=32G, MemorySwapMax=0,
+OOMPolicy=continue): at 32 GiB the kernel kills the scope's largest process
+alone, and the batch goes on. An unset XDG_RUNTIME_DIR is set to
+/run/user/<uid>, where systemd-run finds the user manager.
+Every 10 seconds it compares <dir>'s listing
 (each file's name, size, and modification time, through a symlinked <dir>)
 with the one at the start, and checks the free space; on a change it writes
 <run>/store-canary, below the floor it touches <run>/disk-floor, and either
@@ -31,8 +36,10 @@ Options:
 
 Exit codes (the run's own code lands in <run>/exit-code; watch.sh reads it):
   0   the run started detached
-  1   <run> was launched before (make a new run directory), or flock cannot
-      open the lock file (named on stderr)
+  1   <run> was launched before (make a new run directory); or the
+      memory-limited scope cannot start, or flock cannot open the lock file:
+      each named on stderr, nothing started, and <run> can be launched once
+      that is fixed
   2   a wrong argument, named on stderr
   75  a build is running, or another run holds the lock; nothing started, and
       <run> can be launched once the machine is idle
@@ -76,6 +83,14 @@ main() {
   [[ $canary == /* ]] || usage_error $me "--canary $canary: not an absolute path"
   [ ! -e "$canary" ] || [ -d "$canary" ] || usage_error $me "--canary $canary: not a directory"
 
+  # An agent's shell has no XDG_RUNTIME_DIR, and systemd-run finds no user
+  # manager without it.
+  local runtime scope err
+  runtime=/run/user/$(id -u)
+  if [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "$runtime" ]; then
+    export XDG_RUNTIME_DIR=$runtime
+  fi
+
   if [ -n "${RUN_MUTANTS_DETACHED:-}" ]; then
     run_batch "$run" "$bound" "$floor" "$canary"
     return
@@ -85,6 +100,12 @@ main() {
     echo "$me: $run was launched before; make a new run directory" >&2
     exit 1
   fi
+  memory_scope "$BATCH_MEMORY"
+  err=$("${scope[@]}" true 2>&1) || {
+    echo "$me: the memory-limited scope cannot start, so nothing started: ${scope[*]} true: $err" >&2
+    echo "$me: check the user manager (systemctl status user@$(id -u).service) and XDG_RUNTIME_DIR (${XDG_RUNTIME_DIR:-unset})" >&2
+    exit 1
+  }
   check_idle $me || exit $?
   flock -n -E 75 "$MUTANTS_LOCK" true 2>/dev/null
   case $? in
@@ -111,7 +132,7 @@ main() {
 
 run_batch() { # <run> <bound> <floor GB> <canary dir>
   local run=$1 bound=$2 floor=$3 canary=$4 jobs base now avail code pid
-  local iterate=() filters filler_flags
+  local iterate=() filters filler_flags scope
   cd_checkout_root
   unset CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR RUN_MUTANTS_DETACHED
   jobs=$(cat "$run/jobs")
@@ -147,10 +168,12 @@ run_batch() { # <run> <bound> <floor GB> <canary dir>
   bash "$here/sample.sh" "$run" &
   local sampler=$!
 
-  # The subshell execs flock, which execs timeout, so <run>/pid is timeout's PID.
+  # The subshell execs systemd-run, which joins the scope and execs flock, which
+  # execs timeout, so <run>/pid is timeout's PID.
+  memory_scope "$BATCH_MEMORY"
   (
     echo "$BASHPID" >"$run/pid"
-    TMPDIR=$run/tmp exec flock -n -E 75 -F "$MUTANTS_LOCK" \
+    TMPDIR=$run/tmp exec "${scope[@]}" flock -n -E 75 -F "$MUTANTS_LOCK" \
       timeout -s INT -k 300 "$bound" \
       cargo mutants --workspace -j"$jobs" "${iterate[@]}" "${filters[@]}" "${filler_flags[@]}" \
       --output "$run/out"
