@@ -14,7 +14,7 @@ use xdk::api::shortcuts::{
     DM_GROUP_PARTICIPANTS_MAX, DM_GROUP_PARTICIPANTS_MIN, LIST_DESCRIPTION_MAX_CHARS,
     LIST_NAME_MAX_CHARS, LOOKUP_IDS_MAX, NEW_CALL_INVITEES_MAX, POST_MEDIA_MAX,
     USER_SEARCH_QUERY_MAX_CHARS, WEBHOOK_URL_MAX_CHARS, validate_broadcast_id,
-    validate_clip_post_id, validate_space_id, validate_user_search_query,
+    validate_clip_post_id, validate_host_id, validate_space_id, validate_user_search_query,
 };
 
 /// Integer constants in `shortcuts.rs` that mirror no spec bound, each with
@@ -231,6 +231,14 @@ const PATTERNS: &[Pattern] = &[
         ],
     },
     Pattern {
+        validator: "validate_host_id",
+        check: validate_host_id,
+        sites: &[
+            Site::Query("DELETE /2/broadcasts/chat/mutes/{user_id}", "host_id"),
+            Site::Property("MuteChatUserRequest", "host_id"),
+        ],
+    },
+    Pattern {
         validator: "validate_clip_post_id",
         check: validate_clip_post_id,
         sites: &[Site::Property("CreatePostsClip", "post_id")],
@@ -248,6 +256,8 @@ const PATTERNS: &[Pattern] = &[
 fn samples() -> Vec<String> {
     let mut samples: Vec<String> = [
         "",
+        "0",
+        "01",
         "1",
         "1585341984679469056",
         "1DXxyRYNejbKM",

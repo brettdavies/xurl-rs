@@ -1,0 +1,28 @@
+args: ["--output", "json", "--dry-run", "broadcasts", "mutes", "add", "@troll", "--host", "0123"]
+store: empty
+exit_code: 0
+stdout_len: 551
+stderr_len: 0
+--- stdout ---
+{
+  "broadcast_id": null,
+  "command": "broadcasts-mutes-add",
+  "exit_code": 1,
+  "host_account": "0123",
+  "message": "A user id is 1 to 19 digits. A host's user id does not start with 0; an all-digit username takes its @.",
+  "next_step": {
+    "action": "show-help",
+    "command": "xr broadcasts mutes add --help"
+  },
+  "reason": "validation",
+  "response_schema": "xr schema broadcasts mutes add",
+  "rule": "invalid-host-id",
+  "status": "dry_run",
+  "target_username": "@troll",
+  "until": null,
+  "value": "0123",
+  "would_succeed": false
+}
+
+--- stderr ---
+

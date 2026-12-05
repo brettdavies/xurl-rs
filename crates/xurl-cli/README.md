@@ -428,6 +428,7 @@ xr broadcasts moderators add @helper               # Add a chat moderator
 xr broadcasts mutes list                           # Who is muted in every chat of your broadcasts
 xr broadcasts mutes add @troll --until 2026-11-02T17:00:00Z
 xr broadcasts mutes remove @troll                  # Unmute
+xr broadcasts mutes add @troll --host @jack        # As a moderator, in jack's chats
 xr broadcasts sources list                         # Your RTMP and RTMPS ingest points
 xr broadcasts sources region                       # The ingest region to pass to add --region
 xr broadcasts sources add "Studio A" --region us-east-1
@@ -442,7 +443,8 @@ and `xr` sends them as the milliseconds since the Unix epoch X takes. X takes bo
 broadcast live at its start time.
 
 `xr broadcasts mutes add` mutes someone in every chat of your broadcasts, until `--until` or for good. A moderator adds
-`--broadcast` to mute or unmute someone in every chat of that broadcast's host.
+`--broadcast`, naming a live (`RUNNING`) broadcast, or `--host`, naming the host by `@handle` or id whether or not they
+are live, to mute or unmute someone in every chat of that host. The two cannot be combined.
 
 A stream source is a persistent ingest point: point an encoder at its `rtmps_url` (or `rtmp_url`) with its `stream_key`,
 then poll `get` until `is_stream_active` is true. `add` answers the stream key and
