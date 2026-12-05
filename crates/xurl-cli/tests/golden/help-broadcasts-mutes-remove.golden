@@ -1,10 +1,12 @@
 args: ["broadcasts", "mutes", "remove", "--help"]
 store: empty
 exit_code: 0
-stdout_len: 7916
+stdout_len: 8545
 stderr_len: 0
 --- stdout ---
 Unmute someone in your broadcast chats
+
+A moderator passes `--broadcast`, naming a live (`RUNNING`) broadcast, or `--host`, naming the host, live or not, to unmute them in every chat of that host instead.
 
 Usage: xr broadcasts mutes remove [OPTIONS] <ACCOUNT>
 
@@ -15,6 +17,9 @@ Arguments:
 Options:
       --broadcast <BROADCAST_ID>
           A live (`RUNNING`) broadcast you moderate: unmute them in its host's chats
+
+      --host <ACCOUNT>
+          A host you moderate, live or not: unmute them in that host's chats. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.
 
       --auth <AUTH_TYPE>
           Authentication type (this command accepts: oauth2, oauth1). Unset, xr uses the first of these it holds a credential for
@@ -177,6 +182,9 @@ Examples:
     xr broadcasts mutes remove @troll
   Unmute (JSON envelope):
     xr broadcasts mutes remove @troll --output json
+  As a moderator, in another host's chats (text):
+    xr broadcasts mutes remove @troll --broadcast 1DXxyRYNejbKM
+    xr broadcasts mutes remove @troll --host @jack
 
 Response schema:
   xr schema broadcasts mutes remove

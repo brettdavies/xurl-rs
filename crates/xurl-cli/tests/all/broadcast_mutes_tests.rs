@@ -1,18 +1,19 @@
 //! `xr broadcasts mutes` reaches the chat-mute endpoints that span every
 //! chat of a broadcaster: `list` reads who is muted with each expiry, `add`
-//! resolves the handle and sends the expiry in milliseconds, `remove` names
-//! the host's broadcast when a moderator gives one, and inputs the spec
-//! bounds are refused before any request.
+//! resolves the handle and sends the expiry in milliseconds, a moderator
+//! names the other host by a live broadcast or by account, and inputs the
+//! spec bounds are refused before any request.
 
 use crate::common;
 
 use tempfile::TempDir;
-use wiremock::matchers::{body_json, method, path, query_param};
+use wiremock::matchers::{body_json, method, path, query_param, query_param_is_missing};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use common::{oauth2_store, run_in_process as run};
 
 const BROADCAST: &str = "1YqKDqWqdPLGV";
+const HOST: &str = "2244994945";
 const END: &str = "2026-11-02T17:00:00Z";
 const END_MS: &str = "1793638800000";
 
@@ -154,6 +155,150 @@ async fn a_moderator_names_the_hosts_broadcast() {
 }
 
 #[tokio::test]
+async fn a_moderator_names_the_host_by_user_id() {
+    let server = MockServer::start().await;
+    mount_troll(&server, 2).await;
+    Mock::given(method("POST"))
+        .and(path("/2/broadcasts/chat/mutes"))
+        .and(body_json(
+            serde_json::json!({"user_id": "99", "host_id": HOST}),
+        ))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({"data": {"muted": true}})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("DELETE"))
+        .and(path("/2/broadcasts/chat/mutes/99"))
+        .and(query_param("host_id", HOST))
+        .and(query_param_is_missing("broadcast_id"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({"data": {"muted": false}})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    for verb in ["add", "remove"] {
+        let (code, _stdout, stderr) = run_json(
+            &server,
+            &["broadcasts", "mutes", verb, "@troll", "--host", HOST],
+        )
+        .await;
+        assert_eq!(code, 0, "{verb}: {stderr}");
+    }
+}
+
+#[tokio::test]
+async fn a_host_handle_is_looked_up_with_the_target_in_one_request() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/2/users/by"))
+        .and(query_param("usernames", "troll,jack"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "data": [
+                {"id": "12", "name": "jack", "username": "jack"},
+                {"id": "99", "name": "troll", "username": "troll"}
+            ]
+        })))
+        .expect(2)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/2/broadcasts/chat/mutes"))
+        .and(body_json(
+            serde_json::json!({"user_id": "99", "host_id": "12"}),
+        ))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({"data": {"muted": true}})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("DELETE"))
+        .and(path("/2/broadcasts/chat/mutes/99"))
+        .and(query_param("host_id", "12"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({"data": {"muted": false}})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    for verb in ["add", "remove"] {
+        let (code, _stdout, stderr) = run_json(
+            &server,
+            &["broadcasts", "mutes", verb, "@troll", "--host", "@jack"],
+        )
+        .await;
+        assert_eq!(code, 0, "{verb}: {stderr}");
+    }
+    assert_eq!(server.received_requests().await.expect("recorded").len(), 4);
+}
+
+#[tokio::test]
+async fn a_dry_run_names_the_host_as_it_was_given() {
+    let server = MockServer::start().await;
+
+    for verb in ["add", "remove"] {
+        let (code, stdout, stderr) = run_json(
+            &server,
+            &[
+                "--dry-run",
+                "broadcasts",
+                "mutes",
+                verb,
+                "@troll",
+                "--host",
+                "@jack",
+            ],
+        )
+        .await;
+
+        assert_eq!(code, 0, "{verb}: {stderr}");
+        let body = json_out(&stdout);
+        assert_eq!(body["would_succeed"], true, "{verb}: {body}");
+        assert_eq!(body["target_username"], "@troll", "{verb}: {body}");
+        assert_eq!(body["host"], "@jack", "{verb}: {body}");
+    }
+    assert_eq!(server.received_requests().await.expect("recorded").len(), 0);
+}
+
+#[tokio::test]
+async fn a_broadcast_and_a_host_cannot_be_named_together() {
+    let server = MockServer::start().await;
+
+    for verb in ["add", "remove"] {
+        let (code, _stdout, stderr) = run_json(
+            &server,
+            &[
+                "broadcasts",
+                "mutes",
+                verb,
+                "@troll",
+                "--broadcast",
+                BROADCAST,
+                "--host",
+                HOST,
+            ],
+        )
+        .await;
+
+        assert_eq!(code, 2, "{verb}: {stderr}");
+        let envelope: serde_json::Value =
+            serde_json::from_str(stderr.trim()).expect("a JSON envelope on stderr");
+        assert_eq!(envelope["reason"], "invalid-args", "{verb}: {stderr}");
+        let message = envelope["message"].as_str().expect("a message");
+        assert!(
+            message.contains("--broadcast") && message.contains("--host"),
+            "{verb}: {message}"
+        );
+    }
+    assert_eq!(server.received_requests().await.expect("recorded").len(), 0);
+}
+
+#[tokio::test]
 async fn remove_without_a_broadcast_unmutes_in_the_callers_own_chats() {
     let server = MockServer::start().await;
     mount_troll(&server, 1).await;
@@ -182,7 +327,7 @@ async fn remove_without_a_broadcast_unmutes_in_the_callers_own_chats() {
 async fn inputs_outside_the_spec_bounds_are_refused_before_any_request() {
     let server = MockServer::start().await;
 
-    for (args, rule) in [
+    for (args, rule, value) in [
         (
             vec![
                 "broadcasts",
@@ -193,6 +338,7 @@ async fn inputs_outside_the_spec_bounds_are_refused_before_any_request() {
                 "tomorrow",
             ],
             "invalid-time-window",
+            "tomorrow",
         ),
         (
             vec![
@@ -204,6 +350,7 @@ async fn inputs_outside_the_spec_bounds_are_refused_before_any_request() {
                 "not-an-id!",
             ],
             "invalid-broadcast-id",
+            "not-an-id!",
         ),
         (
             vec![
@@ -215,6 +362,29 @@ async fn inputs_outside_the_spec_bounds_are_refused_before_any_request() {
                 "not-an-id!",
             ],
             "invalid-broadcast-id",
+            "not-an-id!",
+        ),
+        (
+            vec!["broadcasts", "mutes", "add", "@troll", "--host", "0123"],
+            "invalid-host-id",
+            "0123",
+        ),
+        (
+            vec![
+                "broadcasts",
+                "mutes",
+                "remove",
+                "@troll",
+                "--host",
+                "12345678901234567890",
+            ],
+            "invalid-host-id",
+            "12345678901234567890",
+        ),
+        (
+            vec!["broadcasts", "mutes", "add", "@troll", "--host", "no@t"],
+            "invalid-username",
+            "no@t",
         ),
     ] {
         let mut argv = vec!["--dry-run"];
@@ -226,6 +396,7 @@ async fn inputs_outside_the_spec_bounds_are_refused_before_any_request() {
         assert_eq!(body["would_succeed"], false, "{args:?}");
         assert_eq!(body["reason"], "validation", "{args:?}");
         assert_eq!(body["rule"], rule, "{args:?}");
+        assert_eq!(body["value"], value, "{args:?}");
     }
     assert_eq!(server.received_requests().await.expect("recorded").len(), 0);
 }

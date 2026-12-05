@@ -266,6 +266,64 @@ pub mod broadcast_mutes {
         json_caption: "Unmute (JSON envelope)",
     };
 
+    /// `xr broadcasts mutes add`, as the moderator of a live broadcast.
+    const ADD_BY_BROADCAST: Verb = Verb {
+        example_args: "@troll --broadcast 1DXxyRYNejbKM",
+        ..ADD
+    };
+
+    /// `xr broadcasts mutes add`, as the moderator of a named host.
+    const ADD_BY_HOST: Verb = Verb {
+        example_args: "@troll --host @jack",
+        ..ADD
+    };
+
+    /// `xr broadcasts mutes remove`, as the moderator of a live broadcast.
+    const REMOVE_BY_BROADCAST: Verb = Verb {
+        example_args: "@troll --broadcast 1DXxyRYNejbKM",
+        ..REMOVE
+    };
+
+    /// `xr broadcasts mutes remove`, as the moderator of a named host.
+    const REMOVE_BY_HOST: Verb = Verb {
+        example_args: "@troll --host @jack",
+        ..REMOVE
+    };
+
+    /// The page under `xr broadcasts mutes add --help`.
+    #[must_use]
+    pub fn add_page() -> String {
+        const SECTIONS: &[Section<'static>] = &[
+            (ADD.text_caption, &[Example::text(&ADD)]),
+            (ADD.json_caption, &[Example::json(&ADD)]),
+            (
+                "As a moderator, in another host's chats (text)",
+                &[
+                    Example::text(&ADD_BY_BROADCAST),
+                    Example::text(&ADD_BY_HOST),
+                ],
+            ),
+        ];
+        FAMILY.page(SECTIONS)
+    }
+
+    /// The page under `xr broadcasts mutes remove --help`.
+    #[must_use]
+    pub fn remove_page() -> String {
+        const SECTIONS: &[Section<'static>] = &[
+            (REMOVE.text_caption, &[Example::text(&REMOVE)]),
+            (REMOVE.json_caption, &[Example::json(&REMOVE)]),
+            (
+                "As a moderator, in another host's chats (text)",
+                &[
+                    Example::text(&REMOVE_BY_BROADCAST),
+                    Example::text(&REMOVE_BY_HOST),
+                ],
+            ),
+        ];
+        FAMILY.page(SECTIONS)
+    }
+
     /// The page under `xr broadcasts mutes --help`.
     #[must_use]
     pub fn page() -> String {
@@ -721,9 +779,10 @@ pub enum MutesCommands {
     },
     /// Mute someone in every chat of your broadcasts
     ///
-    /// A moderator passes `--broadcast`, naming a live (`RUNNING`) broadcast, to
-    /// mute them in every chat of that broadcast's host instead.
-    #[command(after_help = broadcast_mutes::FAMILY.verb_page(&broadcast_mutes::ADD))]
+    /// A moderator passes `--broadcast`, naming a live (`RUNNING`) broadcast, or
+    /// `--host`, naming the host, live or not, to mute them in every chat of
+    /// that host instead.
+    #[command(after_help = broadcast_mutes::add_page())]
     Add {
         #[arg(value_name = "ACCOUNT", help = format!("The account to mute. {}", output::account_rule()))]
         target_username: String,
@@ -733,18 +792,26 @@ pub enum MutesCommands {
         /// A live (`RUNNING`) broadcast you moderate: mute them in its host's chats
         #[arg(long, value_name = "BROADCAST_ID")]
         broadcast: Option<String>,
+        #[arg(long, value_name = "ACCOUNT", conflicts_with = "broadcast", help = format!("A host you moderate, live or not: mute them in that host's chats. {}", output::account_rule()))]
+        host: Option<String>,
         /// Shortcut flags shared with every other shortcut command.
         #[command(flatten)]
         common: CommonFlags,
     },
     /// Unmute someone in your broadcast chats
-    #[command(after_help = broadcast_mutes::FAMILY.verb_page(&broadcast_mutes::REMOVE))]
+    ///
+    /// A moderator passes `--broadcast`, naming a live (`RUNNING`) broadcast, or
+    /// `--host`, naming the host, live or not, to unmute them in every chat of
+    /// that host instead.
+    #[command(after_help = broadcast_mutes::remove_page())]
     Remove {
         #[arg(value_name = "ACCOUNT", help = format!("The account to unmute. {}", output::account_rule()))]
         target_username: String,
         /// A live (`RUNNING`) broadcast you moderate: unmute them in its host's chats
         #[arg(long, value_name = "BROADCAST_ID")]
         broadcast: Option<String>,
+        #[arg(long, value_name = "ACCOUNT", conflicts_with = "broadcast", help = format!("A host you moderate, live or not: unmute them in that host's chats. {}", output::account_rule()))]
+        host: Option<String>,
         /// Shortcut flags shared with every other shortcut command.
         #[command(flatten)]
         common: CommonFlags,
