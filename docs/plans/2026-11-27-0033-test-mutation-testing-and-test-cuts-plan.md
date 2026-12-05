@@ -371,21 +371,28 @@ The decisions below settle what the sources leave open.
      at 2 hours, shorter than a batch, and a stopped task's shell dies while what it started runs on, reparented
      (solutions: "Stopping a Claude Code background task leaves the processes it started running"), so a run started as
      a background task would lose its exit code past 2 hours and keep running unseen. The detached shell unsets
-     `CARGO_TARGET_DIR` and `CARGO_BUILD_TARGET_DIR` (KTD15) and runs `TMPDIR=<run>/tmp flock -n -E 75 -F
+     `CARGO_TARGET_DIR` and `CARGO_BUILD_TARGET_DIR` (KTD15) and runs `TMPDIR=<run>/tmp systemd-run --user --scope
+     --expand-environment=no -p MemoryMax=32G -p MemorySwapMax=0 -p OOMPolicy=continue -- flock -n -E 75 -F
      ~/dev/xurl-rs/.context/perf-measure.lock timeout -s INT -k 300 <bound> cargo mutants --workspace -j<jobs> <filters>
      --output <run>/out`, with `<jobs>` read from `<run>/jobs` (step 9) and its output going to
      `<run>/cargo-mutants.log`. It writes that command's PID to `<run>/pid` and, once it ends, its exit status to
-     `<run>/exit-code`. `flock -F` execs `timeout` in place of forking it, so `<run>/pid` is `timeout`'s PID, and
-     `kill -INT "$(cat <run>/pid)"` is how anything stops the run: `timeout` passes the signal on, and cargo-mutants
-     stops cleanly and deletes its build directories (it handles Ctrl-C, `src/interrupt.rs`). `-k 300` kills
-     cargo-mutants if it hasn't stopped 5 minutes after the bound. `TMPDIR` points cargo-mutants' build directories,
-     which it makes with `tempfile` in the system temp directory, at the run's own directory, so cleanup touches nothing
-     another session owns. While the run lives, the same shell runs step 3's check every 10 seconds, and below the floor
-     it touches `<run>/disk-floor` and sends the run `SIGINT`. In the same check it compares the real token store's
-     directory, `~/.xurl`, with what it held when the run started (each file's name, size, and modification time), and
-     on any change touches `<run>/store-canary` and sends the run `SIGINT`: KTD22's safety entries keep each known
-     mutant that reaches the real store out of the run, and the canary stops the run after the first write of one they
-     miss. M1 writes the command, proves it in its step-5 scenarios, and quotes it in its PR body.
+     `<run>/exit-code`. `systemd-run --scope` execs `flock`, and `flock -F` execs `timeout` in place of forking it, so
+     `<run>/pid` is `timeout`'s PID, and `kill -INT "$(cat <run>/pid)"` is how anything stops the run: `timeout` passes
+     the signal on, and cargo-mutants stops cleanly and deletes its build directories (it handles Ctrl-C,
+     `src/interrupt.rs`). `-k 300` kills cargo-mutants if it hasn't stopped 5 minutes after the bound. `TMPDIR` points
+     cargo-mutants' build directories, which it makes with `tempfile` in the system temp directory, at the run's own
+     directory, so cleanup touches nothing another session owns. While the run lives, the same shell runs step 3's check
+     every 10 seconds, and below the floor it touches `<run>/disk-floor` and sends the run `SIGINT`. In the same check
+     it compares the real token store's directory, `~/.xurl`, with what it held when the run started (each file's name,
+     size, and modification time), and on any change touches `<run>/store-canary` and sends the run `SIGINT`: KTD22's
+     safety entries keep each known mutant that reaches the real store out of the run, and the canary stops the run
+     after the first write of one they miss. M1 writes the command, proves it in its step-5 scenarios, and quotes it in
+     its PR body. The scope holds the batch's processes to 32 GiB of memory and no swap, so a mutant that allocates
+     without end runs out inside the batch: at the limit the kernel kills the scope's largest process alone, and
+     `OOMPolicy=continue` keeps the batch going (KTD22). `--expand-environment=no` leaves a filter's `$` as written. The
+     scope needs the user's systemd manager, which `systemd-run` finds through `XDG_RUNTIME_DIR`. An agent's shell has
+     none, so the run sets it to `/run/user/<uid>`, and it starts nothing when the scope cannot start. Restarting that
+     manager (`user@<uid>.service`) ends a running batch.
   6. **Overnight batch size.** A batch's estimate (mutants times the measured per-mutant time, divided by the measured
      `-j` gain) is at most 6 hours, so its bound fits a night. The CLI area splits into shards with `--shard k/n` on one
      commit (KTD23).
@@ -622,7 +629,9 @@ The decisions below settle what the sources leave open.
   `exclude_re` never reaches that genre (KTD10). One that changes no behavior goes in the accepted list (KTD18) by file,
   function, and field, with its reason, and the gap PR body quotes it. The script reports it apart from list 1 on every
   later run, and an accepted entry that matches no missed mutant is reported too, so it is dropped once a test catches
-  it or the field goes.
+  it or the field goes. A mutant whose only effect is to run out of memory has no class here. Under the batch's memory
+  limit (KTD16 step 5), the test that allocates without end is killed with `SIGKILL`, which counts as that test failing,
+  so the matrix counts the mutant as caught.
 - KTD23. **The areas and their sizes,** with `-E` as in KTD10, at 492e187. "Serial" estimates 46 s per viable mutant: a
   build of about 6 s once R's merged test layout lands (the spike measured the rebuild of every test target after an
   `xdk` edit falling from 66.7 s and 56.5 s to 5.9 s and 6.0 s) plus a full suite of about 40 s (39.3 s locally after
@@ -1089,8 +1098,12 @@ The keys of `.cargo/mutants.toml`:
   1. Refresh the matrix for every file changed since its run (KTD20).
   2. Run the script with the keep list. Take list 3 and the deletable part of list 2 as candidates, grouped by home area
      (KTD19), and add discovery classes 1 and 2 by reading: a hand-written test a walk covers, and the same contract at
-     several layers. Read each candidate against its covering tests: a test that pins a value no kept test checks, or
-     that guards something no mutant models, joins the keep list.
+     several layers. For `webhooks` and the rest of `xdk`, every candidate is deleted unless it is a golden fixture
+     test, a wire-format test, or a source-reading guard (R11), so a test that pins a value no kept test checks, or that
+     guards something no mutant models, goes too (Brett, relayed by xurl-rs-prime). Brett chose that rule knowing it
+     deletes the only tests of the secrets' redaction and several security and auth refusals. In the other areas, read
+     each candidate against its covering tests: a test that pins a value no kept test checks, or that guards something
+     no mutant models, joins the keep list.
   3. Fill each candidate's retirement card:
      - `detects`: the mutants it catches (count and names) or "none";
      - `stronger_proof`: the kept tests that catch each of them, or, for an inert test, why it catches nothing (it never
