@@ -119,7 +119,7 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: |
           set -euo pipefail
-          paths="$(awk -F'\t' '$1 == "test(/^surface_bump_tests::/)" { print $2 }' scripts/gated-tests)"
+          paths="$(awk -F'\t' '$1 == "test(/^surface_bump_tests::/)" { print $2 }' scripts/gated-tests 2>/dev/null)" || paths=""
           if [ "$GITHUB_EVENT_NAME" != pull_request ] || [ "$BASE_REF" = main ] || [ -z "$paths" ]; then
             echo "surface_bump=true" >> "$GITHUB_OUTPUT"
             exit 0
