@@ -108,35 +108,39 @@ jobs:
             echo "rust=false" >> "$GITHUB_OUTPUT"
             echo "::notice title=Change scope::every changed path is documentation no Rust source reads, so the Rust jobs skip"
           fi
-      # The paths scripts/check-surface-bump.sh's tests read, which the `ci`
-      # nextest profile leaves out of `Tests`; `Release scripts` runs them when one
-      # changed. A release PR, whose base is main, runs them whatever it changes.
+      # The paths the surface bump tests read, from scripts/hooks/gated-tests, which
+      # pre-push reads too. The `ci` nextest profile leaves those tests out of
+      # `Tests`, and `Release scripts` runs them when one of these changed. A release
+      # PR, whose base is main, runs them whatever it changes, and a list that is
+      # missing or unreadable runs them too.
       - name: Classify the surface bump inputs
         id: surface
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
           set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" != pull_request ] || [ "$BASE_REF" = main ]; then
+          paths="$(awk -F'\t' '$1 == "test(/^surface_bump_tests::/)" { print $2 }' scripts/hooks/gated-tests)"
+          if [ "$GITHUB_EVENT_NAME" != pull_request ] || [ "$BASE_REF" = main ] || [ -z "$paths" ]; then
             echo "surface_bump=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           changed="$(git diff --no-renames --name-only HEAD^1 HEAD)"
-          inputs=""
-          while IFS= read -r path; do
-            case "$path" in
-              scripts/check-surface-bump.sh | scripts/generate-changelog.py | .github/pull_request_template.md | crates/xurl-cli/tests/all/surface_bump_tests.rs | completions/* | schema/*)
-                inputs+="${path}"$'\n'
-                ;;
-            esac
-          done <<< "$changed"
-          if [ -n "$inputs" ]; then
-            echo "surface_bump=true" >> "$GITHUB_OUTPUT"
-            printf 'Paths the surface bump tests read:\n%s' "$inputs"
-          else
-            echo "surface_bump=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Change scope::no path the surface bump tests read changed, so they skip"
-          fi
+          status=0
+          inputs="$(grep -E "$paths" <<< "$changed")" || status=$?
+          case "$status" in
+            0)
+              echo "surface_bump=true" >> "$GITHUB_OUTPUT"
+              printf 'Paths the surface bump tests read:\n%s\n' "$inputs"
+              ;;
+            1)
+              echo "surface_bump=false" >> "$GITHUB_OUTPUT"
+              echo "::notice title=Change scope::no path the surface bump tests read changed, so they skip"
+              ;;
+            *)
+              echo "surface_bump=true" >> "$GITHUB_OUTPUT"
+              echo "::warning title=Change scope::scripts/hooks/gated-tests holds a path list grep cannot read, so the surface bump tests run"
+              ;;
+          esac
       - name: Read the nextest version
         id: tools
         run: |
