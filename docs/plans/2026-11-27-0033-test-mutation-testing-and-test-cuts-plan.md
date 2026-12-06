@@ -775,7 +775,8 @@ M7 runs `crates/xdk/src/**` less `store`, `auth`, and `webhooks` with both fille
 Batch A takes `api/shortcuts.rs`, `api/media.rs`, and `api/media_upload.rs` and batch B the rest, 1,146 mutants at
 `41a0efc`. Batch B stops 34 mutants short, so batch C at `0b95652` runs its unfinished files, `api/request/url.rs`,
 `api/response/types/mod.rs`, and `api/response/vocabulary.rs`, along with `time.rs`, which gains a test row after batch
-A. Both reruns are at `0a79fc0`, the gap PR's branch with `dev` at `166db03` merged.
+A. The first two reruns are at `0a79fc0`, the gap PR's branch with `dev` at `166db03` merged, and the third is
+at `89a3d64`, which also holds the paused-clock test for `wait_for_media_processing`.
 
 | Run           | Commit    | Jobs | Mutants | Caught | Missed | Timeout | Unviable | Wall time | Per mutant |
 | ------------- | --------- | ---: | ------: | -----: | -----: | ------: | -------: | --------: | ---------: |
@@ -784,10 +785,14 @@ A. Both reruns are at `0a79fc0`, the gap PR's branch with `dev` at `166db03` mer
 | Batch C       | `0b95652` |    2 |     151 |    141 |      1 |       2 |        7 | 137.7 min |     54.7 s |
 | By-name rerun | `0a79fc0` |    2 |     111 |    110 |      1 |       0 |        0 |  79.8 min |     43.2 s |
 | Timeout rerun | `0a79fc0` |    1 |      31 |     22 |      1 |       8 |        0 |  57.2 min |    110.7 s |
+| Fix rerun     | `89a3d64` |    2 |      22 |     21 |      1 |       0 |        0 |  30.0 min |     78.3 s |
 
-- **Misses:** read together, batches A to C miss 120 mutants outside the fillers. 20 take an `exclude_re` entry, and the
-  by-name rerun catches the other 100, their names in `shortcuts.rs` moved to the lines #709 leaves them at. In every
-  run one miss is the consumer-check filler.
+- **Misses:** read together, batches A to C miss 120 mutants outside the fillers. 19 take an `exclude_re` entry. The
+  by-name rerun catches 100 of the other 101, their names in `shortcuts.rs` moved to the lines #709 leaves them at. The
+  101st, `>` replaced by `>=` in `wait_for_media_processing`, is caught by
+  `a_next_check_that_starts_on_the_deadline_is_made` in the rerun at `89a3d64`, which ran twice: the first stopped at
+  its 15-minute bound with 7 of the 22 mutants done, and its resume finished the rest. In every run one miss is the
+  consumer-check filler.
 - **Doctests:** one running doctest sits in the area, on `deliver_signed_sample`, and it reaches no missed mutant.
 - **Timeouts:** ten across batches A to C. Alone at `-j1`, `>` in `wait_for_media_processing` replaced by `<` and by
   `==` are caught, since the media waits are bounded. The other eight time out again at a 259 s test timeout: six in
@@ -795,7 +800,8 @@ A. Both reruns are at `0a79fc0`, the gap PR's branch with `dev` at `166db03` mer
   `render_template_path` (`url.rs`). None passes alone, so the config takes no `timeout_multiplier` (KTD24).
 - **Baseline:** the suite takes 36.8 to 55.6 s to build and 41.5 to 66.6 s to test.
 - **Load:** the batches' 1-minute load has medians of 62 to 72 and is above 16 in at least 99% of samples, from their
-  own suites and other work on the machine. The timeout rerun's median is 31.
+  own suites and other work on the machine. The timeout rerun's median is 31, and the fix rerun's two runs have
+  medians of 80 and 63.
 - **Disk:** batch A's `out/` is 1.4 MiB per mutant.
 - **Memory:** batch A keeps at least 70.7 GiB available. `render_template_path` with `+=` replaced by `*=` stops the
   loop index, so every test that renders a URL template grows without bound: in batch B available memory falls from 75
@@ -1698,6 +1704,15 @@ REPORT".
   split), and each mutation failed one of the two streamed tests. No round 3.
 - 2026-12-06: `/compound-engineering:ce-code-review` round 1 of M7's PR #716 started, on Opus, as its own process from a
   clone of the commit that adds this line.
+- 2026-12-06: `/compound-engineering:ce-code-review` round 1 of M7's PR #716 ended, on Opus over `b3927f6`: verdict
+  Ready to merge, no P0 or P1, one P3, one testing gap, and three residual risks, each fixed in the PR (`89a3d64`). The
+  P3: the comment on the `wait_for_media_processing` entry said `>` replaced by `<` runs past the deadline, which holds
+  only for the test's numbers. The gap: `the_upload_preflight_reads_the_credential_the_upload_would_use` asserted only
+  `is_err()` for the app-only client, so any refusal passed; it asserts `auth-method-mismatch` and fails for a missing
+  file. The risks: the exclusions that rest on the vendored spec each have a test that fails when the spec stops
+  satisfying them; a paused-clock test places the media check on its deadline, so the `>=` exclusion is gone and its
+  rerun catches the mutant; the log-capture figure is re-measured at `89a3d64`, 58 of 58 runs failing without the
+  helper's guard and 0 of 58 with it. No round 2.
 
 ## GSTACK REVIEW REPORT
 
