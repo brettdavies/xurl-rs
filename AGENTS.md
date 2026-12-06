@@ -518,7 +518,7 @@ distribution manifest; the pin is effectively a SHA pin. Toolchain bumps land vi
 ```bash
 scripts/dev-setup.sh                        # install the tools below at the versions in .github/tool-versions
 cargo nextest run --workspace               # unit + integration; stops at the first failure
-cargo nextest run --workspace --profile ci  # what CI runs: every test, and a failed one once more
+cargo nextest run --workspace --profile ci  # what CI's `Tests` jobs run: all but surface_bump_tests::, and a failed one once more
 cargo nextest run -p xurl-rs --test all cli_tests::  # one file's tests
 cargo nextest run -p xurl-rs --test all -E 'test(/^cli_tests::.*help/)'  # one file's tests, filtered by name
 cargo test --doc --workspace                # doc tests, which nextest does not run
@@ -548,6 +548,13 @@ than a regression; a retry from `--retries` counts the same. Both end a hung tes
 `TIMEOUT` under `default` and `TRY n TMT` under `ci`'s retry. Each CI job adds `--partition hash:k/4`, which picks the
 quarter of the tests it runs. Tests that cannot share a machine go in a nextest test group with limited concurrency, not
 a serial run of everything.
+
+The tests of `scripts/check-surface-bump.sh`, `surface_bump_tests::`, are the one module the `ci` profile leaves out, by
+its `default-filter`. `Release scripts` in `ci.yml` runs them with `--ignore-default-filter` when a path they read
+changed, and on every release PR; the `Classify the surface bump inputs` step names those paths, and a PR that changes
+none of them runs the job's bats suites alone and still reports it. Each case reads a copy of the four files `check`
+needs, not every schema of the repository, because the script spawns one `jq` per schema file for each tree; only
+`surface_reads_commands_flags_values_and_schema_leaves` reads them all.
 
 A development build run by hand moves a single-file `~/.xurl` into the directory layout like any other `xr`, and a
 released `xr` 4.3.0 or earlier cannot read the store afterwards. Set `XURL_TOKEN_STORE` to a scratch path for a manual
