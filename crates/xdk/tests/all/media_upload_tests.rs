@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use crate::common::bounded::within;
+use crate::common::bounded::{within, within_for};
 use tempfile::TempDir;
 use tracing::instrument::WithSubscriber;
 use wiremock::matchers::{method, path};
@@ -255,6 +255,78 @@ async fn a_wait_past_its_deadline_is_a_processing_timeout_carrying_the_id_and_th
     assert!(
         (1..=3).contains(&calls),
         "a two-second deadline at one check a second allows at most three status calls, saw {calls}"
+    );
+}
+
+/// Answers each request it receives with the next of `answers`, as the body of
+/// a 200, from a task on the test's own runtime. A paused clock then moves only
+/// while every task waits on a timer, never while a request waits on a socket,
+/// which `MockServer`'s thread leaves the runtime idle for.
+async fn loopback_status_server(answers: Vec<serde_json::Value>) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind a loopback port");
+    let base_url = format!("http://{}", listener.local_addr().expect("a local address"));
+    tokio::spawn(async move {
+        for data in answers {
+            let (mut socket, _) = listener.accept().await.expect("accept");
+            let mut request = Vec::new();
+            let mut chunk = [0u8; 1024];
+            while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+                let read = socket.read(&mut chunk).await.expect("read the request");
+                assert!(read > 0, "the client closed before it finished its request");
+                request.extend_from_slice(&chunk[..read]);
+            }
+            let body = serde_json::json!({ "data": data }).to_string();
+            let reply = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            socket.write_all(reply.as_bytes()).await.expect("answer");
+        }
+    });
+    base_url
+}
+
+/// The wait gives up when the next check would start past the deadline, and a
+/// check that starts on it is made.
+#[tokio::test(start_paused = true)]
+async fn a_next_check_that_starts_on_the_deadline_is_made() {
+    let base_url = loopback_status_server(vec![
+        serde_json::json!({
+            "id": "m1",
+            "processing_info": {"state": "in_progress", "check_after_secs": 5}
+        }),
+        serde_json::json!({"id": "m1", "processing_info": {"state": "succeeded"}}),
+    ])
+    .await;
+    let client = user_client(base_url);
+
+    let status = within_for(
+        "a wait whose second check starts on its five-second deadline",
+        Duration::from_secs(60),
+        execute_media_status(
+            "m1",
+            "",
+            "",
+            Some(Duration::from_secs(5)),
+            false,
+            &[],
+            &client,
+        ),
+    )
+    .await
+    .expect("the check at the deadline is made and finds the job done");
+
+    assert_eq!(
+        status
+            .data
+            .processing_info
+            .as_ref()
+            .map(|info| info.state.as_str()),
+        Some("succeeded")
     );
 }
 
@@ -705,9 +777,8 @@ async fn the_upload_preflight_reads_the_credential_the_upload_would_use() {
         .bearer("app-only")
         .build()
         .expect("client builds");
-    let refused = media_upload_preflight(file, "", "", &[], false, &app_only).await;
-    assert!(
-        refused.is_err(),
-        "a bearer token cannot upload: {refused:?}"
-    );
+    let refused = media_upload_preflight(file, "", "", &[], false, &app_only)
+        .await
+        .expect_err("a bearer token cannot upload");
+    assert_eq!(refused.kind(), "auth-method-mismatch", "{refused:?}");
 }

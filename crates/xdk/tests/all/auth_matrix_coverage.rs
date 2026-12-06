@@ -13,6 +13,8 @@
 //! Failure messages name the offending `(method, path)` so the implementer
 //! sees the mismatch without grepping the spec.
 
+use std::collections::BTreeSet;
+
 use xdk::api::auth_matrix::{
     AUTH_MATRIX, AuthScheme, SHORTCUT_TEMPLATES, WireScheme, auth_scheme_wire_str, supported_auth,
     supported_auth_for_request,
@@ -231,4 +233,124 @@ fn a_request_path_no_entry_fits_is_unlisted() {
         None
     );
     assert_eq!(supported_auth_for_request("TRACE", "/2/tweets/123"), None);
+}
+
+// ── What `.cargo/mutants.toml`'s spec-dependent entries rest on ─────────
+
+/// Every matrix entry as its method, its template, and the wire schemes it
+/// lists.
+fn matrix_entries() -> Vec<(&'static str, &'static str, BTreeSet<&'static str>)> {
+    AUTH_MATRIX
+        .entries()
+        .map(|(key, listed)| {
+            let (method, template) = key
+                .split_once('\0')
+                .expect("a matrix key holds its method and its template");
+            let schemes = listed.iter().map(|s| s.wire().as_wire()).collect();
+            (method, template, schemes)
+        })
+        .collect()
+}
+
+fn is_parameter(segment: &str) -> bool {
+    segment.starts_with('{') && segment.ends_with('}')
+}
+
+/// The most specific template every path that fits both `left` and `right`
+/// fits: a literal where either has one, a parameter where both have one.
+/// `None` when no path fits both.
+fn overlap(left: &str, right: &str) -> Option<String> {
+    let (left, right): (Vec<_>, Vec<_>) = (left.split('/').collect(), right.split('/').collect());
+    if left.len() != right.len() {
+        return None;
+    }
+    let segments = left
+        .iter()
+        .zip(&right)
+        .map(
+            |(left, right)| match (is_parameter(left), is_parameter(right)) {
+                (true, _) => Some(*right),
+                (false, true) => Some(*left),
+                (false, false) => (left == right).then_some(*left),
+            },
+        )
+        .collect::<Option<Vec<_>>>()?;
+    Some(segments.join("/"))
+}
+
+/// The `literal_segments_fitting` entry for `&&` replaced by `||`, and the
+/// testing mock's `pattern` entry for the same, differ from the code only on a
+/// segment with a brace at one end.
+#[test]
+fn no_template_segment_has_a_brace_at_one_end_only() {
+    let entries = matrix_entries();
+    let one_ended: Vec<String> = entries
+        .iter()
+        .flat_map(|(method, template, _)| {
+            template
+                .split('/')
+                .filter(|segment| segment.starts_with('{') != segment.ends_with('}'))
+                .map(move |segment| format!("  - {method} {template}: {segment}"))
+        })
+        .collect();
+
+    assert!(
+        one_ended.is_empty(),
+        "Template segments with a brace at one end only:\n{}\n\
+         The `&&` in `literal_segments_fitting` (auth_matrix.rs) and in `pattern` \
+         (testing/mod.rs) now decides what a parameter is, so the two \
+         `replace && with ||` entries in .cargo/mutants.toml hide a difference. \
+         Drop them and close the mutants with a test.",
+        one_ended.join("\n")
+    );
+    assert!(
+        entries
+            .iter()
+            .any(|(_, template, _)| template.split('/').any(is_parameter)),
+        "no template has a parameter, so this check passed on nothing"
+    );
+}
+
+/// The `supported_auth_for_request` and `literal_segments_fitting` entries for
+/// the choice between two templates a path fits, and for the count of their
+/// literals, answer as the code does while the templates that fit one path
+/// and are not listed themselves accept the same schemes. A request path that
+/// is itself a listed entry never reaches that choice.
+#[test]
+fn templates_that_fit_one_unlisted_path_accept_the_same_schemes() {
+    let entries = matrix_entries();
+    let mut overlapping = 0;
+    let mut differing = Vec::new();
+    for (at, (method, left, left_schemes)) in entries.iter().enumerate() {
+        for (other, right, right_schemes) in &entries[at + 1..] {
+            if other != method {
+                continue;
+            }
+            let Some(shared) = overlap(left, right) else {
+                continue;
+            };
+            overlapping += 1;
+            let listed = !shared.split('/').any(is_parameter)
+                && AUTH_MATRIX.contains_key(format!("{method}\0{shared}").as_str());
+            if !listed && left_schemes != right_schemes {
+                differing.push(format!(
+                    "  - {method} {left} {left_schemes:?} and {right} {right_schemes:?}, both fit {shared}"
+                ));
+            }
+        }
+    }
+
+    assert!(
+        differing.is_empty(),
+        "Templates that fit one unlisted path and accept different schemes:\n{}\n\
+         `supported_auth_for_request` now chooses between them by their literal \
+         segments, so the entries for it and for `literal_segments_fitting` in \
+         .cargo/mutants.toml hide a difference. Drop them and close the mutants \
+         with a test.",
+        differing.join("\n")
+    );
+    assert!(
+        overlapping > 0,
+        "no two templates overlap, so this check passed on nothing"
+    );
 }

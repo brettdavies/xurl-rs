@@ -106,14 +106,6 @@ exclude_re = [
     # edit that moves this guard off column 19 leaves the entry matching nothing,
     # and the mutant shows as missed on the next run.
     'crates/xdk/src/auth/pending\.rs:[0-9]+:19: replace match guard e\.kind\(\) == std::io::ErrorKind::NotFound with false in read',
-    # `wait_for_media_processing` gives up when the next status read would start
-    # past its deadline. With `>=` for `>` it also gives up when the time elapsed
-    # plus the wait equals the deadline exactly. The elapsed time counts each
-    # read over its socket, and a paused clock jumps ahead while a read waits on
-    # one, so no test can place the sum on the deadline. `>` replaced by `<` or
-    # `==` runs past the deadline, and
-    # `an_upload_reports_a_processing_timeout_beside_its_media_id` catches both.
-    'crates/xdk/src/api/media\.rs:[0-9]+:[0-9]+: replace > with >= in wait_for_media_processing',
     # With the second `||` of this refusal replaced by `&&`, a URL is refused for
     # credentials when its authority holds an `@`, or when the parser reports
     # both a username and a password. The parser reports either only for a URL
@@ -134,6 +126,8 @@ exclude_re = [
     # `}`, here and in the testing mock's `pattern`. With `||` for `&&` either
     # differs only on a segment with a brace at one end, and the vendored spec
     # writes every parameter as a whole segment.
+    # `no_template_segment_has_a_brace_at_one_end_only` fails for a template that
+    # has one.
     'crates/xdk/src/api/auth_matrix\.rs:[0-9]+:[0-9]+: replace && with \|\| in literal_segments_fitting',
     'crates/xdk/src/testing/mod\.rs:[0-9]+:[0-9]+: replace && with \|\| in pattern$',
     # For a request path that fits several templates, `supported_auth_for_request`
@@ -141,12 +135,13 @@ exclude_re = [
     # the schemes both accept. The only paths in the generated matrix that fit
     # two templates and are not listed themselves are
     # `GET /2/broadcasts/scheduled/chat` and `PUT /2/broadcasts/scheduled/state`,
-    # and each fits two templates with the same schemes and the same number of
-    # literal segments. So every way these mutants pick between two templates, or
-    # count their literals, answers alike. The entries rest on that: a spec with
-    # an overlap whose templates differ gives the mutants a behavior that these
-    # entries hide. The column on the last one picks the `==` of the tie guard
-    # from the one in the scheme filter, which a test catches.
+    # and each fits two templates with the same schemes. So every way these
+    # mutants pick between two templates, or count their literals, answers alike.
+    # `templates_that_fit_one_unlisted_path_accept_the_same_schemes` holds the
+    # entries to that: it fails for two templates that fit one unlisted path with
+    # different schemes, where these mutants have a behavior the entries hide.
+    # The column on the last one picks the `==` of the tie guard from the one in
+    # the scheme filter, which a test catches.
     'crates/xdk/src/api/auth_matrix\.rs:[0-9]+:[0-9]+: replace \+= with \*= in literal_segments_fitting',
     'crates/xdk/src/api/auth_matrix\.rs:[0-9]+:[0-9]+: replace match guard held (>|==) literals with (true|false) in supported_auth_for_request',
     'crates/xdk/src/api/auth_matrix\.rs:[0-9]+:[0-9]+: replace > with (==|<|>=) in supported_auth_for_request',
