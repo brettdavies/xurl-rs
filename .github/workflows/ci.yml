@@ -108,7 +108,7 @@ jobs:
             echo "rust=false" >> "$GITHUB_OUTPUT"
             echo "::notice title=Change scope::every changed path is documentation no Rust source reads, so the Rust jobs skip"
           fi
-      # The paths the surface bump tests read, from scripts/hooks/gated-tests, which
+      # The paths the surface bump tests read, from scripts/gated-tests, which
       # pre-push reads too. The `ci` nextest profile leaves those tests out of
       # `Tests`, and `Release scripts` runs them when one of these changed. A release
       # PR, whose base is main, runs them whatever it changes, and a list that is
@@ -119,7 +119,7 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: |
           set -euo pipefail
-          paths="$(awk -F'\t' '$1 == "test(/^surface_bump_tests::/)" { print $2 }' scripts/hooks/gated-tests)"
+          paths="$(awk -F'\t' '$1 == "test(/^surface_bump_tests::/)" { print $2 }' scripts/gated-tests)"
           if [ "$GITHUB_EVENT_NAME" != pull_request ] || [ "$BASE_REF" = main ] || [ -z "$paths" ]; then
             echo "surface_bump=true" >> "$GITHUB_OUTPUT"
             exit 0
@@ -138,7 +138,7 @@ jobs:
               ;;
             *)
               echo "surface_bump=true" >> "$GITHUB_OUTPUT"
-              echo "::warning title=Change scope::scripts/hooks/gated-tests holds a path list grep cannot read, so the surface bump tests run"
+              echo "::warning title=Change scope::scripts/gated-tests holds a path list grep cannot read, so the surface bump tests run"
               ;;
           esac
       - name: Read the nextest version

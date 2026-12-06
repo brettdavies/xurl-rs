@@ -188,19 +188,20 @@ if $run_cargo; then
   # 3. Tests, the way CI's `Tests` jobs run them: nextest, then the doc tests it
   # does not run. The default profile stops at the first failure, and these flags
   # print only what went wrong, a slow test, and the summary.
-  # A repo lists tests that read a bounded set of paths in scripts/hooks/gated-tests,
+  # A repo lists tests that read a bounded set of paths in scripts/gated-tests,
   # one `<nextest filterset><TAB><extended regex of the paths>` per line. They run
   # when the push carries a matching path, and a hand run sweeps everything; any
-  # other push leaves them out.
+  # other push leaves them out. The file sits outside scripts/hooks/ because the
+  # reusable CI's shellcheck job lints every tracked file under that directory.
   nextest_gates=()
-  if [ -f scripts/hooks/gated-tests ]; then
+  if [ -f scripts/gated-tests ]; then
     skipped=""
     while IFS=$'\t' read -r gated_tests gated_paths; do
       case "$gated_tests" in '' | '#'*) continue ;; esac
       touched "$gated_paths" && continue
       skipped="${skipped:+$skipped and }not ($gated_tests)"
       note "test (skipping $gated_tests: nothing in this push reads them)"
-    done < scripts/hooks/gated-tests
+    done < scripts/gated-tests
     [ -z "$skipped" ] || nextest_gates=(-E "$skipped")
   fi
   check_nextest() {
