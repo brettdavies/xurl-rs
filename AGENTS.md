@@ -555,7 +555,7 @@ changelog generator, the PR template, the test file, `completions/`, `schema/`, 
 scripts` in `ci.yml` runs them with `--ignore-default-filter` when the `Classify the surface bump inputs` step finds one
 of those paths changed, and on every release PR. A PR that changes none of them runs the job's bats suites alone and
 still reports it. `scripts/hooks/pre-push` reads the same file and leaves a gate's tests out of its `cargo nextest run`
-when the push changes none of its paths; a hand run runs everything. Each case reads a copy of the four files `check`
+when the push changes none of its paths; a hand run runs it all. Each case reads a copy of the four files `check`
 needs, not every schema of the repository, because the script spawns one `jq` per schema file for each tree; only
 `surface_reads_commands_flags_values_and_schema_leaves` reads them all.
 
