@@ -1696,6 +1696,8 @@ REPORT".
   sent and is left out of an `OAuth1` signature (`fb16a79`). The testing reviewer mutated the rule in a scratch
   clone (the old `!options.data.is_empty()` gate, forced true, forced false, and the attach and sign decisions
   split), and each mutation failed one of the two streamed tests. No round 3.
+- 2026-12-06: `/compound-engineering:ce-code-review` round 1 of M7's PR #716 started, on Opus, as its own process from a
+  clone of the commit that adds this line.
 
 ## GSTACK REVIEW REPORT
 
