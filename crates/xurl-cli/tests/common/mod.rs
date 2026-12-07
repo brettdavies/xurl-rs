@@ -17,6 +17,8 @@ pub mod modules;
 pub mod offline;
 #[path = "../../../xdk/tests/support/production_source.rs"]
 pub mod production_source;
+#[cfg(unix)]
+pub mod pty;
 pub mod scan;
 pub mod shapes;
 pub mod stub;

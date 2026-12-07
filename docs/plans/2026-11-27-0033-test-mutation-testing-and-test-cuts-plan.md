@@ -809,6 +809,60 @@ at `89a3d64`, which also holds the paused-clock test for `wait_for_media_process
   therefore runs in a memory-capped scope (KTD16 step 5, Brett). Under it, batch C and the timeout rerun keep at least
   45 GiB available while the kernel kills 34 and 26 processes inside their scopes.
 
+### CLI measurements
+
+M8 runs `crates/xurl-cli/src/**` with `--filler crates/xdk/src/testing/webhooks.rs` and `--filler
+crates/xdk-consumer-check/src/main.rs` on the 16-CPU server, split by file into six batches on one commit, `6ad4267`.
+Batches 1 to 6 take 8, 26, 21, 24, 8, and 14 files and run 2,485 mutants outside the fillers: the six `--list` outputs
+share no mutant and together hold every mutant of the area's `--list`. The by-name rerun is at `c38b89f`, which is the
+gap PR's branch without the `word_names` test, five of its `exclude_re` entries, and the removal of an unneeded test
+module in `process_tree.rs`, on a tree that matches `dev` at `d8d4ae0` apart from the PR's own files.
+
+| Run           | Commit    | Jobs | Mutants | Caught | Missed | Timeout | Unviable | Wall time | Per mutant |
+| ------------- | --------- | ---: | ------: | -----: | -----: | ------: | -------: | --------: | ---------: |
+| Batch 1       | `6ad4267` |    2 |     417 |    221 |     18 |       0 |      178 | 158.5 min |     22.8 s |
+| Batch 2       | `6ad4267` |    2 |     428 |    150 |     46 |       0 |      232 | 136.5 min |     19.1 s |
+| Batch 3       | `6ad4267` |    2 |     419 |    236 |     30 |       3 |      150 | 195.0 min |     27.9 s |
+| Batch 4       | `6ad4267` |    2 |     393 |    312 |     14 |       1 |       66 | 229.8 min |     35.1 s |
+| Batch 5       | `6ad4267` |    2 |     416 |    360 |     32 |      10 |       14 | 308.0 min |     44.4 s |
+| Batch 6       | `6ad4267` |    2 |     430 |    344 |     12 |       7 |       67 | 281.0 min |     39.2 s |
+| By-name rerun | `c38b89f` |    2 |     174 |    162 |     12 |       0 |        0 | 134.5 min |     46.4 s |
+| Timeout rerun | `358a9aa` |    1 |      74 |     58 |      1 |      15 |        0 | 165.9 min |    134.5 s |
+
+- **Misses:** read together, the batches miss 146 mutants outside the fillers. 31 were first given an `exclude_re`
+  entry, so the by-name rerun ran the other 115, and one of the 31, `panic_hook::report`'s, takes a test instead, since
+  `panic_hook_tests` runs the hook. The new tests catch 104 of them. Of the 11 it still misses, five take an
+  `exclude_re` entry (`ProcessTree::release`, `move_after_command` at 88:25, `colorize_json`'s `>` for `>=`, and the two
+  guard mutants of the missing-app check in `oauth2`), one is a struct-field mutant on the accepted list (`dwSize` in
+  `windows::resume`, which `exclude_re` does not reach), one is caught once
+  `a_word_after_the_separator_that_spells_a_flag_the_command_never_read_has_no_move` is added, and four wait on a fix
+  PR. In the rerun one miss is the consumer-check filler.
+- **Outcome of the 146:** 106 take a test, 35 an `exclude_re` entry, and one the accepted list. Four differ only where
+  `colorize_json` splits a line at a colon inside a key or a string element, which is a bug of its own (KTD26), so no
+  test of correct output catches them.
+- **Doctests:** one `rust,no_run` block sits in the area, on `OutputConfig`. It compiles and never runs, so no doctest
+  runs here (KTD17).
+- **Timeouts:** 21 across batches 3 to 6 (3, 1, 10, and 7). Alone at `-j1`, with the `word_names` mutant, six are
+  caught: the `Commands::Posts` arm of `run` (`reads.rs`), `+` replaced by `*` and by `-` in `short_type_name`
+  (`validate.rs`), `+` replaced by `*` in `move_after_command`, and `declares` and `share_a_single_group` replaced by
+  `true` (`settings.rs`); `word_names` is caught too. The other 15 time out again at a 332 s test timeout:
+  `OutputFormat::is_structured` (3 mutants), five `OutputConfig` builders replaced by `Default::default()`,
+  `OutputConfig::info` and `print_stream_line` replaced by `()`, and five in `settings.rs` (`resolve_output` and
+  `decide`). In each, `xr webhooks listen` tests in `webhooks_forward_tests`, `webhooks_program_tests`, and
+  `webhooks_tests` fail after 259 to 296 s with `listen ended without listening`, since `listen_watched` in
+  `tests/common/listen.rs` reads for the announcement with no deadline of its own: 8 mutants leave 16 such tests waiting
+  and 7 leave 2, `webhooks_forward_tests::text_output_says_how_many_attempts_a_delivery_took` and
+  `webhooks_tests::listen_in_text_prints_the_test_command_on_stderr`. None passes alone, so the config takes no
+  `timeout_multiplier` (KTD24). The rerun's 74 mutants are the 22 named, the 49 struct-field mutants of their files that
+  come along (all caught), and 3 filler mutants, of which one is missed.
+- **Baseline:** the suite takes 37.4 to 39.6 s to build and 42.7 to 52.6 s to test.
+- **Load:** the batches' 1-minute load has medians of 61 to 66 and is above 16 in at least 98% of samples, from their
+  own suites and other work on the machine. The by-name rerun's median is 68 and the timeout rerun's 19, above 16 in 55%
+  of its samples.
+- **Disk:** each batch's `out/` is 0.95 MiB per mutant.
+- **Memory:** every batch keeps at least 45.6 GiB available, the by-name rerun 70.3 GiB, and the timeout rerun 68.6 GiB.
+- **Store canary:** it does not trip in any batch or in either rerun.
+
 ### Assumptions
 
 - R's merged test layout (R's U2, U6 of the CI speed plan) gives each crate two integration-test binaries, `tests/all/`
@@ -1713,6 +1767,20 @@ REPORT".
   satisfying them; a paused-clock test places the media check on its deadline, so the `>=` exclusion is gone and its
   rerun catches the mutant; the log-capture figure is re-measured at `89a3d64`, 58 of 58 runs failing without the
   helper's guard and 0 of 58 with it. No round 2.
+- 2026-12-06: `/compound-engineering:ce-code-review` round 1 of M8's PR #722 started, on Opus, as its own process from a
+  clone of the commit that adds this line.
+- 2026-12-07: `/compound-engineering:ce-code-review` round 1 of M8's PR #722 ended, on Opus over `d143851`
+  (`claude-opus-5-5` only, 12 turns): verdict Ready with fixes, no P0 or P1, two P2, two P3, four residual risks, and
+  one testing gap, each fixed in the PR (`c812a32`, `1f2becc`, `56c3c2c`) or in its body. The P2s: the
+  `panic_hook::report` entry said no test reaches the hook, but `panic_hook_tests` runs it in a child, so the entry is
+  gone and both tests assert no backtrace is printed unasked, failing under `!=` for `==` on `"backtrace":"disabled
+  backtrace"`; the `message.rs` entry named no function and called the arm an exhaustiveness check, so it ends at `in
+  render` and lists the six variants. The P3s: the `windows::` entry covered the whole module and names its five
+  functions; the body credited `common::pty` with a `PATH` guard that sits in `terminal_tests`. The risks: the pty
+  descriptors close on exec, the isolated test's comments say when they hold, two column pins that matched one mutant
+  alone are gone, and the body's case count is 16: 14 in 5 new `rstest` functions and 2 added to an existing one. The
+  gap: the staging-removal test no longer panics as root. A finding that predates the PR, `listen_watched`'s unbounded
+  announcement read, is a test-helper change for its own PR. No round 2.
 
 ## GSTACK REVIEW REPORT
 

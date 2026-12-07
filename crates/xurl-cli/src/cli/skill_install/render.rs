@@ -184,4 +184,53 @@ mod tests {
         assert!(install.contains("/old/xurl-rs"), "{install}");
         assert!(install.contains("xr skill update codex"), "{install}");
     }
+
+    fn replacing(
+        action: &'static str,
+        status: &'static str,
+        would_succeed: Option<bool>,
+        destination_status: &'static str,
+    ) -> InstallEnvelope {
+        InstallEnvelope {
+            would_succeed,
+            destination_status,
+            legacy_install_dir: None,
+            ..with_legacy(action, status)
+        }
+    }
+
+    #[test]
+    fn text_of_an_installed_bundle_names_its_directory() {
+        let text = render_envelope(
+            &replacing(ACTION_INSTALL, STATUS_OK, None, "absent"),
+            &OutputFormat::Text,
+        );
+
+        assert_eq!(text, "Installed xurl-rs skill bundle into /new/xurl-rs");
+    }
+
+    #[test]
+    fn only_a_dry_run_of_an_update_that_would_succeed_over_a_bundle_says_it_replaces_it() {
+        let note = "note: replaces the bundle at /new/xurl-rs, along with any file added to it";
+        let non_empty = DestinationStatus::NonEmptyDir.as_envelope_str();
+        let cases = [
+            (ACTION_UPDATE, STATUS_DRY_RUN, Some(true), non_empty, true),
+            (ACTION_INSTALL, STATUS_DRY_RUN, Some(true), non_empty, false),
+            (ACTION_UPDATE, STATUS_OK, Some(true), non_empty, false),
+            (ACTION_UPDATE, STATUS_DRY_RUN, Some(false), non_empty, false),
+            (ACTION_UPDATE, STATUS_DRY_RUN, Some(true), "absent", false),
+        ];
+
+        for (action, status, would_succeed, destination, says) in cases {
+            let text = render_envelope(
+                &replacing(action, status, would_succeed, destination),
+                &OutputFormat::Text,
+            );
+            assert_eq!(
+                text.lines().any(|line| line == note),
+                says,
+                "{action} {status} {would_succeed:?} {destination}: {text}"
+            );
+        }
+    }
 }

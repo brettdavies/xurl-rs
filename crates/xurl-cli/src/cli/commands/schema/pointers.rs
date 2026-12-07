@@ -51,3 +51,36 @@ fn with_footers(cmd: clap::Command, parent: &str) -> clap::Command {
     };
     cmd.mut_subcommands(|sub| with_footers(sub, &path))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{pointer_for, with_footers};
+
+    fn help_of(command: clap::Command) -> Option<String> {
+        with_footers(command, "")
+            .get_after_help()
+            .map(ToString::to_string)
+    }
+
+    #[test]
+    fn a_registered_command_with_no_help_of_its_own_ends_in_the_block_alone() {
+        let pointer = pointer_for("whoami").expect("whoami has a registry row");
+
+        assert_eq!(
+            help_of(clap::Command::new("whoami").after_help("  \n")),
+            Some(format!("Response schema:\n  {pointer}\n"))
+        );
+    }
+
+    #[test]
+    fn a_registered_command_with_help_keeps_it_above_the_block() {
+        let pointer = pointer_for("whoami").expect("whoami has a registry row");
+
+        assert_eq!(
+            help_of(clap::Command::new("whoami").after_help("Examples:\n  xr whoami\n")),
+            Some(format!(
+                "Examples:\n  xr whoami\n\nResponse schema:\n  {pointer}\n"
+            ))
+        );
+    }
+}

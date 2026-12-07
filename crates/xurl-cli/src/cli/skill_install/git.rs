@@ -307,4 +307,21 @@ mod tests {
             "git clone --depth 1 https://github.com/brettdavies/xurl-rs-skill.git /home/u/.claude/skills/xurl-rs",
         );
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_program_that_cannot_run_is_a_failed_clone_and_a_missing_one_is_no_git() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let data = dir.path().join("data");
+        std::fs::write(&data, "x").expect("write the file");
+
+        assert_eq!(
+            spawn_git_clone(&mut Command::new(&data)),
+            Err(InstallError::GitCloneFailed { code: 1 })
+        );
+        assert_eq!(
+            spawn_git_clone(&mut Command::new(dir.path().join("missing"))),
+            Err(InstallError::GitNotFound)
+        );
+    }
 }

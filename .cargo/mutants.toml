@@ -195,6 +195,113 @@ exclude_re = [
     # that location, so a spawned update would delete the one under the real home
     # directory.
     'crates/xurl-cli/src/cli/skill_install/destination\.rs:[0-9]+:[0-9]+: delete ! in SkillEnv::legacy_copy$',
+    # `classify` returns `Raw` for a word that starts with `http://`, `https://`,
+    # or `/` before it asks whether the word names a command. With `&&` for
+    # either `||` of that test, such a word falls through to `is_command_word`,
+    # which refuses it: a command word starts with a letter and holds only
+    # letters, digits, and `-`, so a `:`, a `/`, or a leading `/` ends it as `Raw`
+    # again. The columns pick these two `||` from the others in the function.
+    'crates/xurl-cli/src/cli/classify\.rs:[0-9]+:(36|68): replace \|\| with && in classify$',
+    # `strsim::jaro` is `((m / a) + (m / b) + ((m - t) / m)) / 3.0` in `f64`.
+    # With `>=` for `>`, `nearest` also names a candidate that scores exactly the
+    # threshold, 0.8. A pair whose exact score is 0.8 exists (a word of 2 bytes
+    # against a candidate of 5, both letters matched), but for a candidate of at
+    # most 40 bytes, whatever the word's length, each such pair's `f64` score is a
+    # neighbor of 0.8, so no word scores exactly the threshold.
+    'crates/xurl-cli/src/cli/classify\.rs:[0-9]+:[0-9]+: replace > with >= in nearest',
+    # `rendering_format` reads any value but an empty one or `text` as `Json`
+    # when `structured_format` names none, so the `"json"` arm answers what the
+    # fallback answers.
+    'crates/xurl-cli/src/cli/classify\.rs:[0-9]+:[0-9]+: delete match arm "json" in structured_format',
+    # The functions of `process_tree.rs`'s `windows` module, `Job::adopt`,
+    # `Job::terminate`, `Job::release`, `Job::limit`, and `resume`, are behind
+    # `cfg(windows)`, which the host never compiles, so every test passes on any
+    # mutant of them. The `Windows program target` job runs the real code on a
+    # Windows runner.
+    'crates/xurl-cli/src/cli/commands/process_tree\.rs:[0-9]+:[0-9]+: .*windows::(Job::(adopt|terminate|release|limit)|resume)\b',
+    # `webhooks_program` calls `ProcessTree::release` only once `Child::wait` has
+    # returned. From then on `Child::id` is `None`, so on Unix `drop` finds no
+    # process group to kill whether or not `armed` was cleared, and the mutant
+    # changes nothing. The Windows `Job::release` call it also drops sits behind
+    # `cfg(windows)`, and the `Windows program target` job runs it.
+    'crates/xurl-cli/src/cli/commands/process_tree\.rs:[0-9]+:[0-9]+: replace ProcessTree::release with \(\)',
+    # The `Windows` branch of `candidates` lists the program with each of the
+    # `PATHEXT` suffixes. It sits under `if cfg!(windows)`, which no test on a
+    # Unix host takes, and the `Windows program target` job runs it.
+    'crates/xurl-cli/src/cli/commands/webhooks_program\.rs:[0-9]+:[0-9]+: delete ! in candidates',
+    # `effective_step` is `Some` by construction in `oauth2`, so the `None` arm
+    # below it is unreachable, and the arm after it, `unreachable!`, answers a
+    # `--step` outside 1 and 2 as clap's value parser already refuses. With `||`
+    # for the `&&` that sets it, the two inputs where the operators differ,
+    # `--step 2` with no `--auth-url` and `--auth-url` with no `--step`, never
+    # reach it: `auth_url_refusal` refuses the first before it, and clap's
+    # `requires` refuses the second.
+    'crates/xurl-cli/src/cli/commands/auth/signin\.rs:[0-9]+:48: replace && with \|\| in oauth2',
+    'crates/xurl-cli/src/cli/commands/auth/signin\.rs:[0-9]+:[0-9]+: delete match arm None in oauth2',
+    # `oauth2` refuses an app the store does not hold before it builds a URL or
+    # writes a pending file, with a guard on the `Err` of `refuse_if_app_missing`.
+    # The library refuses it first as well, with the same `Error::AppNotFound`:
+    # `run_oauth2_flow` before it binds the listener and `run_remote_step1`
+    # before anything else, and `name_the_failed_exchange` says nothing for an
+    # error that is no API answer. With `false` for the guard, or `||` for the
+    # `&&` in it, which leaves it true only for a browser flow with no `--step`,
+    # the browser flow and `--step 1` take the library's refusal, the same
+    # envelope and exit code, before a URL is built, a file is written, or a
+    # browser opens.
+    'crates/xurl-cli/src/cli/commands/auth/signin\.rs:[0-9]+:[0-9]+: replace match guard !\(effective_no_browser && step == Some\(2\)\) with false in oauth2',
+    'crates/xurl-cli/src/cli/commands/auth/signin\.rs:[0-9]+:50: replace && with \|\| in oauth2',
+    # `list` joins the names a conflict message offers. Its one caller, `tip_for`,
+    # reaches it with three or more names after its own arms for one and two, so
+    # the guard `!rest.is_empty()` only differs for a list of one, which no call
+    # makes.
+    'crates/xurl-cli/src/cli/conflict_source\.rs:[0-9]+:[0-9]+: replace match guard !rest\.is_empty\(\) with true in list',
+    # `resolve` finds a command by its name or by an alias. No command declares an
+    # alias, so `get_all_aliases` yields nothing and the second comparison never
+    # runs: its `==` or `!=` answers alike.
+    'crates/xurl-cli/src/cli/commands/schema/words\.rs:[0-9]+:91: replace == with != in resolve',
+    # The arm of `render` that lists `Error::Api`, `TokenEndpointForbidden`,
+    # `TokenEndpointUnexpected`, `ProcessingTimeout`, `AddressInUse`, and
+    # `MediaProcessingFailed` answers `error.to_string()`. The `_` arm after it
+    # answers the same text for each of them, so deleting the arm changes no
+    # output.
+    'crates/xurl-cli/src/cli/output/message\.rs:[0-9]+:[0-9]+: delete match arm Error::Api\{\.\.\} \| .* in render$',
+    # `OutputConfig::progress` has no caller in either crate, tests included. It
+    # writes a line to `err` when the format is text, `--quiet` is off, and
+    # stderr is a terminal. With its body replaced by `()`, its `||` by `&&`, or
+    # the `!` before its terminal check deleted, no run changes, since none calls
+    # it.
+    'crates/xurl-cli/src/cli/output/mod\.rs:[0-9]+:[0-9]+: .*OutputConfig::progress',
+    # `move_after_command` ends its scan of the flags ahead of the command word
+    # at `--`, at `-`, and at the first word that is no flag. `--` never
+    # precedes a command word: clap reads what follows it as the root's URL, and
+    # `misplaced` has already returned for an invocation with no command. With
+    # `&&` for the first `||`, a `-` ahead of the command word no longer ends the
+    # scan, `root_flag` finds no flag for it, and the function answers `None`.
+    # With `||`, the scan ends there and the rebuilt invocation holds that `-`
+    # where the command's first word belongs, which leaves a raw-only flag at the
+    # root or puts the moved ones before the command's last word.
+    # `reaches_command` refuses both, so that answer is `None` as well.
+    'crates/xurl-cli/src/cli/misplaced_flags\.rs:[0-9]+:25: replace \|\| with && in move_after_command$',
+    # In `colorize_json`, `last_bracket` is 0 only when the text after a line's
+    # first `:` is a lone `}` or `]`, with or without a comma, and only then
+    # does `>=` for `>` change the output. No pretty-printed line ends right
+    # after a colon: a key's colon is followed by its value, and a colon inside a
+    # string by the rest of the string and its closing quote. `{}` and `[]` put
+    # their bracket at index 1.
+    'crates/xurl-cli/src/cli/output/format\.rs:[0-9]+:[0-9]+: replace > with >= in colorize_json',
+    # With `true`, `holds_a_bound_variable` has `false_bindings` build the command
+    # tree for an argument no variable is bound to. `collect` finds nothing to
+    # unbind there and returns the same empty list, so the mutant differs only in
+    # the cost of building the tree.
+    'crates/xurl-cli/src/cli/parse\.rs:[0-9]+:[0-9]+: replace holds_a_bound_variable -> bool with true',
+    # `NextStep` derives `JsonSchema`, whose `inline_schema` is `false`, so the
+    # function `CarriedStep` forwards it from already returns `false`.
+    'crates/xurl-cli/src/cli/rerun\.rs:[0-9]+:[0-9]+: replace <impl schemars::JsonSchema for CarriedStep>::inline_schema -> bool with false',
+    # `put_after_program` looks for an output flag in `tokens[at + 1..]`, the
+    # tokens after the program word. With `*` for `+`, the slice is `tokens[at..]`
+    # and adds only the program word `xr`, which names no output flag, so
+    # `names_output` answers the same.
+    'crates/xurl-cli/src/cli/rerun\.rs:[0-9]+:32: replace \+ with \* in put_after_program',
 ]
 
 # The default is `mutants.out` in the workspace root. The path is used as

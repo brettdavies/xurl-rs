@@ -433,4 +433,34 @@ mod tests {
             .collect();
         assert!(empty.is_empty(), "rows no scheme can serve: {empty:?}");
     }
+
+    #[test]
+    fn a_command_with_of_endpoints_accepts_those_schemes_under_of_and_its_own_otherwise() {
+        for row in ROWS {
+            assert_eq!(
+                accepted_by_command(row.path, false),
+                Some(accepted_by(row.endpoints)),
+                "{} without --of",
+                row.path
+            );
+            let under_of = if row.with_of.is_empty() {
+                row.endpoints
+            } else {
+                row.with_of
+            };
+            assert_eq!(
+                accepted_by_command(row.path, true),
+                Some(accepted_by(under_of)),
+                "{} with --of",
+                row.path
+            );
+        }
+        let with_of = |path: &str| accepted_by_command(path, true);
+        assert_ne!(
+            with_of("followers"),
+            accepted_by_command("followers", false),
+            "`followers --of` reaches an endpoint the caller's own list does not"
+        );
+        assert_eq!(accepted_by_command("no such command", true), None);
+    }
 }

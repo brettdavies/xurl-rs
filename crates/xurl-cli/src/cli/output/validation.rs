@@ -327,6 +327,21 @@ mod tests {
     }
 
     #[test]
+    fn a_media_type_and_a_checkpoint_rule_each_name_their_input() {
+        assert_eq!(
+            sentence("unknown-media-type", Some("a.xyz")).as_deref(),
+            Some(
+                "The media type of a.xyz cannot be read from its extension; name it with \
+                 --media-type."
+            )
+        );
+        assert_eq!(
+            sentence("checkpoint-in-the-future", Some("30")).as_deref(),
+            Some("The checkpoint's time is 30 seconds later than the clock's.")
+        );
+    }
+
+    #[test]
     fn a_message_that_is_not_a_code_has_no_sentence() {
         assert_eq!(sentence("--forward takes an http or https URL", None), None);
         assert_eq!(sentence("some-future-code", None), None);
