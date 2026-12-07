@@ -312,13 +312,14 @@ jobs:
         if: needs.scope.outputs.surface_bump != 'false'
         timeout-minutes: 1
         uses: cargo-bins/cargo-binstall@4d49f1d1ac88532b821c23d8f99c7ead3753d536 # v1.29.0
-      # Same deadline, single attempt, and token as Install cargo-hack.
+      # Same deadline, single attempt, and token as Install cargo-hack. The
+      # `Features` cells that run tests install by the same script.
       - name: Install cargo-nextest
         if: needs.scope.outputs.surface_bump != 'false'
         timeout-minutes: 1
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: |
+        run: &install-nextest |
           set -euo pipefail
           version="$(bash scripts/tool-version.sh cargo-nextest)"
           status=0
@@ -582,13 +583,31 @@ jobs:
         run: |
           read -ra flags <<< "$FLAGS"
           cargo build --examples -p xdk-rs --locked "${flags[@]}"
-      - name: cargo test
+      - name: Install cargo-binstall
+        if: ${{ needs.scope.outputs.rust != 'false' && matrix.test }}
+        timeout-minutes: 1
+        uses: cargo-bins/cargo-binstall@4d49f1d1ac88532b821c23d8f99c7ead3753d536 # v1.29.0
+      - name: Install cargo-nextest
+        if: ${{ needs.scope.outputs.rust != 'false' && matrix.test }}
+        timeout-minutes: 1
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: *install-nextest
+      - name: cargo nextest run
         if: ${{ needs.scope.outputs.rust != 'false' && matrix.test }}
         env:
           FLAGS: ${{ matrix.flags }}
         run: |
           read -ra flags <<< "$FLAGS"
-          cargo test -p xdk-rs --locked "${flags[@]}"
+          cargo nextest run -p xdk-rs --locked --profile ci "${flags[@]}"
+      # nextest runs no doc tests.
+      - name: cargo test --doc
+        if: ${{ needs.scope.outputs.rust != 'false' && matrix.test }}
+        env:
+          FLAGS: ${{ matrix.flags }}
+        run: |
+          read -ra flags <<< "$FLAGS"
+          cargo test --doc -p xdk-rs --locked "${flags[@]}"
       # Compilation proves nothing about whether the example works; the run
       # asserts on what the mock served and what it received.
       - name: Run the credential-free example against the testing mock
