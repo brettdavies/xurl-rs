@@ -1685,7 +1685,7 @@
       "AddChatGroupMembersResponse": {
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/Post"
+            "$ref": "#/components/schemas/AddChatGroupMembersResponseData"
           },
           "errors": {
             "items": {
@@ -1694,6 +1694,25 @@
             "type": "array"
           }
         },
+        "type": "object"
+      },
+      "AddChatGroupMembersResponseData": {
+        "properties": {
+          "conversation_key_change_sequence_id": {
+            "description": "Sequence ID of the conversation key change.",
+            "type": "string"
+          },
+          "current_member_ids": {
+            "description": "User IDs of the current members of the group conversation.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "current_member_ids"
+        ],
         "type": "object"
       },
       "AddChatModeratorRequest": {
@@ -1749,7 +1768,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/AddConversationKeysActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -1796,13 +1815,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/AddConversationKeysActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user in a 1:1 non-self conversation. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "AddConversationKeysActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -1820,6 +1838,42 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "AddConversationKeysActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
         "type": "object"
       },
       "AddConversationKeysConnectedAppConversationKeys": {
@@ -3818,7 +3872,7 @@
             "type": "boolean"
           },
           "message_event_signature": {
-            "description": "Usually present on encrypted events; unencrypted events have none. Treat an encrypted event without one as unverified.",
+            "description": "Usually present on encrypted events and signed read receipts; unencrypted events have none. Includes `third_party_app_signature` when signed by a connected app. Treat an encrypted event without one as unverified.",
             "type": "object"
           },
           "previous_id": {
@@ -15490,7 +15544,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/MarkChatConversationReadActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -15537,13 +15591,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/MarkChatConversationReadActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user in a 1:1 non-self conversation. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "MarkChatConversationReadActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -15561,6 +15614,42 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "MarkChatConversationReadActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
         "type": "object"
       },
       "MarkChatConversationReadRequest": {
@@ -25653,7 +25742,6 @@
           },
           {
             "OAuth2UserToken": [
-              "like.read",
               "tweet.read"
             ]
           },
@@ -30480,7 +30568,7 @@
         ]
       },
       "post": {
-        "description": "Adds (initializes or rotates) the encryption keys for a Chat conversation. Call this before sending messages in a new 1:1 conversation, and again with a newer key version to rotate the conversation key. For 1:1 conversations, provide the recipient's user ID as the conversation id; the server constructs the canonical conversation ID from the authenticated user and recipient. The request body must contain the conversation key version and participant keys (the conversation key encrypted for each participant using their public key).",
+        "description": "Adds (initializes or rotates) the encryption keys for a Chat conversation. Call this before sending messages in a new 1:1 conversation, and again with a newer key version to rotate the conversation key. For 1:1 conversations, provide the recipient's user ID as the conversation id; the server constructs the canonical conversation ID from the authenticated user and recipient. The request body must contain the conversation key version and participant keys (the conversation key encrypted for each participant using their public key). For 1:1 non-self conversations, a connected app signing on behalf of the user supplies action_signatures[].message_event_signature.third_party_app_signature with all top-level signature fields omitted.",
         "externalDocs": {
           "url": "https://developer.x.com/"
         },
@@ -31155,7 +31243,7 @@
     },
     "/2/chat/conversations/{id}/read": {
       "post": {
-        "description": "Marks a specific Chat conversation as read on behalf of the authenticated user. For 1:1 conversations, provide the recipient's user ID; the server constructs the canonical conversation ID from the authenticated user and recipient. Without action_signatures the conversation is marked read up to its newest event and the read receipt is unsigned. With one action signature over a MarkConversationReadEvent, the server sends that signed read receipt, marking the conversation read up to the event it names.",
+        "description": "Marks a specific Chat conversation as read on behalf of the authenticated user. For 1:1 conversations, provide the recipient's user ID; the server constructs the canonical conversation ID from the authenticated user and recipient. Without action_signatures the conversation is marked read up to its newest event and the read receipt is unsigned. With one action signature over a MarkConversationReadEvent, the server sends that signed read receipt, marking the conversation read up to the event it names. For 1:1 non-self conversations, a connected app signing on behalf of the user supplies message_event_signature.third_party_app_signature with all top-level signature fields omitted.",
         "externalDocs": {
           "url": "https://developer.x.com/"
         },
