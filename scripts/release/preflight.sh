@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Canonical version: 2026.11.04 (generic)
+# Canonical version: 2026.12.06 (generic)
 #
 # Run release preflight gates against the current checkout.
 #
@@ -943,12 +943,12 @@ gate_changelog_sections() {
 # cargo deny) self-gate on file presence.
 
 # migration_guide_check CHANGELOG VERSION: a 1.0+ release that keeps its major
-# and carries `### Breaking changes` takes the small-break exception of
-# github-repo-setup's references/versioning.md, so it ships
-# docs/migrating/v<VERSION>.md, whose first line names the exception. A 0.x
-# release, a major, and a first release need no guide.
+# and carries `### Breaking changes` ships docs/migrating/v<VERSION>.md, which
+# says what broke and how to move to the new behavior. The guide has text and is
+# tracked by git, so the release commit carries it. A 0.x release, a major, and
+# a first release need no guide.
 migration_guide_check() {
-  local changelog=$1 version=$2 major previous guide
+  local changelog=$1 version=$2 major previous guide problem=
   [[ "$version" =~ ^([0-9]+)\.[0-9]+\.[0-9]+$ ]] || return 0
   major=${BASH_REMATCH[1]}
   [[ "$major" -ge 1 ]] || return 0
@@ -960,11 +960,18 @@ migration_guide_check() {
   previous=$(git tag --list 'v[0-9]*' --sort=-version:refname | grep -vxF "v$version" | head -n 1 || true)
   [[ "$previous" =~ ^v([0-9]+)\. && "${BASH_REMATCH[1]}" -eq "$major" ]] || return 0
   guide="docs/migrating/v$version.md"
-  if [[ -f "$guide" ]] && grep -qi 'small-break exception' < <(head -n 1 "$guide"); then
-    gate_pass "$guide opens by naming the small-break exception ($version keeps major $major over $previous with ### Breaking changes)"
+  if [[ ! -f "$guide" ]]; then
+    problem="does not exist"
+  elif [[ ! -s "$guide" ]]; then
+    problem="is empty"
+  elif ! git ls-files --error-unmatch -- "$guide" >/dev/null 2>&1; then
+    problem="is not tracked by git"
+  fi
+  if [[ -z "$problem" ]]; then
+    gate_pass "$guide exists ($version keeps major $major over $previous with ### Breaking changes)"
   else
-    gate_fail "migration guide" "$version keeps major $major over $previous, its changelog carries ### Breaking changes, and $guide $([[ -f "$guide" ]] && echo "does not name the small-break exception on its first line" || echo "does not exist")
-    fix: release $((major + 1)).0.0, or, when the maintainer takes the small-break exception, write $guide opening with a line that names it (references/versioning.md in github-repo-setup shows one)"
+    gate_fail "migration guide" "$version keeps major $major over $previous, its changelog carries ### Breaking changes, and $guide $problem
+    fix: write and commit $guide: what broke and how to move to the new behavior (references/versioning.md in github-repo-setup shows what a guide holds)"
   fi
 }
 

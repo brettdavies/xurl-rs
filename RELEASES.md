@@ -1,4 +1,4 @@
-<!-- Canonical version: 2026.11.07 (generic) -->
+<!-- Canonical version: 2026.12.06 (generic) -->
 <!-- canonical: version-scheme semver -->
 # Releasing `xurl-rs`
 
@@ -64,7 +64,7 @@ Every PR (feature, fix, docs, release) uses `.github/pull_request_template.md` v
 template order, no inventions: `## Summary`, `## Changelog`, `## Type of Change`, `## Related Issues/Stories`, `##
 Testing`, `## Files Modified`. The template's other sections (`## Key Features`, `## Benefits`, `## Breaking Changes`,
 `## Deployment Notes`, `## Screenshots/Recordings`, `## Checklist`, `## Additional Context`) are optional: fill `##
-Breaking Changes` on a major, delete the rest when they do not apply.
+Breaking Changes` when the PR carries a `### Breaking changes` entry, delete the rest when they do not apply.
 
 - **No explainer prose anywhere in the body.** User-facing substance only.
 - **Summary describes the net diff only**: what merged `main` looks like vs the base branch. Not commit history,
@@ -157,8 +157,14 @@ sections, never the bump itself.
   This is stricter than Cargo's convention on purpose: an addition never ships as a last-number bump, so a `^0.y`
   dependent receives only fixes until it opts in.
 - From 1.0, when the sections call for a major, the release agent asks the maintainer: a major, or a minor under the
-  small-break exception. A minor ships `docs/migrating/v<version>.md`, whose first line names the exception, and
-  preflight fails a 1.0+ release that keeps its major and carries `### Breaking changes` without that guide.
+  small-break exception. A 1.0+ release that keeps its major and carries `### Breaking changes` ships
+  `docs/migrating/v<version>.md`, and preflight fails it without that guide. The guide, the PR body, and the changelog
+  say what changed and how to move to the new behavior, never the version the release could have been.
+- A workspace member whose `[package.metadata.changelog]` table sets `breaking_bump = "minor"` computes a minor where
+  `### Breaking changes` calls for a major, so `generate-changelog.py --bump --crate <name>` prints the next minor and
+  the release agent asks no question. Set it on a binary crate only: a library crate keeps the default, `"major"`, since
+  after 1.0 Cargo's `^1` accepts every 1.x and a break shipped in a minor breaks its dependents' builds. A repo that sets
+  it states the rule in its Overrides block.
 
 ### Overrides
 
@@ -573,13 +579,14 @@ Discovery compares `origin/dev` with `origin/main` and classifies every differin
 the last point the two branches agreed. A path `dev` has not touched since that tag is release-prep and is adopted. A
 path `dev` has also changed since that tag is contested: the script lists it and leaves it out. `--only PATH`
 (repeatable) narrows the adopted set to the paths you name, release-prep or contested, and `--include-contested` adopts
-every contested path. Guarded paths (`scripts/release/guarded-paths.sh`) never enter either list. `--dry-run` prints the
-contested paths and the paths it would sync, then ends on `dev` with no branch created and the tree clean. The lock
-refresh runs offline against the local registry cache, so a crate missing from it stops the run with exit 70 before
-anything is committed (`cargo fetch` fills the cache), and a missing `cargo` stops it with exit 69. A `dev` already in
-sync exits 0 with nothing committed. After the commit, when the sync carried `crates/xurl-cli/CHANGELOG.md`, the script
-re-runs `scripts/generate-changelog.py --dry-run --tag v3.0.0 --crate xurl-rs`, the arguments the cut script uses, and,
-if that does not pass, warns with the generator's own reason line.
+every contested path. Guarded paths (`scripts/release/guarded-paths.sh`) never enter either list. `--dry-run`
+fast-forwards the local `dev`, prints the contested paths and the paths it would sync, creates no branch, and returns to
+the branch it started on, its tree unchanged apart from that fast-forward, as does any run that stops before its commit.
+The lock refresh runs offline against the local registry cache, so a crate missing from it stops the run with exit 70
+before anything is committed (`cargo fetch` fills the cache), and a missing `cargo` stops it with exit 69. A `dev`
+already in sync exits 0 with nothing committed. After the commit, when the sync carried `crates/xurl-cli/CHANGELOG.md`,
+the script re-runs `scripts/generate-changelog.py --dry-run --tag v3.0.0 --crate xurl-rs`, the arguments the cut script
+uses, and, if that does not pass, warns with the generator's own reason line.
 
 → Rationale: [`RELEASES-RATIONALE.md` § Release pipeline](./RELEASES-RATIONALE.md#release-pipeline).
 

@@ -84,6 +84,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       rust: ${{ steps.scope.outputs.rust }}
+      surface_bump: ${{ steps.surface.outputs.surface_bump }}
+      gated_filter: ${{ steps.surface.outputs.gated_filter }}
       nextest_version: ${{ steps.tools.outputs.nextest_version }}
     steps:
       # The checkout is GitHub's test merge of the PR into its base, so the
@@ -113,6 +115,49 @@ jobs:
           set -euo pipefail
           version="$(bash scripts/tool-version.sh cargo-nextest)"
           echo "nextest_version=${version}" >> "$GITHUB_OUTPUT"
+      # The tests the `ci` nextest profile leaves out of `Tests`, and the paths each
+      # group reads, are the lines of scripts/gated-tests, which pre-push reads
+      # too. `Release scripts` runs the groups whose paths changed. A release PR,
+      # whose base is main, runs every group whatever it changes. A list that cannot
+      # be read fails this step, which runs last so the outputs above stay set.
+      - name: Classify the surface bump inputs
+        id: surface
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          if [ ! -r scripts/gated-tests ]; then
+            echo "::error title=Change scope::scripts/gated-tests is unreadable, so the tests it gates cannot be selected"
+            exit 1
+          fi
+          run_all=false
+          changed=""
+          if [ "$GITHUB_EVENT_NAME" != pull_request ] || [ "$BASE_REF" = main ]; then
+            run_all=true
+          else
+            changed="$(git diff --no-renames --name-only HEAD^1 HEAD)"
+          fi
+          filters=""
+          while IFS=$'\t' read -r filterset paths || [ -n "$filterset" ]; do
+            case "$filterset" in '' | '#'*) continue ;; esac
+            if ! $run_all; then
+              status=0
+              inputs="$(grep -E "$paths" <<< "$changed")" || status=$?
+              case "$status" in
+                0) printf 'Paths read by %s:\n%s\n' "$filterset" "$inputs" ;;
+                1) continue ;;
+                *) echo "::warning title=Change scope::scripts/gated-tests holds a path list grep cannot read for $filterset, so those tests run" ;;
+              esac
+            fi
+            filters="${filters:+$filters or }($filterset)"
+          done < scripts/gated-tests
+          if [ -z "$filters" ]; then
+            echo "surface_bump=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Change scope::no path the gated tests read changed, so they skip"
+          else
+            echo "surface_bump=true" >> "$GITHUB_OUTPUT"
+            echo "gated_filter=$filters" >> "$GITHUB_OUTPUT"
+          fi
 
   ci:
     needs: scope
@@ -223,17 +268,22 @@ jobs:
       - name: Check concurrency group namespacing
         run: bash scripts/check-workflow-concurrency.sh
 
-  # The bats suites of the release scripts and of the run-mutants skill's
-  # scripts, which scripts/hooks/pre-push runs when a push changes
-  # scripts/release/ or .claude/skills/run-mutants/. Each release test builds a
-  # repository of its own under a temporary directory, with `gh` stubbed, and
-  # reads a workspace with the runner's cargo; each run-mutants test works on
-  # scratch run directories with its signals stubbed. The job keeps no cache.
+  # The tests of the repository's scripts. The bats suites of the release scripts
+  # and of the run-mutants skill's scripts, which scripts/hooks/pre-push runs when
+  # a push changes scripts/release/ or .claude/skills/run-mutants/: each release
+  # test builds a repository of its own under a temporary directory, with `gh`
+  # stubbed, and reads a workspace with the runner's cargo; each run-mutants test
+  # works on scratch run directories with its signals stubbed. Then the Rust tests
+  # of scripts/check-surface-bump.sh, which the `ci` nextest profile leaves out of
+  # `Tests`, when `scope` says a path they read changed, as it does on every release
+  # PR. The rulesets already require this job, so a PR those tests do not apply to
+  # still reports it. Those steps restore the `ci-linux` cache and never save it.
   release-scripts:
     name: Release scripts
-    if: github.event_name == 'pull_request'
+    needs: scope
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install bats-core
@@ -248,6 +298,64 @@ jobs:
         run: bats scripts/release/tests
       - name: bats .claude/skills/run-mutants/tests
         run: bats .claude/skills/run-mutants/tests
+      - name: Install Rust
+        if: needs.scope.outputs.surface_bump != 'false'
+        timeout-minutes: 2
+        run: rustup toolchain install
+      - name: Cache dependencies
+        if: needs.scope.outputs.surface_bump != 'false'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: ci-linux
+          save-if: false
+      - name: Install cargo-binstall
+        if: needs.scope.outputs.surface_bump != 'false'
+        timeout-minutes: 1
+        uses: cargo-bins/cargo-binstall@4d49f1d1ac88532b821c23d8f99c7ead3753d536 # v1.29.0
+      # Same deadline, single attempt, and token as Install cargo-hack.
+      - name: Install cargo-nextest
+        if: needs.scope.outputs.surface_bump != 'false'
+        timeout-minutes: 1
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(bash scripts/tool-version.sh cargo-nextest)"
+          status=0
+          timeout -k 5 45 cargo binstall "cargo-nextest@${version}" --force --no-confirm --disable-strategies compile || status=$?
+          case "$status" in
+            0) ;;
+            124 | 137)
+              echo "::error title=Install cargo-nextest::the cargo-nextest ${version} prebuilt did not download within 45 s; rerun the job"
+              exit 1
+              ;;
+            *)
+              echo "::error title=Install cargo-nextest::cargo binstall exited ${status} without a prebuilt cargo-nextest ${version} for this runner, and this step does not build one from source; its log above names the cause"
+              exit 1
+              ;;
+          esac
+          installed="$(cargo nextest --version)"
+          installed="${installed%%$'\n'*}"
+          echo "${installed} (pinned ${version})"
+          case "$installed" in
+            "cargo-nextest ${version}" | "cargo-nextest ${version} "*) ;;
+            *)
+              echo "::error title=Install cargo-nextest::found '${installed}', expected cargo-nextest ${version}"
+              exit 1
+              ;;
+          esac
+      # Only xurl-rs's `all` test binary is built, so a gated filterset selects
+      # tests there; one that selects none fails the step.
+      - name: Surface bump tests
+        if: needs.scope.outputs.surface_bump != 'false'
+        env:
+          GATED_FILTER: ${{ needs.scope.outputs.gated_filter }}
+        run: |
+          if [ -z "$GATED_FILTER" ]; then
+            echo "::error title=Surface bump tests::the scope job named no filterset to run"
+            exit 1
+          fi
+          cargo nextest run --profile ci --locked --ignore-default-filter -p xurl-rs --test all -E "$GATED_FILTER"
 
   # Docs build with warnings denied; a broken intra-doc link or bad code
   # fence fails here instead of surfacing after publish. Two builds: the

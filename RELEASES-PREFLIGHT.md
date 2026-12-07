@@ -1,4 +1,4 @@
-<!-- Canonical version: 2026.11.07 (generic) -->
+<!-- Canonical version: 2026.11.25 (generic) -->
 # Pre-release verification: `xurl-rs`
 
 Operational pre-flight checklist. Walk it before step 1 of
@@ -560,8 +560,8 @@ These items duplicate steps in `RELEASES.md` deliberately: easy to skip, expensi
   release commit.
 - [ ] **An `xr` release that keeps its major ships a migration guide for its breaking changes.**
   `scripts/release/preflight.sh mechanics` fails a release whose changelog carries `### Breaking changes` when it keeps
-  the previous tag's major and has no `docs/migrating/v<version>.md` opening with a line that names the small-break
-  exception. `xdk-rs`, still 0.x, needs no guide.
+  the previous tag's major and has no `docs/migrating/v<version>.md`, or one that is empty or that git does not track.
+  `xdk-rs`, still 0.x, needs no guide.
 
 ### Workspace library member (when the release moves `xdk-rs`)
 

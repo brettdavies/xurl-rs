@@ -15,8 +15,9 @@ git config core.hooksPath scripts/hooks    # activate the pre-push battery
 ```
 
 `cargo build` then puts the binary at `./target/debug/xr`. `cargo nextest run --workspace` runs the unit and integration
-tests and stops at the first failure; add `--profile ci` to run every test the way CI does, rerunning a failed one once.
-`cargo test --doc --workspace` runs the doc tests, which nextest does not.
+tests and stops at the first failure; add `--profile ci` to run the tests CI's `Tests` jobs run, rerunning a failed one
+once. That profile leaves out `surface_bump_tests::`, which CI's `Release scripts` job runs; add
+`--ignore-default-filter` to include them. `cargo test --doc --workspace` runs the doc tests, which nextest does not.
 
 `scripts/dev-setup.sh` needs `cargo` and reads `.github/tool-versions`, the one list of tool versions, which CI's
 install steps read too. It installs each missing or older tool, Rust tools through `cargo binstall` and the rest through

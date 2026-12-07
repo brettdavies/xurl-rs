@@ -2,10 +2,13 @@
 //! `## Changelog (xurl-rs)` block has a heading outside the six, whose `xr`
 //! surface grows while the block names no minor-or-higher section (growth in
 //! the schemas alone also passes with a `### Fixed` bullet), or whose surface
-//! shrinks without a `### Breaking changes` bullet starting "Remove". The head
-//! tree in every case is the repository itself, so the parser runs against the
-//! committed completions, schemas, and PR template rather than hand-written
-//! copies of their formats.
+//! shrinks without a `### Breaking changes` bullet starting "Remove". The trees
+//! in every case are copies of the repository's own completions, envelope
+//! schema, changelog generator, and manifest, so the parser runs against the
+//! committed formats rather than hand-written copies of them. Only
+//! `surface_reads_commands_flags_values_and_schema_leaves` reads every schema
+//! of the repository: the script spawns one `jq` per schema file for each tree
+//! it reads, so a case over all of them spends nearly all its time there.
 #![cfg(unix)]
 
 use crate::common;
@@ -18,6 +21,16 @@ use serde_json::Value;
 use tempfile::TempDir;
 
 const SCRIPT: &str = "scripts/check-surface-bump.sh";
+
+/// What `check` reads from a tree: the completions and the envelope schema
+/// whose surface it compares, and the generator and manifest that name the
+/// changelog block's headings.
+const TREE_FILES: [&str; 4] = [
+    "completions/xr.bash",
+    "schema/output.schema.json",
+    "scripts/generate-changelog.py",
+    "crates/xurl-cli/Cargo.toml",
+];
 
 struct Outcome {
     code: i32,
@@ -47,36 +60,22 @@ fn run(args: &[&Path]) -> Outcome {
     }
 }
 
-/// A copy of the surface files `check` reads, for a base tree to diverge from.
-fn base_tree() -> TempDir {
+/// A copy of the repository's files `check` reads, for a tree to diverge from.
+fn tree() -> TempDir {
     let root = common::workspace_root();
     let dir = TempDir::new().expect("tempdir");
-    fs::create_dir_all(dir.path().join("completions")).expect("completions dir");
-    fs::copy(
-        root.join("completions/xr.bash"),
-        dir.path().join("completions/xr.bash"),
-    )
-    .expect("copy completions");
-    copy_dir(&root.join("schema"), &dir.path().join("schema"));
-    dir
-}
-
-fn copy_dir(from: &Path, to: &Path) {
-    fs::create_dir_all(to).expect("create schema dir");
-    for entry in fs::read_dir(from).expect("read schema dir") {
-        let path = entry.expect("dir entry").path();
-        let dest = to.join(path.file_name().expect("file name"));
-        if path.is_dir() {
-            copy_dir(&path, &dest);
-        } else {
-            fs::copy(&path, &dest).expect("copy schema file");
-        }
+    for file in TREE_FILES {
+        let dest = dir.path().join(file);
+        fs::create_dir_all(dest.parent().expect("a file sits in a directory"))
+            .expect("create the directory");
+        fs::copy(root.join(file), &dest).unwrap_or_else(|e| panic!("copy {file}: {e}"));
     }
+    dir
 }
 
 /// The base tree as it would be before `examples` became a command.
 fn base_without_examples() -> TempDir {
-    let base = base_tree();
+    let base = tree();
     let path = base.path().join("completions/xr.bash");
     let text = fs::read_to_string(&path).expect("read completions");
     assert!(
@@ -104,6 +103,13 @@ fn edit_envelope(base: &TempDir, edit: impl FnOnce(&mut Value)) {
     .expect("write schema");
 }
 
+/// Adds a response schema to `tree`, which holds none of its own.
+fn write_response_schema(tree: &TempDir, name: &str, schema: &Value) {
+    let dir = tree.path().join("schema/responses");
+    fs::create_dir_all(&dir).expect("create the responses directory");
+    fs::write(dir.join(name), schema.to_string()).expect("write the response schema");
+}
+
 fn body(dir: &TempDir, text: &str) -> std::path::PathBuf {
     let path = dir.path().join("body.md");
     fs::write(&path, text).expect("write body");
@@ -126,13 +132,10 @@ fn changelog(section: &str) -> String {
     changelog_with(section, "An entry.")
 }
 
+/// Checks a head tree that is the repository's files, unedited, against `base`.
 fn check(base: &TempDir, body: &Path) -> Outcome {
-    run(&[
-        Path::new("check"),
-        base.path(),
-        common::workspace_root(),
-        body,
-    ])
+    let head = tree();
+    run(&[Path::new("check"), base.path(), head.path(), body])
 }
 
 #[test]
@@ -190,7 +193,7 @@ fn a_new_command_filed_under_a_minor_or_higher_section_passes() {
 
 #[test]
 fn a_new_envelope_action_filed_under_changed_fails() {
-    let base = base_tree();
+    let base = tree();
     without_a_next_action(&base);
     let out = check(&base, &body(&base, &changelog("Changed")));
     assert_eq!(
@@ -219,7 +222,7 @@ fn without_a_next_action(base: &TempDir) {
 
 #[test]
 fn schema_growth_alone_filed_under_fixed_passes() {
-    let base = base_tree();
+    let base = tree();
     without_a_next_action(&base);
     let out = check(&base, &body(&base, &changelog("Fixed")));
     assert_eq!(
@@ -264,7 +267,7 @@ fn command_growth_with_schema_growth_filed_under_fixed_fails() {
 
 #[test]
 fn a_schema_id_is_not_surface() {
-    let base = base_tree();
+    let base = tree();
     edit_envelope(&base, |schema| {
         schema["$id"] = Value::from("https://example.invalid/schema/v1/output.schema.json");
     });
@@ -274,7 +277,7 @@ fn a_schema_id_is_not_surface() {
 
 #[test]
 fn examples_are_not_surface() {
-    let base = base_tree();
+    let base = tree();
     edit_envelope(&base, |schema| {
         schema["$defs"]["NextAction"]["examples"] =
             serde_json::json!([{ "action": "show-help", "command": "xr --help" }]);
@@ -287,7 +290,7 @@ fn examples_are_not_surface() {
 /// own, so the declaration is the surface.
 #[test]
 fn a_declared_key_with_only_prose_is_surface() {
-    let base = base_tree();
+    let base = tree();
     edit_envelope(&base, |schema| {
         schema["$defs"]["Retired"] = serde_json::json!({ "description": "Only prose." });
     });
@@ -306,7 +309,7 @@ fn a_declared_key_with_only_prose_is_surface() {
 
 #[test]
 fn a_reworded_description_is_not_growth() {
-    let base = base_tree();
+    let base = tree();
     edit_envelope(&base, |schema| {
         schema["$defs"]["NextAction"]["description"] = Value::from("Older wording.");
     });
@@ -316,7 +319,7 @@ fn a_reworded_description_is_not_growth() {
 
 #[test]
 fn a_reordered_list_is_not_growth() {
-    let base = base_tree();
+    let base = tree();
     edit_envelope(&base, |schema| {
         schema["$defs"]["NextAction"]["oneOf"]
             .as_array_mut()
@@ -371,7 +374,7 @@ fn a_crlf_body_is_read() {
 /// A base tree whose `xr` has one more command than the repository, so the
 /// head tree has lost it.
 fn base_with_a_retired_command() -> TempDir {
-    let base = base_tree();
+    let base = tree();
     let path = base.path().join("completions/xr.bash");
     let text = fs::read_to_string(&path).expect("read completions");
     let edited = text.replace(
@@ -450,7 +453,7 @@ fn a_breaking_changes_bullet_not_starting_with_remove_does_not_cover_a_removal()
 
 /// A base tree whose `xr` has `retired` where the repository has `examples`.
 fn base_with_a_renamed_command() -> TempDir {
-    let base = base_tree();
+    let base = tree();
     let path = base.path().join("completions/xr.bash");
     let text = fs::read_to_string(&path).expect("read completions");
     let edited = text.replace(" examples validate help\"", " retired validate help\"");
@@ -482,12 +485,16 @@ fn a_rename_reads_as_a_removal_and_an_addition() {
     assert_eq!(out.code, 0, "{}", out.stderr);
 }
 
+/// Fields enough that their change list, about 310 bytes each, is three times
+/// Linux's 64 KiB pipe buffer.
+const FIELDS_PAST_A_PIPE_BUFFER: usize = 600;
+
 /// A change list larger than a pipe buffer is still listed and counted,
 /// rather than ending the script when the truncated listing stops reading.
 #[test]
 fn a_removal_too_large_for_a_pipe_still_fails_with_a_count() {
-    let base = base_tree();
-    let fields: serde_json::Map<String, Value> = (0..4000)
+    let base = tree();
+    let fields: serde_json::Map<String, Value> = (0..FIELDS_PAST_A_PIPE_BUFFER)
         .map(|i| {
             (
                 format!("field_{i:05}_with_a_long_enough_name"),
@@ -495,11 +502,11 @@ fn a_removal_too_large_for_a_pipe_still_fails_with_a_count() {
             )
         })
         .collect();
-    fs::write(
-        base.path().join("schema/responses/retired.schema.json"),
-        serde_json::json!({ "properties": fields }).to_string(),
-    )
-    .expect("write the retired schema");
+    write_response_schema(
+        &base,
+        "retired.schema.json",
+        &serde_json::json!({ "properties": fields }),
+    );
     let out = check(&base, &body(&base, &changelog("Changed")));
     assert_eq!(
         out.code, 1,
@@ -518,19 +525,12 @@ fn a_removal_too_large_for_a_pipe_still_fails_with_a_count() {
 #[test]
 fn a_parser_that_cannot_run_is_an_error_not_a_verdict() {
     let base = base_without_examples();
-    let head = base_tree();
-    fs::create_dir_all(head.path().join("scripts")).expect("scripts dir");
+    let head = tree();
     fs::write(
         head.path().join("scripts/generate-changelog.py"),
         "raise SystemExit('this generator cannot be loaded')\n",
     )
     .expect("write the broken generator");
-    fs::create_dir_all(head.path().join("crates/xurl-cli")).expect("crate dir");
-    fs::copy(
-        common::workspace_root().join("crates/xurl-cli/Cargo.toml"),
-        head.path().join("crates/xurl-cli/Cargo.toml"),
-    )
-    .expect("copy the manifest");
     let out = run(&[
         Path::new("check"),
         base.path(),
@@ -551,51 +551,23 @@ fn a_parser_that_cannot_run_is_an_error_not_a_verdict() {
 
 #[test]
 fn an_unchanged_surface_passes_with_no_changelog() {
-    let base = base_tree();
+    let base = tree();
     let out = check(&base, &body(&base, "## Summary\n\nTests only.\n"));
     assert_eq!(out.code, 0, "{}", out.stderr);
 }
 
-/// Runs each check on a thread of its own and returns the outcomes in the
-/// order given.
-fn check_each(runs: &[(&TempDir, std::path::PathBuf)]) -> Vec<Outcome> {
-    std::thread::scope(|scope| {
-        let handles: Vec<_> = runs
-            .iter()
-            .map(|(base, body)| scope.spawn(move || check(base, body)))
-            .collect();
-        handles
-            .into_iter()
-            .map(|handle| {
-                handle
-                    .join()
-                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-            })
-            .collect()
-    })
-}
-
 #[test]
 fn every_one_of_the_six_headings_passes_on_an_unchanged_surface() {
-    let base = base_tree();
-    let sections = [
+    let base = tree();
+    for section in [
         "Breaking changes",
         "Added",
         "Changed",
         "Deprecated",
         "Fixed",
         "Documentation",
-    ];
-    // The checks share one base tree, so each writes a body file of its own.
-    let runs: Vec<(&TempDir, std::path::PathBuf)> = sections
-        .iter()
-        .map(|section| {
-            let path = base.path().join(format!("body-{section}.md"));
-            fs::write(&path, changelog(section)).expect("write body");
-            (&base, path)
-        })
-        .collect();
-    for (section, out) in sections.iter().zip(check_each(&runs)) {
+    ] {
+        let out = check(&base, &body(&base, &changelog(section)));
         assert_eq!(out.code, 0, "{section}: {}", out.stderr);
     }
 }
@@ -616,18 +588,11 @@ fn a_heading_outside_the_six_fails_whatever_the_surface_did() {
             "### Notes",
         ),
     ];
-    let trees: Vec<(TempDir, TempDir)> = cases
-        .iter()
-        .map(|_| (base_tree(), base_without_examples()))
-        .collect();
-    let mut runs = Vec::new();
-    for ((content, _), (unchanged, grown)) in cases.iter().zip(&trees) {
-        runs.push((unchanged, body(unchanged, &body_with_blocks(content, ""))));
-        runs.push((grown, body(grown, &body_with_blocks(content, ""))));
-    }
-    let outs = check_each(&runs);
-    for (i, (_, named)) in cases.iter().enumerate() {
-        let (out, grown) = (&outs[2 * i], &outs[2 * i + 1]);
+    let unchanged = tree();
+    let grown = base_without_examples();
+    for (content, named) in cases {
+        let text = body_with_blocks(content, "");
+        let out = check(&unchanged, &body(&unchanged, &text));
         assert_eq!(
             out.code, 1,
             "{named}\nstdout: {}\nstderr: {}",
@@ -638,18 +603,19 @@ fn a_heading_outside_the_six_fails_whatever_the_surface_did() {
             "{named}: {}",
             out.stderr
         );
+        let out = check(&grown, &body(&grown, &text));
         assert_eq!(
-            grown.code, 1,
+            out.code, 1,
             "{named}, grown\nstdout: {}\nstderr: {}",
-            grown.stdout, grown.stderr
+            out.stdout, out.stderr
         );
-        assert!(grown.stderr.contains(named), "{named}: {}", grown.stderr);
+        assert!(out.stderr.contains(named), "{named}: {}", out.stderr);
     }
 }
 
 #[test]
 fn a_heading_outside_the_six_in_the_library_block_does_not_count() {
-    let base = base_tree();
+    let base = tree();
     let text = body_with_blocks("### Added\n\n- An entry.", "### Misc\n\n- A library entry.");
     let out = check(&base, &body(&base, &text));
     assert_eq!(out.code, 0, "{}", out.stderr);
@@ -659,12 +625,12 @@ fn a_heading_outside_the_six_in_the_library_block_does_not_count() {
 /// own.
 #[test]
 fn a_schema_key_holding_a_newline_stays_on_one_line() {
-    let tree = base_tree();
-    fs::write(
-        tree.path().join("schema/responses/odd.schema.json"),
-        serde_json::json!({ "properties": { "a\nb": { "type": "string" } } }).to_string(),
-    )
-    .expect("write the odd schema");
+    let tree = tree();
+    write_response_schema(
+        &tree,
+        "odd.schema.json",
+        &serde_json::json!({ "properties": { "a\nb": { "type": "string" } } }),
+    );
     let out = run(&[Path::new("surface"), tree.path()]);
     assert_eq!(out.code, 0, "surface failed: {}", out.stderr);
     for line in out.stdout.lines() {
