@@ -54,8 +54,8 @@ set -euo pipefail
 
 # CUSTOMIZE: the binary whose completions/<BIN>.bash describes the CLI, the
 # manifest that names the PR body's changelog heading, and the schema directory.
-readonly BIN="${SURFACE_BIN:-<bin>}"
-readonly MANIFEST="${SURFACE_MANIFEST:-Cargo.toml}"
+readonly BIN="${SURFACE_BIN:-xr}"
+readonly MANIFEST="${SURFACE_MANIFEST:-crates/xurl-cli/Cargo.toml}"
 readonly SCHEMA_DIR="${SURFACE_SCHEMA_DIR:-schema}"
 
 readonly MINOR_OR_HIGHER='Added|Deprecated|Breaking changes'
