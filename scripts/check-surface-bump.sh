@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Canonical version: 2026.11.12 (rust)
+# Canonical version: 2026.12.06 (rust)
 #
 # Fail a pull request whose changelog block uses a heading outside the six, or
 # whose CLI surface grows while the block names no minor-or-higher section (or,
@@ -24,7 +24,7 @@
 # Every `###` heading in the block must be one of the six, and no deeper or indented
 # heading may appear, whether or not the surface changed: the release's generator
 # files any other `###` as a patch and reads neither of the others, so a removal
-# under any of them would ship without its major. Growth passes when
+# under any of them would not count as a breaking change. Growth passes when
 # the block has a bullet under `### Added`, `### Deprecated`, or
 # `### Breaking changes`. Growth in the schemas alone also passes with a bullet
 # under `### Fixed`, a patch, for a schema catching up to output the binary
@@ -32,12 +32,9 @@
 # value still needs one of the three, since the completions grow only when the
 # binary does. A removal passes only with a `### Breaking changes`
 # bullet starting "Remove", so an unrelated bullet elsewhere cannot satisfy it. A
-# rename or retype reads as a removal and an addition. Env vars, exit codes, and
+# rename, a retype, or a widened type, such as a string that may now be null,
+# reads as a removal and an addition. Env vars, exit codes, and
 # the store format have no generated artifact and are not compared.
-#
-# This repository reads the `xr` block, `## Changelog (xurl-rs)`, only. The
-# `xdk-rs` block is not read: the library's surface is its Rust API, which
-# cargo-semver-checks compares in preflight's api-contract gate.
 #
 # Usage:
 #   check-surface-bump.sh surface <tree>
@@ -48,7 +45,8 @@
 # block is the one generate-changelog.py reads: `## Changelog`, or the heading
 # MANIFEST's [package.metadata.changelog] table names.
 #
-# Exit codes: 0 = pass, 1 = a heading outside the six, or the surface grew or
+# Exit codes: 0 = pass, 1 = a heading outside the six, a `###` line the PR page
+# and the release read differently, or the surface grew or
 # shrank and the block lacks what that change needs, 2 = a usage error or a tree
 # the parser cannot read. Each failure names what it found and ends on a `fix:`
 # line.
@@ -63,8 +61,10 @@ readonly SCHEMA_DIR="${SURFACE_SCHEMA_DIR:-schema}"
 readonly MINOR_OR_HIGHER='Added|Deprecated|Breaking changes'
 readonly LISTED=20
 
+# die <message> [fix]
 die() {
   echo "check-surface-bump: $1" >&2
+  [ -z "${2:-}" ] || echo "fix: $2" >&2
   exit 2
 }
 
@@ -77,16 +77,141 @@ annotate() {
   fi
 }
 
-# surface <tree>: one line per contract element, unsorted.
-surface() {
-  local tree="$1" completions="$1/completions/$BIN.bash" cli file
+# Array indices become `[]` so reordering a list is not growth; everything from
+# a schema is JSON-escaped so each entry stays on one line, since a key holding a
+# newline would otherwise start a CI log line of its own. A declared key gets its
+# own line, since one whose only leaves are annotations has no other. A leaf
+# holding `false` or `null` adds no line.
+#
+# One walk carries each node's rendered path down and skips an `examples` block
+# whole, which a key declared under a container is not. It tags each line, since
+# a file's leaves print before its declared keys. A file whose path does not
+# start with `$dir` is read but not walked (see compare).
+# shellcheck disable=SC2016 # the quoted text is a jq program, not shell
+readonly SCHEMA_LINES='
+def container: . == "properties" or . == "patternProperties" or . == "$defs" or . == "definitions";
+def escaped: tojson | .[1:-1];
+def step($at; $name): if $at == null then $name else $at + "." + $name end;
+def lines($at; $key):
+    ($key | container) as $declares
+    | if type == "object" then
+        . as $node
+        | keys_unsorted[]
+        | select(. != "examples" or $declares)
+        | . as $name
+        | step($at; $name | escaped) as $at
+        | (if $declares then [1, "\($at)=declared"] else empty end), ($node[$name] | lines($at; $name))
+    elif type == "array" then
+        step($at; "[]") as $at
+        | .[]
+        | (if $declares then [1, "\($at)=declared"] else empty end), lines($at; 0)
+    elif . == null or . == false or $key == null or $key == "description" or $key == "title" or $key == "$id" then empty
+    else [0, "\($at)=\(tojson)"]
+    end;
+if input_filename | startswith($dir) then
+    "schema\t\(input_filename | escaped)\t" as $file
+    | [lines(null; null)]
+    | (.[] | select(.[0] == 0) | $file + .[1]), (.[] | select(.[0] == 1) | $file + .[1])
+else empty
+end
+'
+
+# schema_files <tree>: the tree's schema files, relative to it, one per line, sorted.
+schema_files() {
+  [ -d "$1/$SCHEMA_DIR" ] || return 0
+  (cd "$1" && find "$SCHEMA_DIR" -type f -name '*.json' | LC_ALL=C sort)
+}
+
+# schemas <tree> <file>...: the SCHEMA_LINES of the files.
+#
+# xargs hands jq as many files as one command line holds, from inside the tree
+# so `input_filename` names each one as the tree does; a jq per file took
+# about twice as long on a tree of 144 schemas. jq parses the files it is
+# handed as one stream, so whether they parse can depend on their neighbors.
+# On a failure every file in the tree is read one by one, so the error names
+# the first file jq could not read, and jq's own error is shown when no file
+# fails alone.
+schemas() {
+  local tree="$1" err file
+  shift
+  [ "$#" -gt 0 ] || return 0
+  if ! { err=$(cd "$tree" && printf '%s\0' "$@" | xargs -0 jq -r --arg dir "$SCHEMA_DIR" "$SCHEMA_LINES" 2>&1 >&3); } 3>&1; then
+    while IFS= read -r file; do
+      jq empty "$tree/$file" || die "cannot read $tree/$file as JSON"
+    done < <(schema_files "$tree" 2>/dev/null)
+    die "jq could not read the schemas under $tree/$SCHEMA_DIR, though each one parses alone: $err" \
+      "rerun once; if the same error repeats, check jq --version, since this step needs jq 1.5 or later"
+  fi
+}
+
+# compare <base-tree> <head-tree>: fill the caller's `base_files` and
+# `head_files` with each tree's schema files in sorted order, as `surface`
+# hands them to jq. A file whose bytes match in both trees is written as
+# `./<path>` (`/.<path>` when absolute): jq reads the same file in the same
+# place in the stream, but the path does not start with SCHEMA_DIR, so its
+# lines, which would cancel in comm, are never rendered. When every file
+# matches, `head_files` stays empty, since the head side's stream is the one
+# the base side has already read. A file that cannot be opened counts as
+# changed. find's errors are held back, and `base_unlisted` or `head_unlisted`
+# marks a tree it could not fully list.
+compare() {
+  local base_list head_list sorted line
+  base_list=$(schema_files "$1" 2>/dev/null) || base_unlisted=1
+  head_list=$(schema_files "$2" 2>/dev/null) || head_unlisted=1
+  [ -n "$base_list$head_list" ] || return 0
+  sorted=$(printf '%s\n\0%s\n' "$base_list" "$head_list" | python3 -B -I -S -c '
+import os
+import sys
+
+base, head = map(os.fsencode, sys.argv[1:])
+base_names, head_names = (
+    [name for name in part.split(b"\n") if name] for part in sys.stdin.buffer.read().split(b"\0")
+)
+
+
+def same(name):
+    try:
+        with open(os.path.join(base, name), "rb") as a, open(os.path.join(head, name), "rb") as b:
+            return os.fstat(a.fileno()).st_size == os.fstat(b.fileno()).st_size and a.read() == b.read()
+    except OSError:
+        return False
+
+
+matched = {name for name in set(base_names).intersection(head_names) if same(name)}
+
+
+def listed(name):
+    if name not in matched:
+        return name
+    return (b"/." if name.startswith(b"/") else b"./") + name
+
+
+out = sys.stdout.buffer
+for name in base_names:
+    out.write(b"b\t" + listed(name) + b"\n")
+if base_names != head_names or len(matched) != len(base_names):
+    for name in head_names:
+        out.write(b"h\t" + listed(name) + b"\n")
+' "$1" "$2") || die "could not compare the schema files under $1 and $2"
+  while IFS= read -r line; do
+    case "${line:0:1}" in
+      b) base_files+=("${line:2}") ;;
+      h) head_files+=("${line:2}") ;;
+    esac
+  done <<<"$sorted"
+}
+
+# cli <tree> [first]: one line per command, flag, and enumerated flag value;
+# with `first`, the first line alone, which shows the file describes a command.
+cli() {
+  local tree="$1" completions="$1/completions/$BIN.bash" first="${2:-}" cli
   [ -f "$completions" ] || die "no completions/$BIN.bash under $tree; set BIN in this script"
 
   # clap_complete writes one `case "${cmd}"` arm per command path, labelled
   # with the words joined by `__subcmd__`; each arm lists its words in
   # `opts` and the values of an enumerated flag in a `compgen -W` under that
   # flag's own arm.
-  cli=$(awk '
+  cli=$(awk -v first="$first" '
         /^    case "\$\{cmd\}" in$/ { dispatch = 1; next }
         !dispatch { next }
         /^        [A-Za-z0-9_]+\)$/ {
@@ -95,45 +220,29 @@ surface() {
         /^            opts="/ {
             line = $0; sub(/^ *opts="/, "", line); sub(/"$/, "", line)
             n = split(line, words, " ")
-            for (i = 1; i <= n; i++) printf "cli\t%s\t%s\n", cmd, words[i]
+            for (i = 1; i <= n; i++) { printf "cli\t%s\t%s\n", cmd, words[i]; if (first) exit }
             next
         }
         /^                -[^ ]*\)$/ { flag = $1; sub(/\)$/, "", flag); next }
         flag != "" && /compgen -W "/ {
             line = $0; sub(/.*compgen -W "/, "", line); sub(/".*/, "", line)
             n = split(line, values, " ")
-            for (i = 1; i <= n; i++) printf "cli\t%s\t%s=%s\n", cmd, flag, values[i]
+            for (i = 1; i <= n; i++) { printf "cli\t%s\t%s=%s\n", cmd, flag, values[i]; if (first) exit }
             flag = ""; next
         }
     ' "$completions")
   [ -n "$cli" ] || die "found no commands in $completions; did the clap_complete output format change?"
   printf '%s\n' "$cli"
+}
 
-  # Array indices become `[]` so reordering a list is not growth; everything from
-  # a schema is JSON-escaped so each entry stays on one line, since a key holding a
-  # newline would otherwise start a CI log line of its own. A declared key gets its
-  # own line, since one whose only leaves are annotations has no other.
+# surface <tree>: one line per contract element, unsorted.
+surface() {
+  local files=() file
+  cli "$1"
   while IFS= read -r file; do
-    jq -r --arg file "$file" '
-            def container: . == "properties" or . == "patternProperties" or . == "$defs" or . == "definitions";
-            def in_examples:
-                . as $q
-                | any(range($q | length); . as $i | $q[$i] == "examples" and ($i == 0 or ($q[$i - 1] | container | not)));
-            def annotation:
-                . as $q
-                | $q[-1] == "description" or $q[-1] == "title" or $q[-1] == "$id" or ($q | in_examples);
-            def escaped: tojson | .[1:-1];
-            def rendered: map(if type == "number" then "[]" else . end) | join(".") | escaped;
-            (paths(scalars) as $p
-                | select($p | annotation | not)
-                | "schema\t\($file | escaped)\t\($p | rendered)=\(getpath($p) | tojson)"),
-            (paths as $p
-                | select(($p | length) >= 2)
-                | select($p[-2] | container)
-                | select($p | in_examples | not)
-                | "schema\t\($file | escaped)\t\($p | rendered)=declared")
-        ' "$tree/$file" || die "cannot read $tree/$file as JSON"
-  done < <([ -d "$tree/$SCHEMA_DIR" ] && cd "$tree" && find "$SCHEMA_DIR" -type f -name '*.json' | LC_ALL=C sort)
+    files+=("$file")
+  done < <(schema_files "$1")
+  schemas "$1" ${files[@]+"${files[@]}"}
 }
 
 # changelog_block <head-tree> <body-file>: tab-separated lines describing the
@@ -191,28 +300,62 @@ for name, bullets in sections.items():
     for bullet in bullets:
         first = bullet.removeprefix("- ").splitlines()
         print(f"bullet\t{name}\t{first[0] if first else ''}")
+# Two fence states run side by side. The page's: a dedent ends a fence only when
+# the fence sits in a list item, since the dedent ends the item and everything
+# in it; a fence outside any item runs to its closing marker, as GitHub renders
+# it. `item` is the open item's content offset. The generator's, mirrored from
+# extract_changelog_sections: it opens only on an indented marker under a
+# section that already has a bullet. A `### ` line the two disagree on is
+# filed by one and hidden by the other.
 fence = None
-held = None
+item = None
+blank = True
+gen_fence = None
+gen_current = None
+gen_filled = {}
 for line in (generator.slice_below(text, heading) or "").split("\n"):
+    gen_in = gen_fence is not None
+    if gen_in:
+        if line.strip().startswith(gen_fence):
+            gen_fence = None
+    elif re.match(r"### (.+)", line):
+        gen_current = line[4:].strip()
+        gen_filled.setdefault(gen_current, False)
+    elif gen_current is not None:
+        gen_opener = generator.FENCE_OPEN_RE.match(line)
+        if gen_opener and gen_filled[gen_current]:
+            gen_fence = gen_opener.group(1)
+        elif line.startswith("- "):
+            gen_filled[gen_current] = True
+    lead = len(line) - len(line.lstrip(" "))
+    in_fence = False
     if fence is not None:
-        marker, indent = fence
-        if line.strip() and len(line) - len(line.lstrip(" ")) < indent:
+        marker, offset = fence
+        if offset is not None and line.strip() and lead < offset:
             fence = None
-            held = marker
+            item = None
         else:
             if line.strip().startswith(marker):
                 fence = None
-            continue
-    if held is not None:
-        if line.strip().startswith(held):
-            held = None
-        else:
-            read_as_text = re.match(r"### (.+)", line)
-            if read_as_text:
-                print(f"outside\t### {read_as_text.group(1).strip()} (the generator reads it as fenced text)")
+            in_fence = True
+    h3 = re.match(r"### (.+)", line)
+    if h3 and in_fence != gen_in:
+        reason = "the page renders it as code" if in_fence else "the generator reads it as fenced text"
+        print(f"fenced\t### {h3.group(1).strip()} ({reason})")
+    if in_fence:
+        continue
+    bullet = re.match(r"( {0,3}(?:[-*+]|\d{1,9}[.)]))([ \t]*)(?=\S|$)", line)
+    if bullet and (bullet.group(2) or line.strip() == bullet.group(1).strip()):
+        gap = len(bullet.group(2).expandtabs())
+        item = len(bullet.group(1)) + (gap if 1 <= gap <= 4 else 1)
+    elif line.strip() and item is not None and lead < item and (
+        blank or re.match(r" {0,3}(?:#{1,6}(?:[ \t]|$)|`{3,}|~{3,})", line)
+    ):
+        item = None
+    blank = not line.strip()
     opener = re.match(r"(\s*)(`{3,}(?!.*`)|~{3,})", line)
     if opener:
-        fence = (opener.group(2), len(opener.group(1).expandtabs()))
+        fence = (opener.group(2), item)
     elif re.match(r"[ \t]*#{3,6}[ \t]+\S", line) and not re.match(r"### ", line):
         print("outside\t" + re.sub(r"\s+", " ", line.strip()))
 PY
@@ -229,10 +372,30 @@ list() {
 }
 
 check() {
-  local base="$1" head="$2" body="$3" base_surface head_surface added added_cli removed block outside sections rc=0
+  local base="$1" head="$2" body="$3" base_surface head_surface added added_cli removed block outside fenced sections rc=0
+  local base_files=() head_files=() cli_same="" base_unlisted="" head_unlisted=""
   [ -f "$body" ] || die "no PR body at $body"
-  base_surface=$(surface "$base" | LC_ALL=C sort -u)
-  head_surface=$(surface "$head" | LC_ALL=C sort -u)
+  compare "$base" "$head"
+  # Matching completions describe the same CLI on both sides, so only the base
+  # side reads them, and only to its first command, which the format check needs.
+  if cmp -s "$base/completions/$BIN.bash" "$head/completions/$BIN.bash"; then
+    cli_same=1
+  fi
+  base_surface=$({
+    if [ -n "$cli_same" ]; then
+      cli "$base" first >/dev/null
+    else
+      cli "$base"
+    fi
+    # A tree find could not fully list is listed again where its error belongs.
+    [ -z "$base_unlisted" ] || schema_files "$base" >/dev/null
+    schemas "$base" ${base_files[@]+"${base_files[@]}"}
+  } | LC_ALL=C sort -u)
+  head_surface=$({
+    [ -n "$cli_same" ] || cli "$head"
+    [ -z "$head_unlisted" ] || schema_files "$head" >/dev/null
+    schemas "$head" ${head_files[@]+"${head_files[@]}"}
+  } | LC_ALL=C sort -u)
   added=$(LC_ALL=C comm -13 <(printf '%s\n' "$base_surface") <(printf '%s\n' "$head_surface"))
   removed=$(LC_ALL=C comm -23 <(printf '%s\n' "$base_surface") <(printf '%s\n' "$head_surface"))
   block=$(changelog_block "$head" "$body") \
@@ -250,7 +413,7 @@ check() {
     else
       annotate error "the $BIN surface lost entries, and ### Breaking changes has no bullet starting \"Remove\""
       list "$removed"
-      echo "fix: add a ### Breaking changes bullet starting \"Remove\" that names the removal (a major); a rename or retype counts as a removal here, so open its bullet with \"Remove\" and name what replaces it" >&2
+      echo "fix: add a ### Breaking changes bullet starting \"Remove\" that names the removal; a rename, a retype, or a widened type (a string that may now be null) counts as a removal here, so open its bullet with \"Remove\" and name what replaces it" >&2
       rc=1
     fi
   fi
@@ -280,6 +443,12 @@ check() {
   if [ -n "$outside" ]; then
     annotate error "the changelog block has a heading outside the six in RELEASES.md: $outside"
     echo "fix: use one of $(awk -F'\t' '$1 == "six" { print $2 }' <<<"$block"); a contract removal is a ### Breaking changes bullet starting \"Remove\"" >&2
+    rc=1
+  fi
+  fenced=$(awk -F'\t' '$1 == "fenced" { printf "%s%s", sep, $2; sep = ", " }' <<<"$block")
+  if [ -n "$fenced" ]; then
+    annotate error "the PR page and the release read a ### line in the changelog block differently: $fenced"
+    echo "fix: close each fence before the next ### heading, and put a ### line meant as code in a fence indented under a bullet, where both read it as code" >&2
     rc=1
   fi
   return "$rc"

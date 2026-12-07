@@ -40,6 +40,7 @@ mod envelope_property_tests;
 mod envelope_schema_tests;
 mod flag_env_guard;
 mod flag_env_precedence_tests;
+mod gated_tests_guard;
 mod golden_tests;
 mod help_claims_guard;
 mod hidden_replies_tests;
