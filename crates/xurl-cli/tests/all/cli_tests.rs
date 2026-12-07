@@ -6403,6 +6403,7 @@ mod rate_limit_and_body_handling {
     use wiremock::{Mock, ResponseTemplate};
 
     use super::{CliMockServer, api_env_with_bearer, populate_oauth1_store, run_at_with};
+    use crate::common::bounded::within;
 
     const SEARCH: &str = "/2/tweets/search/recent";
     const RATE_LIMIT_DOCS: &str = "https://docs.x.com/resources/fundamentals/rate-limits";
@@ -6659,17 +6660,20 @@ mod rate_limit_and_body_handling {
         .await;
 
         let started = std::time::Instant::now();
-        let (code, _stdout, stderr) = run(
-            &ts,
-            &[
-                "--output",
-                "json",
-                "--wait-on-rate-limit",
-                "--rate-limit-max-wait",
-                "5",
-                "search",
-                "hi",
-            ],
+        let (code, _stdout, stderr) = within(
+            "a search whose reset is past the ceiling",
+            run(
+                &ts,
+                &[
+                    "--output",
+                    "json",
+                    "--wait-on-rate-limit",
+                    "--rate-limit-max-wait",
+                    "5",
+                    "search",
+                    "hi",
+                ],
+            ),
         )
         .await;
 

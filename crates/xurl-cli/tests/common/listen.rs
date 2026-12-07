@@ -17,6 +17,8 @@ use std::time::Duration;
 use xdk::webhooks::RetryBudget;
 use xurl::cli::runner::RunHooks;
 
+use super::bounded::within;
+
 pub const CRC_TOKEN: &str = "challenge_string";
 pub const CRC_UNDER_CLIENT_SECRET: &str = "sha256=xT/YyTRZde5T1HbCK7K2bpcELYOIMkZVbgYjsESw+AM=";
 pub const CRC_UNDER_CONSUMER_SECRET: &str = "sha256=9CnCWcBcOApA1LHdqkjWbF2DBNdBrnAJPmL5qTUUANQ=";
@@ -153,11 +155,14 @@ pub async fn listen_watched<T>(
         (out_lines, Some(err_lines))
     };
     let driven = async move {
-        let port = loop {
-            if let Some(port) = announced_port(&announcing.recv().await?) {
-                break port;
+        let announced = async {
+            loop {
+                if let Some(port) = announced_port(&announcing.recv().await?) {
+                    return Some(port);
+                }
             }
         };
+        let port = within("listen's announcement of its port", announced).await?;
         Some(drive(port, errors.unwrap_or(announcing)).await)
     };
     let (ran, driven) = tokio::join!(run, driven);

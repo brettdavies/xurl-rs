@@ -1,6 +1,7 @@
 //! Tests for agentic coding flags: --output, --quiet, --no-interactive, --timeout.
 
 use crate::common;
+use crate::common::bounded::PATIENCE;
 
 use std::time::{Duration, Instant};
 
@@ -35,7 +36,14 @@ fn run_against(server: &MockServer, env: &[(&str, &str)], args: &[&str]) -> (i32
     for (key, value) in env {
         cmd.env(key, value);
     }
-    let output = cmd.args(args).output().expect("spawn xr");
+    let started = Instant::now();
+    // A killed `xr` still answers with an output, so the elapsed time is what
+    // tells.
+    let output = cmd.args(args).timeout(PATIENCE).output().expect("spawn xr");
+    assert!(
+        started.elapsed() < PATIENCE,
+        "xr {args:?} did not exit within {PATIENCE:?}"
+    );
     (
         output.status.code().unwrap_or(-1),
         String::from_utf8_lossy(&output.stdout).into_owned(),
