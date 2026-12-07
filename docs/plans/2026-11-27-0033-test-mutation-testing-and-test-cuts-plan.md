@@ -1788,6 +1788,8 @@ REPORT".
   alone are gone, and the body's case count is 16: 14 in 5 new `rstest` functions and 2 added to an existing one. The
   gap: the staging-removal test no longer panics as root. A finding that predates the PR, `listen_watched`'s unbounded
   announcement read, is a test-helper change for its own PR. No round 2.
+- 2026-12-07: `/compound-engineering:ce-code-review` round 1 of M8's PR #726 started, on Opus, as its own process from a
+  clone of the commit that adds this line.
 
 ## GSTACK REVIEW REPORT
 
