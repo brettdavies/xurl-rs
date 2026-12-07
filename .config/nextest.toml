@@ -25,10 +25,12 @@ retries = 1
 # on warm caches, the slower job took 187 and 189 s at 8 threads against 200 and
 # 231 s at 4.
 test-threads = 8
-# The tests of scripts/check-surface-bump.sh run in ci.yml's `Release scripts` job,
-# which runs them when a path they read changes and on every release PR, so a run
-# of this profile leaves them out unless it passes --ignore-default-filter.
-default-filter = "not test(/^surface_bump_tests::/)"
+# Each group of tests that scripts/gated-tests lists runs in ci.yml's `Release
+# scripts` job when a path the group reads changes, and on every release PR, so a
+# run of this profile leaves each group out unless it passes
+# --ignore-default-filter. This filter is those lines' filtersets as `not (...)`
+# terms joined by `and`, which gated_tests_guard.rs holds it to.
+default-filter = "not (test(/^surface_bump_tests::/))"
 
 # These tests each run for minutes. Starting them first keeps one from
 # starting near the end of its partition. Priority only reorders; it never
