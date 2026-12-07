@@ -197,7 +197,7 @@ if $run_cargo; then
   nextest_gates=()
   if [ -f scripts/gated-tests ]; then
     skipped=""
-    while IFS=$'\t' read -r gated_tests gated_paths; do
+    while IFS=$'\t' read -r gated_tests gated_paths || [ -n "$gated_tests" ]; do
       case "$gated_tests" in '' | '#'*) continue ;; esac
       $scope_all && continue
       gate_status=0
