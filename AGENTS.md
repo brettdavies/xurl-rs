@@ -539,15 +539,15 @@ crates have that target. A `<file>::` filter matches by substring, so in `xurl-r
 (`test-layout/undeclared-module`, `test-layout/stray-file`, `test-layout/isolation`), and `test_invocation_guard` holds
 each command that names a test target (`test-invocation/unknown-target`).
 
-cargo-nextest runs the tests, locally and in CI's four `Tests` jobs, each test in its own process across every binary at
-once. Plain `cargo test` passes too, but it is not the path CI runs. It runs a binary's tests in one process, so the
-rules below hold under both runners. `.config/nextest.toml` holds two profiles: `default`, which the hook runs and which
-stops at the first failure, and `ci`, which runs everything, eight tests at a time, and reruns a failed test once. Under
-either, a test that fails and then passes on a retry fails the run, labeled `FLKY-FL`, which says to hunt a race rather
-than a regression; a retry from `--retries` counts the same. Both end a hung test after five minutes and name it, as
-`TIMEOUT` under `default` and `TRY n TMT` under `ci`'s retry. Each CI job adds `--partition hash:k/4`, which picks the
-quarter of the tests it runs. Tests that cannot share a machine go in a nextest test group with limited concurrency, not
-a serial run of everything.
+cargo-nextest is the one test runner, locally, in CI's four `Tests` jobs, and in the `Features` cells `all features` and
+`testing`, each test in its own process across every binary at once; only the doc tests run under `cargo test --doc`.
+`.config/nextest.toml` holds two profiles: `default`, which the hook runs and which stops at the first failure, and
+`ci`, which runs everything, eight tests at a time, and reruns a failed test once. Under either, a test that fails and
+then passes on a retry fails the run, labeled `FLKY-FL`, which says to hunt a race rather than a regression; a retry
+from `--retries` counts the same. Both end a hung test after five minutes and name it, as `TIMEOUT` under `default` and
+`TRY n TMT` under `ci`'s retry. Each `Tests` job adds `--partition hash:k/4`, which picks the quarter of the tests it
+runs. Tests that cannot share a machine go in a nextest test group with limited concurrency, not a serial run of
+everything.
 
 The tests of `scripts/check-surface-bump.sh`, `surface_bump_tests::`, are the one group the `ci` profile leaves out, by
 its `default-filter`. `scripts/gated-tests` lists each such group on a line: the nextest filterset that selects it, a
