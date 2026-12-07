@@ -343,6 +343,50 @@ mod tests {
     }
 
     #[test]
+    fn events_from_other_crates_are_never_delivered() {
+        let lines = rendered(diagnostics(true, ColorChoice::Never), || {
+            tracing::warn!(target: "hyper", "a connection note");
+        });
+        assert!(lines.is_empty(), "{lines:?}");
+    }
+
+    #[test]
+    fn media_progress_below_info_prints_only_under_verbose() {
+        let verbose = rendered(diagnostics(true, ColorChoice::Never), || {
+            tracing::debug!(target: MEDIA_TARGET, "chunk 1 of 3");
+        });
+        assert_eq!(verbose, vec![Some("chunk 1 of 3".to_string())]);
+
+        let plain = rendered(diagnostics(false, ColorChoice::Never), || {
+            tracing::debug!(target: MEDIA_TARGET, "chunk 1 of 3");
+        });
+        assert_eq!(plain, vec![None]);
+    }
+
+    #[test]
+    fn a_store_event_of_another_kind_prints_nothing() {
+        let lines = rendered(diagnostics(false, ColorChoice::Never), || {
+            tracing::info!(target: STORE_TARGET, kind = "other", name = "alice", "other");
+        });
+        assert_eq!(lines, vec![None]);
+    }
+
+    #[test]
+    fn a_named_login_is_silent_under_quiet_and_under_a_structured_format() {
+        for (format, quiet) in [
+            (OutputFormat::Text, true),
+            (OutputFormat::Json, false),
+            (OutputFormat::Json, true),
+        ] {
+            let out = OutputConfig::new(format.clone(), quiet, false, ColorChoice::Never);
+            let lines = rendered(Diagnostics::new(out), || {
+                tracing::info!(target: STORE_TARGET, kind = "login-named", name = "alice", "named");
+            });
+            assert_eq!(lines, vec![None], "{format:?}, quiet {quiet}");
+        }
+    }
+
+    #[test]
     fn warnings_and_errors_wait_for_the_document_under_every_structured_format() {
         for format in [
             OutputFormat::Json,

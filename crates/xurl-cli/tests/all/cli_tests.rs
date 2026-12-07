@@ -1566,6 +1566,92 @@ fn populate_oauth1_store(store_path: &Path) {
     let _ = ts.remove_app("default");
 }
 
+/// `--of @handle` looks the handle up before it reads the list. When the
+/// default app holds no credential and another app does, the real run is
+/// refused at the lookup, naming its endpoint, and a dry run names the same.
+#[tokio::test]
+async fn test_dry_run_of_a_handle_is_refused_at_the_lookup_the_real_run_stops_at() {
+    use xdk::store::TokenStore;
+    let tmp = TempDir::new().expect("tempdir");
+    let store = tmp.path().join(".xurl");
+    let mut ts = TokenStore::new_with_path(store.to_str().expect("utf-8 path"));
+    ts.add_app("first", "CLIENT-AAAAAAAA", "SECRET-A")
+        .expect("add first");
+    ts.add_app("second", "CLIENT-BBBBBBBB", "SECRET-B")
+        .expect("add second");
+    ts.save_oauth2_token_for_app("second", "alice", "ACCESS", "REFRESH", 4_000_000_000)
+        .expect("save a login");
+    ts.set_default_app("first").expect("set the default");
+
+    let (_, _, stderr) = run_at(
+        &store,
+        &["xr", "--output", "json", "followers", "--of", "@jack"],
+    )
+    .await;
+    let real = parse_json(stderr.trim());
+    assert_eq!(real["endpoint"], "/2/users/by", "{real}");
+
+    let (code, stdout, stderr) = run_at(
+        &store,
+        &[
+            "xr",
+            "--dry-run",
+            "--output",
+            "json",
+            "followers",
+            "--of",
+            "@jack",
+        ],
+    )
+    .await;
+    assert_eq!(code, 0, "a dry run answers at exit 0; stderr: {stderr}");
+    let dry = parse_json(&stdout);
+    assert_eq!(dry["would_succeed"], false, "{dry}");
+    assert_eq!(dry["endpoint"], real["endpoint"], "{dry}");
+    assert_eq!(dry["reason"], real["reason"], "{dry}");
+}
+
+/// The text of `auth status` and `auth apps list` marks the default app, and
+/// `auth status` marks the default login and puts one blank line between apps.
+#[tokio::test]
+async fn test_auth_text_marks_the_defaults_and_separates_the_apps() {
+    use xdk::store::TokenStore;
+    let tmp = TempDir::new().expect("tempdir");
+    let store = tmp.path().join(".xurl");
+    let mut ts = TokenStore::new_with_path(store.to_str().expect("utf-8 path"));
+    ts.add_app("first", "CLIENT-AAAAAAAA", "SECRET-A")
+        .expect("add first");
+    ts.add_app("second", "CLIENT-BBBBBBBB", "SECRET-B")
+        .expect("add second");
+    for user in ["alice", "bob"] {
+        ts.save_oauth2_token_for_app("second", user, "ACCESS", "REFRESH", 4_000_000_000)
+            .expect("save a login");
+    }
+    ts.set_default_app_and_user("second", "bob")
+        .expect("set the defaults");
+    let _ = ts.remove_app("default");
+
+    let (code, status, stderr) = run_at(&store, &["xr", "auth", "status"]).await;
+    assert_eq!(code, 0, "status failed; stderr: {stderr}");
+    let starting =
+        |text: &str, prefix: &str| text.lines().filter(|l| l.starts_with(prefix)).count();
+    assert_eq!(starting(&status, "\u{25b8} second  ["), 1, "{status}");
+    assert_eq!(starting(&status, "  first  ["), 1, "{status}");
+    assert_eq!(starting(&status, "    \u{25b8} oauth2: bob"), 1, "{status}");
+    assert_eq!(starting(&status, "      oauth2: alice"), 1, "{status}");
+    assert_eq!(
+        status.matches("\n\n").count(),
+        1,
+        "one blank line between the two apps: {status:?}"
+    );
+    assert!(!status.ends_with("\n\n"), "none after the last: {status:?}");
+
+    let (code, list, stderr) = run_at(&store, &["xr", "auth", "apps", "list"]).await;
+    assert_eq!(code, 0, "apps list failed; stderr: {stderr}");
+    assert_eq!(starting(&list, "\u{25b8} second ("), 1, "{list}");
+    assert_eq!(starting(&list, "  first ("), 1, "{list}");
+}
+
 /// `xr auth oauth1` hands its four credential flags down two layers as
 /// adjacent positional `String` arguments, and `save_oauth1_tokens_for_app`
 /// takes them in a different order than the CLI declares them. Each fixture

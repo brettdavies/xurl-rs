@@ -161,7 +161,7 @@ its effect on users: a fix that changes behavior a large audience depends on can
 runs the other way here. Majors stay reserved for breaks that reach many callers, which keeps the major number
 meaningful, the point of the clig.dev line above. The release agent asks the maintainer at the cut, and the migration
 guide is the condition: a caller who hits such a break finds its replacement under `docs/migrating/`, as after a
-major, and the guide's first line names the exception, which preflight's mechanics gate checks.
+major. Preflight's mechanics gate fails such a release when that guide is missing, empty, or not tracked by git.
 
 ### Why a closed set can grow in a minor
 

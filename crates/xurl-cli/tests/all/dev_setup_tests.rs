@@ -509,10 +509,9 @@ fn release(text: &str) -> Option<[u64; 3]> {
 
 /// Each step of `workflow` whose binstall action can install a cargo-binstall
 /// other than the release its pin's `# vX.Y.Z` comment names, one message per
-/// step. Each step names that release under `with: version:`, since the pin
-/// alone does not fix the binary: before v1.29.0 the action installs the newest
-/// release, and from v1.29.0 it falls back to the newest when its own version's
-/// download fails.
+/// step. Before v1.29.0 the action installs the newest release whatever its
+/// pin; from v1.29.0 it installs its own release when given no `version`, and
+/// Dependabot moves the pin but never a `with: version:`.
 fn binstalls_off_their_pin(file: &str, workflow: &str) -> Vec<String> {
     // The YAML parser drops comments, so each pin's tag moves into its value.
     let pin_line = Regex::new(&format!(
@@ -540,19 +539,19 @@ fn binstalls_off_their_pin(file: &str, workflow: &str) -> Vec<String> {
                 ));
                 continue;
             };
-            let [major, minor, patch] = tag;
-            let wanted = format!("{major}.{minor}.{patch}");
-            match step.with.get("version") {
-                Some(YamlValue::Text(version)) if release(version) == Some(tag) => {}
-                None => found.push(format!(
-                    "binstall-version/unpinned: {place} pins the action at v{wanted} and names no \
-                     `version`, so a run can install another cargo-binstall. Add \
-                     `version: {wanted}` under that step's `with:`."
-                )),
-                Some(_) => found.push(format!(
-                    "binstall-version/mismatch: {place} pins the action at v{wanted} and asks for \
-                     another cargo-binstall. Set `version: {wanted}` under that step's `with:`."
-                )),
+            if tag < [1, 29, 0] {
+                let [major, minor, patch] = tag;
+                found.push(format!(
+                    "binstall-version/before-v1-29: {place} pins the action at \
+                     v{major}.{minor}.{patch}, which installs the newest cargo-binstall whatever \
+                     its pin. Pin v1.29.0 or later."
+                ));
+            }
+            if step.with.contains_key("version") {
+                found.push(format!(
+                    "binstall-version/input: {place} gives the action a `version`, which \
+                     Dependabot never moves with the pin. Remove it from that step's `with:`."
+                ));
             }
         }
     }
@@ -581,11 +580,9 @@ fn every_binstall_action_installs_the_release_its_pin_names() {
 }
 
 #[rstest]
-#[case::no_version_before_v1_29(" # v1.28.0", None, "binstall-version/unpinned")]
-#[case::no_version_at_v1_29(" # v1.29.0", None, "binstall-version/unpinned")]
-#[case::version_behind_the_pin(" # v1.28.0", Some("1.27.0"), "binstall-version/mismatch")]
-#[case::version_behind_a_v1_29_pin(" # v1.29.0", Some("1.28.0"), "binstall-version/mismatch")]
-#[case::latest(" # v1.29.0", Some("latest"), "binstall-version/mismatch")]
+#[case::before_v1_29(" # v1.28.0", None, "binstall-version/before-v1-29")]
+#[case::version_equal_to_the_pin(" # v1.29.0", Some("1.29.0"), "binstall-version/input")]
+#[case::latest(" # v1.29.0", Some("latest"), "binstall-version/input")]
 #[case::no_tag_comment("", Some("1.28.0"), "binstall-version/untagged")]
 #[case::comment_on_the_next_line("\n        # v1.29.0", None, "binstall-version/untagged")]
 fn a_binstall_action_off_its_pin_fails_naming_the_step_and_the_file(
@@ -605,9 +602,9 @@ fn a_binstall_action_off_its_pin_fails_naming_the_step_and_the_file(
 }
 
 #[rstest]
-#[case::version_equals_the_pin(" # v1.28.0", Some("1.28.0"))]
-#[case::version_spelled_with_v(" # v1.28.0", Some("v1.28.0"))]
-#[case::version_equals_a_v1_29_pin(" # v1.29.0", Some("1.29.0"))]
+#[case::at_v1_29(" # v1.29.0", None)]
+#[case::after_v1_29(" # v1.30.2", None)]
+#[case::tag_without_v(" # 1.29.0", None)]
 fn a_binstall_action_that_installs_its_pin_passes(
     #[case] comment: &str,
     #[case] version: Option<&str>,

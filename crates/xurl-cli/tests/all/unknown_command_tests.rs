@@ -625,6 +625,8 @@ async fn a_word_after_a_raw_target_is_an_unexpected_argument(#[case] rest: &[&st
 #[case::leading_digit(&["xr", "--output", "json", "123"])]
 #[case::method_flag(&["xr", "--output", "json", "-X", "POST", "whoam"])]
 #[case::data_flag(&["xr", "--output", "json", "-d", "{}", "whoam"])]
+#[case::trace_flag(&["xr", "--output", "json", "-t", "whoam"])]
+#[case::stream_flag(&["xr", "--output", "json", "-s", "whoam"])]
 #[tokio::test]
 async fn a_raw_target_keeps_the_url_error(#[case] args: &[&str]) {
     let (code, _stdout, stderr) = run_isolated(args).await;

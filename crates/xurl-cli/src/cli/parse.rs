@@ -233,7 +233,7 @@ mod tests {
     use clap::builder::FalseyValueParser;
     use clap::{Arg, ArgAction, Command};
 
-    use super::without_false_bindings;
+    use super::{reads_absent, without_false_bindings};
 
     fn lookup(held: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<String> {
         move |name| {
@@ -313,6 +313,17 @@ mod tests {
         );
         let command = without_false_bindings(command, &lookup(&[("FIXTURE_QUIET", "maybe")]));
         assert!(bound(&command, "quiet"));
+    }
+
+    #[test]
+    fn a_set_false_flag_that_is_not_built_reads_true_as_its_absent_value() {
+        let flag = Arg::new("color")
+            .long("no-color")
+            .value_parser(FalseyValueParser::new())
+            .action(ArgAction::SetFalse);
+
+        assert!(reads_absent(&flag, "1"));
+        assert!(!reads_absent(&flag, "0"));
     }
 
     #[test]

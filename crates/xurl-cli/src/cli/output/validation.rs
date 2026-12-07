@@ -76,6 +76,10 @@ pub(crate) fn sentence(rule: &str, value: Option<&str>) -> Option<String> {
             "A Community Note's text carries a source URL, http:// or https://.".to_string()
         }
         "invalid-broadcast-id" => "A broadcast id is 1 to 24 letters and digits.".to_string(),
+        "invalid-host-id" => format!(
+            "{}. {HOST_ID_RULE}; an all-digit username takes its @.",
+            user_id_rule()
+        ),
         "no-broadcast-changes" => {
             "Nothing would change; give --title or --chat-option.".to_string()
         }
@@ -252,6 +256,14 @@ fn user_id_rule() -> String {
     "A user id is 1 to 19 digits".to_string()
 }
 
+/// What a host's user id follows beyond [`user_id_rule`].
+const HOST_ID_RULE: &str = "A host's user id does not start with 0";
+
+/// The rules for the account `--host` names, as its help states them.
+pub(crate) fn host_account_rule() -> String {
+    format!("{} {HOST_ID_RULE}.", account_rule())
+}
+
 /// The rules for an account given as a username or a user id, as the help
 /// of every argument that takes one states them.
 pub(crate) fn account_rule() -> String {
@@ -312,6 +324,21 @@ mod tests {
         for scope in xdk::auth::oauth2::get_oauth2_scopes() {
             assert!(text.contains(scope), "{scope} is listed: {text}");
         }
+    }
+
+    #[test]
+    fn a_media_type_and_a_checkpoint_rule_each_name_their_input() {
+        assert_eq!(
+            sentence("unknown-media-type", Some("a.xyz")).as_deref(),
+            Some(
+                "The media type of a.xyz cannot be read from its extension; name it with \
+                 --media-type."
+            )
+        );
+        assert_eq!(
+            sentence("checkpoint-in-the-future", Some("30")).as_deref(),
+            Some("The checkpoint's time is 30 seconds later than the clock's.")
+        );
     }
 
     #[test]

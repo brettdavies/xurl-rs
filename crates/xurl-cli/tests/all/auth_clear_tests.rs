@@ -260,6 +260,36 @@ fn a_login_is_looked_up_in_the_app_app_selects() {
     assert_eq!(held(&store, "first"), everything());
 }
 
+/// A clear of one login that is stopped to ask names the login in its refusal.
+#[test]
+fn a_refused_clear_of_one_login_names_the_login() {
+    let tmp = TempDir::new().expect("tempdir");
+    let store = two_app_store(&tmp);
+
+    let output = run(
+        &store,
+        &[
+            "--output",
+            "json",
+            "--no-interactive",
+            "auth",
+            "clear",
+            "--oauth2-username",
+            "alice",
+        ],
+    );
+
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let refused: serde_json::Value = serde_json::from_slice(&output.stderr).expect("an envelope");
+    assert_eq!(refused["reason"], "confirmation-required", "{refused}");
+    assert_eq!(refused["oauth2_username"], "alice", "{refused}");
+}
+
 /// A store that holds no app has none for a clear to name: the dry run says
 /// so with `null`, not with an empty name.
 #[test]

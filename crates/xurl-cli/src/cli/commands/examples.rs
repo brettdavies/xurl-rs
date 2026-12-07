@@ -204,6 +204,9 @@ BROADCASTS:
     xr broadcasts mutes add @troll --until 2026-11-02T17:00:00Z --output json
     xr broadcasts mutes list --output json
 
+  As a moderator, mute someone in every chat of a host you moderate:
+    xr broadcasts mutes add @troll --host @jack --output json
+
   Create a stream source in the nearest region, stream to its rtmps_url with its stream_key, and check it is live:
     xr broadcasts sources region --output json
     xr broadcasts sources add \"Studio A\" --region us-east-1 --output json

@@ -518,7 +518,7 @@ distribution manifest; the pin is effectively a SHA pin. Toolchain bumps land vi
 ```bash
 scripts/dev-setup.sh                        # install the tools below at the versions in .github/tool-versions
 cargo nextest run --workspace               # unit + integration; stops at the first failure
-cargo nextest run --workspace --profile ci  # what CI runs: every test, and a failed one once more
+cargo nextest run --workspace --profile ci  # what CI's `Tests` jobs run: all but surface_bump_tests::, and a failed one once more
 cargo nextest run -p xurl-rs --test all cli_tests::  # one file's tests
 cargo nextest run -p xurl-rs --test all -E 'test(/^cli_tests::.*help/)'  # one file's tests, filtered by name
 cargo test --doc --workspace                # doc tests, which nextest does not run
@@ -539,15 +539,30 @@ crates have that target. A `<file>::` filter matches by substring, so in `xurl-r
 (`test-layout/undeclared-module`, `test-layout/stray-file`, `test-layout/isolation`), and `test_invocation_guard` holds
 each command that names a test target (`test-invocation/unknown-target`).
 
-cargo-nextest runs the tests, locally and in CI's four `Tests` jobs, each test in its own process across every binary at
-once. Plain `cargo test` passes too, but it is not the path CI runs. It runs a binary's tests in one process, so the
-rules below hold under both runners. `.config/nextest.toml` holds two profiles: `default`, which the hook runs and which
-stops at the first failure, and `ci`, which runs everything, eight tests at a time, and reruns a failed test once. Under
-either, a test that fails and then passes on a retry fails the run, labeled `FLKY-FL`, which says to hunt a race rather
-than a regression; a retry from `--retries` counts the same. Both end a hung test after five minutes and name it, as
-`TIMEOUT` under `default` and `TRY n TMT` under `ci`'s retry. Each CI job adds `--partition hash:k/4`, which picks the
-quarter of the tests it runs. Tests that cannot share a machine go in a nextest test group with limited concurrency, not
-a serial run of everything.
+cargo-nextest is the one test runner, locally, in CI's four `Tests` jobs, and in the `Features` cells `all features` and
+`testing`, each test in its own process across every binary at once. The doc tests run under `cargo test --doc`, and two
+CI jobs run a target of their own under `cargo test`: `Windows program target` the `webhooks_program_tests::` tests and
+one `webhooks_tests::` test, and `Consumer check` the consumer crate. `.config/nextest.toml` holds two profiles:
+`default`, which the hook runs and which stops at the first failure, and `ci`, which runs everything, eight tests at a
+time, and reruns a failed test once. Under either, a test that fails and then passes on a retry fails the run, labeled
+`FLKY-FL`, which says to hunt a race rather than a regression; a retry from `--retries` counts the same. Both end a hung
+test after five minutes and name it, as `TIMEOUT` under `default` and `TRY n TMT` under `ci`'s retry. Each `Tests` job
+adds `--partition hash:k/4`, which picks the quarter of the tests it runs. Tests that cannot share a machine go in a
+nextest test group with limited concurrency, not a serial run of everything.
+
+The tests of `scripts/check-surface-bump.sh`, `surface_bump_tests::`, are the one group the `ci` profile leaves out, by
+its `default-filter`. `scripts/gated-tests` lists each such group on a line: the nextest filterset that selects it, a
+tab, and the regex of the paths it reads (for these, the script, the changelog generator, the PR template, the test
+file, `completions/`, `schema/`, `ci.yml`, and `nextest.toml`). `Release scripts` in `ci.yml` takes the filterset of
+each line whose paths changed, every line on a release PR, from the `Classify the surface bump inputs` step, and runs
+them with `--ignore-default-filter` over the `all` binary of `xurl-rs`; a PR that changes none of those paths runs the
+job's bats suites alone and still reports it, and a list the step cannot read fails the step. `scripts/hooks/pre-push`
+reads the same file and leaves a gate's tests out of its `cargo nextest run` when the push changes none of its paths; a
+hand run runs everything. `crates/xurl-cli/tests/all/gated_tests_guard.rs` fails, naming `.config/nextest.toml` and
+`scripts/gated-tests`, when the `ci` profile's `default-filter` is anything but `not (<filterset>)` for each line, joined
+by ` and `, so a line cannot leave tests running in `Tests` and a leftover exclusion cannot leave tests running nowhere.
+Each case reads a copy of the four files `check` needs, not every schema of the repository, because the script spawns
+one `jq` per schema file for each tree; only `surface_reads_commands_flags_values_and_schema_leaves` reads them all.
 
 A development build run by hand moves a single-file `~/.xurl` into the directory layout like any other `xr`, and a
 released `xr` 4.3.0 or earlier cannot read the store afterwards. Set `XURL_TOKEN_STORE` to a scratch path for a manual

@@ -576,4 +576,43 @@ mod tests {
         assert_eq!(code, 1);
         assert!(stderr.contains("missing required field"), "got: {stderr}");
     }
+
+    #[test]
+    fn detects_a_document_by_the_first_key_of_each_shape_it_holds() {
+        use serde_json::json;
+        let shapes = [
+            (json!([{"text": "hi"}]), "posts"),
+            (json!([]), "posts"),
+            (json!([{"username": "jack"}]), "users"),
+            (json!([{"name": "Jack"}]), "users"),
+            (json!([{"event_type": "MessageCreate"}]), "dms"),
+            (json!([{"id": "1"}]), SCHEMA_UNKNOWN),
+            (json!({"status": "error", "reason": "x"}), "envelope"),
+            (json!({"status": "ok"}), SCHEMA_UNKNOWN),
+            (json!({"reason": "x"}), SCHEMA_UNKNOWN),
+            (json!({"username": "jack"}), "user"),
+            (json!({"name": "Jack"}), "user"),
+            (json!({"project_cap": 1}), "usage"),
+            (json!({"cap_reset_day": 1}), "usage"),
+            (json!({"total_balance": 1}), "credits"),
+            (json!({"free_balance": 1}), "credits"),
+            (json!("text"), SCHEMA_UNKNOWN),
+        ];
+
+        for (document, schema) in shapes {
+            assert_eq!(detect_schema(&document), schema, "{document}");
+        }
+    }
+
+    #[test]
+    fn an_envelope_status_must_be_one_the_envelope_declares() {
+        let refusal = validate_envelope(&serde_json::json!({"status": "bogus"}))
+            .expect_err("an undeclared status is refused");
+
+        assert!(refusal.contains("must be one of"), "{refusal}");
+        assert_eq!(
+            validate_envelope(&serde_json::json!({"status": "ok"})),
+            Ok(())
+        );
+    }
 }

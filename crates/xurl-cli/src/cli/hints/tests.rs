@@ -982,3 +982,41 @@ fn display_invocation_prefers_the_runnable_form() {
             .is_none()
     );
 }
+
+#[test]
+fn a_store_that_holds_no_app_says_so_and_one_that_holds_some_names_them() {
+    let none = Error::AppNotFound {
+        name: "ghost".to_string(),
+        held: Vec::new(),
+    };
+    let some = Error::AppNotFound {
+        name: "ghost".to_string(),
+        held: vec!["a".to_string(), "b".to_string()],
+    };
+
+    assert_eq!(
+        store_name_hint(&none).expect("a hint").text_lines,
+        ["The store holds no apps. Run: xr auth status"]
+    );
+    assert_eq!(
+        store_name_hint(&some).expect("a hint").text_lines,
+        ["The store holds the apps a, b. Run: xr auth status"]
+    );
+}
+
+#[test]
+fn a_store_refusal_gets_the_hint_of_its_own_ending_or_none() {
+    let taken = Error::token_store(format!("app \"a\" {APP_NAME_TAKEN}"));
+    let missing = Error::token_store(format!("user \"u\" {USER_NOT_FOUND}"));
+    let other = Error::token_store("the store could not be written");
+
+    assert_eq!(
+        store_name_hint(&taken).expect("a hint").text_lines,
+        ["List the apps the store holds, and pick a name none of them has. Run: xr auth status"]
+    );
+    assert_eq!(
+        store_name_hint(&missing).expect("a hint").text_lines,
+        ["List the logins the app holds. Run: xr auth status"]
+    );
+    assert!(store_name_hint(&other).is_none());
+}

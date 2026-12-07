@@ -28,7 +28,7 @@ fn colorize_json(out: &mut dyn Write, json_str: &str) -> io::Result<()> {
             continue;
         }
 
-        if let Some(colon_pos) = line.find(':') {
+        if let Some(colon_pos) = key_colon(line) {
             let key = &line[..colon_pos];
             let value = line[colon_pos + 1..].trim();
 
@@ -70,6 +70,30 @@ fn colorize_json(out: &mut dyn Write, json_str: &str) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// The index of the `:` after the quoted key that opens a `"key": value` line.
+/// A key or a string element can hold a colon, so the key ends at its closing
+/// quote, and a line that opens with no such key has none.
+fn key_colon(line: &str) -> Option<usize> {
+    let start = line.len() - line.trim_start().len();
+    let mut chars = line[start..].char_indices();
+    if chars.next()?.1 != '"' {
+        return None;
+    }
+    let mut escaped = false;
+    for (offset, ch) in chars {
+        match ch {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            '"' => {
+                let end = start + offset + 1;
+                return line[end..].starts_with(':').then_some(end);
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// Writes a value with color based on its JSON type, with newline.

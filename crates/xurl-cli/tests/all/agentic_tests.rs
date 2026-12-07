@@ -337,6 +337,67 @@ async fn test_quiet_drops_the_stream_status_lines(
     );
 }
 
+const BY_USERNAME: &str = "/2/users/by/username/jack";
+
+/// `-s` streams a path that is no stream, and a streaming endpoint streams
+/// without it: either way each record of the body is its own line, where a
+/// plain request reads the whole body as one value.
+#[rstest]
+#[case::flag_on_a_plain_path(&["-s", BY_USERNAME], BY_USERNAME)]
+#[case::streaming_path_without_the_flag(&[STREAM_PATH], STREAM_PATH)]
+#[tokio::test]
+async fn test_a_raw_request_streams_when_asked_or_when_the_endpoint_is_a_stream(
+    #[case] args: &[&str],
+    #[case] endpoint: &str,
+) {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(endpoint))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_string("{\"data\":{\"id\":\"1\"}}\n{\"data\":{\"id\":\"2\"}}\n"),
+        )
+        .mount(&server)
+        .await;
+
+    let args = [&["--output", "jsonl", "--auth", "app"][..], args].concat();
+    let (code, stdout, stderr) = run_against(&server, &[], &args);
+
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert_eq!(
+        stdout.lines().collect::<Vec<_>>(),
+        [r#"{"data":{"id":"1"}}"#, r#"{"data":{"id":"2"}}"#],
+        "stderr: {stderr}"
+    );
+}
+
+/// A body that is not JSON prints as the bytes it holds under text output,
+/// and as a JSON string under a structured one, which prints only JSON.
+#[rstest]
+#[case::text("text", "plain words")]
+#[case::json("json", r#""plain words""#)]
+#[tokio::test]
+async fn test_a_raw_body_that_is_not_json_prints_as_the_output_format_says(
+    #[case] format: &str,
+    #[case] printed: &str,
+) {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(BY_USERNAME))
+        .respond_with(ResponseTemplate::new(200).set_body_string("plain words"))
+        .mount(&server)
+        .await;
+
+    let (code, stdout, stderr) = run_against(
+        &server,
+        &[],
+        &["--output", format, "--auth", "app", BY_USERNAME],
+    );
+
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert_eq!(stdout.trim_end(), printed, "stderr: {stderr}");
+}
+
 // ── --timeout: the wait for a response ────────────────────────────────
 
 /// A server slower than `--timeout` ends the run as a network error before it
@@ -568,6 +629,132 @@ fn test_no_color_env_overrides_color_always() {
         !stderr.contains('\x1b'),
         "NO_COLOR=1 must defeat --color always per https://no-color.org/: {stderr:?}"
     );
+}
+
+/// Text output colours a response by what each line holds: keys in bold cyan,
+/// brackets in bold white, strings green, numbers yellow, booleans magenta,
+/// and null red. A key's value follows its colon at once; the lines of an
+/// array hold values alone, indented as they came.
+#[tokio::test]
+async fn test_a_coloured_response_marks_each_line_by_what_it_holds() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(BY_USERNAME))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({"data": {
+                "a_text": "hi",
+                "b_num": 2,
+                "c_flag": true,
+                "d_none": null,
+                "e_empty": {},
+                "e_list": [],
+                "f_list": [1, "x", true, null],
+                "g_objs": [{"k": 1}],
+                "h_nest": {"deep": {"a": {}, "b": []}},
+            }})),
+        )
+        .mount(&server)
+        .await;
+    let white = |text: &str| format!("\x1b[1;37m{text}\x1b[0m");
+    let key = |text: &str| format!("\x1b[1;36m{text}\x1b[0m:");
+    let green = |text: &str| format!("\x1b[32m{text}\x1b[0m");
+    let yellow = |text: &str| format!("\x1b[33m{text}\x1b[0m");
+    let magenta = |text: &str| format!("\x1b[35m{text}\x1b[0m");
+    let red = |text: &str| format!("\x1b[31m{text}\x1b[0m");
+    let expected = [
+        white("{"),
+        key("  \"data\"") + &white("{"),
+        key("    \"a_text\"") + &green("\"hi\","),
+        key("    \"b_num\"") + &yellow("2,"),
+        key("    \"c_flag\"") + &magenta("true,"),
+        key("    \"d_none\"") + &red("null,"),
+        key("    \"e_empty\"") + &white("{") + &white("},"),
+        key("    \"e_list\"") + &white("[") + &white("],"),
+        key("    \"f_list\"") + &white("["),
+        yellow("      1,"),
+        green("      \"x\","),
+        magenta("      true,"),
+        red("      null"),
+        white("    ],"),
+        key("    \"g_objs\"") + &white("["),
+        white("      {"),
+        key("        \"k\"") + &yellow("1"),
+        white("      }"),
+        white("    ],"),
+        key("    \"h_nest\"") + &white("{"),
+        key("      \"deep\"") + &white("{"),
+        key("        \"a\"") + &white("{") + &white("},"),
+        key("        \"b\"") + &white("[") + &white("]"),
+        white("      }"),
+        white("    }"),
+        white("  }"),
+        white("}"),
+    ]
+    .map(|line| line + "\n")
+    .concat();
+
+    let (code, stdout, stderr) = run_against(
+        &server,
+        &[("CLICOLOR_FORCE", "1")],
+        &["--color", "always", "--auth", "app", BY_USERNAME],
+    );
+
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert_eq!(stdout, expected, "{stdout:?}");
+}
+
+/// A colon inside a key or inside a string element is part of that string: a
+/// key ends at its closing quote, and the lines of an array hold values alone.
+#[tokio::test]
+async fn test_a_coloured_response_keeps_a_colon_in_a_key_or_an_element_in_its_string() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(BY_USERNAME))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({"data": {
+                "a:b": "s",
+                "k:v": {"n": 1},
+                "l:m": [2],
+                "q\":c": true,
+                "urls": ["http://x/y", "plain"],
+            }})),
+        )
+        .mount(&server)
+        .await;
+    let white = |text: &str| format!("\x1b[1;37m{text}\x1b[0m");
+    let key = |text: &str| format!("\x1b[1;36m{text}\x1b[0m:");
+    let green = |text: &str| format!("\x1b[32m{text}\x1b[0m");
+    let yellow = |text: &str| format!("\x1b[33m{text}\x1b[0m");
+    let magenta = |text: &str| format!("\x1b[35m{text}\x1b[0m");
+    let expected = [
+        white("{"),
+        key("  \"data\"") + &white("{"),
+        key("    \"a:b\"") + &green("\"s\","),
+        key("    \"k:v\"") + &white("{"),
+        key("      \"n\"") + &yellow("1"),
+        white("    },"),
+        key("    \"l:m\"") + &white("["),
+        yellow("      2"),
+        white("    ],"),
+        key("    \"q\\\":c\"") + &magenta("true,"),
+        key("    \"urls\"") + &white("["),
+        green("      \"http://x/y\","),
+        green("      \"plain\""),
+        white("    ]"),
+        white("  }"),
+        white("}"),
+    ]
+    .map(|line| line + "\n")
+    .concat();
+
+    let (code, stdout, stderr) = run_against(
+        &server,
+        &[("CLICOLOR_FORCE", "1")],
+        &["--color", "always", "--auth", "app", BY_USERNAME],
+    );
+
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert_eq!(stdout, expected, "{stdout:?}");
 }
 
 // ── Clap-error envelope via XURL_OUTPUT env var ──────────────────
