@@ -1766,6 +1766,8 @@ REPORT".
   satisfying them; a paused-clock test places the media check on its deadline, so the `>=` exclusion is gone and its
   rerun catches the mutant; the log-capture figure is re-measured at `89a3d64`, 58 of 58 runs failing without the
   helper's guard and 0 of 58 with it. No round 2.
+- 2026-12-06: `/compound-engineering:ce-code-review` round 1 of M8's PR #722 started, on Opus, as its own process from a
+  clone of the commit that adds this line.
 
 ## GSTACK REVIEW REPORT
 
