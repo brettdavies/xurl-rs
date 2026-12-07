@@ -325,7 +325,7 @@ mod tests {
 
         let removed = staging.remove();
 
-        fs::set_permissions(&sub, fs::Permissions::from_mode(0o700)).expect("unlock the directory");
+        let _ = fs::set_permissions(&sub, fs::Permissions::from_mode(0o700));
         if unremovable {
             assert!(
                 removed.is_err(),

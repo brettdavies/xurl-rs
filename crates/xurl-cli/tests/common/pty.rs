@@ -24,6 +24,14 @@ pub struct Terminal {
     mark: usize,
 }
 
+/// Keeps `fd` out of every process another thread spawns, so a child that
+/// holds no end of the terminal on purpose cannot hold it open.
+fn close_on_exec(fd: &OwnedFd) {
+    // SAFETY: `fcntl` on a descriptor `fd` owns, setting a descriptor flag.
+    let set = unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC) };
+    assert_eq!(set, 0, "FD_CLOEXEC: {}", std::io::Error::last_os_error());
+}
+
 impl Terminal {
     pub fn open() -> Self {
         let (mut master, mut slave) = (0, 0);
@@ -42,6 +50,8 @@ impl Terminal {
         // SAFETY: `openpty` returned both descriptors and nothing else owns them.
         let (master, slave) =
             unsafe { (OwnedFd::from_raw_fd(master), OwnedFd::from_raw_fd(slave)) };
+        close_on_exec(&master);
+        close_on_exec(&slave);
         // SAFETY: `fcntl` on a descriptor this value owns, setting a status flag.
         let flagged = unsafe {
             libc::fcntl(

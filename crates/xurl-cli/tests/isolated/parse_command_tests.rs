@@ -1,5 +1,7 @@
-//! `parse::command` reads the process's variables once, so a test that sets
-//! one is a binary of its own.
+//! `parse::command` reads the process's variables once, on its first call, so
+//! a test that sets one needs a process in which no call came before. nextest
+//! gives each test its own; under plain `cargo test` this is the one test of
+//! the binary that calls `parse::command`.
 
 use std::ffi::OsStr;
 
@@ -7,8 +9,8 @@ use std::ffi::OsStr;
 /// binding, and one that reads as present leaves it.
 #[test]
 fn a_false_variable_unbinds_its_flag_and_a_true_one_keeps_the_binding() {
-    // SAFETY: nothing else in this binary reads the process's variables
-    // before `parse::command` does, and the variables are set before it runs.
+    // SAFETY: no other test in this binary sets a variable or calls
+    // `parse::command`, and these are set before it first reads them.
     unsafe {
         std::env::set_var("XURL_QUIET", "0");
         std::env::set_var("XURL_VERBOSE", "1");
