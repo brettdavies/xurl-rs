@@ -282,13 +282,30 @@ exclude_re = [
     # root or puts the moved ones before the command's last word.
     # `reaches_command` refuses both, so that answer is `None` as well.
     'crates/xurl-cli/src/cli/misplaced_flags\.rs:[0-9]+:25: replace \|\| with && in move_after_command$',
-    # In `colorize_json`, `last_bracket` is 0 only when the text after a line's
-    # first `:` is a lone `}` or `]`, with or without a comma, and only then
-    # does `>=` for `>` change the output. No pretty-printed line ends right
-    # after a colon: a key's colon is followed by its value, and a colon inside a
-    # string by the rest of the string and its closing quote. `{}` and `[]` put
-    # their bracket at index 1.
+    # In `colorize_json`, `last_bracket` is 0 only when the text after a key's
+    # colon is a lone `}` or `]`, with or without a comma, and only then does
+    # `>=` for `>` change the output. No pretty-printed line ends right after a
+    # key's colon: the value follows it. `{}` and `[]` put their bracket at
+    # index 1.
     'crates/xurl-cli/src/cli/output/format\.rs:[0-9]+:[0-9]+: replace > with >= in colorize_json',
+    # `colorize_json` and `write_colorized_value` read only the pretty-printed
+    # text of a `serde_json::Value`, and four mutants of them change no output
+    # of it:
+    # - `&&` for `||` in the test for a value that ends in `{` or `[`: such a
+    #   value is exactly `{` or `[`, since a string ends in a quote, and the
+    #   fall-through to `write_colorized_value` prints it in the bracket
+    #   colour, as the skipped branch does.
+    # - `delete !` before `without_bracket.is_empty()`: for that same value
+    #   `without_bracket` is always empty, so the mutant writes an empty string
+    #   where the branch writes nothing.
+    # - `||` for `&&` in the two string tests of `write_colorized_value`: a
+    #   span that starts with a quote ends in `"` or `",`, and one that does not
+    #   start with a quote ends in neither, so `starts_with` and `ends_with`
+    #   never disagree.
+    'crates/xurl-cli/src/cli/output/format\.rs:[0-9]+:37: replace \|\| with && in colorize_json$',
+    'crates/xurl-cli/src/cli/output/format\.rs:[0-9]+:20: delete ! in colorize_json$',
+    'crates/xurl-cli/src/cli/output/format\.rs:[0-9]+:34: replace && with \|\| in write_colorized_value$',
+    'crates/xurl-cli/src/cli/output/format\.rs:[0-9]+:38: replace && with \|\| in write_colorized_value$',
     # With `true`, `holds_a_bound_variable` has `false_bindings` build the command
     # tree for an argument no variable is bound to. `collect` finds nothing to
     # unbind there and returns the same empty list, so the mutant differs only in
