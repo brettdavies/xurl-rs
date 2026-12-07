@@ -1,10 +1,11 @@
-# cargo-nextest runs the tests, locally and in CI's `Tests` jobs.
+# cargo-nextest runs the tests, locally, in CI's `Tests` jobs, and in the
+# `Features` cells that run tests.
 # crates/xurl-cli/tests/all/nextest_config_guard.rs holds every profile to two rules:
 # a retry never turns a test green, and a hung test is ended and named.
 
 # The release .github/tool-versions names, which scripts/dev-setup.sh installs and
-# CI's `Tests` jobs run, so a local run uses the nextest CI does. An older one
-# stops here with its own message.
+# every CI job that runs nextest installs, so a local run uses the nextest CI
+# does. An older one stops here with its own message.
 nextest-version = "0.9.150"
 
 [profile.default]
