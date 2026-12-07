@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Canonical version: 2026.11.07 (generic)
+# Canonical version: 2026.12.03 (generic)
 #
 # Verify the vX.Y.Z tag's downstream pipeline landed cleanly. Also reusable
 # for verifying a deployed env (staging or prod) when the project ships
@@ -583,7 +583,8 @@ gate_backport() {
   subject_re="^chore\\(release\\): (sync dev after ${tag_re}([[:space:]]|\$)|backport ${tag_re} artifacts to dev)"
   hit=""
   if git -C "$REPO_ROOT" rev-parse --verify --quiet origin/dev >/dev/null; then
-    hit=$(grep -E -m 1 -- "$subject_re" < <(git -C "$REPO_ROOT" log --first-parent --format='%s%x09%h' origin/dev) || true)
+    hit=$(grep -E -m 1 -- "$subject_re" \
+      < <(git -C "$REPO_ROOT" log --first-parent --format='%s%x09%h' origin/dev) || true)
   fi
   if [[ -n "$hit" ]]; then
     gate_pass "backport of $tag on dev: ${hit%$'\t'*} (${hit##*$'\t'})"

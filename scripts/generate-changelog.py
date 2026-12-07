@@ -1,5 +1,5 @@
 #!/usr/bin/env -S PYTHONDONTWRITEBYTECODE=1 uv run --script
-# Canonical version: 2026.11.03 (generic)
+# Canonical version: 2026.11.23 (generic)
 # /// script
 # requires-python = ">=3.11"
 # dependencies = []
@@ -35,15 +35,18 @@ Options:
                    heading among their sections, raised to a minor when
                    rust-version rose since the previous tag, with a major or a
                    minor moving the middle number before 1.0, naming any
-                   heading outside the six, which counts as a patch. The rules are
+                   heading outside the six, which counts as a patch. With --crate,
+                   a member whose table sets breaking_bump = "minor" reads
+                   `### Breaking changes` as a minor. The rules are
                    references/versioning.md in github-repo-setup. With --tag,
                    that release's own section stays in the window. Writes
                    nothing.
     --crate NAME   Generate a workspace member's own changelog. The member's
                    [package.metadata.changelog] table in its Cargo.toml names
                    the PR-body heading that addresses it, its tag prefix, its
-                   changelog path and the paths it counts as its own; the
-                   workspace keeps one cliff.toml. Needs --tag.
+                   changelog path, the paths it counts as its own and, for
+                   --bump, breaking_bump ("major", the default, or "minor");
+                   the workspace keeps one cliff.toml. Needs --tag.
     --check        Verify CHANGELOG.md has a versioned section
                    (exit 1 if only [Unreleased]).
     --dry-run      Run the regen flow against the current CHANGELOG.md and
@@ -105,6 +108,8 @@ CATEGORIES = [
 # The bump each heading calls for; every other heading is a patch.
 MAJOR_HEADINGS = {"Breaking changes"}
 MINOR_HEADINGS = {"Added", "Deprecated"}
+# What a crate's `breaking_bump` may say a MAJOR_HEADINGS heading calls for.
+BREAKING_BUMPS = ("major", "minor")
 
 
 def fail(msg: str) -> None:
@@ -255,7 +260,8 @@ def read_crate_changelog_config(repo: Path, crate: str) -> dict:
     keeps one git-cliff config and each member states its own tag line, paths
     and changelog location beside its own manifest. `tag_prefix` defaults to
     `<crate>-v` and `changelog` to the file beside the manifest, which is what
-    a member added later needs no table to get.
+    a member added later needs no table to get. `breaking_bump` defaults to
+    `"major"`; `"minor"` makes `--bump` read `### Breaking changes` as a minor.
     """
     proc = run(
         ["cargo", "metadata", "--format-version", "1", "--no-deps"], cwd=str(repo)
@@ -268,6 +274,12 @@ def read_crate_changelog_config(repo: Path, crate: str) -> dict:
         manifest_dir = Path(package["manifest_path"]).parent
         table = (package.get("metadata") or {}).get("changelog") or {}
         rel = manifest_dir.relative_to(repo).as_posix()
+        breaking_bump = table.get("breaking_bump", "major")
+        if breaking_bump not in BREAKING_BUMPS:
+            fail(
+                f"{rel}/Cargo.toml: [package.metadata.changelog] breaking_bump is "
+                f'{json.dumps(breaking_bump)}; use "major" or "minor"'
+            )
         return {
             "heading": table.get("heading", f"Changelog ({crate})"),
             "tag_prefix": table.get("tag_prefix", f"{crate}-v"),
@@ -275,6 +287,7 @@ def read_crate_changelog_config(repo: Path, crate: str) -> dict:
             "include_paths": table.get("include_paths", [f"{rel}/**"]),
             "exclude_paths": table.get("exclude_paths", []),
             "manifest": f"{rel}/Cargo.toml",
+            "breaking_bump": breaking_bump,
         }
     fail(f"{crate} is not a workspace member of {repo}")
 
@@ -1137,10 +1150,11 @@ def from_dev_prs_mode(
 BUMP_RANK = {"patch": 0, "minor": 1, "major": 2}
 
 
-def heading_bump(headings: list[str]) -> str:
-    """The bump the highest of HEADINGS calls for."""
+def heading_bump(headings: list[str], breaking_bump: str = "major") -> str:
+    """The bump the highest of HEADINGS calls for, BREAKING_BUMP being the one a
+    MAJOR_HEADINGS heading calls for."""
     if MAJOR_HEADINGS.intersection(headings):
-        return "major"
+        return breaking_bump
     if MINOR_HEADINGS.intersection(headings):
         return "minor"
     return "patch"
@@ -1231,7 +1245,8 @@ def bump_mode(
         )
         return 1
 
-    by_headings = heading_bump(headings)
+    breaking_bump = crate_config["breaking_bump"] if crate_config else "major"
+    by_headings = heading_bump(headings, breaking_bump)
     manifest = crate_config["manifest"] if crate_config else "Cargo.toml"
     msrv_then = rust_version_at(prev, manifest) if prev else None
     msrv_now = rust_version_at(f"origin/{args.dev_branch}", manifest)
@@ -1243,6 +1258,8 @@ def bump_mode(
     print(next_version(previous, bump))
     print(f"  {bump} bump over {prev or 'no earlier release (from 0.0.0)'}")
     print(f"  headings {window}: {', '.join(headings)} -> {by_headings}")
+    if breaking_bump == "minor" and MAJOR_HEADINGS.intersection(headings):
+        print(f'  breaking_bump = "minor" in {manifest}: Breaking changes counts as a minor')
     outside = [cat for cat in headings if cat not in CATEGORIES]
     if outside:
         print(f"  outside the six headings: {', '.join(outside)}; each counts as a patch")
@@ -1299,7 +1316,9 @@ def main() -> int:
         help=(
             "Print the next version the unreleased PRs' sections call for on the first "
             "line, then why: the highest heading, a rust-version raise since the "
-            "previous tag, and the pre-1.0 shift. Writes nothing."
+            "previous tag, and the pre-1.0 shift. With --crate, a member whose "
+            '[package.metadata.changelog] table sets breaking_bump = "minor" reads '
+            "### Breaking changes as a minor. Writes nothing."
         ),
     )
     parser.add_argument("--tag")
