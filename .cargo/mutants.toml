@@ -285,12 +285,6 @@ exclude_re = [
     # string by the rest of the string and its closing quote. `{}` and `[]` put
     # their bracket at index 1.
     'crates/xurl-cli/src/cli/output/format\.rs:[0-9]+:[0-9]+: replace > with >= in colorize_json',
-    # `report` is the panic hook the binary installs, and it ends in
-    # `std::process::exit`. No `xr` input panics, so no test reaches it, and the
-    # function that writes its output, `OutputConfig::print_panic`, is tested
-    # directly with and without a backtrace. With `!=` for `==`, `report` keeps
-    # the backtrace when capturing is off and drops it when it was captured.
-    'crates/xurl-cli/src/cli/panic_hook\.rs:[0-9]+:[0-9]+: replace == with != in report',
     # With `true`, `holds_a_bound_variable` has `false_bindings` build the command
     # tree for an argument no variable is bound to. `collect` finds nothing to
     # unbind there and returns the same empty list, so the mutant differs only in

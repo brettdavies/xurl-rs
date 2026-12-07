@@ -37,6 +37,7 @@ fn panic_probe() {
     panic!("the probe panics");
 }
 
+/// Runs the probe with no backtrace asked for.
 fn probe(format: &str) -> Output {
     let panic_probe = common::test_path(module_path!(), "panic_probe");
     Command::new(std::env::current_exe().expect("the test binary"))
@@ -48,6 +49,8 @@ fn probe(format: &str) -> Output {
             "1",
         ])
         .env(PROBE, format)
+        .env_remove("RUST_BACKTRACE")
+        .env_remove("RUST_LIB_BACKTRACE")
         .output()
         .expect("the probe runs")
 }
@@ -78,6 +81,10 @@ fn a_panic_under_json_writes_one_internal_envelope_and_exits_1() {
         "Rust's wording and the location: {message}"
     );
     assert!(message.contains("the probe panics"), "{message}");
+    assert!(
+        record.get("backtrace").is_none(),
+        "no backtrace was asked for: {record}"
+    );
 }
 
 #[test]
@@ -94,6 +101,10 @@ fn a_panic_before_the_format_is_known_is_written_as_text() {
     assert!(
         !stderr.trim_start().starts_with('{'),
         "text, not JSON: {stderr}"
+    );
+    assert!(
+        !stderr.contains("backtrace"),
+        "no backtrace was asked for: {stderr}"
     );
 }
 
