@@ -809,6 +809,45 @@ at `89a3d64`, which also holds the paused-clock test for `wait_for_media_process
   therefore runs in a memory-capped scope (KTD16 step 5, Brett). Under it, batch C and the timeout rerun keep at least
   45 GiB available while the kernel kills 34 and 26 processes inside their scopes.
 
+### CLI measurements
+
+M8 runs `crates/xurl-cli/src/**` with `--filler crates/xdk/src/testing/webhooks.rs` and `--filler
+crates/xdk-consumer-check/src/main.rs` on the 16-CPU server, split by file into six batches on one commit, `6ad4267`.
+Batches 1 to 6 take 8, 26, 21, 24, 8, and 14 files and run 2,485 mutants outside the fillers: the six `--list` outputs
+share no mutant and together hold every mutant of the area's `--list`. The by-name rerun is at `c38b89f`, which is the
+gap PR's branch without the `word_names` test, five of its `exclude_re` entries, and the removal of an unneeded test
+module in `process_tree.rs`, on a tree that matches `dev` at `d8d4ae0` apart from the PR's own files.
+
+| Run           | Commit    | Jobs | Mutants | Caught | Missed | Timeout | Unviable | Wall time | Per mutant |
+| ------------- | --------- | ---: | ------: | -----: | -----: | ------: | -------: | --------: | ---------: |
+| Batch 1       | `6ad4267` |    2 |     417 |    221 |     18 |       0 |      178 | 158.5 min |     22.8 s |
+| Batch 2       | `6ad4267` |    2 |     428 |    150 |     46 |       0 |      232 | 136.5 min |     19.1 s |
+| Batch 3       | `6ad4267` |    2 |     419 |    236 |     30 |       3 |      150 | 195.0 min |     27.9 s |
+| Batch 4       | `6ad4267` |    2 |     393 |    312 |     14 |       1 |       66 | 229.8 min |     35.1 s |
+| Batch 5       | `6ad4267` |    2 |     416 |    360 |     32 |      10 |       14 | 308.0 min |     44.4 s |
+| Batch 6       | `6ad4267` |    2 |     430 |    344 |     12 |       7 |       67 | 281.0 min |     39.2 s |
+| By-name rerun | `c38b89f` |    2 |     174 |    162 |     12 |       0 |        0 | 134.5 min |     46.4 s |
+
+- **Misses:** read together, the batches miss 146 mutants outside the fillers. 31 take an `exclude_re` entry, so the
+  by-name rerun runs the other 115. The new tests catch 104 of them. Of the 11 it still misses, five take an
+  `exclude_re` entry (`ProcessTree::release`, `move_after_command` at 88:25, `colorize_json`'s `>` for `>=`, and the two
+  guard mutants of the missing-app check in `oauth2`), one is a struct-field mutant on the accepted list (`dwSize` in
+  `windows::resume`, which `exclude_re` does not reach), one is caught once
+  `a_word_after_the_separator_that_spells_a_flag_the_command_never_read_has_no_move` is added, and four wait on a fix
+  PR. In the rerun one miss is the consumer-check filler.
+- **Outcome of the 146:** 105 take a test, 36 an `exclude_re` entry, and one the accepted list. Four differ only where
+  `colorize_json` splits a line at a colon inside a key or a string element, which is a bug of its own (KTD26), so no
+  test of correct output catches them.
+- **Doctests:** one `rust,no_run` block sits in the area, on `OutputConfig`. It compiles and never runs, so no doctest
+  runs here (KTD17).
+- **Timeouts:** 21 across batches 3 to 6 (3, 1, 10, and 7).
+- **Baseline:** the suite takes 37.4 to 39.6 s to build and 42.7 to 52.6 s to test.
+- **Load:** the batches' 1-minute load has medians of 61 to 66 and is above 16 in at least 98% of samples, from their
+  own suites and other work on the machine. The rerun's median is 68.
+- **Disk:** each batch's `out/` is 0.95 MiB per mutant.
+- **Memory:** every batch keeps at least 45.6 GiB available, and the rerun 70.3 GiB.
+- **Store canary:** it does not trip in any batch or in the rerun.
+
 ### Assumptions
 
 - R's merged test layout (R's U2, U6 of the CI speed plan) gives each crate two integration-test binaries, `tests/all/`
