@@ -1790,6 +1790,18 @@ REPORT".
   announcement read, is a test-helper change for its own PR. No round 2.
 - 2026-12-07: `/compound-engineering:ce-code-review` round 1 of M8's PR #726 started, on Opus, as its own process from a
   clone of the commit that adds this line.
+- 2026-12-07: `/compound-engineering:ce-code-review` round 1 of M8's PR #726 ended, on Opus over `1058b53`, the branch
+  before its rebase onto #722's review fixes (`claude-opus-5-5` only, 41 turns): verdict Ready with fixes, no P0, P1, or
+  P2, four P3, and two residual risks. The review found no fault in the code, the test, or the `exclude_re` group, and
+  each P3 is fixed in the PR body, the changelog bullet, or this plan. The P3s: the body said the output text does not
+  change, though a key that holds a colon now prints with no space after its colon; the changelog bullet named `--color
+  always` alone and said the rest of the string took a number's colour, when a terminal hit the bug too and a key whose
+  value opens an object or an array left the rest of the key uncoloured; the plan and the body cited `1e1b6c2`, a copy
+  of the fix that no branch holds, and cite the fix commit `b43bd78`, whose `format.rs` is the measured blob; the body
+  checked unit tests beside a summary of none, gave the operators of the mutants in the opposite direction of
+  `.cargo/mutants.toml`, and named the lines before the fix. The risks: the reviewer checked the four equivalences by
+  reading every line shape `serde_json::to_string_pretty` emits, not by rerunning the 30,017-document differential, and
+  ran the two coloured-response tests, not the 191 the body counts, and both hold as the body states. No round 2.
 
 ## GSTACK REVIEW REPORT
 
