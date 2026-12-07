@@ -615,6 +615,45 @@ mod tests {
     }
 
     #[test]
+    fn another_app_signed_in_with_oauth2_is_named_as_signed_in() {
+        let tmp = tempfile::TempDir::new().expect("tempdir");
+        let snapshot = snapshot(&tmp, &[("personal", &[WireScheme::OAuth2])], "work");
+        let need = Need {
+            accepted: &[WireScheme::OAuth2, WireScheme::OAuth1],
+            requested: None,
+        };
+
+        let hint = credential_hint(&snapshot, &need, &words(&["xr", "whoami"]), true);
+
+        assert_eq!(
+            hint.text_lines,
+            [r#"App "personal" is already signed in. Run: xr --app personal whoami"#]
+        );
+        assert_eq!(hint.next_step.action, NextAction::SelectApp);
+    }
+
+    #[test]
+    fn a_registered_app_holding_nothing_is_told_what_the_endpoint_accepts() {
+        let tmp = tempfile::TempDir::new().expect("tempdir");
+        let snapshot = snapshot(&tmp, &[], "personal");
+        let need = Need {
+            accepted: &[WireScheme::App, WireScheme::OAuth1],
+            requested: None,
+        };
+
+        let hint = credential_hint(&snapshot, &need, &words(&["xr", "usage"]), true);
+
+        assert_eq!(hint.text_lines.len(), 1, "{:?}", hint.text_lines);
+        assert!(
+            hint.text_lines[0].starts_with(
+                "This endpoint accepts Bearer (app), OAuth 1.0a. Add the credential first. Run: "
+            ),
+            "{:?}",
+            hint.text_lines
+        );
+    }
+
+    #[test]
     fn an_app_named_and_not_registered_is_registered_first() {
         let tmp = tempfile::TempDir::new().expect("tempdir");
         let snapshot = snapshot(&tmp, &[], "ghost");

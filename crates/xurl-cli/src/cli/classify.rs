@@ -432,3 +432,97 @@ fn structured_format(value: &str) -> Option<OutputFormat> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use clap::error::{ContextKind, ContextValue, ErrorKind};
+
+    use super::{
+        SUGGESTION_THRESHOLD, abbreviates, clap_suggestion, rendering_format, worth_naming,
+    };
+    use crate::cli::output::OutputFormat;
+
+    fn invalid_subcommand(word: &str, suggested: ContextValue) -> clap::Error {
+        let mut error = clap::Error::new(ErrorKind::InvalidSubcommand);
+        error.insert(
+            ContextKind::InvalidSubcommand,
+            ContextValue::String(word.to_string()),
+        );
+        error.insert(ContextKind::SuggestedSubcommand, suggested);
+        error
+    }
+
+    #[test]
+    fn a_single_suggestion_clap_scored_is_named_when_it_is_close_enough() {
+        let single = invalid_subcommand("remov", ContextValue::String("remove".to_string()));
+        assert_eq!(clap_suggestion(&single).as_deref(), Some("remove"));
+
+        let several = invalid_subcommand(
+            "remov",
+            ContextValue::Strings(vec!["remove".to_string(), "rename".to_string()]),
+        );
+        assert_eq!(clap_suggestion(&several).as_deref(), Some("remove"));
+
+        let none = invalid_subcommand("remov", ContextValue::None);
+        assert_eq!(clap_suggestion(&none), None);
+    }
+
+    #[test]
+    fn an_abbreviation_is_the_verbs_letters_in_order_from_its_first() {
+        assert!(abbreviates("rm", "remove"));
+        assert!(abbreviates("remove", "remove"));
+        assert!(!abbreviates("rz", "remove"));
+        assert!(!abbreviates("mr", "remove"));
+        assert!(!abbreviates("emove", "remove"));
+    }
+
+    #[test]
+    fn a_score_in_clap_band_names_a_verb_only_above_the_threshold_or_for_a_slip() {
+        let unrelated = ("qqqqqqq", "remove");
+        assert!(worth_naming(
+            unrelated.0,
+            unrelated.1,
+            SUGGESTION_THRESHOLD + 0.01
+        ));
+        assert!(!worth_naming(
+            unrelated.0,
+            unrelated.1,
+            SUGGESTION_THRESHOLD
+        ));
+        assert!(!worth_naming(
+            unrelated.0,
+            unrelated.1,
+            SUGGESTION_THRESHOLD - 0.01
+        ));
+        assert!(worth_naming("remvoe", "remove", 0.0));
+        assert!(worth_naming("rm", "remove", 0.0));
+    }
+
+    #[test]
+    fn every_structured_spelling_names_its_own_format() {
+        for (spelling, format) in [
+            ("json", OutputFormat::Json),
+            ("jsonl", OutputFormat::Jsonl),
+            ("ndjson", OutputFormat::Ndjson),
+            ("yaml", OutputFormat::Yaml),
+            ("yml", OutputFormat::Yaml),
+            ("csv", OutputFormat::Csv),
+            ("tsv", OutputFormat::Tsv),
+        ] {
+            assert_eq!(
+                rendering_format(spelling),
+                Some(format.clone()),
+                "{spelling}"
+            );
+            assert_eq!(
+                rendering_format(&spelling.to_uppercase()),
+                Some(format),
+                "{spelling} in capitals"
+            );
+        }
+        assert_eq!(rendering_format("toml"), Some(OutputFormat::Json));
+        assert_eq!(rendering_format("text"), None);
+        assert_eq!(rendering_format("TEXT"), None);
+        assert_eq!(rendering_format(""), None);
+    }
+}

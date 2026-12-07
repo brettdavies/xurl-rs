@@ -1409,4 +1409,43 @@ mod tests {
         cfg.write_kept_warnings(&mut buf);
         assert!(buf.is_empty(), "the log was emptied: {buf:?}");
     }
+
+    #[test]
+    fn a_panic_under_a_structured_format_carries_its_backtrace() {
+        let cfg = OutputConfig::new(OutputFormat::Json, false, false, ColorChoice::Never);
+        let mut buf: Vec<u8> = Vec::new();
+
+        cfg.print_panic(
+            &mut buf,
+            &Error::Internal("boom".to_string()),
+            Some("frame 0\nframe 1".to_string()),
+        );
+
+        let document: Value = serde_json::from_slice(&buf).expect("one envelope");
+        assert_eq!(document["reason"], "internal", "{document}");
+        assert_eq!(document["backtrace"], "frame 0\nframe 1", "{document}");
+    }
+
+    #[test]
+    fn a_mismatch_with_no_rendered_url_has_nothing_to_take_out() {
+        let mismatch = |rendered_url: Option<&str>| {
+            Error::from(xdk::error::AuthMismatch {
+                endpoint: "/2/users/me".into(),
+                rendered_url: rendered_url.map(str::to_string),
+                method: "GET".into(),
+                requested: None,
+                supported: vec!["oauth2".into()],
+                available_in_app: None,
+                app: None,
+                other_apps_with_creds: None,
+            })
+        };
+
+        assert!(without_rendered_url(&mismatch(None)).is_none());
+        let stripped = without_rendered_url(&mismatch(Some("/2/users/1"))).expect("a copy");
+        let Error::AuthMethodMismatch(mismatch) = stripped else {
+            panic!("a mismatch stays a mismatch: {stripped:?}");
+        };
+        assert_eq!(mismatch.rendered_url, None);
+    }
 }

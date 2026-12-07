@@ -14,7 +14,8 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use common::listen::{
     EVENT, EVENT_UNDER_CLIENT_SECRET, OAUTH2_HEADER, crc_token_from, deliver, held_port,
-    listen_under, listen_while, post, quick_drain, quick_retries, stderr_records,
+    listen_under, listen_watched, listen_while, next_record, post, quick_drain, quick_retries,
+    stderr_records,
 };
 use common::{oauth1_store, run_in_process as run};
 
@@ -23,6 +24,13 @@ fn header<'a>(request: &'a wiremock::Request, name: &str) -> Option<&'a str> {
         .headers
         .get(name)
         .and_then(|value| value.to_str().ok())
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("a clock after 1970")
+        .as_secs()
 }
 
 async fn answering(status: u16) -> MockServer {
@@ -46,6 +54,7 @@ async fn a_forward_delivers_the_signed_event_byte_for_byte_before_listen_exits()
     let store = oauth1_store(tmp.path());
     let url = hook(&server);
 
+    let before = unix_now();
     let ((code, stdout, stderr), ()) = listen_while(
         &store,
         &["--max-events", "1", "--forward", &url],
@@ -56,6 +65,7 @@ async fn a_forward_delivers_the_signed_event_byte_for_byte_before_listen_exits()
         },
     )
     .await;
+    let after = unix_now();
 
     assert_eq!(code, 0, "stderr: {stderr}");
     let seen = server.received_requests().await.expect("recorded");
@@ -75,11 +85,11 @@ async fn a_forward_delivers_the_signed_event_byte_for_byte_before_listen_exits()
     assert_eq!(record["attempts"], 1);
     assert_eq!(record["http_status"], 200);
     assert!(record["elapsed_ms"].is_u64(), "{record}");
+    let received_at = record["received_at"].as_str().expect("the arrival time");
     assert!(
-        record["received_at"]
-            .as_str()
-            .is_some_and(|at| at.ends_with('Z')),
-        "{record}"
+        (xdk::time::utc_rfc3339(before).as_str()..=xdk::time::utc_rfc3339(after).as_str())
+            .contains(&received_at),
+        "the event arrived while the run was open: {record}"
     );
     let key = header(&seen[0], "idempotency-key").expect("the key");
     assert_eq!(
@@ -87,6 +97,71 @@ async fn a_forward_delivers_the_signed_event_byte_for_byte_before_listen_exits()
         Some(key.trim_matches('"')),
         "the record and the forward name the event by the same key"
     );
+}
+
+/// Text output counts a delivery's attempts in words: one attempt, then four.
+#[tokio::test]
+async fn text_output_says_how_many_attempts_a_delivery_took() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(500))
+        .up_to_n_times(4)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&server)
+        .await;
+    let tmp = TempDir::new().expect("tempdir");
+    let store = oauth1_store(tmp.path());
+    let url = hook(&server);
+    let flags = ["--allow-unsigned", "--max-events", "2", "--forward", &url];
+
+    let hooks = quick_retries();
+    let ((code, _stdout, stderr), ()) =
+        listen_under(&store, "text", &flags, &hooks, async |port| {
+            crc_token_from(port).await;
+            assert_eq!(post(port, r#"{"n":1}"#, &[]).await, 200);
+            assert_eq!(post(port, r#"{"n":2}"#, &[]).await, 200);
+        })
+        .await;
+
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stderr.contains("target after 4 attempts: "), "{stderr}");
+    assert!(stderr.contains("after 1 attempt, in "), "{stderr}");
+}
+
+/// A delivery is reported when it finishes, not when `listen` shuts down: its
+/// record is on stderr before the next event is sent.
+#[tokio::test]
+async fn a_delivery_is_reported_before_the_next_event_arrives() {
+    let server = answering(200).await;
+    let tmp = TempDir::new().expect("tempdir");
+    let store = oauth1_store(tmp.path());
+    let url = hook(&server);
+    let flags = ["--allow-unsigned", "--max-events", "2", "--forward", &url];
+
+    let ((code, _stdout, stderr), ()) = listen_watched(
+        &store,
+        "json",
+        &flags,
+        &quick_retries(),
+        async |port, mut stderr| {
+            crc_token_from(port).await;
+            assert_eq!(post(port, r#"{"n":1}"#, &[]).await, 200);
+            loop {
+                let record = next_record(&mut stderr).await;
+                if record["status"] == "forwarded" {
+                    break;
+                }
+            }
+            assert_eq!(post(port, r#"{"n":2}"#, &[]).await, 200);
+        },
+    )
+    .await;
+
+    assert_eq!(code, 0, "stderr: {stderr}");
 }
 
 #[tokio::test]

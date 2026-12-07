@@ -107,6 +107,22 @@ pub async fn listen_under<T>(
     hooks: &RunHooks,
     drive: impl AsyncFnOnce(u16) -> T,
 ) -> ((i32, String, String), T) {
+    listen_watched(store, format, extra, hooks, async |port, _stderr| {
+        drive(port).await
+    })
+    .await
+}
+
+/// [`listen_under`] whose `drive` also reads what `listen` writes to stderr,
+/// line by line, as it writes it: under text output the lines after the
+/// `Listening on` one, and under a structured one every line.
+pub async fn listen_watched<T>(
+    store: &Path,
+    format: &str,
+    extra: &[&str],
+    hooks: &RunHooks,
+    drive: impl AsyncFnOnce(u16, tokio::sync::mpsc::UnboundedReceiver<String>) -> T,
+) -> ((i32, String, String), T) {
     let mut argv = vec![
         "xr", "--output", format, "webhooks", "listen", "--port", "0",
     ];
@@ -131,10 +147,10 @@ pub async fn listen_under<T>(
             String::from_utf8_lossy(&stderr.kept).into_owned(),
         )
     };
-    let mut announcing = if format == "text" {
-        err_lines
+    let (mut announcing, errors) = if format == "text" {
+        (err_lines, None)
     } else {
-        out_lines
+        (out_lines, Some(err_lines))
     };
     let driven = async move {
         let port = loop {
@@ -142,7 +158,7 @@ pub async fn listen_under<T>(
                 break port;
             }
         };
-        Some(drive(port).await)
+        Some(drive(port, errors.unwrap_or(announcing)).await)
     };
     let (ran, driven) = tokio::join!(run, driven);
     let driven = driven.unwrap_or_else(|| {

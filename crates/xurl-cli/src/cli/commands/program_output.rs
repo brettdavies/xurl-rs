@@ -92,7 +92,7 @@ mod tests {
 
     use tokio::io::AsyncWriteExt;
 
-    use super::{Lines, MAX_LINE, relay};
+    use super::{Lines, MAX_LINE, relay, settle};
 
     #[test]
     fn complete_lines_pass_and_an_unfinished_one_waits() {
@@ -123,6 +123,14 @@ mod tests {
         assert_eq!(lines.finish(), None);
     }
 
+    #[test]
+    fn output_well_under_the_limit_waits_for_its_newline() {
+        let mut lines = Lines::default();
+
+        assert_eq!(lines.push(&vec![b'x'; 60_000]), None);
+        assert_eq!(lines.finish().map(|rest| rest.len()), Some(60_001));
+    }
+
     #[tokio::test]
     async fn a_relay_ends_the_last_line_when_the_output_closes() {
         let (mut program, output) = tokio::io::duplex(64);
@@ -141,5 +149,22 @@ mod tests {
         relayed.await.expect("the relay ends");
 
         assert_eq!(*seen.lock().expect("unpoisoned"), b"first\nunfinished\n");
+    }
+
+    #[tokio::test]
+    async fn settling_waits_until_the_relays_have_passed_on_the_last_of_the_output() {
+        let (mut program, output) = tokio::io::duplex(64);
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink = {
+            let seen = Arc::clone(&seen);
+            move |lines: Vec<u8>| seen.lock().expect("unpoisoned").extend(lines)
+        };
+        let relayed = relay(Some(output), sink);
+
+        program.write_all(b"tail").await.expect("write");
+        drop(program);
+        settle([relayed]).await;
+
+        assert_eq!(*seen.lock().expect("unpoisoned"), b"tail\n");
     }
 }

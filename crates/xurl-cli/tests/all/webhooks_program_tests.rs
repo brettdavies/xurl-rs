@@ -664,3 +664,46 @@ async fn a_dry_run_names_the_program_and_runs_nothing() {
         serde_json::json!(["./handle.sh", "--verbose"])
     );
 }
+
+/// A bare program name is found through `PATH` and nowhere else.
+#[cfg(unix)]
+#[test]
+fn a_bare_program_name_is_found_through_path() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let tmp = TempDir::new().expect("tempdir");
+    let store = oauth1_store(tmp.path());
+    let bin = tmp.path().join("bin");
+    std::fs::create_dir(&bin).expect("create the directory");
+    let program = bin.join("xr-test-hook");
+    std::fs::write(&program, "#!/bin/sh\n").expect("write the program");
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
+        .expect("make it executable");
+    let (_held, port) = held_port();
+
+    let output = common::xr_with_store(&store)
+        .env("PATH", &bin)
+        .args([
+            "--dry-run",
+            "--output",
+            "json",
+            "webhooks",
+            "listen",
+            "--port",
+            &port.to_string(),
+            "--",
+            "xr-test-hook",
+        ])
+        .output()
+        .expect("spawn xr");
+
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let body: serde_json::Value = serde_json::from_slice(&output.stdout).expect("JSON");
+    assert_eq!(body["status"], "dry_run", "{body}");
+    assert_eq!(body["would_succeed"], true, "{body}");
+}

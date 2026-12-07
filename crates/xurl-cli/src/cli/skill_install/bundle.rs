@@ -291,4 +291,47 @@ mod tests {
         ));
         assert!(!dest.parent().expect("a parent").exists());
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_path_under_a_file_holds_no_bundle_and_is_not_absent() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let file = tmp.path().join("file");
+        fs::write(&file, "x").expect("write the file");
+
+        assert!(matches!(
+            Occupant::of(&file.join("child"), URL),
+            Occupant::NotABundle
+        ));
+        assert!(matches!(
+            Occupant::of(&tmp.path().join("missing"), URL),
+            Occupant::Absent
+        ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn staging_that_cannot_be_removed_says_so() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let staging = Staging::beside(&tmp.path().join("dest")).expect("create the staging");
+        let sub = staging.path.join("old").join("sub");
+        fs::create_dir_all(&sub).expect("create the directories");
+        fs::write(sub.join("file"), "x").expect("write the file");
+        fs::set_permissions(&sub, fs::Permissions::from_mode(0o500)).expect("lock the directory");
+        let unremovable = fs::remove_dir_all(staging.path.join("old")).is_err();
+        let path = staging.path.clone();
+
+        let removed = staging.remove();
+
+        fs::set_permissions(&sub, fs::Permissions::from_mode(0o700)).expect("unlock the directory");
+        if unremovable {
+            assert!(
+                removed.is_err(),
+                "the staging holds a directory it cannot remove"
+            );
+        }
+        let _ = fs::remove_dir_all(path);
+    }
 }
