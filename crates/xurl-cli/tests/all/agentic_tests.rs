@@ -703,6 +703,60 @@ async fn test_a_coloured_response_marks_each_line_by_what_it_holds() {
     assert_eq!(stdout, expected, "{stdout:?}");
 }
 
+/// A colon inside a key or inside a string element is part of that string: a
+/// key ends at its closing quote, and the lines of an array hold values alone.
+#[tokio::test]
+async fn test_a_coloured_response_keeps_a_colon_in_a_key_or_an_element_in_its_string() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(BY_USERNAME))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({"data": {
+                "a:b": "s",
+                "k:v": {"n": 1},
+                "l:m": [2],
+                "q\":c": true,
+                "urls": ["http://x/y", "plain"],
+            }})),
+        )
+        .mount(&server)
+        .await;
+    let white = |text: &str| format!("\x1b[1;37m{text}\x1b[0m");
+    let key = |text: &str| format!("\x1b[1;36m{text}\x1b[0m:");
+    let green = |text: &str| format!("\x1b[32m{text}\x1b[0m");
+    let yellow = |text: &str| format!("\x1b[33m{text}\x1b[0m");
+    let magenta = |text: &str| format!("\x1b[35m{text}\x1b[0m");
+    let expected = [
+        white("{"),
+        key("  \"data\"") + &white("{"),
+        key("    \"a:b\"") + &green("\"s\","),
+        key("    \"k:v\"") + &white("{"),
+        key("      \"n\"") + &yellow("1"),
+        white("    },"),
+        key("    \"l:m\"") + &white("["),
+        yellow("      2"),
+        white("    ],"),
+        key("    \"q\\\":c\"") + &magenta("true,"),
+        key("    \"urls\"") + &white("["),
+        green("      \"http://x/y\","),
+        green("      \"plain\""),
+        white("    ]"),
+        white("  }"),
+        white("}"),
+    ]
+    .map(|line| line + "\n")
+    .concat();
+
+    let (code, stdout, stderr) = run_against(
+        &server,
+        &[("CLICOLOR_FORCE", "1")],
+        &["--color", "always", "--auth", "app", BY_USERNAME],
+    );
+
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert_eq!(stdout, expected, "{stdout:?}");
+}
+
 // ── Clap-error envelope via XURL_OUTPUT env var ──────────────────
 
 #[test]

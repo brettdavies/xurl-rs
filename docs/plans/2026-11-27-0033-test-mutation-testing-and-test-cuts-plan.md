@@ -828,6 +828,7 @@ module in `process_tree.rs`, on a tree that matches `dev` at `d8d4ae0` apart fro
 | Batch 6       | `6ad4267` |    2 |     430 |    344 |     12 |       7 |       67 | 281.0 min |     39.2 s |
 | By-name rerun | `c38b89f` |    2 |     174 |    162 |     12 |       0 |        0 | 134.5 min |     46.4 s |
 | Timeout rerun | `358a9aa` |    1 |      74 |     58 |      1 |      15 |        0 | 165.9 min |    134.5 s |
+| Format rerun  | `b43bd78` |    2 |      34 |     29 |      5 |       0 |        0 |  29.8 min |     52.6 s |
 
 - **Misses:** read together, the batches miss 146 mutants outside the fillers. 31 were first given an `exclude_re`
   entry, so the by-name rerun ran the other 115, and one of the 31, `panic_hook::report`'s, takes a test instead, since
@@ -835,11 +836,16 @@ module in `process_tree.rs`, on a tree that matches `dev` at `d8d4ae0` apart fro
   `exclude_re` entry (`ProcessTree::release`, `move_after_command` at 88:25, `colorize_json`'s `>` for `>=`, and the two
   guard mutants of the missing-app check in `oauth2`), one is a struct-field mutant on the accepted list (`dwSize` in
   `windows::resume`, which `exclude_re` does not reach), one is caught once
-  `a_word_after_the_separator_that_spells_a_flag_the_command_never_read_has_no_move` is added, and four wait on a fix
-  PR. In the rerun one miss is the consumer-check filler.
+  `a_word_after_the_separator_that_spells_a_flag_the_command_never_read_has_no_move` is added, and four are the
+  `colorize_json` mutants below. In the rerun one miss is the consumer-check filler.
 - **Outcome of the 146:** 106 take a test, 35 an `exclude_re` entry, and one the accepted list. Four differ only where
-  `colorize_json` splits a line at a colon inside a key or a string element, which is a bug of its own (KTD26), so no
-  test of correct output catches them.
+  `colorize_json` split a line at a colon inside a key or a string element, a bug of its own (KTD26) that `key_colon`
+  fixes in its own PR, so no test of correct output caught them. After the fix the same four still show missed in a
+  rerun of all of `output/format.rs` at `b43bd78` (34 mutants with the fillers: 29 caught, 5 missed, 0 timeouts; the
+  five are the four and the consumer-check filler). They take one `exclude_re` group, since for the pretty-printed text
+  of a `serde_json::Value` none changes a byte of the output. 30,017 documents of generated JSON, with strings holding
+  colons, quotes, brackets, and empty containers, print the same bytes under each of the four and under the fixed code,
+  where the unfixed code differs on 10,854 of them.
 - **Doctests:** one `rust,no_run` block sits in the area, on `OutputConfig`. It compiles and never runs, so no doctest
   runs here (KTD17).
 - **Timeouts:** 21 across batches 3 to 6 (3, 1, 10, and 7). Alone at `-j1`, with the `word_names` mutant, six are
@@ -858,10 +864,11 @@ module in `process_tree.rs`, on a tree that matches `dev` at `d8d4ae0` apart fro
 - **Baseline:** the suite takes 37.4 to 39.6 s to build and 42.7 to 52.6 s to test.
 - **Load:** the batches' 1-minute load has medians of 61 to 66 and is above 16 in at least 98% of samples, from their
   own suites and other work on the machine. The by-name rerun's median is 68 and the timeout rerun's 19, above 16 in 55%
-  of its samples.
+  of its samples. The format rerun's median is 71, above 16 in 97%.
 - **Disk:** each batch's `out/` is 0.95 MiB per mutant.
-- **Memory:** every batch keeps at least 45.6 GiB available, the by-name rerun 70.3 GiB, and the timeout rerun 68.6 GiB.
-- **Store canary:** it does not trip in any batch or in either rerun.
+- **Memory:** every batch keeps at least 45.6 GiB available, the by-name rerun 70.3 GiB, the timeout rerun 68.6 GiB, and
+  the format rerun 74.1 GiB.
+- **Store canary:** it does not trip in any batch or in any rerun.
 
 ### Assumptions
 
@@ -1781,6 +1788,20 @@ REPORT".
   alone are gone, and the body's case count is 16: 14 in 5 new `rstest` functions and 2 added to an existing one. The
   gap: the staging-removal test no longer panics as root. A finding that predates the PR, `listen_watched`'s unbounded
   announcement read, is a test-helper change for its own PR. No round 2.
+- 2026-12-07: `/compound-engineering:ce-code-review` round 1 of M8's PR #726 started, on Opus, as its own process from a
+  clone of the commit that adds this line.
+- 2026-12-07: `/compound-engineering:ce-code-review` round 1 of M8's PR #726 ended, on Opus over `1058b53`, the branch
+  before its rebase onto #722's review fixes (`claude-opus-5-5` only, 41 turns): verdict Ready with fixes, no P0, P1, or
+  P2, four P3, and two residual risks. The review found no fault in the code, the test, or the `exclude_re` group, and
+  each P3 is fixed in the PR body, the changelog bullet, or this plan. The P3s: the body said the output text does not
+  change, though a key that holds a colon now prints with no space after its colon; the changelog bullet named `--color
+  always` alone and said the rest of the string took a number's colour, when a terminal hit the bug too and a key whose
+  value opens an object or an array left the rest of the key uncoloured; the plan and the body cited `1e1b6c2`, a copy
+  of the fix that no branch holds, and cite the fix commit `b43bd78`, whose `format.rs` is the measured blob; the body
+  checked unit tests beside a summary of none, gave the operators of the mutants in the opposite direction of
+  `.cargo/mutants.toml`, and named the lines before the fix. The risks: the reviewer checked the four equivalences by
+  reading every line shape `serde_json::to_string_pretty` emits, not by rerunning the 30,017-document differential, and
+  ran the two coloured-response tests, not the 191 the body counts, and both hold as the body states. No round 2.
 
 ## GSTACK REVIEW REPORT
 
