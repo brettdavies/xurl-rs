@@ -1778,8 +1778,8 @@ REPORT".
   render` and lists the six variants. The P3s: the `windows::` entry covered the whole module and names its five
   functions; the body credited `common::pty` with a `PATH` guard that sits in `terminal_tests`. The risks: the pty
   descriptors close on exec, the isolated test's comments say when they hold, two column pins that matched one mutant
-  alone are gone, and the body's case count is 16 cases in 5 `rstest` functions and 2 added to one. The gap: the
-  staging-removal test no longer panics as root. A finding that predates the PR, `listen_watched`'s unbounded
+  alone are gone, and the body's case count is 16: 14 in 5 new `rstest` functions and 2 added to an existing one. The
+  gap: the staging-removal test no longer panics as root. A finding that predates the PR, `listen_watched`'s unbounded
   announcement read, is a test-helper change for its own PR. No round 2.
 
 ## GSTACK REVIEW REPORT
