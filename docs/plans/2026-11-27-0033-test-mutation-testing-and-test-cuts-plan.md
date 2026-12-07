@@ -1815,6 +1815,16 @@ REPORT".
   ran the two coloured-response tests, not the 191 the body counts, and both hold as the body states. No round 2.
 - 2026-12-07: `/compound-engineering:ce-code-review` round 1 of M9's PR #733 (`--tip` for the matrix script) started,
   on Opus, as its own process from a clone of the commit that adds this line.
+- 2026-12-07: `/compound-engineering:ce-code-review` round 1 of M9's PR #733 ended, on Opus over `f6bfa9c`
+  (`claude-opus-5-5` only, 35 turns): verdict Ready with fixes, no P0 or P1, one P2, one P3, and four residual risks.
+  The P2: the body's with-change scenarios ran over by-name runs, and a by-name run at the tip replaces the whole-file
+  records of every file it mutated (`--tip 8af4f48 Z T` kept 6 of `media.rs`'s 32 records); the scenarios are redone
+  over whole-file runs and the body says what a by-name run at the tip does. The P3: step 6 of the skill and the
+  script's docstring named a squashed-away run as an ancestor of nothing and banned every by-name rerun, which step 5's
+  resume of a batch by name at its own commit is not; both are narrowed. The risks: an abbreviated SHA that two commits
+  share exits 2, now measured; the body names its `dev` lines as `unfixed.py`; a refusal of a by-name run at the tip, a
+  remedy in the `no newest commit` line, and how M9 reads the M7 and M8 by-name reruns are under "Not in scope" in the
+  body. No round 2.
 
 ## GSTACK REVIEW REPORT
 
