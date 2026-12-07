@@ -475,9 +475,9 @@ The decisions below settle what the sources leave open.
   `scripts/generate-changelog.py` uses (`#!/usr/bin/env -S PYTHONDONTWRITEBYTECODE=1 uv run --script`), so it leaves no
   virtual environment, lock file, or bytecode in the tree. Python rather than shell, because a set cover and JSON joins
   over thousands of mutants are unreadable in `jq`.
-  - **Invocation:** `scripts/mutants-matrix.py --out <dir> [--keep <file>] [--accepted <file>] <run>...`, from the
-    workspace root, since it compares the runs' commits with `git`. Each `<run>` is a run directory of KTD16. The script
-    writes into `<dir>`, creating it when absent and replacing the files it writes, by convention
+  - **Invocation:** `scripts/mutants-matrix.py --out <dir> [--keep <file>] [--accepted <file>] [--tip <commit>]
+    <run>...`, from the workspace root, since it compares the runs' commits with `git`. Each `<run>` is a run directory
+    of KTD16. The script writes into `<dir>`, creating it when absent and replacing the files it writes, by convention
     `~/.cache/xurl-rs-mutants/matrix-<area>-<short sha>/`. It takes `--out` because most of its calls read several runs
     (the CLI's batches, a batch and its resume, M9's tree-wide matrix), so "the run directory" would name none of them.
     It needs `uv` on `PATH`: without it, `env` reports `uv` missing and the shebang exits 127.
@@ -524,10 +524,15 @@ The decisions below settle what the sources leave open.
     of the file, runs at one commit (batches, a batch and its resume) are read together, and a set of runs with no such
     newest commit fails on every file. A `file-content` line says what clears it: a run of the file at the newest commit
     beside the others, or, for a file gone at that commit, which no run there can mutate, leaving out the runs that
-    mutated it and running what they mutated there. A caught mutant left with no catching test in the matrix fails
-    `caught-without-killer` too, naming the file to run again, and a package an older baseline lists and no newest one
-    does fails `baseline-partial`, since a baseline lists only the packages its run mutates (#662). The other
-    self-checks compare against cargo-mutants' lists less the superseded and filler records.
+    mutated it and running what they mutated there. `--tip <commit>` names the newest commit when no commit is an
+    ancestor of the rest, as when an area's runs sit on branches whose squash merges left their commits outside `dev`'s
+    history. One run must be at it, and the call exits 2 naming the commit when none is or when it is no commit. A run
+    at it is the newest run of each file it mutated, so it supersedes every other run's records of that file, and each
+    other file still reads from the newest run that mutated it, whose commit must hold the file's content at the tip. A
+    caught mutant left with no catching test in the matrix fails `caught-without-killer` too, naming the file to run
+    again, and a package an older baseline lists and no newest one does fails `baseline-partial`, since a baseline lists
+    only the packages its run mutates (#662). The other self-checks compare against cargo-mutants' lists less the
+    superseded and filler records.
   - **Exit codes and what follows them.** 0: every file above is written. 1: a self-check failed, and no list is
     written, so no stale list survives beside a failed check. Each failure is one stderr line,
     `self-check <name>: <mutant or file>: <what disagrees>`, under the names above. Running the script again on the same
@@ -585,12 +590,13 @@ The decisions below settle what the sources leave open.
   change the outcome of a mutant whose catchers were all kept: nextest runs each test in its own process, so a kept test
   that failed on a mutant fails on it again. A full rerun of the area would add only mutants that can't change. Before
   choosing cuts, every file whose content changed since its run (`git diff --quiet <run sha> <base> -- <file>`) is run
-  again at the base, so every name in the matrix exists at the base (R4). A rerun mutant that ends missed means a
-  deleted test was needed: restore one that caught it, rerun that mutant, and record it on the card. After a cut PR
-  merges, its deleted tests leave the matrix once one of the runs given is at a `dev` commit that holds the merge
-  (KTD18). The cut branch's commit does not serve: a squash merge leaves it outside `dev`'s history, so the runs would
-  have no newest commit. That run mutates an `xdk-rs` file and takes the fillers, so its baseline lists every package;
-  `-f crates/xdk/src/testing/webhooks.rs`, 2 mutants, is the cheapest.
+  again at the base, so every name in the matrix exists at the base (R4), and the matrix is read with `--tip <base>`,
+  since the runs of earlier areas sit on branches that squash merges left outside `dev`'s history. A rerun mutant that
+  ends missed means a deleted test was needed: restore one that caught it, rerun that mutant, and record it on the card.
+  After a cut PR merges, its deleted tests leave the matrix once the run at the tip is at a commit without them: a `dev`
+  commit that holds the merge (KTD18), or the cut branch's own commit when `--tip` names it. That run mutates an
+  `xdk-rs` file and takes the fillers, so its baseline lists every package; `-f crates/xdk/src/testing/webhooks.rs`, 2
+  mutants, is the cheapest.
 - KTD21. **When a cut PR may open: `xdk`'s cut PRs once all three `xdk` areas have run, and the CLI's once the CLI has
   run.** (Brett: option C, chosen over B and A below.) A cut in one area can delete the only test that catches a mutant
   in an area not yet run, and that cut's rerun can't see it, because a run records catches only in the files it mutates.
@@ -1063,6 +1069,11 @@ The keys of `.cargo/mutants.toml`:
     `file-content` line naming the file; with a run of that file at the newest commit beside it, the file's mutants are
     read from the newer run and the check passes. Copies of M2's output with their `commit` files edited serve, a commit
     before #647 being one where the `webhooks` files differ.
+  - Runs at commits that no ancestry joins (copies of M2's output with their `commit` files edited) fail `file-content`
+    on every file, with no newest commit. With `--tip` naming the commit of one of them they are read together and the
+    check passes, and a run at the tip supersedes every other run's records of a file both mutated. `--tip` naming a
+    commit no run is at, or a name that is no commit, exits 2 naming it. Over runs in one
+    ancestry chain, a call with `--tip` naming their newest commit writes the same files as a call without it.
   - A `<run>` with no `out/mutants.out/outcomes.json` exits 2 naming that path, and `--out` holds no list afterwards.
   - A copy of M2's output with one mutant's entry removed from `outcomes.json`, as an interrupt leaves it, is read with
     that mutant's log skipped and every self-check passing.
@@ -1802,6 +1813,18 @@ REPORT".
   `.cargo/mutants.toml`, and named the lines before the fix. The risks: the reviewer checked the four equivalences by
   reading every line shape `serde_json::to_string_pretty` emits, not by rerunning the 30,017-document differential, and
   ran the two coloured-response tests, not the 191 the body counts, and both hold as the body states. No round 2.
+- 2026-12-07: `/compound-engineering:ce-code-review` round 1 of M9's PR #733 (`--tip` for the matrix script) started,
+  on Opus, as its own process from a clone of the commit that adds this line.
+- 2026-12-07: `/compound-engineering:ce-code-review` round 1 of M9's PR #733 ended, on Opus over `f6bfa9c`
+  (`claude-opus-5-5` only, 35 turns): verdict Ready with fixes, no P0 or P1, one P2, one P3, and four residual risks.
+  The P2: the body's with-change scenarios ran over by-name runs, and a by-name run at the tip replaces the whole-file
+  records of every file it mutated (`--tip 8af4f48 Z T` kept 6 of `media.rs`'s 32 records); the scenarios are redone
+  over whole-file runs and the body says what a by-name run at the tip does. The P3: step 6 of the skill and the
+  script's docstring named a squashed-away run as an ancestor of nothing and banned every by-name rerun, which step 5's
+  resume of a batch by name at its own commit is not; both are narrowed. The risks: an abbreviated SHA that two commits
+  share exits 2, now measured; the body names its `dev` lines as `unfixed.py`; a refusal of a by-name run at the tip, a
+  remedy in the `no newest commit` line, and how M9 reads the M7 and M8 by-name reruns are under "Not in scope" in the
+  body. No round 2.
 
 ## GSTACK REVIEW REPORT
 
