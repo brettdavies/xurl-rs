@@ -182,6 +182,19 @@ exclude_re = [
     # every spawned `xr` the tests start. `flags_from_process` and
     # `skill_from_process` are not matched, since the pattern starts at `replace`.
     'crates/xurl-cli/src/cli/env\.rs:[0-9]+:[0-9]+: replace from_process -> EnvOverrides with Default::default\(\)',
+    # Safety entry. `SkillEnv::destination` takes `XURL_SKILL_HOME` when it is not
+    # empty. With the `!` deleted it takes only an empty one, so a set variable is
+    # passed over and `~` expands against `HOME`. Each `xr` a test spawns through
+    # `common::xr()` keeps the real `HOME` and names its scratch skill home with
+    # `XURL_SKILL_HOME` alone, so a test that installs the skill would clone it into
+    # the skills directory of whoever runs the mutation.
+    'crates/xurl-cli/src/cli/skill_install/destination\.rs:[0-9]+:[0-9]+: delete ! in SkillEnv::destination$',
+    # Safety entry. `SkillEnv::legacy_copy` expands a host's legacy location against
+    # `XURL_SKILL_HOME`, then `HOME`. With the `!` deleted a set `XURL_SKILL_HOME`
+    # is passed over the same way, and `skill update` removes a bundle it finds at
+    # that location, so a spawned update would delete the one under the real home
+    # directory.
+    'crates/xurl-cli/src/cli/skill_install/destination\.rs:[0-9]+:[0-9]+: delete ! in SkillEnv::legacy_copy$',
 ]
 
 # The default is `mutants.out` in the workspace root. The path is used as
