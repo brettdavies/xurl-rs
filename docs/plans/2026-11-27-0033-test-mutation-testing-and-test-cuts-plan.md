@@ -827,6 +827,7 @@ module in `process_tree.rs`, on a tree that matches `dev` at `d8d4ae0` apart fro
 | Batch 5       | `6ad4267` |    2 |     416 |    360 |     32 |      10 |       14 | 308.0 min |     44.4 s |
 | Batch 6       | `6ad4267` |    2 |     430 |    344 |     12 |       7 |       67 | 281.0 min |     39.2 s |
 | By-name rerun | `c38b89f` |    2 |     174 |    162 |     12 |       0 |        0 | 134.5 min |     46.4 s |
+| Timeout rerun | `358a9aa` |    1 |      74 |     58 |      1 |      15 |        0 | 165.9 min |    134.5 s |
 
 - **Misses:** read together, the batches miss 146 mutants outside the fillers. 31 take an `exclude_re` entry, so the
   by-name rerun runs the other 115. The new tests catch 104 of them. Of the 11 it still misses, five take an
@@ -840,13 +841,26 @@ module in `process_tree.rs`, on a tree that matches `dev` at `d8d4ae0` apart fro
   test of correct output catches them.
 - **Doctests:** one `rust,no_run` block sits in the area, on `OutputConfig`. It compiles and never runs, so no doctest
   runs here (KTD17).
-- **Timeouts:** 21 across batches 3 to 6 (3, 1, 10, and 7).
+- **Timeouts:** 21 across batches 3 to 6 (3, 1, 10, and 7). Alone at `-j1`, with the `word_names` mutant, six are
+  caught: the `Commands::Posts` arm of `run` (`reads.rs`), `+` replaced by `*` and by `-` in `short_type_name`
+  (`validate.rs`), `+` replaced by `*` in `move_after_command`, and `declares` and `share_a_single_group` replaced by
+  `true` (`settings.rs`); `word_names` is caught too. The other 15 time out again at a 332 s test timeout:
+  `OutputFormat::is_structured` (3 mutants), five `OutputConfig` builders replaced by `Default::default()`,
+  `OutputConfig::info` and `print_stream_line` replaced by `()`, and five in `settings.rs` (`resolve_output` and
+  `decide`). In each, `xr webhooks listen` tests in `webhooks_forward_tests`, `webhooks_program_tests`, and
+  `webhooks_tests` fail after 259 to 296 s with `listen ended without listening`, since `listen_watched` in
+  `tests/common/listen.rs` reads for the announcement with no deadline of its own: 8 mutants leave 16 such tests waiting
+  and 7 leave 2, `webhooks_forward_tests::text_output_says_how_many_attempts_a_delivery_took` and
+  `webhooks_tests::listen_in_text_prints_the_test_command_on_stderr`. None passes alone, so the config takes no
+  `timeout_multiplier` (KTD24). The rerun's 74 mutants are the 22 named, the 49 struct-field mutants of their files that
+  come along (all caught), and 3 filler mutants, of which one is missed.
 - **Baseline:** the suite takes 37.4 to 39.6 s to build and 42.7 to 52.6 s to test.
 - **Load:** the batches' 1-minute load has medians of 61 to 66 and is above 16 in at least 98% of samples, from their
-  own suites and other work on the machine. The rerun's median is 68.
+  own suites and other work on the machine. The by-name rerun's median is 68 and the timeout rerun's 19, above 16 in 55%
+  of its samples.
 - **Disk:** each batch's `out/` is 0.95 MiB per mutant.
-- **Memory:** every batch keeps at least 45.6 GiB available, and the rerun 70.3 GiB.
-- **Store canary:** it does not trip in any batch or in the rerun.
+- **Memory:** every batch keeps at least 45.6 GiB available, the by-name rerun 70.3 GiB, and the timeout rerun 68.6 GiB.
+- **Store canary:** it does not trip in any batch or in either rerun.
 
 ### Assumptions
 
