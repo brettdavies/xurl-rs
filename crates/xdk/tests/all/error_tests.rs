@@ -206,6 +206,18 @@ fn auth_method_mismatch_display_names_the_request_and_the_accepted_methods() {
         mismatch(None, None, None).to_string(),
         "auth method is not accepted at GET /2/users/12345/likes"
     );
+    assert_eq!(
+        mismatch(None, Some(&["oauth1"]), Some(&[])).to_string(),
+        "no stored auth method on app 'default' is accepted at GET /2/users/12345/likes (app has oauth1; endpoint accepts app, oauth2)"
+    );
+    let mut nothing_listed = mismatch(Some("oauth1"), None, None);
+    if let Error::AuthMethodMismatch(described) = &mut nothing_listed {
+        described.supported.clear();
+    }
+    assert_eq!(
+        nothing_listed.to_string(),
+        "oauth1 auth is not accepted at GET /2/users/12345/likes"
+    );
 }
 
 #[test]
@@ -415,7 +427,14 @@ fn a_refused_input_is_fixed_before_another_try() {
             held: vec!["work".into()],
         },
     ];
-    for err in refused {
+    let (mut store, _tmp) = crate::common::auth_stores::create_temp_token_store();
+    let taken = store
+        .add_app("default", "id", "secret")
+        .expect_err("the app name is taken");
+    let unheld = store
+        .set_default_user("default", "ghost")
+        .expect_err("the app holds no such login");
+    for err in refused.into_iter().chain([taken, unheld]) {
         assert_eq!(err.next_action(), Some(NextAction::FixInput), "{err:?}");
     }
 }

@@ -28,6 +28,7 @@ mod port_band;
 use port_band::{band_port, failed_to_bind};
 
 use crate::common::bounded::{PATIENCE, within};
+use crate::common::captured::Captured;
 
 /// Drives the listener future to completion on a runtime private to the
 /// calling thread, so a test can poke the socket with blocking I/O from its
@@ -71,27 +72,6 @@ impl Running {
             .expect("the listener returns");
         self.thread.join().expect("the listener thread");
         result
-    }
-}
-
-/// What the listener thread writes through `tracing`, kept for the test.
-#[derive(Clone, Default)]
-struct Captured(Arc<Mutex<Vec<u8>>>);
-
-impl Write for Captured {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(buf);
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-impl Captured {
-    fn text(&self) -> String {
-        String::from_utf8_lossy(&self.0.lock().unwrap()).into_owned()
     }
 }
 

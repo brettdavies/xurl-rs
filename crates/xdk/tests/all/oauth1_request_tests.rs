@@ -11,12 +11,14 @@ use rstest::rstest;
 use tempfile::TempDir;
 use wiremock::matchers::any;
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
+use xdk::api::auth_matrix::WireScheme;
 use xdk::api::{Client, MultipartOptions, RequestOptions, RequestTarget};
 use xdk::auth::oauth1::encode;
 use xdk::auth::{Auth, OAuth1Credential};
 use xdk::config::{Config, EnvOverrides};
 use xdk::store::TokenStore;
 
+use crate::common::auth_stores::create_temp_token_store;
 use crate::common::oauth1::{CONSUMER_SECRET, TOKEN_SECRET, assert_signs};
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -390,4 +392,56 @@ async fn a_stored_access_pair_signs_a_form_body() {
     let request = the_one_request(&server).await;
     let header = authorization(&request);
     assert_signs(&header, &base_of("POST", &server, &header, "a%3Db%26"));
+}
+
+/// An upload under `--auth oauth1` goes out under the stored pair, over an
+/// `OAuth2` login auto-detect would pick, and signs its APPEND as the POST it
+/// is.
+#[tokio::test]
+async fn an_upload_under_oauth1_signs_its_append_as_a_post() {
+    let server = MockServer::start().await;
+    Mock::given(any())
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({"data": {"id": "42"}})),
+        )
+        .mount(&server)
+        .await;
+    let (mut store, tmp) = create_temp_token_store();
+    store
+        .save_oauth2_token_for_app("default", "alice", "alice-at", "refresh", 4_102_444_800)
+        .expect("save the login");
+    store
+        .save_oauth1_tokens_for_app("default", "at", TOKEN_SECRET, "ck", CONSUMER_SECRET)
+        .expect("save the pair");
+    let mut cfg = Config::from_overrides(&crate::common::offline());
+    cfg.api_base_url = server.uri();
+    let auth = Auth::new_with_store_path_and_overrides(
+        &cfg,
+        &tmp.path().join(".xurl"),
+        &crate::common::offline(),
+    )
+    .with_token_store(store);
+    let file = tmp.path().join("photo.png");
+    std::fs::write(&file, b"not really a png").expect("write");
+
+    Client::new(&cfg, auth)
+        .expect("client builds")
+        .upload_media(&file)
+        .auth(WireScheme::OAuth1)
+        .send()
+        .await
+        .expect("upload succeeds");
+
+    let requests = server.received_requests().await.expect("requests recorded");
+    let append = requests
+        .iter()
+        .find(|request| request.url.path().ends_with("/append"))
+        .expect("an APPEND");
+    let header = authorization(append);
+    assert!(
+        header.starts_with("OAuth "),
+        "the stored pair signs: {header}"
+    );
+    let url = encode(&format!("{}/2/media/upload/42/append", server.uri()));
+    assert_signs(&header, &format!("POST&{url}&{}", tail_of(&header)));
 }

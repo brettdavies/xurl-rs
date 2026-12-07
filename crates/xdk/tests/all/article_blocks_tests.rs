@@ -70,13 +70,13 @@ fn plain_lines_join_until_a_blank_line() {
 
 #[test]
 fn a_marker_needs_its_space_and_a_marked_line_ends_a_paragraph() {
-    let body = "#hashtag stays plain\n-5 degrees\nsee 1.5 percent\n- now a list item";
+    let body = "#hashtag stays plain\n-5 degrees\nsee 1.5 percent\n. no number\n- now a list item";
     assert_eq!(
         kinds_and_texts(body),
         vec![
             pair(
                 "unstyled",
-                "#hashtag stays plain -5 degrees see 1.5 percent"
+                "#hashtag stays plain -5 degrees see 1.5 percent . no number"
             ),
             pair("unordered-list-item", "now a list item"),
         ]

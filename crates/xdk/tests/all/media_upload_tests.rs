@@ -1,12 +1,22 @@
 //! `Client::upload_media` runs INIT, APPEND, and FINALIZE with the media
 //! type and category inferred from the file, and reports the media id.
 
-use crate::common::bounded::within;
+use std::collections::HashMap;
+
+use crate::common::bounded::{within, within_for};
 use tempfile::TempDir;
+use tracing::instrument::WithSubscriber;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
-use xdk::api::Client;
-use xdk::auth::OAuth2Credential;
+use xdk::api::{
+    Client, MultipartOptions, RequestOptions, RequestTarget, handle_media_append_request,
+    media_upload_preflight,
+};
+use xdk::auth::{Auth, OAuth2Credential};
+use xdk::config::Config;
+
+use crate::common::auth_stores::create_temp_token_store;
+use crate::common::captured::Captured;
 
 fn user_client(base_url: String) -> Client {
     Client::builder()
@@ -20,6 +30,32 @@ fn user_client(base_url: String) -> Client {
         })
         .build()
         .expect("client builds")
+}
+
+/// A client over a store holding the `OAuth2` logins `alice`, the default,
+/// and `bob`, so the token a request carries shows which login it named.
+fn two_login_client(server: &MockServer) -> (Client, TempDir) {
+    let (mut store, tmp) = create_temp_token_store();
+    for user in ["alice", "bob"] {
+        store
+            .save_oauth2_token_for_app(
+                "default",
+                user,
+                &format!("{user}-at"),
+                "refresh",
+                4_102_444_800,
+            )
+            .expect("save the login");
+    }
+    let mut cfg = Config::from_overrides(&crate::common::offline());
+    cfg.api_base_url = server.uri();
+    let auth = Auth::new_with_store_path_and_overrides(
+        &cfg,
+        &tmp.path().join(".xurl"),
+        &crate::common::offline(),
+    )
+    .with_token_store(store);
+    (Client::new(&cfg, auth).expect("client builds"), tmp)
 }
 
 async fn mount_phases(server: &MockServer, media_id: &str) {
@@ -222,6 +258,78 @@ async fn a_wait_past_its_deadline_is_a_processing_timeout_carrying_the_id_and_th
     );
 }
 
+/// Answers each request it receives with the next of `answers`, as the body of
+/// a 200, from a task on the test's own runtime. A paused clock then moves only
+/// while every task waits on a timer, never while a request waits on a socket,
+/// which `MockServer`'s thread leaves the runtime idle for.
+async fn loopback_status_server(answers: Vec<serde_json::Value>) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind a loopback port");
+    let base_url = format!("http://{}", listener.local_addr().expect("a local address"));
+    tokio::spawn(async move {
+        for data in answers {
+            let (mut socket, _) = listener.accept().await.expect("accept");
+            let mut request = Vec::new();
+            let mut chunk = [0u8; 1024];
+            while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+                let read = socket.read(&mut chunk).await.expect("read the request");
+                assert!(read > 0, "the client closed before it finished its request");
+                request.extend_from_slice(&chunk[..read]);
+            }
+            let body = serde_json::json!({ "data": data }).to_string();
+            let reply = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            socket.write_all(reply.as_bytes()).await.expect("answer");
+        }
+    });
+    base_url
+}
+
+/// The wait gives up when the next check would start past the deadline, and a
+/// check that starts on it is made.
+#[tokio::test(start_paused = true)]
+async fn a_next_check_that_starts_on_the_deadline_is_made() {
+    let base_url = loopback_status_server(vec![
+        serde_json::json!({
+            "id": "m1",
+            "processing_info": {"state": "in_progress", "check_after_secs": 5}
+        }),
+        serde_json::json!({"id": "m1", "processing_info": {"state": "succeeded"}}),
+    ])
+    .await;
+    let client = user_client(base_url);
+
+    let status = within_for(
+        "a wait whose second check starts on its five-second deadline",
+        Duration::from_secs(60),
+        execute_media_status(
+            "m1",
+            "",
+            "",
+            Some(Duration::from_secs(5)),
+            false,
+            &[],
+            &client,
+        ),
+    )
+    .await
+    .expect("the check at the deadline is made and finds the job done");
+
+    assert_eq!(
+        status
+            .data
+            .processing_info
+            .as_ref()
+            .map(|info| info.state.as_str()),
+        Some("succeeded")
+    );
+}
+
 #[tokio::test]
 async fn a_failed_job_is_a_validation_error_not_a_timeout() {
     let server = MockServer::start().await;
@@ -243,7 +351,11 @@ async fn a_failed_job_is_a_validation_error_not_a_timeout() {
     .expect_err("processing failed");
 
     assert!(
-        matches!(&error, xdk::Error::MediaProcessingFailed { media_id, .. } if media_id == "m1"),
+        matches!(
+            &error,
+            xdk::Error::MediaProcessingFailed { media_id, detail }
+                if media_id == "m1" && detail == "X gave no detail"
+        ),
         "got {error:?}"
     );
     assert_eq!(error.kind(), "invalid-request");
@@ -443,17 +555,17 @@ impl wiremock::Respond for ResizeThenInit {
 /// FINALIZE, naming the file.
 #[tokio::test]
 async fn an_upload_whose_file_changes_size_after_init_sends_no_finalize() {
-    for len in [32, 4] {
+    for (declared, len) in [(16, 32), (16, 4), (CHUNK + 1, CHUNK + 2)] {
         let server = MockServer::start().await;
         mount_phases(&server, "42").await;
         let tmp = TempDir::new().expect("tempdir");
         let file = tmp.path().join("photo.png");
-        std::fs::write(&file, b"sixteen bytes!!!").expect("write");
+        std::fs::write(&file, vec![b'x'; declared]).expect("write");
         Mock::given(method("POST"))
             .and(path("/2/media/upload/initialize"))
             .respond_with(ResizeThenInit {
                 file: file.clone(),
-                len,
+                len: len as u64,
                 media_id: "42",
             })
             .with_priority(1)
@@ -468,7 +580,7 @@ async fn an_upload_whose_file_changes_size_after_init_sends_no_finalize() {
             .any(|request| request.url.path().ends_with("/finalize"));
         assert!(
             !finalized,
-            "a file resized to {len} bytes after INIT declared 16 was finalized: {result:?}"
+            "a file resized to {len} bytes after INIT declared {declared} was finalized: {result:?}"
         );
         let error = result.expect_err("the upload stops");
         assert!(matches!(error, Error::Io { .. }), "{error:?}");
@@ -477,4 +589,196 @@ async fn an_upload_whose_file_changes_size_after_init_sends_no_finalize() {
             "the error names the file: {error}"
         );
     }
+}
+
+// ── What every request of an upload carries ───────────────────────────
+
+/// The largest piece of a file one APPEND carries.
+const CHUNK: usize = 4 * 1024 * 1024;
+
+#[tokio::test]
+async fn a_file_past_one_chunk_goes_out_in_numbered_segments() {
+    let server = MockServer::start().await;
+    mount_phases(&server, "42").await;
+    let tmp = TempDir::new().expect("tempdir");
+    let file = tmp.path().join("photo.png");
+    std::fs::write(&file, vec![b'x'; CHUNK + 1]).expect("write");
+    let log = Captured::default();
+    let writer = log.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_max_level(tracing::Level::DEBUG)
+        .with_writer(move || writer.clone())
+        .finish();
+
+    user_client(server.uri())
+        .upload_media(&file)
+        .send()
+        .with_subscriber(subscriber)
+        .await
+        .expect("upload succeeds");
+
+    let requests = server.received_requests().await.expect("requests recorded");
+    let appends: Vec<_> = requests
+        .iter()
+        .filter(|request| request.url.path().ends_with("/append"))
+        .collect();
+    assert_eq!(appends.len(), 2);
+    for (index, append) in appends.iter().enumerate() {
+        assert!(
+            String::from_utf8_lossy(&append.body)
+                .contains(&format!("name=\"segment_index\"\r\n\r\n{index}\r\n")),
+            "APPEND {index} carries its segment index"
+        );
+    }
+    let log = log.text();
+    for uploaded in [CHUNK, CHUNK + 1] {
+        let progress = format!("Uploaded {uploaded} of {} bytes (100.00%)", CHUNK + 1);
+        assert!(log.contains(&progress), "no `{progress}` in:\n{log}");
+    }
+}
+
+/// The bytes of the multipart part named `name`: what lies between its headers
+/// and the next boundary.
+fn part<'a>(body: &'a [u8], name: &str) -> Option<&'a [u8]> {
+    let find = |from: usize, needle: &[u8]| {
+        body[from..]
+            .windows(needle.len())
+            .position(|window| window == needle)
+            .map(|at| from + at)
+    };
+    let named = find(0, format!("name=\"{name}\"").as_bytes())?;
+    let start = find(named, b"\r\n\r\n")? + 4;
+    Some(&body[start..find(start, b"\r\n--")?])
+}
+
+/// A raw append sends the file at its path under the segment its data names,
+/// and a multipart request carries a file part only when it holds a file.
+#[tokio::test]
+async fn a_multipart_request_attaches_the_file_it_is_given() {
+    let server = MockServer::start().await;
+    mount_phases(&server, "42").await;
+    let tmp = TempDir::new().expect("tempdir");
+    let file = tmp.path().join("photo.png");
+    std::fs::write(&file, b"from a path").expect("write");
+    let client = user_client(server.uri());
+    let options = RequestOptions {
+        method: "POST".to_string(),
+        target: RequestTarget::RawUrl(format!("{}/2/media/upload/42/append", server.uri())),
+        data: r#"{"segment_index":"3"}"#.to_string(),
+        ..Default::default()
+    };
+
+    handle_media_append_request(&options, &file.to_string_lossy(), &client)
+        .await
+        .expect("the raw append goes out");
+    for file_data in [b"from memory".to_vec(), Vec::new()] {
+        client
+            .send_multipart_request(&MultipartOptions {
+                request: options.clone(),
+                form_fields: HashMap::new(),
+                file_field: "media".to_string(),
+                file_path: String::new(),
+                file_name: "photo.png".to_string(),
+                file_data,
+            })
+            .await
+            .expect("the request goes out");
+    }
+
+    let requests = server.received_requests().await.expect("requests recorded");
+    let files: Vec<_> = requests
+        .iter()
+        .map(|request| part(&request.body, "media"))
+        .collect();
+    assert_eq!(
+        files,
+        [Some(&b"from a path"[..]), Some(&b"from memory"[..]), None]
+    );
+    assert_eq!(part(&requests[0].body, "segment_index"), Some(&b"3"[..]));
+}
+
+#[tokio::test]
+async fn every_request_of_an_upload_goes_out_under_the_options_given() {
+    let server = MockServer::start().await;
+    mount_phases(&server, "42").await;
+    status_mock(serde_json::json!({"id": "m1"}))
+        .mount(&server)
+        .await;
+    let tmp = TempDir::new().expect("tempdir");
+    let file = tmp.path().join("photo.png");
+    std::fs::write(&file, b"not really a png").expect("write");
+    let (client, _store) = two_login_client(&server);
+
+    client
+        .upload_media(&file)
+        .username("bob")
+        .trace(true)
+        .header("X-Probe", "1")
+        .send()
+        .await
+        .expect("upload succeeds");
+    execute_media_status(
+        "m1",
+        "",
+        "bob",
+        None,
+        true,
+        &["X-Probe: 1".to_string()],
+        &client,
+    )
+    .await
+    .expect("the status reads");
+
+    let requests = server.received_requests().await.expect("requests recorded");
+    assert_eq!(requests.len(), 4, "INIT, APPEND, FINALIZE, STATUS");
+    for request in &requests {
+        for (name, value) in [
+            ("authorization", "Bearer bob-at"),
+            ("x-b3-flags", "1"),
+            ("x-probe", "1"),
+        ] {
+            assert_eq!(
+                request.headers.get(name).and_then(|v| v.to_str().ok()),
+                Some(value),
+                "{name} on {}",
+                request.url
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_upload_preflight_reads_the_credential_the_upload_would_use() {
+    let server = MockServer::start().await;
+    let tmp = TempDir::new().expect("tempdir");
+    let file = tmp.path().join("photo.png");
+    std::fs::write(&file, b"x").expect("write");
+    let file = file.to_str().expect("a UTF-8 path");
+    let (client, _store) = two_login_client(&server);
+
+    let named = media_upload_preflight(file, "", "bob", &[], false, &client)
+        .await
+        .expect("bob can upload")
+        .expect("a stored credential");
+    assert_eq!(named.username.as_deref(), Some("bob"));
+
+    let own = ["Authorization: Bearer mine".to_string()];
+    let under_own = media_upload_preflight(file, "", "", &own, false, &client)
+        .await
+        .expect("the caller's header serves");
+    assert!(
+        under_own.is_none(),
+        "no stored credential is read: {under_own:?}"
+    );
+
+    let app_only = Client::builder()
+        .base_url(server.uri())
+        .bearer("app-only")
+        .build()
+        .expect("client builds");
+    let refused = media_upload_preflight(file, "", "", &[], false, &app_only)
+        .await
+        .expect_err("a bearer token cannot upload");
+    assert_eq!(refused.kind(), "auth-method-mismatch", "{refused:?}");
 }
