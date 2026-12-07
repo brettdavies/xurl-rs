@@ -213,10 +213,12 @@ exclude_re = [
     # when `structured_format` names none, so the `"json"` arm answers what the
     # fallback answers.
     'crates/xurl-cli/src/cli/classify\.rs:[0-9]+:[0-9]+: delete match arm "json" in structured_format',
-    # Everything in `process_tree.rs`'s `windows` module is behind `cfg(windows)`,
-    # which the host never compiles, so every test passes on any mutant of it.
-    # The `Windows program target` job runs the real code on a Windows runner.
-    'crates/xurl-cli/src/cli/commands/process_tree\.rs:[0-9]+:[0-9]+: .*windows::',
+    # The functions of `process_tree.rs`'s `windows` module, `Job::adopt`,
+    # `Job::terminate`, `Job::release`, `Job::limit`, and `resume`, are behind
+    # `cfg(windows)`, which the host never compiles, so every test passes on any
+    # mutant of them. The `Windows program target` job runs the real code on a
+    # Windows runner.
+    'crates/xurl-cli/src/cli/commands/process_tree\.rs:[0-9]+:[0-9]+: .*windows::(Job::(adopt|terminate|release|limit)|resume)\b',
     # `webhooks_program` calls `ProcessTree::release` only once `Child::wait` has
     # returned. From then on `Child::id` is `None`, so on Unix `drop` finds no
     # process group to kill whether or not `armed` was cleared, and the mutant
@@ -226,7 +228,7 @@ exclude_re = [
     # The `Windows` branch of `candidates` lists the program with each of the
     # `PATHEXT` suffixes. It sits under `if cfg!(windows)`, which no test on a
     # Unix host takes, and the `Windows program target` job runs it.
-    'crates/xurl-cli/src/cli/commands/webhooks_program\.rs:[0-9]+:31: delete ! in candidates',
+    'crates/xurl-cli/src/cli/commands/webhooks_program\.rs:[0-9]+:[0-9]+: delete ! in candidates',
     # `effective_step` is `Some` by construction in `oauth2`, so the `None` arm
     # below it is unreachable, and the arm after it, `unreachable!`, answers a
     # `--step` outside 1 and 2 as clap's value parser already refuses. With `||`
@@ -246,7 +248,7 @@ exclude_re = [
     # the browser flow and `--step 1` take the library's refusal, the same
     # envelope and exit code, before a URL is built, a file is written, or a
     # browser opens.
-    'crates/xurl-cli/src/cli/commands/auth/signin\.rs:[0-9]+:27: replace match guard !\(effective_no_browser && step == Some\(2\)\) with false in oauth2',
+    'crates/xurl-cli/src/cli/commands/auth/signin\.rs:[0-9]+:[0-9]+: replace match guard !\(effective_no_browser && step == Some\(2\)\) with false in oauth2',
     'crates/xurl-cli/src/cli/commands/auth/signin\.rs:[0-9]+:50: replace && with \|\| in oauth2',
     # `list` joins the names a conflict message offers. Its one caller, `tip_for`,
     # reaches it with three or more names after its own arms for one and two, so
@@ -257,10 +259,12 @@ exclude_re = [
     # alias, so `get_all_aliases` yields nothing and the second comparison never
     # runs: its `==` or `!=` answers alike.
     'crates/xurl-cli/src/cli/commands/schema/words\.rs:[0-9]+:91: replace == with != in resolve',
-    # The `Error::Api` arm of `render` and the `_` arm after it both answer
-    # `error.to_string()`. The arm is there for the exhaustiveness check, and
-    # deleting it leaves the `_` arm to answer the same text.
-    'crates/xurl-cli/src/cli/output/message\.rs:[0-9]+:[0-9]+: delete match arm Error::Api\{\.\.\} \| ',
+    # The arm of `render` that lists `Error::Api`, `TokenEndpointForbidden`,
+    # `TokenEndpointUnexpected`, `ProcessingTimeout`, `AddressInUse`, and
+    # `MediaProcessingFailed` answers `error.to_string()`. The `_` arm after it
+    # answers the same text for each of them, so deleting the arm changes no
+    # output.
+    'crates/xurl-cli/src/cli/output/message\.rs:[0-9]+:[0-9]+: delete match arm Error::Api\{\.\.\} \| .* in render$',
     # `OutputConfig::progress` has no caller in either crate, tests included. It
     # writes a line to `err` when the format is text, `--quiet` is off, and
     # stderr is a terminal. With its body replaced by `()`, its `||` by `&&`, or
