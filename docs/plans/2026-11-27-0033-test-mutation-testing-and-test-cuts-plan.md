@@ -829,14 +829,15 @@ module in `process_tree.rs`, on a tree that matches `dev` at `d8d4ae0` apart fro
 | By-name rerun | `c38b89f` |    2 |     174 |    162 |     12 |       0 |        0 | 134.5 min |     46.4 s |
 | Timeout rerun | `358a9aa` |    1 |      74 |     58 |      1 |      15 |        0 | 165.9 min |    134.5 s |
 
-- **Misses:** read together, the batches miss 146 mutants outside the fillers. 31 take an `exclude_re` entry, so the
-  by-name rerun runs the other 115. The new tests catch 104 of them. Of the 11 it still misses, five take an
+- **Misses:** read together, the batches miss 146 mutants outside the fillers. 31 were first given an `exclude_re`
+  entry, so the by-name rerun ran the other 115, and one of the 31, `panic_hook::report`'s, takes a test instead, since
+  `panic_hook_tests` runs the hook. The new tests catch 104 of them. Of the 11 it still misses, five take an
   `exclude_re` entry (`ProcessTree::release`, `move_after_command` at 88:25, `colorize_json`'s `>` for `>=`, and the two
   guard mutants of the missing-app check in `oauth2`), one is a struct-field mutant on the accepted list (`dwSize` in
   `windows::resume`, which `exclude_re` does not reach), one is caught once
   `a_word_after_the_separator_that_spells_a_flag_the_command_never_read_has_no_move` is added, and four wait on a fix
   PR. In the rerun one miss is the consumer-check filler.
-- **Outcome of the 146:** 105 take a test, 36 an `exclude_re` entry, and one the accepted list. Four differ only where
+- **Outcome of the 146:** 106 take a test, 35 an `exclude_re` entry, and one the accepted list. Four differ only where
   `colorize_json` splits a line at a colon inside a key or a string element, which is a bug of its own (KTD26), so no
   test of correct output catches them.
 - **Doctests:** one `rust,no_run` block sits in the area, on `OutputConfig`. It compiles and never runs, so no doctest
@@ -1768,6 +1769,18 @@ REPORT".
   helper's guard and 0 of 58 with it. No round 2.
 - 2026-12-06: `/compound-engineering:ce-code-review` round 1 of M8's PR #722 started, on Opus, as its own process from a
   clone of the commit that adds this line.
+- 2026-12-07: `/compound-engineering:ce-code-review` round 1 of M8's PR #722 ended, on Opus over `d143851`
+  (`claude-opus-5-5` only, 12 turns): verdict Ready with fixes, no P0 or P1, two P2, two P3, four residual risks, and
+  one testing gap, each fixed in the PR (`c812a32`, `1f2becc`, `56c3c2c`) or in its body. The P2s: the
+  `panic_hook::report` entry said no test reaches the hook, but `panic_hook_tests` runs it in a child, so the entry is
+  gone and both tests assert no backtrace is printed unasked, failing under `!=` for `==` on `"backtrace":"disabled
+  backtrace"`; the `message.rs` entry named no function and called the arm an exhaustiveness check, so it ends at `in
+  render` and lists the six variants. The P3s: the `windows::` entry covered the whole module and names its five
+  functions; the body credited `common::pty` with a `PATH` guard that sits in `terminal_tests`. The risks: the pty
+  descriptors close on exec, the isolated test's comments say when they hold, two column pins that matched one mutant
+  alone are gone, and the body's case count is 16 cases in 5 `rstest` functions and 2 added to one. The gap: the
+  staging-removal test no longer panics as root. A finding that predates the PR, `listen_watched`'s unbounded
+  announcement read, is a test-helper change for its own PR. No round 2.
 
 ## GSTACK REVIEW REPORT
 
