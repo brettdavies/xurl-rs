@@ -85,6 +85,7 @@ jobs:
     outputs:
       rust: ${{ steps.scope.outputs.rust }}
       surface_bump: ${{ steps.surface.outputs.surface_bump }}
+      gated_filter: ${{ steps.surface.outputs.gated_filter }}
       nextest_version: ${{ steps.tools.outputs.nextest_version }}
     steps:
       # The checkout is GitHub's test merge of the PR into its base, so the
@@ -108,45 +109,55 @@ jobs:
             echo "rust=false" >> "$GITHUB_OUTPUT"
             echo "::notice title=Change scope::every changed path is documentation no Rust source reads, so the Rust jobs skip"
           fi
-      # The paths the surface bump tests read, from scripts/gated-tests, which
-      # pre-push reads too. The `ci` nextest profile leaves those tests out of
-      # `Tests`, and `Release scripts` runs them when one of these changed. A release
-      # PR, whose base is main, runs them whatever it changes, and a list that is
-      # missing or unreadable runs them too.
-      - name: Classify the surface bump inputs
-        id: surface
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          set -euo pipefail
-          paths="$(awk -F'\t' '$1 == "test(/^surface_bump_tests::/)" { print $2 }' scripts/gated-tests 2>/dev/null)" || paths=""
-          if [ "$GITHUB_EVENT_NAME" != pull_request ] || [ "$BASE_REF" = main ] || [ -z "$paths" ]; then
-            echo "surface_bump=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          changed="$(git diff --no-renames --name-only HEAD^1 HEAD)"
-          status=0
-          inputs="$(grep -E "$paths" <<< "$changed")" || status=$?
-          case "$status" in
-            0)
-              echo "surface_bump=true" >> "$GITHUB_OUTPUT"
-              printf 'Paths the surface bump tests read:\n%s\n' "$inputs"
-              ;;
-            1)
-              echo "surface_bump=false" >> "$GITHUB_OUTPUT"
-              echo "::notice title=Change scope::no path the surface bump tests read changed, so they skip"
-              ;;
-            *)
-              echo "surface_bump=true" >> "$GITHUB_OUTPUT"
-              echo "::warning title=Change scope::scripts/gated-tests holds a path list grep cannot read, so the surface bump tests run"
-              ;;
-          esac
       - name: Read the nextest version
         id: tools
         run: |
           set -euo pipefail
           version="$(bash scripts/tool-version.sh cargo-nextest)"
           echo "nextest_version=${version}" >> "$GITHUB_OUTPUT"
+      # The tests the `ci` nextest profile leaves out of `Tests`, and the paths each
+      # group reads, are the lines of scripts/gated-tests, which pre-push reads
+      # too. `Release scripts` runs the groups whose paths changed. A release PR,
+      # whose base is main, runs every group whatever it changes. A list that cannot
+      # be read fails this step, which runs last so the outputs above stay set.
+      - name: Classify the surface bump inputs
+        id: surface
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          if [ ! -r scripts/gated-tests ]; then
+            echo "::error title=Change scope::scripts/gated-tests is unreadable, so the tests it gates cannot be selected"
+            exit 1
+          fi
+          run_all=false
+          changed=""
+          if [ "$GITHUB_EVENT_NAME" != pull_request ] || [ "$BASE_REF" = main ]; then
+            run_all=true
+          else
+            changed="$(git diff --no-renames --name-only HEAD^1 HEAD)"
+          fi
+          filters=""
+          while IFS=$'\t' read -r filterset paths || [ -n "$filterset" ]; do
+            case "$filterset" in '' | '#'*) continue ;; esac
+            if ! $run_all; then
+              status=0
+              inputs="$(grep -E "$paths" <<< "$changed")" || status=$?
+              case "$status" in
+                0) printf 'Paths read by %s:\n%s\n' "$filterset" "$inputs" ;;
+                1) continue ;;
+                *) echo "::warning title=Change scope::scripts/gated-tests holds a path list grep cannot read for $filterset, so those tests run" ;;
+              esac
+            fi
+            filters="${filters:+$filters or }($filterset)"
+          done < scripts/gated-tests
+          if [ -z "$filters" ]; then
+            echo "surface_bump=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Change scope::no path the gated tests read changed, so they skip"
+          else
+            echo "surface_bump=true" >> "$GITHUB_OUTPUT"
+            echo "gated_filter=$filters" >> "$GITHUB_OUTPUT"
+          fi
 
   ci:
     needs: scope
@@ -333,10 +344,18 @@ jobs:
               exit 1
               ;;
           esac
+      # Only xurl-rs's `all` test binary is built, so a gated filterset selects
+      # tests there; one that selects none fails the step.
       - name: Surface bump tests
         if: needs.scope.outputs.surface_bump != 'false'
+        env:
+          GATED_FILTER: ${{ needs.scope.outputs.gated_filter }}
         run: |
-          cargo nextest run --profile ci --locked --ignore-default-filter -p xurl-rs --test all surface_bump_tests::
+          if [ -z "$GATED_FILTER" ]; then
+            echo "::error title=Surface bump tests::the scope job named no filterset to run"
+            exit 1
+          fi
+          cargo nextest run --profile ci --locked --ignore-default-filter -p xurl-rs --test all -E "$GATED_FILTER"
 
   # Docs build with warnings denied; a broken intra-doc link or bad code
   # fence fails here instead of surfacing after publish. Two builds: the
