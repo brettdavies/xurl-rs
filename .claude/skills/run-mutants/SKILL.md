@@ -165,11 +165,13 @@ scripts/mutants-matrix.py --out ~/.cache/xurl-rs-mutants/matrix-<area>-<short sh
 Exit 1 is a self-check line: do what a `file-content`, `baseline-partial`, or `caught-without-killer` line names, and
 stop and report any other. Exit 2 names a wrong input. The lists live in `~/.cache/xurl-rs-mutants/lists/`.
 
-A run on a branch that a squash merge removed from `dev`'s history is an ancestor of no other commit, so a set of runs
-that holds one has no newest commit and fails `file-content` on every file. Give `--tip <commit>`, the base the cut
-starts from, with a run at it: that run is the newest of each file it mutated, and every other file still has to hold
-its content at the tip (KTD18, KTD20). Feed it only whole-file runs, never a by-name rerun, since the newest run of a
-file stands for the whole file.
+A run on a branch that a squash merge removed from `dev`'s history is an ancestor of no `dev` commit after that merge,
+so a set of runs that mixes one with a run on `dev` from after the merge has no newest commit and fails `file-content`
+on every file. Give `--tip <commit>`, the base the cut starts from, with a run at it: that run is the newest of each
+file it mutated, and every other file still has to hold its content at the tip (KTD18, KTD20). The newest run of a file
+stands for the whole file, so a by-name run at a commit other than the one its file's whole-file run is at replaces that
+file's records with its own few: give whole-file runs, and a by-name run only at the commit of the batch it completes,
+as step 5's resume is.
 
 Report the per-mutant time beside the load in `<run>/samples`, and say so when the load was above 16 (KTD16 step 2).
 Rerun each timeout alone at `-j1` (§ 8, KTD24): one that passes there means `-j2` slowed the suite past the bound, and

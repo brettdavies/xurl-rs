@@ -20,12 +20,14 @@ those the baselines at the newest commit given list: a test only an older
 baseline lists loses its catches, and stale.txt names it as `departed`.
 
 The newest commit is the one every other run's commit is an ancestor of. A run
-on a branch that a squash merge removed from the history is an ancestor of
-nothing, so --tip names the commit to read the matrix at instead, usually the
-base a cut starts from: one of the runs must be at it, and each file's newest
-run is that run when it mutated the file, and otherwise the newest of the runs
-that did. Either way a file's content at the commit of the run its mutants come
-from must equal its content at the newest commit.
+on a branch that a squash merge removed from the history is an ancestor of no
+commit on the branch it merged into, so a set that holds one beside a run from
+after the merge has no newest commit, and --tip names the commit to read the
+matrix at instead, usually the base a cut starts from: one of the runs must be
+at it, and each file's newest run is that run when it mutated the file, and
+otherwise the newest of the runs that did. Either way a file's content at the
+commit of the run its mutants come from must equal its content at the newest
+commit.
 
 --keep lists tests that are never cut, one per line: `credit` or `no-credit`, a
 tab, and nextest's `<binary-id> <test-name>`. --accepted lists missed
