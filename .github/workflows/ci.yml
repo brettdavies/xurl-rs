@@ -583,12 +583,19 @@ jobs:
         run: |
           read -ra flags <<< "$FLAGS"
           cargo build --examples -p xdk-rs --locked "${flags[@]}"
-      - name: Install cargo-binstall
+      - name: Restore cargo-nextest
+        id: nextest-cache
         if: ${{ needs.scope.outputs.rust != 'false' && matrix.test }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-nextest
+          key: probe-nextest-${{ needs.scope.outputs.nextest_version }}-${{ matrix.name }}-s1
+      - name: Install cargo-binstall
+        if: ${{ needs.scope.outputs.rust != 'false' && matrix.test && steps.nextest-cache.outputs.cache-hit != 'true' }}
         timeout-minutes: 1
         uses: cargo-bins/cargo-binstall@4d49f1d1ac88532b821c23d8f99c7ead3753d536 # v1.29.0
       - name: Install cargo-nextest
-        if: ${{ needs.scope.outputs.rust != 'false' && matrix.test }}
+        if: ${{ needs.scope.outputs.rust != 'false' && matrix.test && steps.nextest-cache.outputs.cache-hit != 'true' }}
         timeout-minutes: 1
         env:
           GITHUB_TOKEN: ${{ github.token }}
