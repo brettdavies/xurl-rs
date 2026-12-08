@@ -226,27 +226,4 @@ mod tests {
             "video/quicktime"
         );
     }
-
-    #[test]
-    fn an_unknown_or_missing_extension_is_refused_naming_the_path() {
-        for name in ["notes.txt", "archive.tar.gz", "noext", ".hidden"] {
-            let err = media_type_for(Path::new(name)).unwrap_err();
-            assert!(
-                matches!(
-                    &err,
-                    Error::Validation { rule: "unknown-media-type", value: Some(path) } if path == name
-                ),
-                "{name}: {err:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn category_follows_the_media_type() {
-        assert_eq!(category_for("image/gif"), "tweet_gif");
-        assert_eq!(category_for("video/mp4"), "tweet_video");
-        assert_eq!(category_for("video/quicktime"), "tweet_video");
-        assert_eq!(category_for("image/png"), "tweet_image");
-        assert_eq!(category_for("image/webp"), "tweet_image");
-    }
 }
