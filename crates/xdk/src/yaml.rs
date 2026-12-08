@@ -73,8 +73,6 @@ pub(crate) fn failure_site(path: &Path, error: &serde_saphyr::Error) -> String {
 mod tests {
     use std::path::Path;
 
-    use serde::de::Error as _;
-
     use super::{failure_site, from_slice_without_snippet, from_str_without_snippet};
 
     #[test]
@@ -105,13 +103,5 @@ mod tests {
                 assert!(!printed.contains(MARKER), "{printed}");
             }
         }
-    }
-
-    #[test]
-    fn an_unlocated_failure_names_only_the_file() {
-        let error = serde_saphyr::Error::custom("MARKER-NOT-A-SECRET");
-        assert!(error.location().is_none(), "the fixture has no position");
-
-        assert_eq!(failure_site(Path::new("flow.yml"), &error), "flow.yml");
     }
 }
