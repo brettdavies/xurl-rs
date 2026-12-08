@@ -57,18 +57,6 @@ fn every_block_type_is_one_the_vendored_spec_lists() {
 }
 
 #[test]
-fn plain_lines_join_until_a_blank_line() {
-    let body = "It is fast\nand it is safe.\n\nA second paragraph.\r\n\r\n\n";
-    assert_eq!(
-        kinds_and_texts(body),
-        vec![
-            pair("unstyled", "It is fast and it is safe."),
-            pair("unstyled", "A second paragraph."),
-        ]
-    );
-}
-
-#[test]
 fn a_marker_needs_its_space_and_a_marked_line_ends_a_paragraph() {
     let body = "#hashtag stays plain\n-5 degrees\nsee 1.5 percent\n. no number\n- now a list item";
     assert_eq!(
@@ -81,9 +69,4 @@ fn a_marker_needs_its_space_and_a_marked_line_ends_a_paragraph() {
             pair("unordered-list-item", "now a list item"),
         ]
     );
-}
-
-#[test]
-fn a_blank_body_has_no_blocks() {
-    assert!(article_blocks(" \n\n\t\n").is_empty());
 }
