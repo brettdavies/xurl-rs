@@ -13557,6 +13557,20 @@
               "$ref": "#/components/schemas/Problem"
             },
             "type": "array"
+          },
+          "meta": {
+            "properties": {
+              "next_token": {
+                "description": "Pagination token for the next page of results.",
+                "type": "string"
+              },
+              "result_count": {
+                "description": "Number of items in the data array.",
+                "format": "int32",
+                "type": "integer"
+              }
+            },
+            "type": "object"
           }
         },
         "type": "object"
@@ -13600,6 +13614,20 @@
               "$ref": "#/components/schemas/Problem"
             },
             "type": "array"
+          },
+          "meta": {
+            "properties": {
+              "next_token": {
+                "description": "Pagination token for the next page of results.",
+                "type": "string"
+              },
+              "result_count": {
+                "description": "Number of items in the data array.",
+                "format": "int32",
+                "type": "integer"
+              }
+            },
+            "type": "object"
           }
         },
         "type": "object"
@@ -44121,7 +44149,7 @@
     },
     "/2/users/{id}/bookmarks/folders": {
       "get": {
-        "description": "Retrieves a list of Bookmark folders created by the authenticated user.",
+        "description": "Retrieves a list of Bookmark folders created by the authenticated user. To get the next page, send `meta.next_token` as `pagination_token`; the last page has no `next_token`. A page currently holds at most 20 folders, even when `max_results` is higher.",
         "operationId": "getUsersBookmarkFolders",
         "parameters": [
           {
@@ -44135,6 +44163,7 @@
             "style": "simple"
           },
           {
+            "description": "The most results to return in a page. A page currently holds at most 20.",
             "in": "query",
             "name": "max_results",
             "required": false,
@@ -44147,7 +44176,7 @@
             "style": "form"
           },
           {
-            "description": "A base32hex-encoded pagination token.",
+            "description": "`meta.next_token` from the previous page. A 64-bit signed integer.",
             "in": "query",
             "name": "pagination_token",
             "required": false,
@@ -44269,7 +44298,7 @@
     },
     "/2/users/{id}/bookmarks/folders/{folder_id}": {
       "get": {
-        "description": "Retrieves Posts in a specific Bookmark folder by its ID for the authenticated user.",
+        "description": "Retrieves Posts in a specific Bookmark folder by its ID for the authenticated user. To get the next page, send `meta.next_token` as `pagination_token`, and keep paging until a response has no `next_token`; that last response can be empty. A page currently holds at most 20 Posts, even when `max_results` is higher.",
         "operationId": "getUsersBookmarksByFolderId",
         "parameters": [
           {
@@ -44293,6 +44322,7 @@
             "style": "simple"
           },
           {
+            "description": "The most results to return in a page. A page currently holds at most 20.",
             "in": "query",
             "name": "max_results",
             "required": false,
@@ -44305,11 +44335,12 @@
             "style": "form"
           },
           {
-            "description": "A base32hex-encoded pagination token.",
+            "description": "`meta.next_token` from the previous page. A 64-bit signed integer.",
             "in": "query",
             "name": "pagination_token",
             "required": false,
             "schema": {
+              "minLength": 1,
               "type": "string"
             },
             "style": "form"
