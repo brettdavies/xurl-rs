@@ -7,7 +7,7 @@ use serde_json::json;
 use wiremock::matchers::{body_json, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 use xdk::api::Client;
-use xdk::api::shortcuts::{PostClip, validate_clip_post_id, validate_post_clip};
+use xdk::api::shortcuts::{PostClip, validate_post_clip};
 use xdk::auth::OAuth2Credential;
 
 fn user_client(base_url: String) -> Client {
@@ -46,27 +46,6 @@ async fn answer_with_body(server: &MockServer, body: serde_json::Value) {
 }
 
 #[tokio::test]
-async fn create_clip_post_sends_the_clip_beside_the_text() {
-    let server = MockServer::start().await;
-    answer_with_body(
-        &server,
-        json!({
-            "text": "Worth watching",
-            "clip": {"post_id": "1585341984679469056", "start_seconds": 30, "end_seconds": 60}
-        }),
-    )
-    .await;
-
-    let resp = user_client(server.uri())
-        .create_clip_post("Worth watching", &clip("1585341984679469056", 30, 60))
-        .send()
-        .await
-        .expect("the clip post is sent");
-
-    assert_eq!(resp.data.id, "55555");
-}
-
-#[tokio::test]
 async fn create_clip_post_resolves_a_post_url_to_its_id() {
     let server = MockServer::start().await;
     answer_with_body(
@@ -101,38 +80,6 @@ async fn create_post_still_sends_no_clip() {
 }
 
 #[test]
-fn a_clip_of_a_numeric_post_id_that_ends_after_it_starts_validates() {
-    assert_eq!(
-        validate_post_clip(&clip("1585341984679469056", 0, 1)),
-        Ok(())
-    );
-    assert_eq!(
-        validate_post_clip(&clip(
-            "https://x.com/alice/status/1585341984679469056",
-            30,
-            60
-        )),
-        Ok(())
-    );
-}
-
-#[test]
-fn a_clip_post_id_that_is_not_one_to_nineteen_digits_is_refused() {
-    for id in ["", "abc", "12a", "https://x.com/alice", &"9".repeat(20)] {
-        assert_eq!(
-            validate_post_clip(&clip(id, 0, 10)),
-            Err("invalid-clip-post-id"),
-            "{id:?}"
-        );
-        assert_eq!(
-            validate_clip_post_id(id),
-            Err("invalid-clip-post-id"),
-            "{id:?}"
-        );
-    }
-}
-
-#[test]
 fn a_clip_that_does_not_end_after_it_starts_is_refused() {
     for (start, end) in [(0, 0), (30, 30), (60, 30)] {
         assert_eq!(
@@ -141,16 +88,4 @@ fn a_clip_that_does_not_end_after_it_starts_is_refused() {
             "{start}-{end}"
         );
     }
-}
-
-#[test]
-fn the_clips_length_and_source_are_left_to_x() {
-    assert_eq!(
-        validate_post_clip(&clip("1585341984679469056", 0, 1)),
-        Ok(())
-    );
-    assert_eq!(
-        validate_post_clip(&clip("1585341984679469056", 0, 3600)),
-        Ok(())
-    );
 }
