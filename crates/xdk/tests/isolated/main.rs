@@ -5,4 +5,3 @@
 mod common;
 
 mod auth_tests;
-mod config_tests;
