@@ -3287,6 +3287,7 @@ mod transport_keeps_what_it_received {
     use xdk::error::NextAction;
 
     use super::{TestServer, create_mock_auth_with_all_methods, create_test_config, target_path};
+    use crate::common::bounded::within;
 
     const PATH: &str = "/2/tweets/search/recent";
 
@@ -3541,10 +3542,12 @@ mod transport_keeps_what_it_received {
         let (client, _tmp) = client(&ts, Some(Duration::from_secs(5)));
 
         let started = std::time::Instant::now();
-        let error = client
-            .send_request(&request())
-            .await
-            .expect_err("rate limited");
+        let error = within(
+            "a request whose reset is past the ceiling",
+            client.send_request(&request()),
+        )
+        .await
+        .expect_err("rate limited");
 
         assert_eq!(error.kind(), "rate-limited");
         assert_eq!(requests(&ts).await, 1);
