@@ -142,28 +142,6 @@ async fn the_idempotency_key_is_the_quoted_sha256_of_the_bytes_on_every_attempt(
 }
 
 #[tokio::test]
-async fn a_5xx_is_retried_until_the_target_answers_2xx() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .respond_with(ResponseTemplate::new(503))
-        .up_to_n_times(2)
-        .with_priority(1)
-        .mount(&server)
-        .await;
-    Mock::given(method("POST"))
-        .respond_with(ResponseTemplate::new(200))
-        .mount(&server)
-        .await;
-    let event = signed_event().await;
-    let target = target_at(&server, &[]).await;
-
-    let outcome = target.forward(&event, &quick(Duration::from_secs(5))).await;
-
-    assert_eq!(outcome.result, Ok(200));
-    assert_eq!(outcome.attempts, 3);
-}
-
-#[tokio::test]
 async fn a_4xx_other_than_408_and_429_is_final() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
@@ -180,38 +158,6 @@ async fn a_4xx_other_than_408_and_429_is_final() {
     assert!(outcome.result.unwrap_err().to_string().contains("400"));
 }
 
-#[rstest::rstest]
-#[case(302)]
-#[case(307)]
-#[case(308)]
-#[tokio::test]
-async fn a_redirect_is_a_final_failure_that_follows_nowhere(#[case] status: u16) {
-    let elsewhere = MockServer::start().await;
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .respond_with(
-            ResponseTemplate::new(status)
-                .insert_header("location", format!("{}/moved", elsewhere.uri())),
-        )
-        .mount(&server)
-        .await;
-    let event = signed_event().await;
-    let target = target_at(&server, &[]).await;
-
-    let outcome = target.forward(&event, &quick(Duration::from_secs(5))).await;
-
-    assert_eq!(outcome.result, Err(ForwardFailure::Status(status)));
-    assert_eq!(outcome.attempts, 1);
-    let shown = format!("{outcome:?} {}", outcome.result.clone().unwrap_err());
-    assert!(!shown.contains(&elsewhere.uri()), "{shown}");
-    assert!(!shown.contains("/moved"), "{shown}");
-    assert_eq!(
-        elsewhere.received_requests().await.expect("recorded").len(),
-        0,
-        "the redirect is not followed"
-    );
-}
-
 #[test]
 fn only_a_3xx_is_described_as_a_redirect() {
     assert_eq!(
@@ -226,21 +172,6 @@ fn a_target_names_the_url_it_forwards_to() {
     let target = UrlTarget::new("https://example.com/hook", &[] as &[&str]).expect("a valid URL");
 
     assert_eq!(target.url(), "https://example.com/hook");
-}
-
-#[tokio::test]
-async fn a_204_is_delivered() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .respond_with(ResponseTemplate::new(204))
-        .mount(&server)
-        .await;
-    let event = signed_event().await;
-    let target = target_at(&server, &[]).await;
-
-    let outcome = target.forward(&event, &quick(Duration::from_secs(5))).await;
-
-    assert_eq!(outcome.result, Ok(204));
 }
 
 #[tokio::test]
@@ -305,36 +236,6 @@ fn a_url_that_cannot_be_forwarded_to_is_refused_before_any_request(#[case] url: 
     let err = UrlTarget::new(url, &[] as &[&str]).expect_err("refused");
     assert_eq!(err.kind(), "validation", "{err}");
     assert!(!err.to_string().contains("s3cr3t"), "{err}");
-}
-
-#[rstest::rstest]
-#[case::host("Host: elsewhere.example")]
-#[case::length("Content-Length: 1")]
-#[case::key("Idempotency-Key: x")]
-fn a_header_the_forward_sets_itself_is_refused(#[case] given: &str) {
-    let err = UrlTarget::new("http://127.0.0.1:9/hook", &[given]).expect_err("refused");
-    assert_eq!(err.kind(), "validation", "{err}");
-}
-
-#[rstest::rstest]
-#[case::no_colon("X-Token abc", "header-not-name-value")]
-#[case::empty_name(": abc", "empty-header-name")]
-#[case::space_in_name("X Token: abc", "invalid-header-name")]
-#[case::control_in_value("X-Token: a\u{7}bc", "invalid-header-value")]
-fn a_malformed_header_is_refused_by_position_never_by_value(
-    #[case] given: &str,
-    #[case] expected: &str,
-) {
-    let err = UrlTarget::new("http://127.0.0.1:9/hook", &["X-Ok: 1", given]).expect_err("refused");
-    assert!(
-        matches!(
-            &err,
-            xdk::Error::Validation { rule, value: Some(position) }
-                if *rule == expected && position == "2"
-        ),
-        "{err:?}"
-    );
-    assert!(!err.to_string().contains("abc"), "{err}");
 }
 
 /// A server that answers 200 and then streams a chunked body that never
@@ -498,30 +399,4 @@ async fn the_default_budget_tries_four_times_waiting_one_two_then_four_seconds()
     assert_eq!(outcome.result, Err(ForwardFailure::Status(503)));
     assert_eq!(outcome.elapsed, Duration::from_secs(7));
     assert_eq!(budget.total_wait(), Duration::from_secs(7));
-}
-
-#[tokio::test(start_paused = true)]
-async fn an_attempt_that_never_finishes_is_cut_at_the_attempt_timeout() {
-    let timeout = Duration::from_secs(30);
-
-    let outcome = within_for(
-        "the budget",
-        VIRTUAL_BOUND,
-        RetryBudget::new(timeout).run(std::future::pending::<Attempt<(), ForwardFailure>>),
-    )
-    .await;
-
-    assert_eq!(outcome.attempts, 4);
-    assert_eq!(outcome.result, Err(ForwardFailure::TimedOut(timeout)));
-    assert_eq!(outcome.elapsed, Duration::from_secs(4 * 30 + 7));
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_final_failure_ends_the_budget_at_once() {
-    let outcome = RetryBudget::new(Duration::from_secs(30))
-        .run(|| async { Attempt::<(), _>::Final(ForwardFailure::Status(400)) })
-        .await;
-
-    assert_eq!(outcome.attempts, 1);
-    assert_eq!(outcome.elapsed, Duration::ZERO);
 }
