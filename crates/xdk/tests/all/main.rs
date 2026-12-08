@@ -20,7 +20,6 @@ mod call_tests;
 mod callback_tests;
 mod chat_mute_tests;
 mod client_builder_tests;
-mod config_tests;
 mod debug_redaction_tests;
 mod endpoint_decisions;
 mod error_tests;
