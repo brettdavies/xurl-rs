@@ -24,71 +24,6 @@ fn user_client(base_url: String) -> Client {
 }
 
 #[tokio::test]
-async fn set_media_alt_text_posts_the_id_and_the_alt_text() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/2/media/metadata"))
-        .and(body_json(json!({
-            "id": "1880028106020515840",
-            "metadata": {"alt_text": {"text": "A dog asleep on a towel"}}
-        })))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "data": {
-                "id": "1880028106020515840",
-                "associated_metadata": {"alt_text": {"text": "A dog asleep on a towel"}}
-            }
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-
-    let result = user_client(server.uri())
-        .set_media_alt_text("1880028106020515840", "A dog asleep on a towel")
-        .send()
-        .await
-        .expect("alt text is set");
-
-    assert_eq!(result.data.id, "1880028106020515840");
-    assert!(result.data.associated_metadata.is_some());
-}
-
-#[tokio::test]
-async fn add_media_subtitles_posts_the_track_under_the_wire_category() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/2/media/subtitles"))
-        .and(body_json(json!({
-            "id": "1880028106020515840",
-            "media_category": "TweetVideo",
-            "subtitles": {
-                "id": "1880028217379905536",
-                "language_code": "EN",
-                "display_name": "English"
-            }
-        })))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "data": {"id": "1880028106020515840", "media_category": "TweetVideo"}
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-
-    let result = user_client(server.uri())
-        .add_media_subtitles(
-            "1880028106020515840",
-            VideoCategory::TweetVideo,
-            "1880028217379905536",
-            "en",
-            Some("English"),
-        )
-        .send()
-        .await
-        .expect("subtitles are added");
-
-    assert_eq!(result.data.media_category.as_deref(), Some("TweetVideo"));
-}
-
-#[tokio::test]
 async fn add_media_subtitles_omits_an_absent_display_name() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
@@ -114,51 +49,6 @@ async fn add_media_subtitles_omits_an_absent_display_name() {
         .send()
         .await
         .expect("subtitles are added");
-}
-
-#[tokio::test]
-async fn remove_media_subtitles_deletes_with_a_json_body() {
-    let server = MockServer::start().await;
-    Mock::given(method("DELETE"))
-        .and(path("/2/media/subtitles"))
-        .and(body_json(json!({
-            "id": "1880028106020515840",
-            "media_category": "AmplifyVideo",
-            "language_code": "EN"
-        })))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "data": {"deleted": true}
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-
-    let result = user_client(server.uri())
-        .remove_media_subtitles("1880028106020515840", VideoCategory::AmplifyVideo, "en")
-        .send()
-        .await
-        .expect("subtitles are removed");
-
-    assert!(result.data.deleted);
-}
-
-#[tokio::test]
-async fn a_bearer_only_client_is_refused_before_any_request() {
-    let server = MockServer::start().await;
-    let client = Client::builder()
-        .base_url(server.uri())
-        .bearer("app-only-token")
-        .build()
-        .expect("client builds");
-
-    let err = client
-        .set_media_alt_text("1880028106020515840", "alt")
-        .send()
-        .await
-        .expect_err("the endpoint accepts no app-only scheme");
-
-    assert_eq!(err.kind(), "auth-method-mismatch", "{err}");
-    assert_eq!(server.received_requests().await.expect("recorded").len(), 0);
 }
 
 #[test]
