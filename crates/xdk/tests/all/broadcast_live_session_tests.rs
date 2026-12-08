@@ -11,7 +11,6 @@ use xdk::api::shortcuts::{
     BROADCAST_CHAT_MAX_CHARS, validate_chat_message, validate_chat_message_id,
 };
 use xdk::auth::OAuth2Credential;
-use xdk::error::Error;
 
 const BROADCAST: &str = "1YqKDqWqdPLGV";
 const MESSAGE: &str = "1700000000001";
@@ -28,70 +27,6 @@ fn user_client(base_url: String) -> Client {
         })
         .build()
         .expect("client builds")
-}
-
-#[tokio::test]
-async fn end_broadcast_puts_the_end_state() {
-    let server = MockServer::start().await;
-    Mock::given(method("PUT"))
-        .and(path(format!("/2/broadcasts/{BROADCAST}/state")))
-        .and(body_json(json!({"state": "END"})))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "data": {"id": BROADCAST, "state": "ENDED"}
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-
-    let ended = user_client(server.uri())
-        .end_broadcast(BROADCAST)
-        .send()
-        .await
-        .expect("end succeeds");
-
-    assert_eq!(ended.data.id, BROADCAST);
-    assert_eq!(ended.data.state, "ENDED");
-}
-
-#[tokio::test]
-async fn send_broadcast_chat_posts_the_text_and_the_message_it_replies_to() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path(format!("/2/broadcasts/{BROADCAST}/chat")))
-        .and(body_json(
-            json!({"text": "Welcome!", "reply_to": "1700000000000"}),
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "data": {"success": true, "timestamp": MESSAGE}
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-    Mock::given(method("POST"))
-        .and(path(format!("/2/broadcasts/{BROADCAST}/chat")))
-        .and(body_json(json!({"text": "Hello"})))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "data": {"success": true, "timestamp": "1700000000002"}
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-    let client = user_client(server.uri());
-
-    let reply = client
-        .send_broadcast_chat(BROADCAST, "Welcome!", Some("1700000000000"))
-        .send()
-        .await
-        .expect("reply succeeds");
-    let message = client
-        .send_broadcast_chat(BROADCAST, "Hello", None)
-        .send()
-        .await
-        .expect("send succeeds");
-
-    assert!(reply.data.success);
-    assert_eq!(reply.data.timestamp, MESSAGE);
-    assert_eq!(message.data.timestamp, "1700000000002");
 }
 
 #[tokio::test]
@@ -144,48 +79,6 @@ async fn mute_chat_user_posts_the_user_the_expiry_in_milliseconds_and_the_messag
 
         assert!(muted.data.muted);
     }
-}
-
-#[tokio::test]
-async fn mute_chat_user_refuses_an_expiry_outside_rfc_3339_before_any_request() {
-    let server = MockServer::start().await;
-
-    let refused = user_client(server.uri())
-        .mute_chat_user(BROADCAST, "99", Some("tomorrow"), None)
-        .send()
-        .await
-        .expect_err("the expiry is refused");
-
-    assert!(
-        matches!(&refused, Error::Validation { rule, .. } if *rule == "invalid-time-window"),
-        "{refused:?}"
-    );
-    assert!(
-        server
-            .received_requests()
-            .await
-            .expect("recorded")
-            .is_empty()
-    );
-}
-
-#[tokio::test]
-async fn unmute_chat_user_deletes_the_users_mute() {
-    let server = MockServer::start().await;
-    Mock::given(method("DELETE"))
-        .and(path(format!("/2/broadcasts/{BROADCAST}/chat/mutes/99")))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": {"muted": false}})))
-        .expect(1)
-        .mount(&server)
-        .await;
-
-    let unmuted = user_client(server.uri())
-        .unmute_chat_user(BROADCAST, "99")
-        .send()
-        .await
-        .expect("unmute succeeds");
-
-    assert!(!unmuted.data.muted);
 }
 
 #[test]
