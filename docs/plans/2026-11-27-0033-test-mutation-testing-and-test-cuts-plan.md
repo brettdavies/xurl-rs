@@ -1802,6 +1802,8 @@ REPORT".
   `.cargo/mutants.toml`, and named the lines before the fix. The risks: the reviewer checked the four equivalences by
   reading every line shape `serde_json::to_string_pretty` emits, not by rerunning the 30,017-document differential, and
   ran the two coloured-response tests, not the 191 the body counts, and both hold as the body states. No round 2.
+- 2026-12-08: `/compound-engineering:ce-code-review` round 1 of M9's PR #737 (the cut of the rest of `xdk` and its
+  webhooks) started, on Opus, as its own process from a clone of the commit that adds this line.
 
 ## GSTACK REVIEW REPORT
 
