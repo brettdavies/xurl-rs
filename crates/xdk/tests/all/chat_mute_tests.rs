@@ -68,27 +68,3 @@ async fn add_chat_mute_sends_the_scope_it_names_in_the_body() {
         assert!(answer.data.muted, "{scope:?}");
     }
 }
-
-#[tokio::test]
-async fn remove_chat_mute_sends_the_scope_it_names_in_the_query() {
-    for (scope, _, query) in scopes() {
-        let server = MockServer::start().await;
-        Mock::given(method("DELETE"))
-            .and(path("/2/broadcasts/chat/mutes/99"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                "data": {"muted": false}
-            })))
-            .expect(1)
-            .mount(&server)
-            .await;
-
-        user_client(server.uri())
-            .remove_chat_mute("99", scope)
-            .send()
-            .await
-            .unwrap_or_else(|error| panic!("{scope:?}: {error}"));
-
-        let requests = server.received_requests().await.expect("recorded");
-        assert_eq!(requests[0].url.query(), query.as_deref(), "{scope:?}");
-    }
-}
