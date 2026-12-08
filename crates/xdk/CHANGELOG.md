@@ -2,6 +2,39 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.11.0] - 2026-12-08
+
+### Breaking changes
+
+- Change `Client::add_chat_mute` and `Client::remove_chat_mute` to take `Option<ChatMuteScope>` where they took a broadcast id as `Option<&str>`, so a mute names another host by a live broadcast or by user id, never both. A call that passes `None` compiles unchanged. by @brettdavies in [#709](https://github.com/brettdavies/xurl-rs/pull/709)
+
+  ```rust
+  // Before
+  client.add_chat_mute(user_id, Some(broadcast_id), until, None);
+  client.remove_chat_mute(user_id, Some(broadcast_id));
+
+  // After
+  use xdk::api::shortcuts::ChatMuteScope;
+
+  client.add_chat_mute(user_id, Some(ChatMuteScope::Broadcast(broadcast_id)), until, None);
+  client.remove_chat_mute(user_id, Some(ChatMuteScope::Broadcast(broadcast_id)));
+  ```
+
+### Added
+
+- Add `ChatMuteScope`, whose `Broadcast` variant names the host of a live (`RUNNING`) broadcast and whose `Host` variant names a host by user id, sent as the `host_id` X added to both chat mute requests. by @brettdavies in [#709](https://github.com/brettdavies/xurl-rs/pull/709)
+- Add `validate_host_id`, which holds a chat mute's host id to the spec's pattern and answers `invalid-host-id`.
+
+### Changed
+
+- Change the vendored X API spec to the 2026-12-06 upstream content of 2.175, which adds an optional `host_id` to the body of `POST /2/broadcasts/chat/mutes` and to the query of `DELETE /2/broadcasts/chat/mutes/{user_id}`; `API_SPEC_SHA256` and `API_SPEC_DATE` follow. by @brettdavies in [#709](https://github.com/brettdavies/xurl-rs/pull/709)
+
+### Fixed
+
+- Fix RUSTSEC-2026-0649 and RUSTSEC-2026-0650 in the tested dependency set by updating `serde_json` to 1.0.157. The published manifest is unchanged; a crate that depends on `xdk-rs` takes the fix in its own lockfile with `cargo update -p serde_json`. by @brettdavies in [#730](https://github.com/brettdavies/xurl-rs/pull/730)
+
+**Full Changelog**: [xdk-rs-v0.10.0...xdk-rs-v0.11.0](https://github.com/brettdavies/xurl-rs/compare/xdk-rs-v0.10.0...xdk-rs-v0.11.0)
+
 ## [0.10.0] - 2026-12-03
 
 ### Breaking changes
