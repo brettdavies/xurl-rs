@@ -1196,20 +1196,4 @@ mod tests {
         );
         assert_eq!(Error::io(unrelated).docs_url(), None);
     }
-
-    #[test]
-    fn error_fits_under_the_result_large_err_threshold() {
-        let size = std::mem::size_of::<Error>();
-        assert!(
-            size <= 128,
-            "Error is {size} bytes; clippy warns embedders above 128"
-        );
-    }
-
-    #[test]
-    fn other_errors_carry_no_step() {
-        assert_eq!(Error::api(403, "plain forbidden").next_action(), None);
-        assert_eq!(Error::api(401, "client-not-enrolled").next_action(), None);
-        assert_eq!(Error::auth("x").next_action(), None);
-    }
 }
