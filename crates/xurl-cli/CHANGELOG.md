@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.10.0] - 2026-12-08
+
+### Added
+
+- Add `--host <ACCOUNT>` to `xr broadcasts mutes add` and `xr broadcasts mutes remove`, so a moderator mutes or unmutes someone in every chat of a host named by `@handle` or user id, whether or not the host is live. It cannot be combined with `--broadcast`; the dry run names the host as `host_account`, and a host given as digits that is not a host id is refused with rule `invalid-host-id`. by @brettdavies in [#709](https://github.com/brettdavies/xurl-rs/pull/709)
+
+### Fixed
+
+- Fix the `--broadcast` help of `xr broadcasts mutes add` and `xr broadcasts mutes remove` to say it names a live (`RUNNING`) broadcast, as X describes the parameter. by @brettdavies in [#709](https://github.com/brettdavies/xurl-rs/pull/709)
+- Fix coloured text output, on a terminal or under `--color always`, colouring a key or a string array element that holds a colon: the line was split at the first colon, so part of the string took the key colour and the rest the colour of a value. A key that holds a colon now prints with no space after its colon, like every other key. by @brettdavies in [#726](https://github.com/brettdavies/xurl-rs/pull/726)
+- Fix RUSTSEC-2026-0649 and RUSTSEC-2026-0650 by updating `serde_json`, the JSON parser, to 1.0.157. by @brettdavies in [#730](https://github.com/brettdavies/xurl-rs/pull/730)
+
+### Documentation
+
+- Document the moderator case in the help of `xr broadcasts mutes remove`, and show `--broadcast` and `--host` on the help pages of both verbs. by @brettdavies in [#709](https://github.com/brettdavies/xurl-rs/pull/709)
+
+**Full Changelog**: [v4.9.2...v4.10.0](https://github.com/brettdavies/xurl-rs/compare/v4.9.2...v4.10.0)
+
 ## [4.9.2] - 2026-12-03
 
 ### Changed
