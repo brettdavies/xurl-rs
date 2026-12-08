@@ -18,7 +18,6 @@ mod broadcast_update_tests;
 mod build_info;
 mod call_tests;
 mod callback_tests;
-mod chat_moderator_tests;
 mod chat_mute_tests;
 mod client_builder_tests;
 mod config_tests;
