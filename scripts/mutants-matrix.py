@@ -6,7 +6,8 @@
 """Turn cargo-mutants runs into a mutant-by-test matrix and four lists.
 
 Usage:
-    mutants-matrix.py --out <dir> [--keep <file>] [--accepted <file>] <run>...
+    mutants-matrix.py --out <dir> [--keep <file>] [--accepted <file>]
+                      [--tip <commit>] <run>...
 
 Run from the workspace root, since the runs' commits are compared with git. Each
 <run> is a run directory holding `commit` (the commit's full SHA), optionally
@@ -17,6 +18,16 @@ the same mutant.
 Each file's mutants are read from the newest run that mutated it. The tests are
 those the baselines at the newest commit given list: a test only an older
 baseline lists loses its catches, and stale.txt names it as `departed`.
+
+The newest commit is the one every other run's commit is an ancestor of. A run
+on a branch that a squash merge removed from the history is an ancestor of no
+commit on the branch it merged into, so a set that holds one beside a run from
+after the merge has no newest commit, and --tip names the commit to read the
+matrix at instead, usually the base a cut starts from: one of the runs must be
+at it, and each file's newest run is that run when it mutated the file, and
+otherwise the newest of the runs that did. Either way a file's content at the
+commit of the run its mutants come from must equal its content at the newest
+commit.
 
 --keep lists tests that are never cut, one per line: `credit` or `no-credit`, a
 tab, and nextest's `<binary-id> <test-name>`. --accepted lists missed
@@ -276,25 +287,50 @@ def refuse_shared(runs: list[Run]) -> None:
                 )
 
 
-def merge(runs: list[Run]) -> tuple[Matrix, set[tuple[Path, str]], list[str]]:
+def read_tip(name: str | None, runs: list[Run]) -> str | None:
+    """The commit `--tip` names, which one of `runs` must be at."""
+    if name is None:
+        return None
+    commit = resolve(f"{name}^{{commit}}")
+    if not commit:
+        raise BadInput(f"--tip {name}: not a commit in this repository")
+    if all(run.commit != commit for run in runs):
+        raise BadInput(
+            f"--tip {name}: no run is at {commit}; the tests the matrix lists come "
+            "from a baseline there"
+        )
+    return commit
+
+
+def merge(
+    runs: list[Run], given: str | None = None
+) -> tuple[Matrix, set[tuple[Path, str]], list[str]]:
     """Reads each file from the newest run that mutated it.
 
     Returns the matrix, the superseded (run, mutant) pairs, and the failures of the
-    checks that compare runs with one another.
+    checks that compare runs with one another. `given` is the `--tip` commit, which
+    stands for the newest of all when no commit is an ancestor of the others.
     """
     refuse_shared(runs)
     matrix = Matrix()
     superseded: set[tuple[Path, str]] = set()
     failures: list[str] = []
-    tip = newest({run.commit for run in runs})
+    tip = given or newest({run.commit for run in runs})
     by_file: dict[str, list[Run]] = defaultdict(list)
     for run in runs:
         for file in {r.mutant.file for r in run.records.values()}:
             by_file[file].append(run)
     for file, mutating in sorted(by_file.items()):
-        last = newest({run.commit for run in mutating})
+        at_tip = any(run.commit == tip for run in mutating)
+        last = tip if at_tip else newest({run.commit for run in mutating})
         if tip is None:
-            failures.append(file_content(file, "the runs have no newest commit"))
+            failures.append(
+                file_content(
+                    file,
+                    "the runs have no newest commit; --tip names the commit to read "
+                    "them at, and one of them must be at it",
+                )
+            )
         elif last is None:
             failures.append(file_content(file, "its runs have no newest commit"))
         elif git("diff", "--quiet", last, tip, "--", f":(top){file}").returncode:
@@ -620,6 +656,7 @@ def main() -> int:
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--keep", type=Path)
     parser.add_argument("--accepted", type=Path)
+    parser.add_argument("--tip", metavar="commit")
     parser.add_argument("runs", nargs="+", type=Path, metavar="run")
     args = parser.parse_args()
 
@@ -631,7 +668,7 @@ def main() -> int:
         keep = read_keep(args.keep)
         accepted = read_list(args.accepted, 4)
         runs = [load_run(path) for path in args.runs]
-        matrix, superseded, failures = merge(runs)
+        matrix, superseded, failures = merge(runs, read_tip(args.tip, runs))
         failures = self_checks(runs, superseded) + failures
     except (BadInput, OSError) as error:
         print(f"error: {error}", file=sys.stderr)

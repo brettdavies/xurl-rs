@@ -236,3 +236,57 @@ fn runnable(path: &Path) -> bool {
         metadata.is_file()
     }
 }
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::{Path, PathBuf};
+
+    use super::{candidates, runnable};
+    use crate::cli::env::ProgramSearch;
+
+    fn file_with_mode(dir: &tempfile::TempDir, name: &str, mode: u32) -> PathBuf {
+        let path = dir.path().join(name);
+        std::fs::write(&path, "#!/bin/sh\n").expect("write the file");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode))
+            .expect("set the mode");
+        path
+    }
+
+    #[test]
+    fn a_name_with_no_extension_has_only_itself_to_try() {
+        let search = ProgramSearch {
+            path: None,
+            pathext: Some(".EXE;.CMD".to_string()),
+        };
+
+        assert_eq!(
+            candidates(Path::new("hook"), &search),
+            [PathBuf::from("hook")]
+        );
+    }
+
+    #[test]
+    fn a_file_with_an_execute_bit_is_runnable() {
+        let dir = tempfile::tempdir().expect("tempdir");
+
+        assert!(runnable(&file_with_mode(&dir, "owner", 0o700)));
+        assert!(runnable(&file_with_mode(&dir, "group", 0o610)));
+        assert!(runnable(&file_with_mode(&dir, "other", 0o601)));
+    }
+
+    #[test]
+    fn a_file_with_no_execute_bit_is_not_runnable() {
+        let dir = tempfile::tempdir().expect("tempdir");
+
+        assert!(!runnable(&file_with_mode(&dir, "data", 0o644)));
+    }
+
+    #[test]
+    fn a_directory_and_a_missing_path_are_not_runnable() {
+        let dir = tempfile::tempdir().expect("tempdir");
+
+        assert!(!runnable(dir.path()));
+        assert!(!runnable(&dir.path().join("missing")));
+    }
+}

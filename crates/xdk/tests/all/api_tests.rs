@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 
 use rstest::rstest;
 use tempfile::TempDir;
+use tracing::instrument::WithSubscriber;
 use wiremock::matchers::{body_json, method, path, path_regex, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -25,6 +26,7 @@ use xdk::config::Config;
 use xdk::store::{App, OAuth1Token, OAuth2Token, Token, TokenStore, TokenType};
 
 use crate::common;
+use crate::common::captured::Captured;
 
 // ── Mock server helper ─────────────────────────────────────────────────
 
@@ -366,6 +368,8 @@ fn test_is_streaming_endpoint(#[case] endpoint: &str, #[case] expected: bool) {
 #[case("https://x.com/user/status/111?s=20", "111")]
 #[case("  1234567890  ", "1234567890")]
 #[case("https://x.com/user", "https://x.com/user")]
+#[case("https://x.com/user/status", "https://x.com/user/status")]
+#[case("https://x.com/status/123", "123")]
 fn test_resolve_post_id(#[case] input: &str, #[case] expected: &str) {
     assert_eq!(api::resolve_post_id(input), expected);
 }
@@ -805,6 +809,12 @@ async fn test_reply_to_post() {
         .await
         .unwrap();
     assert_eq!(resp.data.id, "88888");
+    let sent = ts.server.received_requests().await.expect("recorded");
+    let body: serde_json::Value = serde_json::from_slice(&sent[0].body).expect("a JSON body");
+    assert!(
+        body.get("media").is_none(),
+        "a reply with no media names none: {body}"
+    );
 }
 
 #[tokio::test]
@@ -887,6 +897,62 @@ async fn test_read_post() {
     let resp = client.read_post("123").send().await.unwrap();
     assert_eq!(resp.data.id, "123");
     assert_eq!(resp.data.text, "existing post");
+}
+
+/// A read of one list, DM event, or post asks X for every field `xr` shows.
+#[tokio::test]
+async fn a_single_read_asks_for_the_fields_it_shows() {
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({}))),
+    )
+    .await;
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    // Decoding the empty answer may fail; only the request matters.
+    let _ = client.get_list("1").send().await;
+    let _ = client.get_dm_event("1").send().await;
+    let _ = client.read_post("1").send().await;
+
+    let sent = ts.server.received_requests().await.expect("recorded");
+    let wanted: [&[(&str, &str)]; 3] = [
+        &[(
+            "list.fields",
+            "created_at,description,follower_count,id,member_count,name,private",
+        )],
+        &[
+            ("dm_event.fields", "created_at,dm_conversation_id,text"),
+            ("expansions", "sender_id"),
+            ("user.fields", "username,name"),
+        ],
+        &[
+            (
+                "post.fields",
+                "created_at,public_metrics,conversation_id,entities,attachments",
+            ),
+            (
+                "expansions",
+                "author_id,in_reply_to_user_id,referenced_posts",
+            ),
+            ("user.fields", "username,name,verified"),
+        ],
+    ];
+    assert_eq!(sent.len(), wanted.len());
+    for (request, fields) in sent.iter().zip(wanted) {
+        for (name, value) in fields {
+            assert!(
+                request
+                    .url
+                    .query_pairs()
+                    .any(|(sent_name, sent_value)| sent_name == *name && sent_value == *value),
+                "{name}={value} is not in {}",
+                request.url
+            );
+        }
+    }
 }
 
 #[tokio::test]
@@ -1194,6 +1260,7 @@ async fn test_create_post_with_media() {
 #[case("api.x.com/2/media/upload/123456/append", "123456")]
 #[case("api.x.com/2/media/upload/123456/finalize", "123456")]
 #[case("api.x.com/2/media/upload?command=STATUS&media_id=123456", "123456")]
+#[case("https://api.x.com/2/tweets?media_id=5", "")]
 #[case("", "")]
 fn test_extract_media_id(#[case] url: &str, #[case] expected: &str) {
     assert_eq!(extract_media_id(url), expected);
@@ -1842,6 +1909,9 @@ async fn redteam_like_post_extra_fields_on_action() {
     ts.mount(
         Mock::given(method("POST"))
             .and(path("/2/users/42/likes"))
+            .and(wiremock::matchers::body_json(
+                serde_json::json!({"tweet_id": "123"}),
+            ))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "data": {"liked": true, "pending_follow": false},
                 "rate_limit_remaining": 99
@@ -2186,11 +2256,24 @@ async fn user_supplied_authorization_replaces_xurl_auth_on_multipart_request() {
         file_data: b"fake-jpeg".to_vec(),
     };
 
+    let log = Captured::default();
+    let writer = log.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_max_level(tracing::Level::DEBUG)
+        .with_writer(move || writer.clone())
+        .finish();
     client
         .send_multipart_request(&mp_opts)
+        .with_subscriber(subscriber)
         .await
         .expect("multipart request must succeed with user-supplied Authorization");
 
+    let log = log.text();
+    assert!(
+        log.contains(r#"header="Authorization""#),
+        "the replaced default is reported:\n{log}"
+    );
     let auths = ts.received_header_values("Authorization").await;
     assert_eq!(auths.len(), 1, "expected exactly one received request");
     assert_eq!(
@@ -2371,6 +2454,12 @@ async fn user_supplied_user_agent_replaces_xurl_value_on_stream_request() {
     let cfg = create_test_config(ts.uri());
     let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
     let client = Client::new(&cfg, auth).expect("client builds");
+    assert_eq!(
+        client
+            .build_url_public(&target_path("/2/tweets/search/stream"))
+            .expect("the target renders"),
+        format!("{}/2/tweets/search/stream", ts.uri())
+    );
 
     let opts = RequestOptions {
         method: "GET".to_string(),
@@ -3198,6 +3287,7 @@ mod transport_keeps_what_it_received {
     use xdk::error::NextAction;
 
     use super::{TestServer, create_mock_auth_with_all_methods, create_test_config, target_path};
+    use crate::common::bounded::within;
 
     const PATH: &str = "/2/tweets/search/recent";
 
@@ -3253,27 +3343,29 @@ mod transport_keeps_what_it_received {
 
     #[tokio::test]
     async fn an_error_body_that_is_not_json_is_the_api_errors_body() {
-        let ts = TestServer::new().await;
         let page = "<html><body><h1>502 Bad Gateway</h1></body></html>";
-        ts.mount(
-            Mock::given(method("GET"))
-                .and(path(PATH))
-                .respond_with(ResponseTemplate::new(502).set_body_string(page)),
-        )
-        .await;
-        let (client, _tmp) = client(&ts, None);
+        for (answered, sent, reported) in [(502, page, page), (503, "", "{}")] {
+            let ts = TestServer::new().await;
+            ts.mount(
+                Mock::given(method("GET"))
+                    .and(path(PATH))
+                    .respond_with(ResponseTemplate::new(answered).set_body_string(sent)),
+            )
+            .await;
+            let (client, _tmp) = client(&ts, None);
 
-        let error = client
-            .send_request(&request())
-            .await
-            .expect_err("a 502 is an error");
+            let error = client
+                .send_request(&request())
+                .await
+                .expect_err("an error status is an error");
 
-        let Error::Api { status, body, .. } = &error else {
-            panic!("expected an API error, got {error:?}");
-        };
-        assert_eq!(*status, 502);
-        assert_eq!(body, page);
-        assert_eq!(error.to_string(), page);
+            let Error::Api { status, body, .. } = &error else {
+                panic!("expected an API error, got {error:?}");
+            };
+            assert_eq!(*status, answered);
+            assert_eq!(body, reported);
+            assert_eq!(error.to_string(), reported);
+        }
     }
 
     /// A server that promises more body than it sends, then hangs up.
@@ -3450,10 +3542,12 @@ mod transport_keeps_what_it_received {
         let (client, _tmp) = client(&ts, Some(Duration::from_secs(5)));
 
         let started = std::time::Instant::now();
-        let error = client
-            .send_request(&request())
-            .await
-            .expect_err("rate limited");
+        let error = within(
+            "a request whose reset is past the ceiling",
+            client.send_request(&request()),
+        )
+        .await
+        .expect_err("rate limited");
 
         assert_eq!(error.kind(), "rate-limited");
         assert_eq!(requests(&ts).await, 1);

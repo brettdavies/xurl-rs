@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Canonical version: 2026.11.03 (generic)
+# Canonical version: 2026.11.26 (generic)
 #
 # Backport release artifacts from main to dev after a release tag publishes.
 #
@@ -162,17 +162,23 @@ else
   echo "warning: gh not on PATH -- skipping GitHub Release published-state check" >&2
 fi
 
-git switch dev
-git pull --ff-only origin dev
-
 # Cut a branch -- the repo's RELEASES.md and AGENTS.md ban direct commits to dev.
 SYNC_BRANCH="chore/sync-dev-after-${VERSION}"
 # Only a branch this run created may be cleaned up. A dry run creates none, so
 # deleting the branch of a sync already in flight would discard its work.
 BRANCH_IS_OURS=false
 
-restore_dev() {
-  git switch dev
+# Recorded by name, not read back from `@{-1}`: a real run's switch to its sync
+# branch makes `@{-1}` name dev.
+START_BRANCH="$(git symbolic-ref -q --short HEAD || true)"
+START_COMMIT="$(git rev-parse HEAD)"
+
+return_to_start() {
+  if [[ -n "$START_BRANCH" ]]; then
+    git switch "$START_BRANCH"
+  else
+    git switch --detach "$START_COMMIT"
+  fi
   if [[ "$BRANCH_IS_OURS" == true ]]; then
     git branch -D "$SYNC_BRANCH"
     BRANCH_IS_OURS=false
@@ -196,8 +202,12 @@ discard_sync() {
       [[ "$path" == */* ]] && { rmdir -p "${path%/*}" 2>/dev/null || true; }
     fi
   done
-  restore_dev
+  return_to_start
 }
+
+git switch dev
+trap return_to_start EXIT
+git pull --ff-only origin dev
 
 # A dry run creates no branch, so an existing one is no reason to refuse: the
 # question it answers, what this release would carry back, is exactly the one

@@ -115,26 +115,35 @@ async fn delete_chat_message_deletes_the_message_by_id() {
 
 #[tokio::test]
 async fn mute_chat_user_posts_the_user_the_expiry_in_milliseconds_and_the_message() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path(format!("/2/broadcasts/{BROADCAST}/chat/mutes")))
-        .and(body_json(json!({
-            "user_id": "99",
-            "end_at_ms": "1793638800000",
-            "message_id": MESSAGE
-        })))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": {"muted": true}})))
-        .expect(1)
-        .mount(&server)
-        .await;
+    for (until, end_at_ms) in [
+        ("2026-11-02T17:00:00Z", "1793638800000"),
+        ("2026-01-31T01:02:03.4567+05:30", "1769801523456"),
+        ("2026-02-28T23:59:59.5-03:45", "1772336699500"),
+        ("2150-07-04T12:34:56Z", "5696224496000"),
+    ] {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path(format!("/2/broadcasts/{BROADCAST}/chat/mutes")))
+            .and(body_json(json!({
+                "user_id": "99",
+                "end_at_ms": end_at_ms,
+                "message_id": MESSAGE
+            })))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(json!({"data": {"muted": true}})),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
 
-    let muted = user_client(server.uri())
-        .mute_chat_user(BROADCAST, "99", Some("2026-11-02T17:00:00Z"), Some(MESSAGE))
-        .send()
-        .await
-        .expect("mute succeeds");
+        let muted = user_client(server.uri())
+            .mute_chat_user(BROADCAST, "99", Some(until), Some(MESSAGE))
+            .send()
+            .await
+            .unwrap_or_else(|error| panic!("a mute until {until}: {error}"));
 
-    assert!(muted.data.muted);
+        assert!(muted.data.muted);
+    }
 }
 
 #[tokio::test]

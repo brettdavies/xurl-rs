@@ -1,0 +1,1 @@
+test(/^surface_bump_tests::/)	^(scripts/check-surface-bump\.sh|scripts/generate-changelog\.py|\.github/pull_request_template\.md|\.github/workflows/ci\.yml|\.config/nextest\.toml|crates/xurl-cli/tests/all/surface_bump_tests\.rs|completions/|schema/)

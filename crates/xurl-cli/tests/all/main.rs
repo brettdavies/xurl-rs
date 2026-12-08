@@ -40,6 +40,7 @@ mod envelope_property_tests;
 mod envelope_schema_tests;
 mod flag_env_guard;
 mod flag_env_precedence_tests;
+mod gated_tests_guard;
 mod golden_tests;
 mod help_claims_guard;
 mod hidden_replies_tests;
@@ -80,6 +81,8 @@ mod stream_rules_tests;
 mod stream_signal_tests;
 mod structured_warnings_tests;
 mod surface_bump_tests;
+#[cfg(unix)]
+mod terminal_tests;
 mod test_invocation_guard;
 mod test_layout_guard;
 mod trends_tests;

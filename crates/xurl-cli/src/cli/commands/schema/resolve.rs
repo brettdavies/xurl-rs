@@ -198,7 +198,7 @@ fn has_only_type(node: &Value, name: &str) -> bool {
 mod tests {
     use serde_json::json;
 
-    use super::{Labels, PathMiss, data_view, node_at};
+    use super::{Labels, PathMiss, data_view, has_type, is_wrapper, node_at, non_null_branch};
 
     const LABELS: Labels<'static> = Labels {
         command: "thing get",
@@ -323,5 +323,44 @@ mod tests {
                 known: vec![],
             })
         );
+    }
+
+    #[test]
+    fn a_wrapper_has_data_and_includes_together() {
+        let schema = |properties: serde_json::Value| json!({"properties": properties});
+
+        assert!(is_wrapper(&schema(json!({"data": {}, "includes": {}}))));
+        assert!(!is_wrapper(&schema(json!({"data": {}}))));
+        assert!(!is_wrapper(&schema(json!({"includes": {}}))));
+        assert!(!is_wrapper(&json!({})));
+    }
+
+    #[test]
+    fn an_any_of_unwraps_only_when_one_branch_is_left_beside_null() {
+        let string = json!({"type": "string"});
+        let number = json!({"type": "number"});
+        let nothing = json!({"type": "null"});
+
+        assert_eq!(
+            non_null_branch(&json!({"anyOf": [string, nothing]})),
+            Some(&string)
+        );
+        assert_eq!(non_null_branch(&json!({"anyOf": [string]})), None);
+        assert_eq!(non_null_branch(&json!({"anyOf": [string, number]})), None);
+        assert_eq!(
+            non_null_branch(&json!({"anyOf": [string, number, nothing]})),
+            None
+        );
+        assert_eq!(non_null_branch(&json!({"anyOf": [nothing]})), None);
+        assert_eq!(non_null_branch(&json!({"type": "string"})), None);
+    }
+
+    #[test]
+    fn a_type_list_holds_a_name_or_it_does_not() {
+        assert!(has_type(&json!({"type": ["string", "null"]}), "null"));
+        assert!(!has_type(&json!({"type": ["string", "number"]}), "null"));
+        assert!(has_type(&json!({"type": "null"}), "null"));
+        assert!(!has_type(&json!({"type": "string"}), "null"));
+        assert!(!has_type(&json!({}), "null"));
     }
 }

@@ -1565,6 +1565,40 @@ async fn a_missing_checkpoint_is_refused_as_io_and_names_both_fixes() {
     assert_eq!(server.received_requests().await.expect("recorded").len(), 0);
 }
 
+/// A dry run of the replay the real run refuses for a missing checkpoint says
+/// so: it exits 0 and answers what the real run's envelope does.
+#[tokio::test]
+async fn a_dry_run_of_a_missing_checkpoint_says_it_would_fail_as_the_real_run_does() {
+    let server = replay_server().await;
+    let tmp = TempDir::new().expect("tempdir");
+    let store = bearer_store(tmp.path());
+    let missing = tmp.path().join("no-checkpoint.json");
+
+    let (code, stdout, stderr) = run(
+        &store,
+        &server.uri(),
+        &[
+            "--dry-run",
+            "--output",
+            "json",
+            "webhooks",
+            "replay",
+            WEBHOOK_ID,
+            "--from-checkpoint",
+            missing.to_str().expect("utf-8 path"),
+        ],
+    )
+    .await;
+
+    assert_eq!(code, 0, "stderr: {stderr}");
+    let body: serde_json::Value = serde_json::from_str(stdout.trim()).expect("JSON");
+    assert_eq!(body["status"], "dry_run", "{body}");
+    assert_eq!(body["would_succeed"], false, "{body}");
+    assert_eq!(body["reason"], "io", "{body}");
+    assert_eq!(body["exit_code"], 5, "{body}");
+    assert_eq!(server.received_requests().await.expect("recorded").len(), 0);
+}
+
 #[tokio::test]
 async fn replay_from_a_checkpoint_without_a_bearer_is_an_auth_mismatch() {
     let server = replay_server().await;

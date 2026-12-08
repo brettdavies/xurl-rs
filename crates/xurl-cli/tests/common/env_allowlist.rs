@@ -37,6 +37,11 @@ pub const MUTATIONS: &[Allowed] = &[
         reason: "the edge proof that the process path and the injected path agree",
     },
     Allowed {
+        file: "crates/xurl-cli/tests/isolated/parse_command_tests.rs",
+        test: "a_false_variable_unbinds_its_flag_and_a_true_one_keeps_the_binding",
+        reason: "parse::command's contract is reading the process's variables, once",
+    },
+    Allowed {
         file: "crates/xdk/src/config/mod.rs",
         test: "resolve_redirect_uri_env_wins",
         reason: "proves the resolve_redirect_uri wrapper reads REDIRECT_URI from the process",

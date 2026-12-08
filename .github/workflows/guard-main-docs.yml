@@ -25,4 +25,4 @@ jobs:
   guard-docs:
     uses: brettdavies/.github/.github/workflows/guard-main-docs.yml@main
     with:
-      extra_paths: 'CONCEPTS.md'
+      extra_paths: 'CONCEPTS.md,.claude/'

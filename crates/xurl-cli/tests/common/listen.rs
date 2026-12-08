@@ -17,6 +17,8 @@ use std::time::Duration;
 use xdk::webhooks::RetryBudget;
 use xurl::cli::runner::RunHooks;
 
+use super::bounded::within;
+
 pub const CRC_TOKEN: &str = "challenge_string";
 pub const CRC_UNDER_CLIENT_SECRET: &str = "sha256=xT/YyTRZde5T1HbCK7K2bpcELYOIMkZVbgYjsESw+AM=";
 pub const CRC_UNDER_CONSUMER_SECRET: &str = "sha256=9CnCWcBcOApA1LHdqkjWbF2DBNdBrnAJPmL5qTUUANQ=";
@@ -107,6 +109,22 @@ pub async fn listen_under<T>(
     hooks: &RunHooks,
     drive: impl AsyncFnOnce(u16) -> T,
 ) -> ((i32, String, String), T) {
+    listen_watched(store, format, extra, hooks, async |port, _stderr| {
+        drive(port).await
+    })
+    .await
+}
+
+/// [`listen_under`] whose `drive` also reads what `listen` writes to stderr,
+/// line by line, as it writes it: under text output the lines after the
+/// `Listening on` one, and under a structured one every line.
+pub async fn listen_watched<T>(
+    store: &Path,
+    format: &str,
+    extra: &[&str],
+    hooks: &RunHooks,
+    drive: impl AsyncFnOnce(u16, tokio::sync::mpsc::UnboundedReceiver<String>) -> T,
+) -> ((i32, String, String), T) {
     let mut argv = vec![
         "xr", "--output", format, "webhooks", "listen", "--port", "0",
     ];
@@ -131,18 +149,21 @@ pub async fn listen_under<T>(
             String::from_utf8_lossy(&stderr.kept).into_owned(),
         )
     };
-    let mut announcing = if format == "text" {
-        err_lines
+    let (mut announcing, errors) = if format == "text" {
+        (err_lines, None)
     } else {
-        out_lines
+        (out_lines, Some(err_lines))
     };
     let driven = async move {
-        let port = loop {
-            if let Some(port) = announced_port(&announcing.recv().await?) {
-                break port;
+        let announced = async {
+            loop {
+                if let Some(port) = announced_port(&announcing.recv().await?) {
+                    return Some(port);
+                }
             }
         };
-        Some(drive(port).await)
+        let port = within("listen's announcement of its port", announced).await?;
+        Some(drive(port, errors.unwrap_or(announcing)).await)
     };
     let (ran, driven) = tokio::join!(run, driven);
     let driven = driven.unwrap_or_else(|| {

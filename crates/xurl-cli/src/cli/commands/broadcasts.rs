@@ -6,14 +6,14 @@
 use serde_json::json;
 
 use super::{
-    DryRun, Invalid, Run, act_on_user, act_on_user_with, broadcast_chat, broadcast_scheduled,
-    checked, list_paged, make_client, no_checks, send_confirmed, send_or_report, send_validated,
-    valid_window, with_flags, without_unset,
+    Checked, DryRun, Invalid, Run, act_on_user, broadcast_chat, broadcast_scheduled, checked,
+    list_paged, make_client, no_checks, send_confirmed, send_or_report, send_to_accounts,
+    send_validated, valid_window, validate_account, with_flags, without_unset,
 };
 use crate::cli::failure::CommandResult;
 use crate::cli::{BroadcastsCommands, ModeratorsCommands, MutesCommands, SourcesCommands};
 use xdk::api::Client;
-use xdk::api::shortcuts::{self, BroadcastChanges};
+use xdk::api::shortcuts::{self, BroadcastChanges, ChatMuteScope};
 
 pub(super) async fn run(target: BroadcastsCommands, run: Run<'_>) -> CommandResult<()> {
     match target {
@@ -169,51 +169,87 @@ async fn mutes(action: MutesCommands, run: Run<'_>) -> CommandResult<()> {
             target_username,
             until,
             broadcast,
+            host,
             common,
         } => {
             let ctx = json!({
                 "command": "broadcasts-mutes-add",
+                "target_username": target_username,
                 "broadcast_id": broadcast,
+                "host_account": host,
                 "until": until,
             });
             let validate = || {
+                validate_account(&target_username)?;
                 valid_window(until.as_deref(), None)?;
-                broadcast.as_deref().map_or(Ok(()), |id| {
-                    shortcuts::validate_broadcast_id(id).map_err(|rule| Invalid::naming(rule, id))
-                })
+                valid_mute_scope(broadcast.as_deref(), host.as_deref())
             };
-            act_on_user_with(
-                run,
-                ctx,
-                validate,
-                &target_username,
-                &common,
-                |client, id| client.add_chat_mute(id, broadcast.as_deref(), until.as_deref(), None),
-            )
+            let accounts = mute_accounts(&target_username, host.as_deref());
+            send_to_accounts(run, ctx, validate, &accounts, &common, |client, ids| {
+                let scope = mute_scope(broadcast.as_deref(), ids.get(1));
+                client.add_chat_mute(&ids[0], scope, until.as_deref(), None)
+            })
             .await
         }
         MutesCommands::Remove {
             target_username,
             broadcast,
+            host,
             common,
         } => {
-            let ctx = json!({"command": "broadcasts-mutes-remove", "broadcast_id": broadcast});
+            let ctx = json!({
+                "command": "broadcasts-mutes-remove",
+                "target_username": target_username,
+                "broadcast_id": broadcast,
+                "host_account": host,
+            });
             let validate = || {
-                broadcast.as_deref().map_or(Ok(()), |id| {
-                    shortcuts::validate_broadcast_id(id).map_err(|rule| Invalid::naming(rule, id))
-                })
+                validate_account(&target_username)?;
+                valid_mute_scope(broadcast.as_deref(), host.as_deref())
             };
-            act_on_user_with(
-                run,
-                ctx,
-                validate,
-                &target_username,
-                &common,
-                |client, id| client.remove_chat_mute(id, broadcast.as_deref()),
-            )
+            let accounts = mute_accounts(&target_username, host.as_deref());
+            send_to_accounts(run, ctx, validate, &accounts, &common, |client, ids| {
+                let scope = mute_scope(broadcast.as_deref(), ids.get(1));
+                client.remove_chat_mute(&ids[0], scope)
+            })
             .await
         }
     }
+}
+
+/// The accounts a mute names, in the order its request takes their ids: the
+/// one muted, then the host `--host` names.
+fn mute_accounts(target: &str, host: Option<&str>) -> Vec<String> {
+    std::iter::once(target)
+        .chain(host)
+        .map(str::to_string)
+        .collect()
+}
+
+/// Checks the other host a mute names: a live broadcast's id, or the host's
+/// account, whose all-digit form is held to the spec's host id pattern.
+fn valid_mute_scope(broadcast: Option<&str>, host: Option<&str>) -> Checked {
+    if let Some(id) = broadcast {
+        shortcuts::validate_broadcast_id(id).map_err(|rule| Invalid::naming(rule, id))?;
+    }
+    match host {
+        Some(host) if shortcuts::is_user_id_form(host) => {
+            checked(shortcuts::validate_host_id, host)
+        }
+        Some(host) => validate_account(host),
+        None => Ok(()),
+    }
+}
+
+/// The scope a mute request carries: the broadcast `--broadcast` names, or
+/// the id of the host `--host` names. Clap refuses the two together.
+fn mute_scope<'a>(
+    broadcast: Option<&'a str>,
+    host_id: Option<&'a String>,
+) -> Option<ChatMuteScope<'a>> {
+    broadcast
+        .map(ChatMuteScope::Broadcast)
+        .or_else(|| host_id.map(|id| ChatMuteScope::Host(id)))
 }
 
 async fn sources(action: SourcesCommands, run: Run<'_>) -> CommandResult<()> {

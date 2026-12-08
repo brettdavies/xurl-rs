@@ -426,4 +426,25 @@ mod tests {
              the environment variable 'XURL_JSON'\n  the environment variable 'XURL_JSONL'"
         );
     }
+
+    #[test]
+    fn a_variable_beside_a_typed_flag_is_unset_or_the_flag_left_out() {
+        let refusal = Refusal::between(&variable("XURL_CURSOR"), &[typed("--after <TOKEN>")]);
+        assert_eq!(
+            refusal.tip.as_deref(),
+            Some("unset 'XURL_CURSOR', or leave out '--after <TOKEN>'")
+        );
+    }
+
+    #[test]
+    fn several_variables_and_flags_are_each_joined_with_and() {
+        let refusal = Refusal::between(
+            &variable("XURL_CURSOR"),
+            &[variable("XURL_AFTER"), typed("--a"), typed("--b")],
+        );
+        assert_eq!(
+            refusal.tip.as_deref(),
+            Some("unset 'XURL_CURSOR' and 'XURL_AFTER', or leave out '--a' and '--b'")
+        );
+    }
 }

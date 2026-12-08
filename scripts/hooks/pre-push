@@ -188,8 +188,28 @@ if $run_cargo; then
   # 3. Tests, the way CI's `Tests` jobs run them: nextest, then the doc tests it
   # does not run. The default profile stops at the first failure, and these flags
   # print only what went wrong, a slow test, and the summary.
+  # A repo lists tests that read a bounded set of paths in scripts/gated-tests,
+  # one `<nextest filterset><TAB><extended regex of the paths>` per line. They run
+  # when the push carries a matching path, and a hand run sweeps everything; any
+  # other push leaves them out. A regex grep cannot read (status 2, where status 1
+  # is no match) keeps them in. The file sits outside scripts/hooks/ because the
+  # reusable CI's shellcheck job lints every tracked file under that directory.
+  nextest_gates=()
+  if [ -f scripts/gated-tests ]; then
+    skipped=""
+    while IFS=$'\t' read -r gated_tests gated_paths || [ -n "$gated_tests" ]; do
+      case "$gated_tests" in '' | '#'*) continue ;; esac
+      $scope_all && continue
+      gate_status=0
+      grep -qE "$gated_paths" <<<"$changed" || gate_status=$?
+      [ "$gate_status" -eq 1 ] || continue
+      skipped="${skipped:+$skipped and }not ($gated_tests)"
+      note "test (skipping $gated_tests: nothing in this push reads them)"
+    done < scripts/gated-tests
+    [ -z "$skipped" ] || nextest_gates=(-E "$skipped")
+  fi
   check_nextest() {
-    cargo nextest run --workspace --cargo-quiet --status-level slow --final-status-level slow 2>&1
+    cargo nextest run --workspace --cargo-quiet --status-level slow --final-status-level slow "${nextest_gates[@]}" 2>&1
   }
   check_doc_tests() {
     cargo test --doc --workspace --quiet 2>&1
@@ -373,10 +393,9 @@ else
   note "actionlint (no workflow in this push)"
 fi
 
-# 18. The bats suites of the release scripts and of the run-mutants skill's
-# scripts. Mirrors CI's `Release scripts` job. Each test works under a temporary
-# directory of its own, so a suite shares nothing with the steps beside it. Its
-# output prints only on a failure.
+# 18. The bats suite of the release scripts. Mirrors CI's `Release scripts` job.
+# Each test works under a temporary directory of its own, so the suite shares
+# nothing with the steps beside it. Its output prints only on a failure.
 check_bats() { # <label> <suite directory>
   have bats || skip "$1 (bats)" "run \`scripts/dev-setup.sh\` to install bats-core" || return
   local out
@@ -389,17 +408,6 @@ if touched '^scripts/release/'; then
   step_bg "release scripts (bats)" "bats scripts/release/tests" check_bats "release scripts" scripts/release/tests
 else
   note "release scripts (nothing in this push under scripts/release/)"
-fi
-# The run-mutants scripts run on the Linux server only, and call GNU timeout,
-# realpath -m, and find -printf.
-check_run_mutants_scripts() {
-  [ "$(uname -s)" = Linux ] || skip "run-mutants scripts (bats)" "the scripts need Linux: GNU timeout, realpath -m, find -printf" || return
-  check_bats "run-mutants scripts" .claude/skills/run-mutants/tests
-}
-if touched '^\.claude/skills/run-mutants/'; then
-  step_bg "run-mutants scripts (bats)" "bats .claude/skills/run-mutants/tests" check_run_mutants_scripts
-else
-  note "run-mutants scripts (nothing in this push under .claude/skills/run-mutants/)"
 fi
 
 step_wait || exit 1

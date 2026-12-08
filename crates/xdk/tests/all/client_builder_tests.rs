@@ -4,10 +4,13 @@
 
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use tempfile::TempDir;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
@@ -957,6 +960,58 @@ async fn builder_user_agent_replaces_the_library_default() {
         .send()
         .await
         .expect("the mock matched the embedder's User-Agent");
+}
+
+/// A server that answers every request on a connection with an empty page,
+/// counting the connections it accepts.
+async fn connection_counting_server() -> (String, Arc<AtomicUsize>) {
+    const ANSWER: &[u8] =
+        b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 11\r\n\r\n{\"data\":[]}";
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let url = format!("http://{}", listener.local_addr().expect("local addr"));
+    let accepted = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&accepted);
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            count.fetch_add(1, Ordering::SeqCst);
+            tokio::spawn(async move {
+                let mut request = Vec::new();
+                let mut chunk = [0u8; 4096];
+                while let Ok(read @ 1..) = socket.read(&mut chunk).await {
+                    request.extend_from_slice(&chunk[..read]);
+                    if request.ends_with(b"\r\n\r\n") {
+                        request.clear();
+                        if socket.write_all(ANSWER).await.is_err() {
+                            return;
+                        }
+                    }
+                }
+            });
+        }
+    });
+    (url, accepted)
+}
+
+/// A client sends all its requests through one connection pool, so a second
+/// request goes out on the connection the first opened.
+#[tokio::test]
+async fn a_second_request_reuses_the_clients_connection() {
+    let (url, connections) = connection_counting_server().await;
+    let client = xdk::api::Client::builder()
+        .bearer("app-only-token")
+        .base_url(url)
+        .build()
+        .expect("client builds");
+
+    for _ in 0..2 {
+        client
+            .search_posts("rust", 10)
+            .send()
+            .await
+            .expect("the server answers");
+    }
+
+    assert_eq!(connections.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]

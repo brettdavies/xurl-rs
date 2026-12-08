@@ -130,3 +130,29 @@ fn delimited_escape(cell: &str, sep: char) -> String {
         cell.to_string()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::write_flattened;
+
+    fn flattened(value: &serde_json::Value) -> String {
+        let mut out = Vec::new();
+        write_flattened(&mut out, value, ',').expect("a write to memory");
+        String::from_utf8(out).expect("utf-8")
+    }
+
+    #[test]
+    fn an_array_that_mixes_an_object_and_a_scalar_prints_the_single_value_column() {
+        assert_eq!(
+            flattened(&json!([{"a": 1}, 2])),
+            "value\n\"{\"\"a\"\":1}\"\n2\n"
+        );
+    }
+
+    #[test]
+    fn an_empty_array_prints_the_value_header_alone() {
+        assert_eq!(flattened(&json!([])), "value\n");
+    }
+}

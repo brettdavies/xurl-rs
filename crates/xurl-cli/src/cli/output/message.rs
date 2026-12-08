@@ -308,4 +308,27 @@ mod tests {
             assert_eq!(render_with_step(&empty, &step), expected, "{step:?}");
         }
     }
+
+    #[test]
+    fn a_token_store_refusal_carries_its_prefix() {
+        assert_eq!(
+            render(&Error::token_store("the file is locked")),
+            "Token Store Error: the file is locked"
+        );
+    }
+
+    #[test]
+    fn only_a_step_that_stores_a_credential_by_template_adds_the_tail() {
+        let template = NextStep::fix_input_template("xr auth app <path>".into());
+        let with_command = NextStep {
+            template: template.template.clone(),
+            ..NextStep::fix_input_with("xr --app other whoami".into())
+        };
+
+        assert_eq!(
+            credential_tail(&template),
+            " Add credentials with: xr auth app <path>."
+        );
+        assert_eq!(credential_tail(&with_command), "");
+    }
 }
