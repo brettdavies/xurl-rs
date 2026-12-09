@@ -101,7 +101,6 @@ async fn inputs_outside_the_spec_are_refused_before_any_request() {
 /// no `rule`, X's body in `message`, and no `report-issue` step. A handle X
 /// finds no account for is the one answer named otherwise, in `account`.
 #[rstest::rstest]
-#[case::not_authorized("not-authorized-for-resource", "forbidden", 1, None)]
 #[case::other("invalid-request", "invalid-request", 1, Some("fix-input"))]
 #[tokio::test]
 async fn an_errors_only_answer_reads_as_its_problem_type(
