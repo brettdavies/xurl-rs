@@ -94,6 +94,45 @@ fn test_oauth2_token_operations() {
     );
 }
 
+#[test]
+fn test_oauth1_token_operations() {
+    let (mut store, _tmp) = create_temp_token_store();
+
+    store
+        .save_oauth1_tokens(
+            "access-token",
+            "token-secret",
+            "consumer-key",
+            "consumer-secret",
+        )
+        .expect("Failed to save OAuth1 tokens");
+
+    let token = store.get_oauth1_tokens();
+    assert!(token.is_some(), "Expected non-nil token");
+    let token = token.unwrap();
+
+    assert_eq!(token.token_type, TokenType::Oauth1);
+    let oauth1 = token
+        .oauth1
+        .as_ref()
+        .expect("Expected non-nil OAuth1 token");
+    assert_eq!(oauth1.access_token, "access-token");
+    assert_eq!(oauth1.token_secret, "token-secret");
+    assert_eq!(oauth1.consumer_key, "consumer-key");
+    assert_eq!(oauth1.consumer_secret, "consumer-secret");
+
+    assert!(store.has_oauth1_tokens());
+
+    store
+        .clear_oauth1_tokens()
+        .expect("Failed to clear OAuth1 tokens");
+
+    assert!(
+        !store.has_oauth1_tokens(),
+        "Expected HasOAuth1Tokens to return false after clearing"
+    );
+}
+
 // ── TestMultiApp ───────────────────────────────────────────────────────────
 
 #[test]
