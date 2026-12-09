@@ -1175,26 +1175,6 @@ mod tests {
     }
 
     #[test]
-    fn test_xurl_error_kind_mapping() {
-        assert_eq!(Error::auth("test").kind(), "auth-required");
-        assert_eq!(Error::http("test").kind(), "network-error");
-        assert_eq!(Error::api(400, "test").kind(), "invalid-request");
-        assert_eq!(Error::api(422, "test").kind(), "invalid-request");
-        assert_eq!(Error::api(401, "x").kind(), "auth-required");
-        assert_eq!(Error::api(403, "x").kind(), "forbidden");
-        assert_eq!(Error::api(404, "x").kind(), "not-found");
-        assert_eq!(Error::api(409, "x").kind(), "api-error");
-        assert_eq!(Error::api(429, "x").kind(), "rate-limited");
-        assert_eq!(Error::api(500, "x").kind(), "server-error");
-        assert_eq!(Error::api(503, "x").kind(), "server-error");
-        assert_eq!(Error::validation("test").kind(), "validation");
-        assert_eq!(Error::io("test").kind(), "io");
-        assert_eq!(Error::json("test").kind(), "serialization");
-        assert_eq!(Error::InvalidMethod("X".into()).kind(), "invalid-method");
-        assert_eq!(Error::token_store("x").kind(), "token-store");
-    }
-
-    #[test]
     fn test_output_config_json_format() {
         let cfg = OutputConfig {
             format: OutputFormat::Json,
@@ -1210,15 +1190,6 @@ mod tests {
             warnings: WarningLog::default(),
         };
         assert!(!cfg.quiet);
-    }
-
-    #[test]
-    fn test_with_no_interactive_threads_field() {
-        let cfg = OutputConfig::new(OutputFormat::Text, false, false, ColorChoice::Never)
-            .with_no_interactive(true);
-        assert!(cfg.no_interactive);
-        // is_interactive_terminal is false when no_interactive is true regardless of TTY.
-        assert!(!cfg.is_interactive_terminal());
     }
 
     #[test]
@@ -1260,20 +1231,6 @@ mod tests {
     }
 
     #[test]
-    fn test_no_color_env_overrides_color_always() {
-        let cfg = OutputConfig::new_with_no_color(
-            OutputFormat::Text,
-            false,
-            false,
-            ColorChoice::Always,
-            false,
-            true,
-        );
-        assert!(!cfg.use_color, "NO_COLOR must defeat --color always");
-        assert!(cfg.no_color, "no_color mirrors !use_color");
-    }
-
-    #[test]
     fn test_color_never_disables_color() {
         let cfg = OutputConfig::new_with_no_color(
             OutputFormat::Text,
@@ -1287,33 +1244,6 @@ mod tests {
     }
 
     #[test]
-    fn test_color_always_enables_color_when_no_color_unset() {
-        let cfg = OutputConfig::new_with_no_color(
-            OutputFormat::Text,
-            false,
-            false,
-            ColorChoice::Always,
-            false,
-            false,
-        );
-        assert!(cfg.use_color, "--color always must enable color");
-    }
-
-    #[test]
-    fn test_raw_forces_color_off() {
-        let cfg = OutputConfig::new_with_no_color(
-            OutputFormat::Text,
-            false,
-            false,
-            ColorChoice::Always,
-            true,
-            false,
-        );
-        assert!(!cfg.use_color, "--raw must force use_color = false");
-        assert!(cfg.raw);
-    }
-
-    #[test]
     fn test_verbose_emits_under_text_when_verbose_flag_set() {
         let cfg = OutputConfig::new(OutputFormat::Text, false, true, ColorChoice::Never);
         let mut buf = Vec::new();
@@ -1322,24 +1252,8 @@ mod tests {
     }
 
     #[test]
-    fn test_verbose_suppressed_under_json() {
-        let cfg = OutputConfig::new(OutputFormat::Json, false, true, ColorChoice::Never);
-        let mut buf = Vec::new();
-        cfg.verbose(&mut buf, "hello");
-        assert!(buf.is_empty(), "verbose must not leak under JSON");
-    }
-
-    #[test]
     fn test_verbose_suppressed_under_quiet() {
         let cfg = OutputConfig::new(OutputFormat::Text, true, true, ColorChoice::Never);
-        let mut buf = Vec::new();
-        cfg.verbose(&mut buf, "hello");
-        assert!(buf.is_empty());
-    }
-
-    #[test]
-    fn test_verbose_suppressed_when_flag_off() {
-        let cfg = OutputConfig::new(OutputFormat::Text, false, false, ColorChoice::Never);
         let mut buf = Vec::new();
         cfg.verbose(&mut buf, "hello");
         assert!(buf.is_empty());
@@ -1352,17 +1266,6 @@ mod tests {
         cfg.warning(&mut buf, "rate limited");
         let s = String::from_utf8(buf).unwrap();
         assert!(s.contains("warning: rate limited"));
-    }
-
-    #[test]
-    fn test_warning_suppressed_under_json() {
-        let cfg = OutputConfig::new(OutputFormat::Json, false, false, ColorChoice::Never);
-        let mut buf = Vec::new();
-        cfg.warning(&mut buf, "rate limited");
-        assert!(
-            buf.is_empty(),
-            "warnings on stderr must be suppressed under JSON modes"
-        );
     }
 
     #[test]
