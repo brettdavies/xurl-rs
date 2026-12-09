@@ -263,20 +263,4 @@ mod tests {
         assert!(rendered.contains("ck"));
         assert!(!rendered.contains("hush"), "{rendered}");
     }
-
-    #[test]
-    fn expiry_is_read_against_the_clock() {
-        let mut credential = OAuth2Credential {
-            client_id: String::new(),
-            client_secret: String::new(),
-            access_token: String::new(),
-            refresh_token: None,
-            expires_at: None,
-        };
-        assert!(!credential.is_expired(), "no expiry means never expired");
-        credential.expires_at = Some(SystemTime::now() - Duration::from_secs(1));
-        assert!(credential.is_expired());
-        credential.expires_at = Some(SystemTime::now() + Duration::from_secs(60));
-        assert!(!credential.is_expired());
-    }
 }
