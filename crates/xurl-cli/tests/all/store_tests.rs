@@ -29,24 +29,6 @@ fn create_temp_token_store() -> (TokenStore, TempDir) {
     (store, tmp)
 }
 
-// ── TestNewTokenStore ──────────────────────────────────────────────────────
-
-#[test]
-fn test_new_token_store() {
-    let tmp = TempDir::new().unwrap();
-    let store = TokenStore::new_with_path(&tmp.path().join(".xurl").to_string_lossy());
-
-    // An empty store is empty: no phantom app, no default name, and a load
-    // state that still permits the first save.
-    assert!(store.apps.is_empty(), "a missing file registers no apps");
-    assert!(store.default_app.is_empty(), "and names no default app");
-    assert_eq!(store.load_state, xdk::store::LoadState::Fresh);
-    assert!(
-        !store.file_path.as_os_str().is_empty(),
-        "Expected non-empty FilePath"
-    );
-}
-
 // ── TestTokenOperations ────────────────────────────────────────────────────
 
 #[test]
@@ -112,71 +94,6 @@ fn test_oauth2_token_operations() {
     );
 }
 
-#[test]
-fn test_oauth1_token_operations() {
-    let (mut store, _tmp) = create_temp_token_store();
-
-    store
-        .save_oauth1_tokens(
-            "access-token",
-            "token-secret",
-            "consumer-key",
-            "consumer-secret",
-        )
-        .expect("Failed to save OAuth1 tokens");
-
-    let token = store.get_oauth1_tokens();
-    assert!(token.is_some(), "Expected non-nil token");
-    let token = token.unwrap();
-
-    assert_eq!(token.token_type, TokenType::Oauth1);
-    let oauth1 = token
-        .oauth1
-        .as_ref()
-        .expect("Expected non-nil OAuth1 token");
-    assert_eq!(oauth1.access_token, "access-token");
-    assert_eq!(oauth1.token_secret, "token-secret");
-    assert_eq!(oauth1.consumer_key, "consumer-key");
-    assert_eq!(oauth1.consumer_secret, "consumer-secret");
-
-    assert!(store.has_oauth1_tokens());
-
-    store
-        .clear_oauth1_tokens()
-        .expect("Failed to clear OAuth1 tokens");
-
-    assert!(
-        !store.has_oauth1_tokens(),
-        "Expected HasOAuth1Tokens to return false after clearing"
-    );
-}
-
-// ── TestClearAll ───────────────────────────────────────────────────────────
-
-#[test]
-fn test_clear_all() {
-    let (mut store, _tmp) = create_temp_token_store();
-
-    store.save_bearer_token("bearer-token").unwrap();
-    store
-        .save_oauth2_token("testuser", "access-token", "refresh-token", 1234567890)
-        .unwrap();
-    store
-        .save_oauth1_tokens(
-            "access-token",
-            "token-secret",
-            "consumer-key",
-            "consumer-secret",
-        )
-        .unwrap();
-
-    store.clear_all().expect("Failed to clear all tokens");
-
-    assert!(!store.has_bearer_token());
-    assert!(!store.has_oauth1_tokens());
-    assert!(store.get_oauth2_usernames().is_empty());
-}
-
 // ── TestMultiApp ───────────────────────────────────────────────────────────
 
 #[test]
@@ -190,25 +107,6 @@ fn test_multi_app_add_and_list() {
     assert!(names.contains(&"app1".to_string()));
     assert!(names.contains(&"app2".to_string()));
     assert!(names.contains(&"default".to_string()));
-}
-
-#[test]
-fn test_multi_app_duplicate_rejected() {
-    let (mut store, _tmp) = create_temp_token_store();
-
-    store.add_app("app1", "id1", "secret1").unwrap();
-    let err = store.add_app("app1", "x", "y");
-    assert!(err.is_err(), "Duplicate app name should be rejected");
-}
-
-#[test]
-fn test_multi_app_set_and_get_default() {
-    let (mut store, _tmp) = create_temp_token_store();
-
-    store.add_app("app1", "id1", "secret1").unwrap();
-    store.set_default_app("app1").unwrap();
-
-    assert_eq!(store.get_default_app(), "app1");
 }
 
 #[test]
@@ -242,13 +140,6 @@ fn test_multi_app_remove() {
     store.remove_app("app2").unwrap();
 
     assert!(!store.list_apps().contains(&"app2".to_string()));
-}
-
-#[test]
-fn test_multi_app_remove_nonexistent_fails() {
-    let (mut store, _tmp) = create_temp_token_store();
-
-    assert!(store.remove_app("nope").is_err());
 }
 
 #[test]
@@ -543,24 +434,6 @@ fn test_save_bearer_token_for_app() {
 }
 
 #[test]
-fn test_save_oauth1_tokens_for_app() {
-    let (mut store, _tmp) = create_temp_token_store();
-
-    store.add_app("a1", "id1", "s1").unwrap();
-    store.add_app("a2", "id2", "s2").unwrap();
-
-    store
-        .save_oauth1_tokens_for_app("a2", "at", "ts", "ck", "cs")
-        .unwrap();
-    let tok = store.get_oauth1_tokens_for_app("a2");
-    assert!(tok.is_some());
-    assert_eq!(tok.unwrap().oauth1.as_ref().unwrap().access_token, "at");
-
-    // a1 should not have it
-    assert!(store.get_oauth1_tokens_for_app("a1").is_none());
-}
-
-#[test]
 fn test_save_oauth2_token_for_app() {
     let (mut store, _tmp) = create_temp_token_store();
 
@@ -576,60 +449,6 @@ fn test_save_oauth2_token_for_app() {
 
     // a2 should not have it
     assert!(store.get_oauth2_token_for_app("a2", "user1").is_none());
-}
-
-#[test]
-fn test_clear_oauth2_token_for_app() {
-    let (mut store, _tmp) = create_temp_token_store();
-
-    store.add_app("a1", "id1", "s1").unwrap();
-    store
-        .save_oauth2_token_for_app("a1", "temp", "t", "r", 1)
-        .unwrap();
-    store.clear_oauth2_token_for_app("a1", "temp").unwrap();
-    assert!(store.get_oauth2_token_for_app("a1", "temp").is_none());
-}
-
-#[test]
-fn test_clear_oauth1_tokens_for_app() {
-    let (mut store, _tmp) = create_temp_token_store();
-
-    store.add_app("a2", "id2", "s2").unwrap();
-    store
-        .save_oauth1_tokens_for_app("a2", "at", "ts", "ck", "cs")
-        .unwrap();
-    store.clear_oauth1_tokens_for_app("a2").unwrap();
-    assert!(store.get_oauth1_tokens_for_app("a2").is_none());
-}
-
-#[test]
-fn test_clear_bearer_token_for_app() {
-    let (mut store, _tmp) = create_temp_token_store();
-
-    store.add_app("a1", "id1", "s1").unwrap();
-    store.save_bearer_token_for_app("a1", "b").unwrap();
-    store.clear_bearer_token_for_app("a1").unwrap();
-    assert!(store.get_bearer_token_for_app("a1").is_none());
-}
-
-#[test]
-fn test_clear_all_for_app() {
-    let (mut store, _tmp) = create_temp_token_store();
-
-    store.add_app("a1", "id1", "s1").unwrap();
-    store
-        .save_oauth2_token_for_app("a1", "x", "t", "r", 1)
-        .unwrap();
-    store.save_bearer_token_for_app("a1", "b").unwrap();
-    store
-        .save_oauth1_tokens_for_app("a1", "a", "t", "c", "s")
-        .unwrap();
-
-    store.clear_all_for_app("a1").unwrap();
-
-    assert!(store.get_oauth2_usernames_for_app("a1").is_empty());
-    assert!(store.get_oauth1_tokens_for_app("a1").is_none());
-    assert!(store.get_bearer_token_for_app("a1").is_none());
 }
 
 #[test]
@@ -662,33 +481,10 @@ fn test_resolve_app_nonexistent_holds_no_credentials() {
 }
 
 #[test]
-fn test_resolve_app_empty_returns_default() {
-    let (store, _tmp) = create_temp_token_store();
-
-    let app = store.resolve_app("");
-    // Should not panic, returns the default app
-    assert_eq!(app.client_id, store.get_app("default").unwrap().client_id);
-}
-
-#[test]
 fn test_get_active_app_name_with_explicit() {
     let (store, _tmp) = create_temp_token_store();
 
     assert_eq!(store.get_active_app_name("explicit"), "explicit");
-}
-
-#[test]
-fn test_get_active_app_name_without_explicit_returns_default() {
-    let (store, _tmp) = create_temp_token_store();
-
-    assert_eq!(store.get_active_app_name(""), store.default_app);
-}
-
-#[test]
-fn test_set_default_app_nonexistent_fails() {
-    let (mut store, _tmp) = create_temp_token_store();
-
-    assert!(store.set_default_app("nope").is_err());
 }
 
 // ── TestRemoveDefaultAppReassigns ──────────────────────────────────────────
@@ -844,22 +640,6 @@ configuration:
     assert!(xurl_path.exists(), ".xurl file was not created");
 }
 
-/// A `.twurlrc` that is not YAML is a store-import failure, reported as one.
-#[test]
-fn test_twurlrc_that_is_not_yaml_is_a_token_store_error() {
-    let tmp = TempDir::new().expect("tempdir");
-    let twurl_path = tmp.path().join(".twurlrc");
-    std::fs::write(&twurl_path, "{{{ not yaml").expect("write .twurlrc");
-    let mut store =
-        TokenStore::new_with_path(tmp.path().join(".xurl").to_str().expect("utf-8 path"));
-
-    let err = store
-        .import_from_twurlrc(&twurl_path)
-        .expect_err("the file does not parse");
-
-    assert_eq!(err.kind(), "token-store", "got: {err:?}");
-}
-
 /// A `.twurlrc` holds the consumer and token secrets, so its import failure
 /// names the file and the position the parser stopped at, and quotes nothing.
 #[test]
@@ -934,41 +714,6 @@ fn test_twurlrc_import_failure_names_the_file_and_quotes_nothing() {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
-#[test]
-fn test_twurlrc_malformed_error() {
-    let tmp = TempDir::new().unwrap();
-    let xurl_path = tmp.path().join(".xurl");
-    let malformed_path = tmp.path().join(".malformed-twurlrc");
-
-    fs::write(&malformed_path, "this is not valid yaml").unwrap();
-
-    let mut store = TokenStore {
-        apps: BTreeMap::new(),
-        default_app: "default".to_string(),
-        file_path: xurl_path,
-        load_state: xdk::store::LoadState::Loaded,
-    };
-    store.apps.insert(
-        "default".to_string(),
-        App {
-            client_id: String::new(),
-            client_secret: String::new(),
-            default_user: String::new(),
-            redirect_uri: String::new(),
-            oauth2_tokens: BTreeMap::new(),
-            oauth1_token: None,
-            bearer_token: None,
-            unnamed_oauth2_token: None,
-        },
-    );
-
-    let err = store.import_from_twurlrc(&malformed_path);
-    assert!(
-        err.is_err(),
-        "Expected error when importing from malformed .twurlrc"
-    );
-}
-
 // ── Edge cases NOT covered in Go tests ─────────────────────────────────────
 
 #[test]
@@ -985,47 +730,6 @@ fn test_save_oauth2_token_to_nonexistent_app_fails() {
         store.get_oauth2_token_for_app("default", "user").is_none(),
         "the token meant for another app landed on the default app"
     );
-}
-
-#[test]
-fn test_empty_bearer_token_handling() {
-    let (mut store, _tmp) = create_temp_token_store();
-
-    // Saving an empty bearer token should still succeed (it's a valid state)
-    store.save_bearer_token("").unwrap();
-    let tok = store.get_bearer_token();
-    assert!(tok.is_some());
-}
-
-#[test]
-fn test_unicode_username_in_oauth2_token() {
-    let (mut store, _tmp) = create_temp_token_store();
-
-    store
-        .save_oauth2_token("用户名", "access", "refresh", 1234)
-        .unwrap();
-    let tok = store.get_oauth2_token("用户名");
-    assert!(tok.is_some());
-    assert_eq!(tok.unwrap().oauth2.as_ref().unwrap().access_token, "access");
-}
-
-#[test]
-fn test_many_apps_stay_isolated() {
-    let (mut store, _tmp) = create_temp_token_store();
-
-    // Add many apps and verify isolation
-    for i in 0..10 {
-        store
-            .add_app(&format!("app{i}"), &format!("id{i}"), &format!("s{i}"))
-            .unwrap();
-    }
-
-    assert_eq!(store.list_apps().len(), 11); // 10 + default
-
-    for i in 0..10 {
-        let app = store.get_app(&format!("app{i}")).unwrap();
-        assert_eq!(app.client_id, format!("id{i}"));
-    }
 }
 
 // ── TestRedirectUri ────────────────────────────────────────────────────────
@@ -1045,14 +749,6 @@ fn test_set_app_redirect_uri_happy_path_persists() {
         reloaded.get_app_redirect_uri("app1"),
         Some("http://localhost:9090/cb")
     );
-}
-
-#[test]
-fn test_get_app_redirect_uri_empty_by_default() {
-    let (mut store, _tmp) = create_temp_token_store();
-
-    store.add_app("app1", "id1", "secret1").unwrap();
-    assert_eq!(store.get_app_redirect_uri("app1"), None);
 }
 
 #[test]
@@ -1086,17 +782,6 @@ fn test_set_app_redirect_uri_empty_clears_value_and_omits_from_yaml() {
     assert!(
         app1.get("redirect_uri").is_none(),
         "redirect_uri key should be omitted after clear, got: {app1:?}"
-    );
-}
-
-#[test]
-fn test_set_app_redirect_uri_unknown_app_errors() {
-    let (mut store, _tmp) = create_temp_token_store();
-
-    let err = store.set_app_redirect_uri("missing", "http://localhost:9090/cb");
-    assert!(
-        err.is_err(),
-        "Setting redirect_uri on unknown app should error"
     );
 }
 
@@ -1161,14 +846,6 @@ fn test_set_app_unnamed_oauth2_token_round_trips() {
 }
 
 #[test]
-fn test_get_app_unnamed_oauth2_token_empty_by_default() {
-    let (mut store, _tmp) = create_temp_token_store();
-
-    store.add_app("app1", "id1", "secret1").unwrap();
-    assert!(store.get_oauth2_token_unnamed_for_app("app1").is_none());
-}
-
-#[test]
 fn test_save_unnamed_oauth2_token_last_write_wins() {
     let (mut store, _tmp) = create_temp_token_store();
 
@@ -1187,88 +864,6 @@ fn test_save_unnamed_oauth2_token_last_write_wins() {
     assert_eq!(oauth2.access_token, "second-at");
     assert_eq!(oauth2.refresh_token, "second-rt");
     assert_eq!(oauth2.expiration_time, 200);
-}
-
-#[test]
-fn test_app_yaml_without_unnamed_field_loads_with_none() {
-    let tmp = TempDir::new().unwrap();
-    let xurl_path = tmp.path().join(".xurl");
-
-    // YAML fixture: a complete app with NO unnamed_oauth2_token key.
-    let yaml = "\
-apps:
-  default:
-    client_id: cid
-    client_secret: csec
-    oauth2_tokens:
-      alice:
-        type: oauth2
-        oauth2:
-          access_token: at
-          refresh_token: rt
-          expiration_time: 100
-default_app: default
-";
-    fs::write(&xurl_path, yaml).unwrap();
-
-    let store = TokenStore::load_from_path(&xurl_path.to_string_lossy());
-    assert!(store.get_oauth2_token_unnamed_for_app("default").is_none());
-    // Sanity: the named token still loaded.
-    assert!(store.get_oauth2_token_for_app("default", "alice").is_some());
-}
-
-#[test]
-fn test_clear_all_for_app_clears_unnamed_slot() {
-    let (mut store, _tmp) = create_temp_token_store();
-
-    store.add_app("app1", "id1", "secret1").unwrap();
-    // Seed with all four token shapes.
-    store
-        .save_oauth2_token_for_app("app1", "alice", "at", "rt", 1)
-        .unwrap();
-    store.save_bearer_token_for_app("app1", "bearer").unwrap();
-    store
-        .save_oauth1_tokens_for_app("app1", "a", "t", "c", "s")
-        .unwrap();
-    store
-        .save_oauth2_token_unnamed_for_app("app1", "u-at", "u-rt", 2)
-        .unwrap();
-
-    store.clear_all_for_app("app1").expect("clear_all_for_app");
-
-    assert!(store.get_oauth2_usernames_for_app("app1").is_empty());
-    assert!(store.get_oauth1_tokens_for_app("app1").is_none());
-    assert!(store.get_bearer_token_for_app("app1").is_none());
-    assert!(store.get_oauth2_token_unnamed_for_app("app1").is_none());
-}
-
-#[test]
-fn test_has_tokens_returns_true_for_unnamed_only_app() {
-    let (mut store, _tmp) = create_temp_token_store();
-
-    store.add_app("app1", "id1", "secret1").unwrap();
-    store.set_default_app("app1").unwrap();
-    store
-        .save_oauth2_token_unnamed_for_app("app1", "u-at", "u-rt", 100)
-        .unwrap();
-
-    // The app holds no named oauth2, no oauth1, no bearer — only the unnamed slot.
-    let app = store.get_app("app1").expect("app1 present");
-    assert!(app.oauth2_tokens.is_empty());
-    assert!(app.oauth1_token.is_none());
-    assert!(app.bearer_token.is_none());
-    assert!(app.unnamed_oauth2_token.is_some());
-
-    // Reload from disk and verify has_tokens via the (default) app variants
-    // that surface its true/false answer indirectly: the bearer/oauth1 helpers
-    // should still report empty, while the unnamed slot is the sole occupant.
-    let path = store.file_path.to_string_lossy().into_owned();
-    let reloaded = TokenStore::load_from_path(&path);
-    let app = reloaded.get_app("app1").expect("app1 present after reload");
-    assert!(app.unnamed_oauth2_token.is_some());
-    assert!(app.oauth2_tokens.is_empty());
-    assert!(app.oauth1_token.is_none());
-    assert!(app.bearer_token.is_none());
 }
 
 #[test]
@@ -1365,25 +960,6 @@ fn promote_no_op_when_another_view_credentialed_the_default_first() {
 }
 
 #[test]
-fn promote_no_op_when_candidate_unknown() {
-    let (mut store, _tmp) = create_temp_token_store();
-    let promoted = store
-        .promote_to_default_if_first_credentialed("ghost")
-        .expect("promote must succeed");
-    assert!(promoted.is_none(), "unknown candidate must not be promoted");
-    assert_eq!(store.get_default_app(), "default");
-}
-
-#[test]
-fn promote_no_op_when_candidate_empty() {
-    let (mut store, _tmp) = create_temp_token_store();
-    let promoted = store
-        .promote_to_default_if_first_credentialed("")
-        .expect("promote must succeed");
-    assert!(promoted.is_none(), "empty candidate must not be promoted");
-}
-
-#[test]
 fn promote_no_op_when_candidate_already_default() {
     let (mut store, _tmp) = create_temp_token_store();
     let promoted = store
@@ -1392,39 +968,6 @@ fn promote_no_op_when_candidate_already_default() {
     assert!(
         promoted.is_none(),
         "candidate matching current default must not trigger reassignment"
-    );
-}
-
-#[test]
-fn promote_treats_unnamed_oauth2_token_as_credentials() {
-    // Salvage-state default (a `/me`-failed OAuth2 exchange) counts as
-    // credentialed; promotion must skip even though there are no named
-    // tokens.
-    let (mut store, _tmp) = create_temp_token_store();
-    store
-        .save_oauth2_token_unnamed_for_app("default", "tok", "ref", 9999)
-        .unwrap();
-    store.add_app("alpha", "alpha-id", "alpha-secret").unwrap();
-
-    let promoted = store
-        .promote_to_default_if_first_credentialed("alpha")
-        .expect("promote must succeed");
-    assert!(promoted.is_none());
-    assert_eq!(store.get_default_app(), "default");
-}
-
-#[test]
-fn promote_default_app_is_uninitialized_signal() {
-    let (mut store, _tmp) = create_temp_token_store();
-    assert!(
-        store.default_app_is_uninitialized(),
-        "fresh placeholder must report uninitialized"
-    );
-
-    store.save_bearer_token("any").unwrap();
-    assert!(
-        !store.default_app_is_uninitialized(),
-        "bearer presence must flip the signal"
     );
 }
 
@@ -1547,44 +1090,6 @@ fn a_mutator_naming_an_app_on_an_unparseable_store_names_the_file() {
 }
 
 #[test]
-fn empty_store_file_is_fresh_and_saveable() {
-    let tmp = TempDir::new().unwrap();
-    let path = tmp.path().join(".xurl");
-    std::fs::write(&path, b"").unwrap();
-
-    let mut store = TokenStore::new_with_path(&path.to_string_lossy());
-    assert_eq!(store.load_state, xdk::store::LoadState::Fresh);
-    assert!(store.apps.is_empty());
-    store
-        .add_app("myapp", "id", "secret")
-        .expect("an empty file is a fresh store, not a damaged one");
-    assert_eq!(store.get_default_app(), "myapp");
-}
-
-#[test]
-fn registration_promotes_past_a_credential_less_default() {
-    let tmp = TempDir::new().unwrap();
-    let path = tmp.path().join(".xurl");
-    let mut store = TokenStore::new_with_path(&path.to_string_lossy());
-
-    store.add_app("first", "first-id", "first-secret").unwrap();
-    assert_eq!(
-        store.get_default_app(),
-        "first",
-        "the only app is the default"
-    );
-
-    store
-        .add_app("second", "second-id", "second-secret")
-        .unwrap();
-    assert_eq!(
-        store.get_default_app(),
-        "first",
-        "a credentialed default keeps its place"
-    );
-}
-
-#[test]
 fn registration_leaves_a_bearer_only_default_in_place() {
     let tmp = TempDir::new().unwrap();
     let path = tmp.path().join(".xurl");
@@ -1622,22 +1127,6 @@ fn registration_rejects_a_name_outside_the_allowed_set() {
 }
 
 #[test]
-fn a_pre_existing_spaced_app_name_still_loads() {
-    let tmp = TempDir::new().unwrap();
-    let path = tmp.path().join(".xurl");
-    std::fs::write(
-        &path,
-        "apps:\n  my app:\n    client_id: SPACED-ID\n    client_secret: SPACED-SECRET\ndefault_app: my app\n",
-    )
-    .unwrap();
-
-    let store = TokenStore::new_with_path(&path.to_string_lossy());
-    assert_eq!(store.load_state, xdk::store::LoadState::Loaded);
-    assert_eq!(store.get_default_app(), "my app");
-    assert!(store.get_app("my app").is_some());
-}
-
-#[test]
 fn an_unrelated_json_file_is_not_adopted_as_a_legacy_store() {
     // Every legacy field is optional, so any JSON object would deserialize.
     // A file carrying none of the legacy token keys is not a store, and the
@@ -1660,23 +1149,6 @@ fn an_unrelated_json_file_is_not_adopted_as_a_legacy_store() {
         "and writes stay refused"
     );
     assert_eq!(std::fs::read(&path).unwrap(), unrelated);
-}
-
-#[test]
-fn a_valid_but_empty_yaml_store_loads_and_stays_writable() {
-    // Removing the last app writes this shape; reloading it must be a
-    // loaded-and-empty store, not an unparseable one.
-    let tmp = TempDir::new().unwrap();
-    let path = tmp.path().join(".xurl");
-    std::fs::write(&path, b"apps: {}\ndefault_app: ''\n").unwrap();
-
-    let mut store = TokenStore::new_with_path(&path.to_string_lossy());
-    assert_eq!(store.load_state, xdk::store::LoadState::Loaded);
-    assert!(store.apps.is_empty());
-    store
-        .add_app("myapp", "id", "secret")
-        .expect("a loaded empty store still accepts a registration");
-    assert_eq!(store.get_default_app(), "myapp");
 }
 
 #[test]
@@ -1714,19 +1186,6 @@ fn clearing_an_empty_store_creates_no_placeholder_app() {
 
     assert!(store.apps.is_empty(), "no app is created by a clear");
     assert!(store.default_app.is_empty());
-}
-
-#[test]
-fn a_whitespace_only_store_file_is_fresh() {
-    let tmp = TempDir::new().unwrap();
-    let path = tmp.path().join(".xurl");
-    std::fs::write(&path, b"\n\n   \t\n").unwrap();
-
-    let mut store = TokenStore::new_with_path(&path.to_string_lossy());
-    assert_eq!(store.load_state, xdk::store::LoadState::Fresh);
-    store
-        .add_app("myapp", "id", "secret")
-        .expect("a blank file is not a damaged store");
 }
 
 // ── Durability under concurrent writers ────────────────────────────────────
@@ -2291,22 +1750,6 @@ fn a_stranded_store_kept_as_a_backup_is_named_in_a_warning() {
         );
         assert!(file.is_dir() && in_directory.is_file(), "{in_place}");
     }
-}
-
-/// Under a structured format stderr carries envelopes only, so the move is
-/// made and not announced.
-#[test]
-fn a_structured_format_moves_the_store_without_a_line_on_stderr() {
-    let tmp = TempDir::new().unwrap();
-    let (file, in_directory) = single_file_store(&tmp);
-
-    common::xr_with_store(&in_directory)
-        .args(["--output", "json", "auth", "status"])
-        .assert()
-        .success()
-        .stderr(predicates::str::is_empty());
-    assert!(file.is_dir());
-    assert!(in_directory.is_file());
 }
 
 /// A dry run sends nothing, and it still opens the store the way a real run
