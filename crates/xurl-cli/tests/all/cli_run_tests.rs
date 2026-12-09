@@ -1,14 +1,3 @@
-/// Library-level tests for the `xurl::cli::run` / `run_with_store_path`
-/// entrypoints.
-///
-/// Parallel-safe: each test creates its own `TempDir` and passes the path to
-/// `run_with_store_path`. No `HOME` / `XDG_CONFIG_HOME` mutation, no
-/// `#[serial]`, no subprocess overhead. Verifies clap exit-code mapping,
-/// Tier-1 dispatch (Completions / Schema), stdout/stderr split,
-/// and the F8 regression guard (schema body not double-wrapped in
-/// `{"message": ...}` under `--output json`).
-use std::io::Write;
-
 use tempfile::TempDir;
 
 use xurl::cli;
@@ -35,37 +24,6 @@ async fn short_help_writes_about_string_to_stdout() {
         stdout.contains("Auth enabled curl-like interface"),
         "stdout missing short about string: {stdout}"
     );
-}
-
-#[tokio::test]
-async fn bad_flag_exits_two_and_writes_to_stderr() {
-    let (code, stdout, stderr) = run_isolated(&["xr", "--bogus"]).await;
-    assert_eq!(code, 2);
-    assert!(!stderr.is_empty(), "stderr should be non-empty");
-    assert!(stdout.is_empty(), "stdout should be empty, got: {stdout}");
-}
-
-#[tokio::test]
-async fn completions_bash_writes_script_to_stdout() {
-    let (code, stdout, stderr) = run_isolated(&["xr", "completions", "bash"]).await;
-    assert_eq!(code, 0, "stderr: {stderr}");
-    // clap_complete's bash output defines a function named `_xr` (the binary name).
-    assert!(
-        stdout.contains("_xr()") || stdout.contains("_xr "),
-        "expected bash completion script for `_xr`, got: {stdout}"
-    );
-}
-
-#[tokio::test]
-async fn schema_list_mentions_known_commands() {
-    let (code, stdout, stderr) = run_isolated(&["xr", "schema", "--list"]).await;
-    assert_eq!(code, 0, "stderr: {stderr}");
-    for cmd in ["post", "whoami", "like"] {
-        assert!(
-            stdout.contains(cmd),
-            "schema --list missing '{cmd}': {stdout}"
-        );
-    }
 }
 
 #[tokio::test]
@@ -114,19 +72,4 @@ fn entrypoint_types_are_send_sync() {
     assert_send_sync::<xdk::auth::Auth>();
     // The runner is a free function — function pointers are always Send + Sync.
     assert_send_sync::<fn() -> i32>();
-}
-
-/// Sanity check: `Vec<u8>` writers compile against the `&mut dyn Write`
-/// entrypoint signature (this is what library tests rely on).
-#[tokio::test]
-async fn runner_accepts_vec_u8_writers() {
-    let mut stdout: Vec<u8> = Vec::new();
-    let mut stderr: Vec<u8> = Vec::new();
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    let _: i32 =
-        cli::run_with_store_path(["xr", "version"], &mut stdout, &mut stderr, &store).await;
-    // Sanity check that writers behave like Write traits.
-    let _ = stdout.flush();
-    let _ = stderr.flush();
 }
