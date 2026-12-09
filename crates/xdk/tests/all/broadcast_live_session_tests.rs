@@ -1,7 +1,7 @@
 //! The shortcuts that act inside a live broadcast, which `xr` gives no
-//! command: ending it and sending, removing, muting, and unmuting in its
-//! chat. Each sends the request the spec defines and decodes its answer,
-//! and the chat validators refuse what the spec bounds.
+//! command. Deleting a message and muting a user in its chat send the
+//! request the spec defines, and the chat validators refuse what the spec
+//! bounds.
 
 use serde_json::json;
 use wiremock::matchers::{body_json, method, path};

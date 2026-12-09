@@ -1,7 +1,5 @@
-//! A clip post sends the `clip` object the spec defines beside the text, with
-//! a post URL resolved to its id and no media; the validators refuse a post id
-//! or a range the spec's request schema would not take, and leave the clip's
-//! length and the source post to X.
+//! A clip post resolves a post URL to its id, a post sent with no clip carries
+//! none, and the validator refuses a clip that does not end after it starts.
 
 use serde_json::json;
 use wiremock::matchers::{body_json, method, path};

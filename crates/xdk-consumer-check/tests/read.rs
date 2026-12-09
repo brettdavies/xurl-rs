@@ -1,6 +1,5 @@
 //! The read an embedder performs first, against a mock reached through the
-//! base URL, plus the two things they touch next: a failure's next action and
-//! the refresh hook.
+//! base URL.
 
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};

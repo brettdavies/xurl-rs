@@ -1,7 +1,6 @@
 //! The webhook shortcuts send the requests the spec gives their endpoints
 //! and decode their responses; the offline validators hold the spec's
-//! patterns; a client with no bearer is refused a replay before any request
-//! leaves.
+//! patterns.
 
 use serde_json::json;
 use wiremock::matchers::{body_json, method, path};

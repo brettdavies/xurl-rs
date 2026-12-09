@@ -1,6 +1,6 @@
-//! The media alt-text and subtitle shortcuts send the bodies the spec
-//! requires and decode their responses; a bearer-only client is refused
-//! before any request leaves.
+//! The subtitle shortcut omits an absent display name, a video category
+//! round-trips its upload name, and the offline validators name the reason
+//! for each bad input.
 
 use serde_json::json;
 use wiremock::matchers::{body_json, method, path};

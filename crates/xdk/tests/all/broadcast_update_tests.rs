@@ -1,6 +1,5 @@
-//! `update_broadcast` sends the request the spec gives `PUT /2/broadcasts/{id}`
-//! and decodes the broadcast it answers; the offline validator holds the spec's
-//! bounds on a change.
+//! The offline validator holds `update_broadcast`'s changes to the spec's
+//! bounds.
 
 use xdk::api::shortcuts::{BroadcastChanges, CHAT_OPTION_MAX, validate_broadcast_changes};
 
