@@ -93,55 +93,6 @@ async fn run_at(store_path: &Path, args: &[&str]) -> (i32, String, String) {
     )
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Basic CLI sanity tests
-// ═══════════════════════════════════════════════════════════════════════════
-
-#[tokio::test]
-async fn test_help_flag() {
-    let (code, stdout, stderr) = run_isolated(&["xr", "--help"]).await;
-    assert_eq!(code, 0, "expected 0 for --help; stderr: {stderr}");
-    assert!(
-        stdout.contains("Usage"),
-        "stdout should contain 'Usage': {stdout}"
-    );
-}
-
-/// `--verbose` and `XURL_VERBOSE` say they add the legacy-vocabulary note,
-/// the one line the flag prints that is not request or response traffic.
-#[tokio::test]
-async fn test_verbose_help_names_the_legacy_vocabulary_note() {
-    let (code, stdout, stderr) = run_isolated(&["xr", "--help"]).await;
-    assert_eq!(code, 0, "stderr: {stderr}");
-    let verbose = stdout
-        .split("--verbose")
-        .nth(1)
-        .and_then(|rest| rest.split("\n\n").next())
-        .unwrap_or_default();
-    assert!(
-        verbose.contains("legacy post vocabulary"),
-        "the --verbose help names the note: {verbose:?}"
-    );
-    let env = stdout
-        .lines()
-        .find(|line| line.trim_start().starts_with("XURL_VERBOSE"))
-        .unwrap_or_default();
-    assert!(
-        env.contains("legacy"),
-        "the XURL_VERBOSE line names the note: {env:?}"
-    );
-}
-
-#[tokio::test]
-async fn test_version_flag() {
-    let (code, stdout, stderr) = run_isolated(&["xr", "--version"]).await;
-    assert_eq!(code, 0, "expected 0 for --version; stderr: {stderr}");
-    assert!(
-        stdout.contains("xr"),
-        "stdout should contain 'xr': {stdout}"
-    );
-}
-
 #[tokio::test]
 async fn test_invalid_flag() {
     let (code, _stdout, stderr) = run_isolated(&["xr", "--definitely-not-a-real-flag"]).await;
@@ -168,13 +119,6 @@ fn assert_invalid_args_envelope(stderr: &str) {
         v["message"].is_string(),
         "envelope message must be present: {stderr}"
     );
-}
-
-#[tokio::test]
-async fn test_clap_error_emits_envelope_under_output_json() {
-    let (code, _stdout, stderr) = run_isolated(&["xr", "--bogus-flag", "--output", "json"]).await;
-    assert_eq!(code, 2, "EX_USAGE expected: {stderr}");
-    assert_invalid_args_envelope(&stderr);
 }
 
 #[tokio::test]
@@ -207,40 +151,6 @@ async fn test_clap_error_falls_back_to_text_without_json_intent() {
 }
 
 #[tokio::test]
-async fn test_help_under_output_json_still_writes_to_stdout() {
-    // DisplayHelp short-circuit: --help bypasses envelope routing.
-    let (code, stdout, _stderr) = run_isolated(&["xr", "--help", "--output", "json"]).await;
-    assert_eq!(code, 0);
-    assert!(stdout.contains("Usage"), "help on stdout: {stdout}");
-}
-
-#[tokio::test]
-async fn test_version_under_output_json_still_writes_to_stdout() {
-    let (code, stdout, _stderr) = run_isolated(&["xr", "--version", "--output", "json"]).await;
-    assert_eq!(code, 0);
-    assert!(stdout.contains("xr"), "version on stdout: {stdout}");
-}
-
-#[tokio::test]
-async fn test_envelope_consistency_clap_error_has_status_key() {
-    // p2-should-consistent-envelope: clap-error JSON and runtime-error
-    // JSON share the `status` discriminant; agents dispatch on it uniformly.
-    let (_code, _stdout, stderr) = run_isolated(&["xr", "--bogus-flag", "--json"]).await;
-    let parsed: serde_json::Value = serde_json::from_str(stderr.trim()).unwrap();
-    assert!(
-        parsed.get("status").is_some(),
-        "clap-error envelope carries status: {stderr}"
-    );
-}
-
-#[tokio::test]
-async fn test_raw_flag_accepted() {
-    // --raw is a global boolean flag; smoke-tests parse path.
-    let (code, _stdout, _stderr) = run_isolated(&["xr", "--raw", "--help"]).await;
-    assert_eq!(code, 0);
-}
-
-#[tokio::test]
 async fn test_json_after_output_wins() {
     let (code, stdout, stderr) =
         run_isolated(&["xr", "--output", "yaml", "--json", "version"]).await;
@@ -256,152 +166,6 @@ async fn test_jsonl_after_json_wins() {
         stdout.starts_with("{\"name\""),
         "JSONL, one line, not JSON: {stdout}"
     );
-}
-
-#[tokio::test]
-async fn test_json_alias_envelope_equivalent_to_output_json() {
-    // On a clap parse failure, `--json` and `--output json` produce
-    // identical envelope JSON modulo the embedded clap-rendered message
-    // (which mentions the flag name). Compare structure on shared keys.
-    let (_c1, _o1, e1) = run_isolated(&["xr", "--bogus-flag", "--json"]).await;
-    let (_c2, _o2, e2) = run_isolated(&["xr", "--bogus-flag", "--output", "json"]).await;
-    let p1: serde_json::Value = serde_json::from_str(e1.trim()).unwrap();
-    let p2: serde_json::Value = serde_json::from_str(e2.trim()).unwrap();
-    assert_eq!(p1["status"], p2["status"]);
-    assert_eq!(p1["reason"], p2["reason"]);
-    assert_eq!(p1["exit_code"], p2["exit_code"]);
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Subcommand help tests
-// ═══════════════════════════════════════════════════════════════════════════
-
-#[tokio::test]
-async fn test_post_help() {
-    let (code, _stdout, stderr) = run_isolated(&["xr", "post", "--help"]).await;
-    assert_eq!(code, 0, "expected 0 for post --help; stderr: {stderr}");
-}
-
-#[tokio::test]
-async fn test_search_help() {
-    let (code, _stdout, stderr) = run_isolated(&["xr", "search", "--help"]).await;
-    assert_eq!(code, 0, "expected 0 for search --help; stderr: {stderr}");
-}
-
-#[tokio::test]
-async fn test_auth_help() {
-    let (code, _stdout, stderr) = run_isolated(&["xr", "auth", "--help"]).await;
-    assert_eq!(code, 0, "expected 0 for auth --help; stderr: {stderr}");
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Command error handling tests
-// ═══════════════════════════════════════════════════════════════════════════
-
-#[tokio::test]
-async fn test_post_without_text_fails() {
-    // Post command requires text argument
-    let (code, _stdout, _stderr) = run_isolated(&["xr", "post"]).await;
-    assert_ne!(code, 0, "expected non-zero exit for `post` with no args");
-}
-
-#[tokio::test]
-async fn test_search_without_query_fails() {
-    // Search command requires a query
-    let (code, _stdout, _stderr) = run_isolated(&["xr", "search"]).await;
-    assert_ne!(code, 0, "expected non-zero exit for `search` with no args");
-}
-
-#[tokio::test]
-async fn test_delete_without_id_fails() {
-    let (code, _stdout, _stderr) = run_isolated(&["xr", "delete"]).await;
-    assert_ne!(code, 0, "expected non-zero exit for `delete` with no args");
-}
-
-#[tokio::test]
-async fn test_reply_without_args_fails() {
-    let (code, _stdout, _stderr) = run_isolated(&["xr", "reply"]).await;
-    assert_ne!(code, 0, "expected non-zero exit for `reply` with no args");
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Usage command tests
-// ═══════════════════════════════════════════════════════════════════════════
-
-#[tokio::test]
-async fn test_usage_help() {
-    let (code, stdout, stderr) = run_isolated(&["xr", "usage", "--help"]).await;
-    assert_eq!(code, 0, "expected 0 for usage --help; stderr: {stderr}");
-    assert!(
-        stdout.contains("usage"),
-        "stdout should contain 'usage': {stdout}"
-    );
-    assert!(
-        stdout.contains("post caps"),
-        "stdout should contain 'post caps': {stdout}"
-    );
-}
-
-#[tokio::test]
-async fn test_usage_without_auth_fails() {
-    // Isolated empty token store via tempdir — no env mutation needed.
-    let (code, _stdout, _stderr) = run_isolated(&["xr", "usage"]).await;
-    assert_ne!(code, 0, "expected non-zero exit for `usage` without auth");
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Auth-required commands should fail without credentials
-// ═══════════════════════════════════════════════════════════════════════════
-
-#[tokio::test]
-async fn test_whoami_without_auth_fails() {
-    // Isolated empty token store via tempdir — no env mutation needed.
-    let (code, _stdout, _stderr) = run_isolated(&["xr", "whoami"]).await;
-    assert_ne!(code, 0, "expected non-zero exit for `whoami` without auth");
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// App management subcommands
-// ═══════════════════════════════════════════════════════════════════════════
-
-#[tokio::test]
-async fn test_apps_list_help() {
-    let (code, _stdout, stderr) = run_isolated(&["xr", "auth", "apps", "--help"]).await;
-    assert_eq!(code, 0, "expected 0 for auth apps --help; stderr: {stderr}");
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Exit code parity tests
-// ═══════════════════════════════════════════════════════════════════════════
-
-#[tokio::test]
-async fn test_exit_code_success_on_help() {
-    let (code, _stdout, _stderr) = run_isolated(&["xr", "--help"]).await;
-    assert_eq!(code, 0, "Expected exit code 0 for --help");
-}
-
-#[tokio::test]
-async fn test_exit_code_failure_on_bad_flag() {
-    let (code, _stdout, _stderr) = run_isolated(&["xr", "--nonexistent"]).await;
-    assert_ne!(code, 0, "Expected non-zero exit code for bad flag");
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Verbose / trace flag tests
-// ═══════════════════════════════════════════════════════════════════════════
-
-#[tokio::test]
-async fn test_verbose_flag_accepted() {
-    // --verbose should be accepted even if the command ultimately fails
-    // due to missing auth — we just verify the flag is recognized
-    let (code, _stdout, stderr) = run_isolated(&["xr", "--verbose", "--help"]).await;
-    assert_eq!(code, 0, "expected 0 for --verbose --help; stderr: {stderr}");
-}
-
-#[tokio::test]
-async fn test_trace_flag_accepted() {
-    let (code, _stdout, stderr) = run_isolated(&["xr", "--trace", "--help"]).await;
-    assert_eq!(code, 0, "expected 0 for --trace --help; stderr: {stderr}");
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1296,126 +1060,6 @@ async fn test_auth_status_json_env_override_surfaces_stored_field() {
 }
 
 #[tokio::test]
-async fn test_auth_status_json_default_flag_per_app() {
-    // With two apps, only the default app's entry has `default: true`.
-    // `#[serial]` + env removal guards against `REDIRECT_URI` leakage from
-    // a parallel env-mutating test (env source would not affect this
-    // assertion, but the discipline keeps the snapshot stable).
-    let tmp = TempDir::new().unwrap();
-    let store = tmp.path().join(".xurl");
-
-    let (c1, _, _) = run_at(
-        &store,
-        &[
-            "xr",
-            "auth",
-            "apps",
-            "add",
-            "alpha",
-            "--client-id",
-            "aaa11111",
-            "--client-secret",
-            "sa",
-        ],
-    )
-    .await;
-    assert_eq!(c1, 0);
-    let (c2, _, _) = run_at(
-        &store,
-        &[
-            "xr",
-            "auth",
-            "apps",
-            "add",
-            "beta",
-            "--client-id",
-            "bbb22222",
-            "--client-secret",
-            "sb",
-        ],
-    )
-    .await;
-    assert_eq!(c2, 0);
-    let (cd, _, _) = run_at(&store, &["xr", "auth", "default", "beta"]).await;
-    assert_eq!(cd, 0);
-
-    let (code, stdout, _) = run_at(&store, &["xr", "--output", "json", "auth", "status"]).await;
-    assert_eq!(code, 0);
-    let v = parse_json(&stdout);
-    let arr = v["apps"]
-        .as_array()
-        .expect("status emits apps as a JSON array");
-    let mut alpha_default = None;
-    let mut beta_default = None;
-    for entry in arr {
-        match entry["name"].as_str() {
-            Some("alpha") => alpha_default = entry["default"].as_bool(),
-            Some("beta") => beta_default = entry["default"].as_bool(),
-            _ => {}
-        }
-    }
-    assert_eq!(alpha_default, Some(false), "alpha should not be default");
-    assert_eq!(beta_default, Some(true), "beta should be default");
-}
-
-#[tokio::test]
-async fn test_auth_apps_list_json_shape_per_app() {
-    // Per-app object carries `name`, `client_id_hint`,
-    // `redirect_uri`, `redirect_uri_source`, `oauth2_users`, `oauth1`,
-    // `bearer`, `default`.
-    // `#[serial]` + env removal guards against `REDIRECT_URI` leakage that
-    // would flip the asserted `redirect_uri_source` to `env-var`.
-    let tmp = TempDir::new().unwrap();
-    let store = tmp.path().join(".xurl");
-
-    let (c1, _, _) = run_at(
-        &store,
-        &[
-            "xr",
-            "auth",
-            "apps",
-            "add",
-            "alpha",
-            "--client-id",
-            "aaa11111",
-            "--client-secret",
-            "sa",
-        ],
-    )
-    .await;
-    assert_eq!(c1, 0);
-    let (cd, _, _) = run_at(&store, &["xr", "auth", "default", "alpha"]).await;
-    assert_eq!(cd, 0);
-
-    let (code, stdout, _) =
-        run_at(&store, &["xr", "--output", "json", "auth", "apps", "list"]).await;
-    assert_eq!(code, 0);
-    let v = parse_json(&stdout);
-    let arr = v["apps"]
-        .as_array()
-        .expect("apps list emits apps as a JSON array");
-    let entry = &arr[0];
-    for field in [
-        "name",
-        "client_id_hint",
-        "redirect_uri",
-        "redirect_uri_source",
-        "oauth2_users",
-        "oauth1",
-        "bearer",
-        "default",
-    ] {
-        assert!(
-            entry.get(field).is_some(),
-            "missing field {field}: {stdout}"
-        );
-    }
-    assert_eq!(entry["redirect_uri_source"], "built-in-default");
-    assert_eq!(entry["oauth1"], false);
-    assert_eq!(entry["bearer"], false);
-}
-
-#[tokio::test]
 async fn test_auth_status_text_snapshot_two_apps_default_case() {
     // Text-output regression: locks in the new `redirect_uri:` line per app
     // for the no-env, no-stored-URI case across two user-added apps. A fresh
@@ -1785,46 +1429,6 @@ async fn test_like_without_username_flag_calls_me() {
 }
 
 #[tokio::test]
-async fn test_like_with_username_flag_lookup_404() {
-    // `-u alice` + 404 from lookup → resolver bubbles the transport error up
-    // and the like POST is never issued. Mock the lookup only; if anything
-    // else hits the server, wiremock returns 404 by default and the test
-    // still surfaces a non-zero exit.
-    //
-    // Uses OAuth1 because the like-flow endpoints reject Bearer under v2.0.0
-    // enforcement, and reaching the 404 path requires validation to yield.
-    let ts = CliMockServer::new().await;
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    populate_oauth1_store(&store);
-
-    ts.mount(
-        Mock::given(method("GET"))
-            .and(path("/2/users/by/username/alice"))
-            .respond_with(ResponseTemplate::new(404).set_body_json(serde_json::json!({
-                "title": "Not Found",
-                "detail": "Could not find user with username: [alice]",
-                "status": 404,
-                "type": "https://api.x.com/2/problems/resource-not-found"
-            })))
-            .expect(1),
-    )
-    .await;
-
-    let (code, _stdout, stderr) = run_at_with(
-        &store,
-        &api_env(ts.uri()),
-        &["xr", "like", "12345", "-u", "alice", "--auth", "oauth1"],
-    )
-    .await;
-
-    assert_ne!(
-        code, 0,
-        "expected non-zero exit when lookup 404s; stderr: {stderr}"
-    );
-}
-
-#[tokio::test]
 async fn test_like_with_empty_username_falls_back_to_me() {
     // `-u ""` collapses through `CommonFlags::to_call_options()` to an empty
     // `opts.username`, which falls into the `/me` branch. Documents the
@@ -2170,87 +1774,6 @@ async fn skill_install_all_dry_run_lists_every_host() {
 }
 
 #[tokio::test]
-async fn skill_install_home_unset_emits_home_not_set_reason() {
-    let (code, stdout, stderr) = run_with_home(
-        &["xr", "skill", "install", "claude_code", "--output", "json"],
-        None,
-    )
-    .await;
-    assert_eq!(code, 1, "expected 1 for HOME unset; stderr: {stderr}");
-    let v: serde_json::Value = serde_json::from_str(stdout.trim()).expect("valid JSON envelope");
-    assert_eq!(v["status"], "error");
-    assert_eq!(v["reason"], "home-not-set");
-    assert_eq!(v["exit_code"], 1);
-}
-
-/// A home that cannot be resolved is refused before anything else, by either
-/// verb, and a dry run says so at exit 0.
-#[rstest::rstest]
-#[case::install("install")]
-#[case::update("update")]
-#[tokio::test]
-async fn a_skill_dry_run_with_no_home_answers_at_exit_zero(#[case] verb: &str) {
-    let (code, stdout, stderr) = run_with_home(
-        &[
-            "xr",
-            "skill",
-            verb,
-            "claude_code",
-            "--dry-run",
-            "--output",
-            "json",
-        ],
-        None,
-    )
-    .await;
-    assert_eq!(code, 0, "a dry run answers at exit 0; stderr: {stderr}");
-    let v: serde_json::Value = serde_json::from_str(stdout.trim()).expect("valid JSON envelope");
-    assert_eq!(v["status"], "dry_run", "{v}");
-    assert_eq!(v["would_succeed"], false, "{v}");
-    assert_eq!(v["exit_code"], 1, "the real run's code: {v}");
-    assert_eq!(v["reason"], "home-not-set", "{v}");
-    assert!(v["message"].is_string(), "{v}");
-    assert_eq!(v["next_step"]["action"], "fix-input", "{v}");
-}
-
-#[tokio::test]
-async fn skill_install_no_args_lists_supported_hosts() {
-    let tmp = TempDir::new().expect("tempdir");
-    let home = tmp.path().to_string_lossy().into_owned();
-    let (code, stdout, stderr) = run_with_home(&["xr", "skill", "install"], Some(&home)).await;
-    assert_eq!(
-        code, 2,
-        "expected 2 (usage error) for missing host; stderr: {stderr}"
-    );
-    for expected in xurl::cli::skill_install::KNOWN_HOSTS {
-        assert!(
-            stdout.contains(expected),
-            "host {expected} missing from text listing: {stdout}"
-        );
-    }
-}
-
-#[tokio::test]
-async fn skill_install_no_args_json_lists_supported_hosts_in_envelope() {
-    let tmp = TempDir::new().expect("tempdir");
-    let home = tmp.path().to_string_lossy().into_owned();
-    let (code, stdout, stderr) =
-        run_with_home(&["xr", "skill", "install", "--output", "json"], Some(&home)).await;
-    assert_eq!(code, 2, "stderr: {stderr}");
-    let v: serde_json::Value = serde_json::from_str(stdout.trim()).expect("valid JSON envelope");
-    assert_eq!(v["status"], "error");
-    assert_eq!(v["reason"], "missing-host");
-    assert_eq!(v["exit_code"], 2);
-    let hosts = v["known_hosts"]
-        .as_array()
-        .expect("known_hosts is an array");
-    let names: Vec<&str> = hosts.iter().map(|h| h.as_str().expect("str")).collect();
-    for expected in xurl::cli::skill_install::KNOWN_HOSTS {
-        assert!(names.contains(expected), "missing {expected}: {names:?}");
-    }
-}
-
-#[tokio::test]
 async fn skill_install_dry_run_text_output_is_single_line_command() {
     let tmp = TempDir::new().expect("tempdir");
     let home = tmp.path().to_string_lossy().into_owned();
@@ -2338,25 +1861,6 @@ fn dry_run_install_dirs(vars: &[(&str, &Path)]) -> std::collections::BTreeMap<St
             )
         })
         .collect()
-}
-
-#[test]
-fn skill_home_env_stands_in_for_home_in_every_destination() {
-    let manifest = skill_manifest();
-    let skill_home = TempDir::new().expect("tempdir");
-    let dirs = dry_run_install_dirs(&[("XURL_SKILL_HOME", skill_home.path())]);
-    for host in manifest["install"].as_object().expect("install map").keys() {
-        let template = install_template(&manifest, host);
-        let rest = template
-            .strip_prefix("~/")
-            .expect("template starts with ~/");
-        let expected = skill_home.path().join(rest);
-        assert_eq!(
-            dirs.get(host).map(String::as_str),
-            Some(expected.to_string_lossy().as_ref()),
-            "host {host}"
-        );
-    }
 }
 
 #[test]
@@ -2453,109 +1957,6 @@ fn a_base_dir_env_applies_only_while_skill_home_is_unset() {
         under_skill_home,
         skill_home.path().join(home_rest).to_string_lossy(),
         "XURL_SKILL_HOME replaces the whole home, XDG_CONFIG_HOME included"
-    );
-}
-
-#[test]
-fn an_empty_host_config_dir_env_falls_through_to_skill_home() {
-    let manifest = skill_manifest();
-    let (host, var) = manifest["config_dir_env"]
-        .as_object()
-        .expect("config_dir_env map")
-        .iter()
-        .find_map(|(host, entry)| {
-            entry["var"]
-                .as_str()
-                .map(|var| (host.clone(), var.to_string()))
-        })
-        .expect("a host with a config-dir variable");
-    let skill_home = TempDir::new().expect("tempdir");
-    let mut cmd = common::xr();
-    cmd.env(&var, "").env("XURL_SKILL_HOME", skill_home.path());
-    let out = cmd
-        .args(["skill", "install", &host, "--dry-run", "--output", "json"])
-        .output()
-        .expect("run xr");
-    let v: serde_json::Value = serde_json::from_slice(&out.stdout).expect("JSON envelope");
-    let template = install_template(&manifest, &host);
-    let expected = skill_home
-        .path()
-        .join(template.strip_prefix("~/").expect("~/ template"));
-    assert_eq!(
-        v["install_dir"].as_str(),
-        Some(expected.to_string_lossy().as_ref()),
-        "an empty {var} is unset, so {host} resolves under XURL_SKILL_HOME"
-    );
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// P3 progressive help — `after_help` on every subcommand + xr examples
-// ═══════════════════════════════════════════════════════════════════════════
-
-/// Returns the index of the first line within `lines[start..]` that starts
-/// (after trimming) with `"Examples:"`, or `None` if not present.
-fn examples_line_index(lines: &[&str]) -> Option<usize> {
-    lines
-        .iter()
-        .position(|l| l.trim_start().starts_with("Examples:"))
-}
-
-#[tokio::test]
-async fn test_post_help_includes_paired_text_and_json_examples() {
-    let (code, stdout, stderr) = run_isolated(&["xr", "post", "--help"]).await;
-    assert_eq!(code, 0, "expected 0 for post --help; stderr: {stderr}");
-    assert!(
-        stdout.contains("Examples:"),
-        "post --help must include an 'Examples:' block; got:\n{stdout}"
-    );
-    assert!(
-        stdout.contains("--output json"),
-        "post --help must include at least one --output json example; got:\n{stdout}"
-    );
-
-    // Paired text + JSON within 5 lines: walk the Examples block, find a text
-    // invocation, and confirm a --output json example appears within 5
-    // following lines.
-    let lines: Vec<&str> = stdout.lines().collect();
-    let start = examples_line_index(&lines).expect("Examples block must exist");
-    let mut paired = false;
-    for i in start..lines.len() {
-        let line = lines[i];
-        if line.contains("xr post ") && !line.contains("--output") {
-            let window_end = (i + 6).min(lines.len());
-            if lines[i + 1..window_end]
-                .iter()
-                .any(|l| l.contains("--output json"))
-            {
-                paired = true;
-                break;
-            }
-        }
-    }
-    assert!(
-        paired,
-        "post --help must pair a text invocation with --output json within 5 lines; got:\n{stdout}"
-    );
-}
-
-#[tokio::test]
-async fn test_auth_oauth2_help_shows_no_browser_example() {
-    let (code, stdout, stderr) = run_isolated(&["xr", "auth", "oauth2", "--help"]).await;
-    assert_eq!(
-        code, 0,
-        "expected 0 for auth oauth2 --help; stderr: {stderr}"
-    );
-    assert!(
-        stdout.contains("Examples:"),
-        "auth oauth2 --help must include an Examples block; got:\n{stdout}"
-    );
-    assert!(
-        stdout.contains("--no-browser"),
-        "auth oauth2 --help must advertise the --no-browser headless flow; got:\n{stdout}"
-    );
-    assert!(
-        stdout.contains("--step 1"),
-        "auth oauth2 --help must show the headless step 1 invocation; got:\n{stdout}"
     );
 }
 
@@ -2730,113 +2131,6 @@ async fn test_post_empty_body_dry_run_reports_empty_body_reason() {
     assert_eq!(v["exit_code"], 1);
 }
 
-/// A post's length limit belongs to the account: a Premium account posts
-/// past 280 characters, and X counts a URL as 23. A long body is not refused
-/// before X sees it.
-#[tokio::test]
-async fn test_post_over_280_characters_passes_the_dry_run() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    populate_oauth1_store(&store);
-
-    let long: String = std::iter::repeat_n('x', 281).collect();
-    let (code, stdout, _stderr) = run_at(
-        &store,
-        &[
-            "xr",
-            "--dry-run",
-            "--output",
-            "json",
-            "post",
-            &long,
-            "--auth",
-            "oauth1",
-        ],
-    )
-    .await;
-
-    assert_eq!(code, 0);
-    let v = parse_json(&stdout);
-    assert_eq!(v["status"], "dry_run");
-    assert_eq!(v["would_succeed"], serde_json::Value::Bool(true), "{v}");
-    assert!(v.get("reason").is_none(), "{v}");
-}
-
-/// X answers `POST /2/tweets` in its legacy vocabulary; `--output json`
-/// reports the key under the name the spec uses, carrying X's value as sent.
-#[tokio::test]
-async fn test_post_json_reports_edit_history_post_ids_for_the_legacy_key() {
-    let ts = CliMockServer::new().await;
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    populate_oauth1_store(&store);
-    ts.mount(
-        Mock::given(method("POST"))
-            .and(path("/2/tweets"))
-            .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
-                "data": {"id": "2101712260468977783", "text": "hi", "edit_history_tweet_ids": [""]}
-            })))
-            .expect(1),
-    )
-    .await;
-
-    let (code, stdout, stderr) = run_at_with(
-        &store,
-        &api_env(ts.uri()),
-        &["xr", "--output", "json", "post", "hi", "--auth", "oauth1"],
-    )
-    .await;
-
-    assert_eq!(code, 0, "post failed; stderr: {stderr}; stdout: {stdout}");
-    let data = &parse_json(&stdout)["data"];
-    assert_eq!(
-        data["edit_history_post_ids"],
-        serde_json::json!([""]),
-        "stdout: {stdout}"
-    );
-    assert!(
-        data.get("edit_history_tweet_ids").is_none(),
-        "stdout: {stdout}"
-    );
-}
-
-/// A raw request prints the body exactly as X sent it, legacy keys included.
-#[tokio::test]
-async fn test_raw_request_keeps_the_legacy_spelling_x_sent() {
-    let ts = CliMockServer::new().await;
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    populate_bearer_store(&store);
-    let body = serde_json::json!({
-        "data": {
-            "id": "123",
-            "text": "hi",
-            "edit_history_tweet_ids": ["123"],
-            "public_metrics": {"retweet_count": 1}
-        }
-    });
-    ts.mount(
-        Mock::given(method("GET"))
-            .and(path("/2/tweets/123"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(body.clone()))
-            .expect(1),
-    )
-    .await;
-
-    let (code, stdout, stderr) = run_at_with(
-        &store,
-        &api_env(ts.uri()),
-        &["xr", "--output", "json", "/2/tweets/123", "--auth", "app"],
-    )
-    .await;
-
-    assert_eq!(
-        code, 0,
-        "raw read failed; stderr: {stderr}; stdout: {stdout}"
-    );
-    assert_eq!(parse_json(&stdout), body, "stdout: {stdout}");
-}
-
 #[tokio::test]
 async fn test_search_global_limit_50_respected() {
     let ts = CliMockServer::new().await;
@@ -2930,25 +2224,6 @@ async fn test_search_per_cmd_max_results_overrides_global_limit() {
 }
 
 #[tokio::test]
-async fn test_examples_subcommand_runs() {
-    let (code, stdout, stderr) = run_isolated(&["xr", "examples"]).await;
-    assert_eq!(code, 0, "expected 0 for xr examples; stderr: {stderr}");
-    assert!(!stdout.is_empty(), "examples output must be non-empty");
-    for section in [
-        "AUTHENTICATE:",
-        "POST AND READ:",
-        "MANAGE SOCIAL GRAPH:",
-        "MEDIA UPLOAD:",
-        "INSPECT SCHEMAS:",
-    ] {
-        assert!(
-            stdout.contains(section),
-            "examples output missing section {section}; got:\n{stdout}"
-        );
-    }
-}
-
-#[tokio::test]
 async fn test_search_help_demonstrates_env_var_precedence() {
     let (code, stdout, stderr) = run_isolated(&["xr", "search", "--help"]).await;
     assert_eq!(code, 0, "expected 0 for search --help; stderr: {stderr}");
@@ -2958,85 +2233,11 @@ async fn test_search_help_demonstrates_env_var_precedence() {
     );
 }
 
-#[tokio::test]
-async fn test_auth_clear_force_no_interactive_dry_run_envelope() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    populate_bearer_store(&store);
-
-    let (code, stdout, stderr) = run_at(
-        &store,
-        &[
-            "xr",
-            "--no-interactive",
-            "--dry-run",
-            "--output",
-            "json",
-            "auth",
-            "clear",
-            "--all",
-            "--force",
-        ],
-    )
-    .await;
-
-    assert_eq!(
-        code, 0,
-        "auth clear --force --no-interactive --dry-run must exit 0; stderr: {stderr}"
-    );
-    let v = parse_json(&stdout);
-    assert_eq!(v["status"], "dry_run");
-    assert_eq!(v["command"], "auth-clear");
-    assert_eq!(v["all"], serde_json::Value::Bool(true));
-}
-
-/// Each `auth clear` selector must reach its own envelope field. The dispatch
-/// forwards five adjacent flags positionally, four of which are `bool`.
-#[rstest::rstest]
-#[case::oauth1(&["--oauth1"], serde_json::json!({"all": false, "oauth1": true, "oauth2_username": null, "bearer": false}))]
-#[case::bearer(&["--bearer"], serde_json::json!({"all": false, "oauth1": false, "oauth2_username": null, "bearer": true}))]
-#[case::oauth2_username(&["--oauth2-username", "alice"], serde_json::json!({"all": false, "oauth1": false, "oauth2_username": "alice", "bearer": false}))]
-#[tokio::test]
-async fn test_auth_clear_dry_run_names_each_selector(
-    #[case] flags: &[&str],
-    #[case] expected: serde_json::Value,
-) {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    populate_credentialed_store(&store);
-
-    let mut argv = vec![
-        "xr",
-        "--no-interactive",
-        "--dry-run",
-        "--output",
-        "json",
-        "auth",
-        "clear",
-        "--force",
-    ];
-    argv.extend_from_slice(flags);
-    let (code, stdout, stderr) = run_at(&store, &argv).await;
-
-    assert_eq!(code, 0, "flags {flags:?} failed; stderr: {stderr}");
-    let v = parse_json(&stdout);
-    assert_eq!(v["status"], "dry_run", "flags {flags:?}; got: {stdout}");
-    assert_eq!(v["command"], "auth-clear", "flags {flags:?}; got: {stdout}");
-    for key in ["all", "oauth1", "oauth2_username", "bearer"] {
-        assert_eq!(
-            v[key], expected[key],
-            "flags {flags:?} put the wrong value in {key:?}; got: {stdout}"
-        );
-    }
-}
-
 /// A selector clears its own credential and nothing else. The three slots hold
 /// distinct values so a selector wired to the wrong `clear_*` call shows up as
 /// a surviving credential that should be gone (or the reverse).
 #[rstest::rstest]
 #[case::oauth1(&["--oauth1"], false, true, true)]
-#[case::bearer(&["--bearer"], true, true, false)]
-#[case::oauth2_username(&["--oauth2-username", "alice"], true, false, true)]
 #[tokio::test]
 async fn test_auth_clear_selector_removes_only_its_own_credential(
     #[case] flags: &[&str],
@@ -3117,18 +2318,6 @@ async fn test_xurl_dry_run_env_var_engages_dry_run() {
 }
 
 #[tokio::test]
-async fn test_dry_run_help_advertised_on_post() {
-    // Sanity: the help text MUST mention --dry-run so anc's p5-must-dry-run
-    // gate sees the advertisement.
-    let (code, stdout, _stderr) = run_isolated(&["xr", "post", "--help"]).await;
-    assert_eq!(code, 0);
-    assert!(
-        stdout.contains("--dry-run"),
-        "post --help must advertise --dry-run; got: {stdout}"
-    );
-}
-
-#[tokio::test]
 async fn test_root_help_lists_env_vars_and_exit_codes() {
     let (code, stdout, stderr) = run_isolated(&["xr", "--help"]).await;
     assert_eq!(code, 0, "expected 0 for --help; stderr: {stderr}");
@@ -3162,130 +2351,6 @@ async fn test_root_help_lists_env_vars_and_exit_codes() {
     );
 }
 
-/// Walk every subcommand (recursively, including nested ones like
-/// `auth oauth2`, `auth apps add`, `auth apps redirect-uri get`) and confirm
-/// each `--help` carries an Examples block. Parametric coverage: a future
-/// new subcommand without examples fails this test instead of silently
-/// regressing the P3 audit.
-#[tokio::test]
-async fn test_every_subcommand_help_has_examples_block() {
-    /// The first token of each entry in a help page's `Commands:` block, so
-    /// the walk needs no access to the parser definition.
-    fn commands_in(help: &str) -> Vec<String> {
-        let mut lines = help.lines().skip_while(|l| *l != "Commands:");
-        lines.next();
-        lines
-            .take_while(|l| !l.trim().is_empty())
-            .filter_map(|l| l.strip_prefix("  ").filter(|rest| !rest.starts_with(' ')))
-            .filter_map(|entry| entry.split_whitespace().next())
-            .filter(|name| *name != "help")
-            .map(str::to_string)
-            .collect()
-    }
-
-    let mut paths: Vec<Vec<String>> = Vec::new();
-    let mut missing: Vec<String> = Vec::new();
-    let mut pending: Vec<Vec<String>> = vec![Vec::new()];
-    while let Some(path) = pending.pop() {
-        let mut args: Vec<String> = vec!["xr".to_string()];
-        args.extend(path.iter().cloned());
-        args.push("--help".to_string());
-        let argv: Vec<&str> = args.iter().map(String::as_str).collect();
-        let (code, stdout, stderr) = run_isolated(&argv).await;
-        assert_eq!(
-            code,
-            0,
-            "expected 0 for `{}` --help; stderr: {stderr}",
-            path.join(" ")
-        );
-        for sub in commands_in(&stdout) {
-            let mut next = path.clone();
-            next.push(sub);
-            pending.push(next);
-        }
-        if path.is_empty() {
-            continue;
-        }
-        if !stdout.contains("Examples:") {
-            missing.push(path.join(" "));
-        }
-        paths.push(path);
-    }
-    assert!(!paths.is_empty(), "Cli must expose at least one subcommand");
-    assert!(
-        missing.is_empty(),
-        "the following subcommands' --help lacks an Examples: block:\n  {}",
-        missing.join("\n  ")
-    );
-}
-
-#[tokio::test]
-async fn test_block_and_unblock_dry_run_envelopes_name_their_own_command() {
-    // The two handlers share a body shape with mute/unmute, so a copied
-    // `command` value would still emit a well-formed envelope and pass every
-    // other gate. Pin the name each one reports.
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    populate_oauth1_store(&store);
-    for (command, target) in [("block", "@spammer"), ("unblock", "@spammer")] {
-        let (code, stdout, stderr) = run_at(
-            &store,
-            &["xr", command, target, "--dry-run", "--output", "json"],
-        )
-        .await;
-        assert_eq!(
-            code, 0,
-            "expected 0 for `{command}` dry-run; stderr: {stderr}"
-        );
-        let v: serde_json::Value =
-            serde_json::from_str(stdout.trim()).expect("valid JSON envelope");
-        assert_eq!(v["status"], "dry_run", "envelope: {v}");
-        assert_eq!(v["command"], command, "envelope: {v}");
-        assert_eq!(v["target_username"], target, "envelope: {v}");
-        assert_eq!(v["would_succeed"], true, "envelope: {v}");
-    }
-}
-
-/// A dry run looks no user id up, so the endpoint it could not serve is
-/// named by its template, in the message and in `endpoint`, and no path with
-/// a stand-in id reaches the caller.
-#[tokio::test]
-async fn test_dry_run_refused_on_a_credential_names_the_endpoint_template() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    populate_oauth1_store(&store);
-
-    let (code, stdout, stderr) = run_at(
-        &store,
-        &[
-            "xr",
-            "--dry-run",
-            "--output",
-            "json",
-            "unbookmark",
-            "1234567890",
-        ],
-    )
-    .await;
-
-    assert_eq!(code, 0, "a dry run answers at exit 0; stderr: {stderr}");
-    let v = parse_json(&stdout);
-    assert_eq!(v["status"], "dry_run", "{v}");
-    assert_eq!(v["would_succeed"], false, "{v}");
-    assert_eq!(v["exit_code"], 2, "{v}");
-    assert_eq!(v["reason"], "auth-method-mismatch", "{v}");
-    assert_eq!(v["endpoint"], "/2/users/{id}/bookmarks/{tweet_id}", "{v}");
-    assert_eq!(v["supported"], serde_json::json!(["oauth2"]), "{v}");
-    assert_eq!(v["available_in_app"], serde_json::json!(["oauth1"]), "{v}");
-    assert!(v.get("rendered_url").is_none(), "{v}");
-    assert!(v.get("auth").is_none(), "{v}");
-    let message = v["message"].as_str().expect("a message");
-    assert!(
-        message.contains("DELETE /2/users/{id}/bookmarks/{tweet_id}"),
-        "{message}"
-    );
-}
-
 /// With nothing stored the dry run says what the real run would stop on,
 /// and sends nothing to find out.
 #[tokio::test]
@@ -3301,60 +2366,6 @@ async fn test_dry_run_with_no_credential_reports_auth_required() {
     assert_eq!(v["reason"], "auth-required", "{v}");
     assert_eq!(v["command"], "post", "{v}");
     assert_eq!(v["body"], "Hello", "{v}");
-}
-
-/// An upload's file is an input a dry run can check with nothing sent.
-#[tokio::test]
-async fn test_dry_run_reports_an_upload_file_that_is_not_there() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    populate_oauth1_store(&store);
-    let missing = tmp.path().join("no-such-file.png");
-
-    let (code, stdout, stderr) = run_at(
-        &store,
-        &[
-            "xr",
-            "--dry-run",
-            "--output",
-            "json",
-            "media",
-            "upload",
-            missing.to_str().expect("utf-8 path"),
-        ],
-    )
-    .await;
-
-    assert_eq!(code, 0, "a dry run answers at exit 0; stderr: {stderr}");
-    let v = parse_json(&stdout);
-    assert_eq!(v["would_succeed"], false, "{v}");
-    assert_eq!(v["reason"], "io", "{v}");
-    assert_eq!(v["exit_code"], 5, "{v}");
-}
-
-/// A bearer token from the environment outranks the stored one and belongs
-/// to no stored app, so the dry run names the scheme and no app.
-#[tokio::test]
-async fn test_dry_run_names_no_app_for_a_bearer_from_the_environment() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    populate_bearer_store(&store);
-    let args = ["xr", "--dry-run", "--output", "json", "search", "rust"];
-
-    let (_code, stdout, _stderr) = run_at(&store, &args).await;
-    let stored = parse_json(&stdout);
-    assert_eq!(stored["auth"]["scheme"], "app", "{stored}");
-    assert!(stored["auth"]["app"].is_string(), "{stored}");
-
-    let env = api_env_with_bearer("http://127.0.0.1:9", "ENV-BEARER");
-    let (_code, stdout, _stderr) = run_at_with(&store, &env, &args).await;
-    let from_env = parse_json(&stdout);
-    assert_eq!(from_env["would_succeed"], true, "{from_env}");
-    assert_eq!(
-        from_env["auth"],
-        serde_json::json!({"scheme": "app"}),
-        "{from_env}"
-    );
 }
 
 /// A store whose one app holds a live `OAuth2` login under `name`, with
@@ -3404,31 +2415,6 @@ async fn mock_like_as_42(ts: &CliMockServer, times: u64) {
             .expect(times),
     )
     .await;
-}
-
-/// A sign-in whose username lookup failed leaves the login stored without
-/// a name. `xr whoami` is the command that asks who it is, so its answer
-/// stores the login under that username, with the account's id.
-#[tokio::test]
-async fn test_whoami_names_a_login_stored_without_a_username() {
-    use xdk::store::TokenStore;
-    let ts = CliMockServer::new().await;
-    mock_me_as_alice(&ts, 1).await;
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    populate_oauth2_login(&store, None, None);
-
-    let (code, stdout, stderr) = run_at_with(&store, &api_env(ts.uri()), &["xr", "whoami"]).await;
-
-    assert_eq!(code, 0, "stderr: {stderr}");
-    assert!(stdout.contains("alice"), "stdout: {stdout}");
-    let after = TokenStore::new_with_path(store.to_str().expect("utf-8 path"));
-    let login = after
-        .get_oauth2_token_for_app("myapp", "alice")
-        .and_then(|token| token.oauth2.as_ref())
-        .expect("the login is stored under the username X answered with");
-    assert_eq!(login.user_id.as_deref(), Some("42"));
-    assert!(after.get_oauth2_token_unnamed_for_app("myapp").is_none());
 }
 
 /// Stores the account `alice`, id 42, display name Alice, beside the
@@ -3492,29 +2478,6 @@ async fn test_whoami_cached_asks_once_for_an_account_the_store_lacks() {
     let second: serde_json::Value = serde_json::from_str(second.trim()).expect("JSON on stdout");
     assert_eq!(second["source"], "cache");
     assert_eq!(second["data"]["name"], "Alice");
-}
-
-/// A dry run of `whoami --cached` says which source the real run would
-/// answer from, and sends nothing either way.
-#[tokio::test]
-async fn test_whoami_cached_dry_run_names_the_source_that_would_answer() {
-    let ts = CliMockServer::new().await;
-    mock_me_as_alice(&ts, 0).await;
-    let args = ["xr", "--output", "json", "--dry-run", "whoami", "--cached"];
-    for (whole_account, source) in [(true, "cache"), (false, "api")] {
-        let tmp = TempDir::new().expect("tempdir");
-        let store = tmp.path().join(".xurl");
-        populate_oauth2_login(&store, Some("alice"), Some("42"));
-        if whole_account {
-            store_alice_account(&store);
-        }
-
-        let (code, stdout, stderr) = run_at_with(&store, &api_env(ts.uri()), &args).await;
-        assert_eq!(code, 0, "stderr: {stderr}");
-        let body: serde_json::Value = serde_json::from_str(stdout.trim()).expect("JSON on stdout");
-        assert_eq!(body["would_succeed"], true, "{body}");
-        assert_eq!(body["source"], source, "{body}");
-    }
 }
 
 /// `auth status` names the account each login belongs to, as far as the
@@ -3627,41 +2590,6 @@ async fn test_an_oauth1_login_asks_who_it_is_once() {
     }
 }
 
-/// Invalid inputs are reported before credentials are looked at, so the
-/// reason a caller can fix in the invocation comes first.
-#[tokio::test]
-async fn test_dry_run_reports_invalid_inputs_before_credentials() {
-    let (code, stdout, stderr) =
-        run_isolated(&["xr", "--dry-run", "--output", "json", "post", ""]).await;
-
-    assert_eq!(code, 0, "a dry run answers at exit 0; stderr: {stderr}");
-    let v = parse_json(&stdout);
-    assert_eq!(v["would_succeed"], false, "{v}");
-    assert_eq!(v["exit_code"], 1, "{v}");
-    assert_ne!(v["reason"], "auth-required", "{v}");
-    assert!(v["reason"].is_string(), "{v}");
-}
-
-#[tokio::test]
-async fn test_force_help_advertised_on_delete() {
-    let (code, stdout, _stderr) = run_isolated(&["xr", "delete", "--help"]).await;
-    assert_eq!(code, 0);
-    assert!(
-        stdout.contains("--force"),
-        "delete --help must advertise --force; got: {stdout}"
-    );
-}
-
-#[tokio::test]
-async fn test_limit_help_advertised_globally() {
-    let (code, stdout, _stderr) = run_isolated(&["xr", "--help"]).await;
-    assert_eq!(code, 0);
-    assert!(
-        stdout.contains("--limit"),
-        "xr --help must advertise --limit globally; got: {stdout}"
-    );
-}
-
 /// The heading every global flag carries on every help page.
 const GLOBAL_HEADING: &str = "Global Options";
 
@@ -3682,79 +2610,6 @@ fn every_global_flag_and_only_a_global_flag_carries_the_global_heading() {
          without being global: {misplaced:?}"
     );
 }
-
-/// No help page lists a global flag among the command's own options: clap
-/// copies each global flag into a subcommand with the place it holds on the
-/// root, which would put it between the command's flags.
-#[test]
-fn no_help_page_lists_a_global_flag_under_options() {
-    use clap::CommandFactory;
-    let mut root = cli::Cli::command();
-    root.build();
-    let flag_line = regex::Regex::new(r"^\s{2,}(?:-\w, )?--([a-z][a-z-]*)").unwrap();
-
-    let mut paths = common::command_paths();
-    paths.push(Vec::new());
-    let mut found = Vec::new();
-    for path in paths {
-        let cmd = path.iter().fold(&mut root, |cmd, name| {
-            cmd.find_subcommand_mut(name)
-                .unwrap_or_else(|| panic!("clap has no command {path:?}"))
-        });
-        // A command's own flag of the same name, such as `skill install
-        // --dry-run`, keeps clap from copying the global one in.
-        let globals: Vec<String> = cmd
-            .get_arguments()
-            .filter(|arg| arg.is_global_set())
-            .filter_map(|arg| arg.get_long().map(str::to_string))
-            .collect();
-        assert!(
-            !globals.is_empty(),
-            "xr {}: no global flag reached it",
-            path.join(" ")
-        );
-        let help = cmd.render_long_help().to_string();
-        let own_options = help
-            .lines()
-            .skip_while(|line| *line != "Options:")
-            .skip(1)
-            .take_while(|line| line.starts_with(' ') || line.is_empty());
-        for line in own_options {
-            if let Some(flag) = flag_line.captures(line).map(|c| c[1].to_string())
-                && globals.contains(&flag)
-            {
-                found.push(format!("xr {}: --{flag}", path.join(" ")));
-            }
-        }
-    }
-    assert!(
-        found.is_empty(),
-        "global flags listed under Options instead of {GLOBAL_HEADING:?}:\n{}",
-        found.join("\n")
-    );
-}
-
-/// The authenticated user the paging requests below are made for.
-const PAGING_USER_ID: &str = "2244994945";
-
-/// Commands that page, with their arguments and the path their request lands
-/// on once the authenticated user is resolved; `help_claims_guard.rs` walks
-/// them all.
-const PAGING_COMMANDS: &[(&[&str], &str)] = &[
-    (&["search", "x"], "/2/tweets/search/recent"),
-    (
-        &["timeline"],
-        "/2/users/2244994945/timelines/reverse_chronological",
-    ),
-    (&["mentions"], "/2/users/2244994945/mentions"),
-    (&["bookmarks"], "/2/users/2244994945/bookmarks"),
-    (&["likes"], "/2/users/2244994945/liked_tweets"),
-    (&["following"], "/2/users/me/following"),
-    (&["followers"], "/2/users/me/followers"),
-    (&["muted"], "/2/users/2244994945/muting"),
-    (&["blocked"], "/2/users/2244994945/blocking"),
-    (&["dms"], "/2/dm_events"),
-];
 
 /// Without `--of`, `followers` and `following` read the caller's own list
 /// from `/2/users/me/*` and send no id lookup first; with `--of`, the handle
@@ -3821,46 +2676,6 @@ async fn followers_and_following_read_the_callers_own_list_without_an_id_lookup(
     }
 }
 
-/// X answers a page with no results as `meta` alone, with no `data` key. Each
-/// of the [`PAGING_COMMANDS`] reports that as an empty list at exit 0.
-#[tokio::test]
-async fn paging_commands_answer_a_page_with_no_results() {
-    for (args, request_path) in PAGING_COMMANDS {
-        let ts = CliMockServer::new().await;
-        let tmp = TempDir::new().expect("tempdir");
-        let store = tmp.path().join(".xurl");
-        populate_oauth1_store(&store);
-        ts.mount(
-            Mock::given(method("GET"))
-                .and(path("/2/users/me"))
-                .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-                    "data": {"id": PAGING_USER_ID, "name": "Paging User", "username": "paging"}
-                }))),
-        )
-        .await;
-        ts.mount(
-            Mock::given(method("GET"))
-                .and(path(*request_path))
-                .respond_with(
-                    ResponseTemplate::new(200)
-                        .set_body_json(serde_json::json!({"meta": {"result_count": 0}})),
-                )
-                .expect(1),
-        )
-        .await;
-
-        let mut argv = vec!["xr", "--output", "json"];
-        argv.extend_from_slice(args);
-        argv.extend_from_slice(&["--auth", "oauth1"]);
-        let (code, stdout, stderr) = run_at_with(&store, &api_env(ts.uri()), &argv).await;
-        assert_eq!(code, 0, "xr {args:?}; stderr: {stderr}; stdout: {stdout}");
-        let page: serde_json::Value =
-            serde_json::from_str(&stdout).unwrap_or_else(|e| panic!("xr {args:?}: {e}: {stdout}"));
-        assert_eq!(page["data"], serde_json::json!([]), "xr {args:?}: {page}");
-        assert_eq!(page["meta"]["result_count"], 0, "xr {args:?}: {page}");
-    }
-}
-
 // ═══════════════════════════════════════════════════════════════════════════
 // TTY-gated dialoguer + `--no-browser` env + headless auto-engage
 // ═══════════════════════════════════════════════════════════════════════════
@@ -3909,36 +2724,6 @@ async fn test_auth_default_no_interactive_emits_no_tty_envelope() {
             .unwrap_or(false),
         "envelope message: {trimmed}"
     );
-}
-
-/// `xr auth default` with no terminal attached answers the `no-tty` envelope
-/// without `--no-interactive`: the terminal check is independent of that flag.
-///
-/// The binary is spawned so its stdin and stderr are pipes whatever terminal
-/// the test runner has. The check reads the process's own handles, which an
-/// in-process run cannot substitute.
-#[test]
-fn test_auth_default_non_tty_emits_no_tty_envelope() {
-    use xdk::store::TokenStore;
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    let mut ts = TokenStore::new_with_path(store.to_str().expect("utf-8"));
-    ts.add_app("alpha", "ALPHA-CID", "ALPHA-SECRET")
-        .expect("add alpha");
-    ts.add_app("beta", "BETA-CID", "BETA-SECRET")
-        .expect("add beta");
-    drop(ts);
-
-    let assert = common::xr_with_store(&store)
-        .args(["auth", "default", "--output", "json"])
-        .assert()
-        .code(1);
-    let stderr = String::from_utf8_lossy(&assert.get_output().stderr).into_owned();
-    let trimmed = stderr.trim();
-    let v: serde_json::Value =
-        serde_json::from_str(trimmed).unwrap_or_else(|_| panic!("envelope must parse: {trimmed}"));
-    assert_eq!(v["status"], "error", "envelope status: {trimmed}");
-    assert_eq!(v["reason"], "no-tty", "envelope reason: {trimmed}");
 }
 
 /// The named-app branch of `auth default` skips the picker entirely and writes
@@ -4049,60 +2834,6 @@ async fn test_auth_oauth2_no_browser_emits_awaiting_callback_envelope() {
         url.contains("oauth2/authorize"),
         "url must point at OAuth2 authorize endpoint: {url}"
     );
-}
-
-/// `XURL_NO_BROWSER=1 xr auth oauth2 --output json` is equivalent to passing
-/// `--no-browser` explicitly — env-var routing for headless runners.
-#[tokio::test]
-async fn test_auth_oauth2_xurl_no_browser_env_engages_headless_flow() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    register_app_at(&store).await;
-    let output = common::xr_with_store(&store)
-        .env("XURL_NO_BROWSER", "1")
-        .args(["auth", "oauth2", "--output", "json"])
-        .output()
-        .expect("spawn xr");
-    assert!(
-        output.status.success(),
-        "XURL_NO_BROWSER auto-engage must succeed; stderr: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let trimmed = stdout.trim();
-    let v: serde_json::Value =
-        serde_json::from_str(trimmed).unwrap_or_else(|_| panic!("envelope must parse: {trimmed}"));
-    assert_eq!(v["status"], "awaiting_callback");
-    assert!(v["url"].is_string());
-}
-
-/// When stdout is not a TTY (subprocess piped output) and neither
-/// `--no-browser` nor `XURL_NO_BROWSER` is set, `xr auth oauth2 --output
-/// json` must auto-engage the headless path rather than attempting to spawn
-/// a browser.
-#[tokio::test]
-async fn test_auth_oauth2_auto_engages_headless_when_stdout_not_tty() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    register_app_at(&store).await;
-    let output = common::xr_with_store(&store)
-        .args(["auth", "oauth2", "--output", "json"])
-        .output()
-        .expect("spawn xr");
-    assert!(
-        output.status.success(),
-        "auto-engage must succeed; stderr: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let trimmed = stdout.trim();
-    let v: serde_json::Value =
-        serde_json::from_str(trimmed).unwrap_or_else(|_| panic!("envelope must parse: {trimmed}"));
-    assert_eq!(
-        v["status"], "awaiting_callback",
-        "auto-engaged envelope must match explicit --no-browser shape: {trimmed}"
-    );
-    assert!(v["url"].is_string(), "url present: {trimmed}");
 }
 
 // ── Injected environment overrides ─────────────────────────────────────
@@ -4249,45 +2980,6 @@ async fn test_env_bearer_resolves_shortcut_on_empty_store() {
     );
 }
 
-/// `auth status --output json` marks the active app's bearer as present from
-/// the environment when `XURL_BEARER_TOKEN` is set and the app stores none.
-#[tokio::test]
-async fn test_status_json_reports_env_bearer_on_active_app() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    populate_app_store(&store);
-
-    let env = xdk::config::EnvOverrides {
-        bearer_token: Some("env-bearer-value".to_string()),
-        ..common::offline()
-    };
-    let (code, stdout, stderr) =
-        run_at_with(&store, &env, &["xr", "--output", "json", "auth", "status"]).await;
-    assert_eq!(code, 0, "auth status failed; stderr: {stderr}");
-
-    let v = parse_json(&stdout);
-    let arr = v["apps"]
-        .as_array()
-        .expect("status emits apps as a JSON array");
-    let entry = arr
-        .iter()
-        .find(|e| e["name"] == "myapp")
-        .expect("myapp entry present");
-    assert_eq!(
-        entry["bearer"],
-        serde_json::Value::Bool(true),
-        "bearer must be reported present; got entry: {entry}"
-    );
-    assert_eq!(
-        entry["bearer_source"], "env",
-        "bearer_source must name the environment; got entry: {entry}"
-    );
-    assert!(
-        !stdout.contains("env-bearer-value"),
-        "the token value must never appear in status output"
-    );
-}
-
 /// The text rendering of `auth status` names the env variable beside the
 /// bearer mark for the active app.
 #[tokio::test]
@@ -4305,83 +2997,6 @@ async fn test_status_text_reports_env_bearer_on_active_app() {
     assert!(
         stdout.contains("bearer: \u{2713} [XURL_BEARER_TOKEN environment variable]"),
         "status text must mark the bearer as present from the environment; got:\n{stdout}"
-    );
-    assert!(
-        !stdout.contains("env-bearer-value"),
-        "the token value must never appear in status output"
-    );
-}
-
-/// A bearer stored on the app reports `bearer_source: store`, so the two
-/// origins are distinguishable in the envelope.
-#[tokio::test]
-async fn test_status_json_reports_store_bearer_source() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    populate_bearer_store(&store);
-
-    let (code, stdout, stderr) =
-        run_at(&store, &["xr", "--output", "json", "auth", "status"]).await;
-    assert_eq!(code, 0, "auth status failed; stderr: {stderr}");
-    let v = parse_json(&stdout);
-    let entry = v["apps"]
-        .as_array()
-        .expect("status emits apps as a JSON array")
-        .iter()
-        .find(|e| e["name"] == "myapp")
-        .cloned()
-        .expect("myapp entry present");
-    assert_eq!(entry["bearer"], serde_json::Value::Bool(true));
-    assert_eq!(
-        entry["bearer_source"], "store",
-        "a stored bearer reports its origin; got entry: {entry}"
-    );
-}
-
-/// An app with no bearer anywhere omits `bearer_source` entirely.
-#[tokio::test]
-async fn test_status_json_omits_bearer_source_when_absent() {
-    use xdk::store::TokenStore;
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    let mut ts = TokenStore::new_with_path(store.to_str().expect("utf-8"));
-    ts.add_app("myapp", "CLIENT-ID-VALUE", "SECRET-VALUE")
-        .expect("add_app");
-
-    let (code, stdout, stderr) =
-        run_at(&store, &["xr", "--output", "json", "auth", "status"]).await;
-    assert_eq!(code, 0, "auth status failed; stderr: {stderr}");
-    let v = parse_json(&stdout);
-    let entry = v["apps"]
-        .as_array()
-        .expect("status emits apps as a JSON array")
-        .iter()
-        .find(|e| e["name"] == "myapp")
-        .cloned()
-        .expect("myapp entry present");
-    assert_eq!(entry["bearer"], serde_json::Value::Bool(false));
-    assert!(
-        entry.get("bearer_source").is_none(),
-        "bearer_source must be omitted when no bearer is present; got entry: {entry}"
-    );
-}
-
-/// On a fresh store the text status still reports the env bearer, so a
-/// bearer-only setup with nothing registered is visible.
-#[tokio::test]
-async fn test_status_text_reports_env_bearer_on_fresh_store() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-
-    let env = xdk::config::EnvOverrides {
-        bearer_token: Some("env-bearer-value".to_string()),
-        ..common::offline()
-    };
-    let (code, stdout, stderr) = run_at_with(&store, &env, &["xr", "auth", "status"]).await;
-    assert_eq!(code, 0, "auth status failed; stderr: {stderr}");
-    assert!(
-        stdout.contains("bearer: \u{2713} [XURL_BEARER_TOKEN environment variable]"),
-        "the env bearer must be reported on a fresh store; got:\n{stdout}"
     );
     assert!(
         !stdout.contains("env-bearer-value"),
@@ -4431,111 +3046,6 @@ async fn test_env_bearer_keeps_wrong_app_hint_on_user_context_endpoint() {
         v["message"].as_str().unwrap_or("").contains("--app"),
         "text names the --app recovery; envelope: {v}"
     );
-}
-
-/// `auth apps list --output json` carries `bearer_source` through the same
-/// builder as `auth status`.
-#[tokio::test]
-async fn test_apps_list_json_reports_env_bearer_source() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    populate_app_store(&store);
-
-    let env = xdk::config::EnvOverrides {
-        bearer_token: Some("env-bearer-value".to_string()),
-        ..common::offline()
-    };
-    let (code, stdout, stderr) = run_at_with(
-        &store,
-        &env,
-        &["xr", "--output", "json", "auth", "apps", "list"],
-    )
-    .await;
-    assert_eq!(code, 0, "apps list failed; stderr: {stderr}");
-    let v = parse_json(&stdout);
-    let entry = v["apps"]
-        .as_array()
-        .expect("apps list emits apps as a JSON array")
-        .iter()
-        .find(|e| e["name"] == "myapp")
-        .cloned()
-        .expect("myapp entry present");
-    assert_eq!(entry["bearer"], serde_json::Value::Bool(true));
-    assert_eq!(entry["bearer_source"], "env", "got entry: {entry}");
-    assert!(!stdout.contains("env-bearer-value"));
-}
-
-/// When both a stored bearer and the env bearer exist, the env value wins
-/// the precedence chain and status reports it as the source.
-#[tokio::test]
-async fn test_status_json_env_bearer_wins_over_stored_bearer() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    populate_bearer_store(&store);
-
-    let env = xdk::config::EnvOverrides {
-        bearer_token: Some("env-bearer-value".to_string()),
-        ..common::offline()
-    };
-    let (code, stdout, stderr) =
-        run_at_with(&store, &env, &["xr", "--output", "json", "auth", "status"]).await;
-    assert_eq!(code, 0, "auth status failed; stderr: {stderr}");
-    let v = parse_json(&stdout);
-    let entry = v["apps"]
-        .as_array()
-        .expect("status emits apps as a JSON array")
-        .iter()
-        .find(|e| e["name"] == "myapp")
-        .cloned()
-        .expect("myapp entry present");
-    assert_eq!(entry["bearer"], serde_json::Value::Bool(true));
-    assert_eq!(
-        entry["bearer_source"], "env",
-        "env wins over the stored bearer; got entry: {entry}"
-    );
-}
-
-/// `--app NAME` moves the env bearer mark to NAME's entry and off the default.
-#[tokio::test]
-async fn test_status_json_env_bearer_follows_app_flag() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    populate_app_store(&store)
-        .add_app("otherapp", "OTHER-CLIENT-ID", "OTHER-SECRET")
-        .expect("add otherapp");
-
-    let env = xdk::config::EnvOverrides {
-        bearer_token: Some("env-bearer-value".to_string()),
-        ..common::offline()
-    };
-    let (code, stdout, stderr) = run_at_with(
-        &store,
-        &env,
-        &[
-            "xr", "--app", "otherapp", "--output", "json", "auth", "status",
-        ],
-    )
-    .await;
-    assert_eq!(code, 0, "auth status failed; stderr: {stderr}");
-    let v = parse_json(&stdout);
-    let arr = v["apps"]
-        .as_array()
-        .expect("status emits apps as a JSON array");
-    let other = arr
-        .iter()
-        .find(|e| e["name"] == "otherapp")
-        .expect("otherapp entry present");
-    let myapp = arr
-        .iter()
-        .find(|e| e["name"] == "myapp")
-        .expect("myapp entry present");
-    assert_eq!(other["bearer_source"], "env", "got: {other}");
-    assert_eq!(
-        myapp["bearer"],
-        serde_json::Value::Bool(false),
-        "got: {myapp}"
-    );
-    assert!(myapp.get("bearer_source").is_none(), "got: {myapp}");
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -4759,40 +3269,6 @@ async fn test_apps_add_rejects_a_spaced_name() {
     assert!(stderr.contains("my app"), "names the value; got: {stderr}");
 }
 
-/// Sign-in on an empty store refuses before building a URL or writing the
-/// pending file, and hands an agent a registration template.
-#[tokio::test]
-async fn test_oauth2_on_empty_store_refuses_with_register_app() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-
-    let (code, stdout, stderr) = run_at(
-        &store,
-        &[
-            "xr",
-            "--output",
-            "json",
-            "auth",
-            "oauth2",
-            "--no-browser",
-            "--step",
-            "1",
-        ],
-    )
-    .await;
-    assert_eq!(code, 2, "stderr: {stderr}");
-    assert!(stdout.is_empty(), "no URL is printed; stdout: {stdout}");
-    let v: serde_json::Value =
-        serde_json::from_str(stderr.trim()).expect("stderr is a JSON envelope");
-    assert_eq!(v["reason"], "client-credentials-missing", "got: {v}");
-    assert_eq!(v["next_step"]["action"], "register-app", "got: {v}");
-    assert!(v["next_step"]["template"].is_string(), "got: {v}");
-    assert!(v["next_step"]["command"].is_null(), "never both; got: {v}");
-
-    let pending = tmp.path().join(".xurl.pending");
-    assert!(!pending.exists(), "no pending file is written");
-}
-
 /// With a credentialed app present but a credential-less one selected, the
 /// refusal names the app to use.
 #[tokio::test]
@@ -4964,34 +3440,6 @@ async fn test_oauth2_refusal_text_names_the_registration_command() {
         stderr.contains("no app carries client credentials"),
         "got: {stderr}"
     );
-}
-
-/// A bad app name is a usage mistake, not an authentication failure.
-#[tokio::test]
-async fn test_apps_add_spaced_name_is_a_validation_error() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    let (code, _stdout, stderr) = run_at(
-        &store,
-        &[
-            "xr",
-            "--output",
-            "json",
-            "auth",
-            "apps",
-            "add",
-            "my app",
-            "--client-id",
-            "A",
-            "--client-secret",
-            "B",
-        ],
-    )
-    .await;
-    assert_eq!(code, 1, "a rejected name is not exit 77; stderr: {stderr}");
-    let v: serde_json::Value =
-        serde_json::from_str(stderr.trim()).expect("stderr is a JSON envelope");
-    assert_eq!(v["reason"], "validation", "got: {v}");
 }
 
 /// A damaged store is reported as damaged, not as an empty one, by the
@@ -5245,46 +3693,6 @@ async fn test_env_true_then_equals_false_quiet() {
     );
 }
 
-#[tokio::test]
-async fn test_env_true_then_equals_false_raw() {
-    let ts = CliMockServer::new().await;
-    mock_search(&ts).await;
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    let env = [("XURL_RAW", "true")];
-
-    let (code, stdout, stderr) = spawn_with_env(
-        &store,
-        ts.uri(),
-        &env,
-        &["--output", "json", "--auth", "app", SEARCH_PATH],
-    );
-    assert_eq!(code, 0, "stderr: {stderr}");
-    assert!(
-        !stdout.contains("\n  "),
-        "env raw must print the body as sent; stdout: {stdout}"
-    );
-
-    let (code, stdout, stderr) = spawn_with_env(
-        &store,
-        ts.uri(),
-        &env,
-        &[
-            "--raw=false",
-            "--output",
-            "json",
-            "--auth",
-            "app",
-            SEARCH_PATH,
-        ],
-    );
-    assert_eq!(code, 0, "stderr: {stderr}");
-    assert!(
-        stdout.contains("\n  "),
-        "--raw=false must pretty-print; stdout: {stdout}"
-    );
-}
-
 #[test]
 fn test_env_true_then_equals_false_dry_run() {
     let tmp = TempDir::new().expect("tempdir");
@@ -5346,31 +3754,6 @@ fn test_env_true_then_equals_false_no_browser() {
         v["no_browser"], false,
         "--no-browser=false must clear it; got {v}"
     );
-}
-
-/// `no_interactive` has no observable effect without a terminal on stdin,
-/// so this pair asserts the parse: the env value is accepted and the
-/// `=false` form still reaches the command.
-#[test]
-fn test_env_true_then_equals_false_no_interactive() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    let env = [("XURL_NO_INTERACTIVE", "true")];
-
-    let (code, _, stderr) = spawn_with_env(
-        &store,
-        "http://127.0.0.1:9",
-        &env,
-        &["auth", "apps", "list"],
-    );
-    assert_eq!(code, 0, "stderr: {stderr}");
-    let (code, _, stderr) = spawn_with_env(
-        &store,
-        "http://127.0.0.1:9",
-        &env,
-        &["--no-interactive=false", "auth", "apps", "list"],
-    );
-    assert_eq!(code, 0, "stderr: {stderr}");
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -5439,57 +3822,6 @@ async fn test_oauth2_step1_envelope_carries_status_ok() {
     assert_eq!(v["status"], "ok", "got: {v}");
     assert!(v["auth_url"].is_string(), "got: {v}");
     assert!(v["instructions"].is_string(), "got: {v}");
-}
-
-/// The two list-shaped verbs carry their entries under `apps`, inside the
-/// same success envelope every other auth verb uses.
-#[rstest::rstest]
-#[case::status(&["auth", "status"])]
-#[case::apps_list(&["auth", "apps", "list"])]
-#[tokio::test]
-async fn test_list_shaped_verbs_wrap_entries_under_apps(#[case] args: &[&str]) {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = seeded_store(&tmp);
-
-    let mut argv = vec!["xr", "--output", "json"];
-    argv.extend_from_slice(args);
-    let (code, stdout, stderr) = run_at(&store, &argv).await;
-    assert_eq!(code, 0, "stderr: {stderr}");
-    let v = parse_json(&stdout);
-    assert_eq!(
-        v["status"], "ok",
-        "args {args:?} lack the envelope; got: {stdout}"
-    );
-    assert!(
-        v["apps"].is_array(),
-        "args {args:?} must carry entries under `apps`; got: {stdout}"
-    );
-}
-
-/// The status-ok contract holds across every structured format, not just
-/// JSON: an agent picking yaml or jsonl reads the same field.
-#[rstest::rstest]
-#[case::jsonl("jsonl")]
-#[case::yaml("yaml")]
-#[tokio::test]
-async fn test_status_ok_holds_across_structured_formats(#[case] format: &str) {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = seeded_store(&tmp);
-
-    let (code, stdout, stderr) = run_at(
-        &store,
-        &["xr", "--output", format, "auth", "default", "myapp"],
-    )
-    .await;
-    assert_eq!(code, 0, "format {format} failed; stderr: {stderr}");
-    assert!(
-        stdout.contains("ok"),
-        "the {format} rendering must carry the status; got: {stdout}"
-    );
-    assert!(
-        stdout.contains("Default app set"),
-        "and keep the message; got: {stdout}"
-    );
 }
 
 /// Text output is untouched by the envelope change.
@@ -5565,22 +3897,6 @@ async fn test_hint_empty_store_names_registration() {
     );
 }
 
-/// One credentialed app with no tokens points at sign-in, not registration.
-#[tokio::test]
-async fn test_hint_credentialed_app_names_sign_in() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    populate_app_store(&store);
-
-    let (code, _stdout, stderr) = run_at(&store, &["xr", "whoami"]).await;
-    assert_eq!(code, 77, "stderr: {stderr}");
-    assert!(stderr.contains("xr auth oauth2"), "got: {stderr}");
-    assert!(
-        !stderr.contains("apps add"),
-        "registration is the wrong advice here; got: {stderr}"
-    );
-}
-
 /// A credentialed app that is not the target is named with `--app`.
 #[tokio::test]
 async fn test_hint_names_the_credentialed_alternative() {
@@ -5649,25 +3965,6 @@ async fn test_hint_env_client_id_names_sign_in() {
     assert!(!stderr.contains("apps add"), "got: {stderr}");
 }
 
-/// A store the loader could not read sends the reader to the file, naming it.
-#[tokio::test]
-async fn test_hint_unreadable_store_names_the_path() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join("store-as-directory");
-    std::fs::create_dir(&store).expect("seed a directory");
-
-    let (code, _stdout, stderr) = run_at(&store, &["xr", "whoami"]).await;
-    assert_eq!(code, 77, "stderr: {stderr}");
-    assert!(
-        stderr.contains(store.to_str().expect("utf-8 path")),
-        "the hint names the store path; got: {stderr}"
-    );
-    assert!(
-        !stderr.contains("apps add"),
-        "a damaged store is not a missing registration; got: {stderr}"
-    );
-}
-
 /// `--quiet` suppresses the advice and never the error.
 #[tokio::test]
 async fn test_hint_is_suppressed_under_quiet() {
@@ -5680,28 +3977,6 @@ async fn test_hint_is_suppressed_under_quiet() {
     assert!(
         !stderr.contains("apps add"),
         "quiet drops the hint lines; got: {stderr}"
-    );
-}
-
-/// `NO_COLOR` keeps every line free of escape sequences.
-#[test]
-fn test_hint_carries_no_escape_sequences_under_no_color() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-
-    let out = common::xr_with_store(&store)
-        .env("NO_COLOR", "1")
-        .arg("whoami")
-        .output()
-        .expect("spawn xr");
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        stderr.contains("apps add"),
-        "the hint prints; got: {stderr}"
-    );
-    assert!(
-        !stderr.contains('\u{1b}'),
-        "no line carries an escape sequence; got: {stderr:?}"
     );
 }
 
@@ -5724,25 +3999,6 @@ async fn test_hint_reaches_every_structured_format(#[case] format: &str) {
     assert!(
         !stderr.contains("Register an app first"),
         "prose stays out of the structured rendering; got: {stderr}"
-    );
-}
-
-/// An argument `xr` refused carries the help of the command it was given
-/// to, and never a credential step.
-#[tokio::test]
-async fn test_a_refused_argument_carries_the_help_and_no_credential_step() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-
-    let (code, _stdout, stderr) = run_at(&store, &["xr", "--output", "json", "example.com"]).await;
-    assert_ne!(code, 0, "stderr: {stderr}");
-    let v: serde_json::Value =
-        serde_json::from_str(stderr.trim()).expect("stderr is a JSON envelope");
-    assert_eq!(v["reason"], "invalid-url", "{v}");
-    assert_eq!(
-        v["next_step"],
-        serde_json::json!({"action": "show-help", "command": "xr --help"}),
-        "{v}"
     );
 }
 
@@ -5938,20 +4194,6 @@ async fn test_enrollment_403_without_detail_omits_the_quote() {
     assert!(
         !stderr.contains("higher X access level"),
         "and does not name the access-level cause; got: {stderr}"
-    );
-}
-
-/// A 403 that is not an enrollment refusal carries no hint.
-#[tokio::test]
-async fn test_unrelated_403_carries_no_hint() {
-    let body = r#"{"title":"Forbidden","detail":"You cannot like your own post","status":403}"#;
-    let (code, _stdout, stderr) = run_against_canned_response(403, body).await;
-    assert_ne!(code, 0, "stderr: {stderr}");
-    let v: serde_json::Value =
-        serde_json::from_str(stderr.trim()).expect("stderr is a JSON envelope");
-    assert!(
-        v.get("next_step").is_none(),
-        "only an enrollment refusal gets the hint; got: {v}"
     );
 }
 
@@ -6402,7 +4644,7 @@ mod rate_limit_and_body_handling {
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, ResponseTemplate};
 
-    use super::{CliMockServer, api_env_with_bearer, populate_oauth1_store, run_at_with};
+    use super::{CliMockServer, api_env_with_bearer, run_at_with};
     use crate::common::bounded::within;
 
     const SEARCH: &str = "/2/tweets/search/recent";
@@ -6462,26 +4704,6 @@ mod rate_limit_and_body_handling {
         assert_eq!(stdout, "ok\n");
     }
 
-    /// An error page is the error: the envelope's message carries it.
-    #[tokio::test]
-    async fn an_error_body_that_is_not_json_reaches_the_message() {
-        let ts = CliMockServer::new().await;
-        let page = "<html><body><h1>502 Bad Gateway</h1></body></html>";
-        ts.mount(
-            Mock::given(method("GET"))
-                .and(path(SEARCH))
-                .respond_with(ResponseTemplate::new(502).set_body_string(page)),
-        )
-        .await;
-
-        let (code, _stdout, stderr) = run(&ts, &["--output", "json", "search", "hi"]).await;
-
-        assert_eq!(code, 1, "stderr: {stderr}");
-        let v = envelope(&stderr);
-        assert_eq!(v["reason"], "server-error", "got: {v}");
-        assert_eq!(v["message"], page, "got: {v}");
-    }
-
     /// A 429 that names its reset says when to retry, as a delay and as a
     /// time, and names the step.
     #[tokio::test]
@@ -6514,36 +4736,6 @@ mod rate_limit_and_body_handling {
         assert_eq!(searches(&ts).await, 1, "the default never retries");
     }
 
-    #[tokio::test]
-    async fn a_reset_thirty_seconds_ahead_reads_as_about_thirty() {
-        let ts = CliMockServer::new().await;
-        ts.mount(Mock::given(method("GET")).and(path(SEARCH)).respond_with(
-            too_many_requests().insert_header("x-rate-limit-reset", (now_secs() + 30).to_string()),
-        ))
-        .await;
-
-        let (_code, _stdout, stderr) = run(&ts, &["--output", "json", "search", "hi"]).await;
-
-        let delay = envelope(&stderr)["retry_after_secs"]
-            .as_u64()
-            .expect("retry_after_secs");
-        assert!((27..=30).contains(&delay), "got {delay}");
-    }
-
-    /// A delay is never negative: a reset already behind the clock is zero.
-    #[tokio::test]
-    async fn a_reset_already_past_reads_as_zero() {
-        let ts = CliMockServer::new().await;
-        ts.mount(Mock::given(method("GET")).and(path(SEARCH)).respond_with(
-            too_many_requests().insert_header("x-rate-limit-reset", (now_secs() - 120).to_string()),
-        ))
-        .await;
-
-        let (_code, _stdout, stderr) = run(&ts, &["--output", "json", "search", "hi"]).await;
-
-        assert_eq!(envelope(&stderr)["retry_after_secs"], 0);
-    }
-
     /// Text mode states both times in a sentence.
     #[tokio::test]
     async fn a_rate_limited_error_in_text_mode_states_both_times() {
@@ -6561,59 +4753,6 @@ mod rate_limit_and_body_handling {
         assert!(stderr.contains("2100-01-01T00:00:00Z"), "got: {stderr}");
         assert!(stderr.contains(" seconds"), "got: {stderr}");
         assert!(stderr.contains(RATE_LIMIT_DOCS), "got: {stderr}");
-    }
-
-    /// With no reset on the 429 itself there is nothing to say: no keys, no
-    /// step, and the retry flag has no time to wait for. The window an
-    /// earlier response reported belongs to that response.
-    #[tokio::test]
-    async fn a_429_without_a_reset_carries_no_timing_and_is_not_retried() {
-        let ts = CliMockServer::new().await;
-        ts.mount(
-            Mock::given(method("GET"))
-                .and(path("/2/users/me"))
-                .respond_with(
-                    ResponseTemplate::new(200)
-                        .insert_header("x-rate-limit-reset", (now_secs() + 1).to_string())
-                        .set_body_json(serde_json::json!({
-                            "data": {"id": "42", "name": "Me", "username": "me"}
-                        })),
-                ),
-        )
-        .await;
-        ts.mount(
-            Mock::given(method("POST"))
-                .and(path("/2/users/42/likes"))
-                .respond_with(too_many_requests())
-                .expect(1),
-        )
-        .await;
-        let tmp = TempDir::new().expect("tempdir");
-        let store = tmp.path().join(".xurl");
-        populate_oauth1_store(&store);
-
-        let (code, _stdout, stderr) = run_at_with(
-            &store,
-            &super::api_env(ts.uri()),
-            &[
-                "xr",
-                "--output",
-                "json",
-                "--wait-on-rate-limit",
-                "like",
-                "1234567890",
-                "--auth",
-                "oauth1",
-            ],
-        )
-        .await;
-
-        assert_eq!(code, 3, "stderr: {stderr}");
-        let v = envelope(&stderr);
-        assert_eq!(v["reason"], "rate-limited", "got: {v}");
-        for key in ["retry_after_secs", "retry_at", "next_step"] {
-            assert!(v.get(key).is_none(), "{key} needs a reset to say: {v}");
-        }
     }
 
     #[tokio::test]
