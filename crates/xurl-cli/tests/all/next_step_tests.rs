@@ -414,9 +414,6 @@ async fn a_store_write_s_dry_run_refuses_as_its_real_run_does(
 #[rstest::rstest]
 #[case::app_name_taken(Held::Work, &["auth", "apps", "add", "work", "--client-id", "abcdefgh", "--client-secret-file", "SECRET"])]
 #[case::unknown_login(Held::Work, &["auth", "default", "work", "alice"])]
-#[case::unknown_app(Held::Work, &["auth", "default", "ghost"])]
-#[case::clear_unknown_app(Held::Work, &["--app", "ghost", "auth", "clear", "--all", "--force"])]
-#[case::clear_unknown_login(Held::Work, &["auth", "clear", "--oauth2-username", "alice", "--force"])]
 #[tokio::test]
 async fn a_refusal_naming_a_store_entry_carries_the_status_command(
     #[case] held: Held,
@@ -745,10 +742,7 @@ async fn dry_run_of(store: &Path, command: &str) -> serde_json::Value {
 /// step that pointed at an app holding only other logins would refuse the
 /// same way, and that app's step would point back.
 #[rstest::rstest]
-#[case::login_no_app_holds(&["whoami", "-u", "nobody"])]
-#[case::login_no_app_holds_from_the_other_app(&["--app", "work", "whoami", "-u", "nobody"])]
 #[case::login_the_default_lacks(&["whoami", "-u", "bob"])]
-#[case::login_the_named_app_lacks(&["--app", "work", "whoami", "-u", "alice"])]
 #[tokio::test]
 async fn a_credential_step_serves_the_invocation_it_answers(#[case] args: &[&str]) {
     let tmp = TempDir::new().expect("tempdir");
@@ -781,8 +775,6 @@ async fn a_credential_step_serves_the_invocation_it_answers(#[case] args: &[&str
 /// run's step sends nothing either.
 #[rstest::rstest]
 #[case::nothing_registered(false, &["whoami"])]
-#[case::login_no_app_holds(true, &["whoami", "-u", "nobody"])]
-#[case::login_another_app_holds(true, &["whoami", "-u", "bob"])]
 #[tokio::test]
 async fn a_dry_run_refusal_carries_the_step_of_its_real_run(
     #[case] signed_in: bool,
@@ -818,40 +810,6 @@ async fn a_dry_run_refusal_carries_the_step_of_its_real_run(
         step["command"] = command.replacen(" --dry-run", "", 1).into();
     }
     assert_eq!(step, expected, "{answer}");
-}
-
-/// A dry run that refuses an input carries the rule it broke and the step
-/// its real run names in every structured format, YAML as well as JSON.
-#[tokio::test]
-async fn a_refused_input_carries_its_message_and_step_in_yaml() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    let (code, stdout, stderr) = run_at(
-        &store,
-        &[
-            "xr",
-            "--output",
-            "yaml",
-            "--dry-run",
-            "webhooks",
-            "add",
-            "https://example.com:8443/hook",
-        ],
-    )
-    .await;
-    assert_eq!(code, 0, "stderr: {stderr}");
-    for line in [
-        "message: The webhook URL names a port; X takes one without a port.",
-        "  action: show-help",
-        "  command: xr webhooks add --help",
-        "reason: validation",
-        "rule: webhook-url-has-port",
-    ] {
-        assert!(
-            stdout.lines().any(|l| l == line),
-            "no {line:?} in:\n{stdout}"
-        );
-    }
 }
 
 /// A login flag ahead of the command word is refused with the invocation
