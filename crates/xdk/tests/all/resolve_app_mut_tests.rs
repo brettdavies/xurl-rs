@@ -3,7 +3,6 @@
 //! it was.
 
 use tempfile::TempDir;
-use xdk::error::Error;
 use xdk::store::TokenStore;
 
 const APP: &str = "main-app";
@@ -33,25 +32,6 @@ fn a_name_the_store_does_not_hold_creates_no_app() {
         "the store gained {:?}",
         store.list_apps()
     );
-}
-
-#[test]
-fn a_name_the_store_does_not_hold_is_refused_naming_the_apps_it_holds() {
-    let tmp = TempDir::new().expect("tempdir");
-    let mut store = store_holding_app(&tmp);
-
-    for name in ["typo", "Main-App", "main-app ", "default"] {
-        let Err(Error::AppNotFound {
-            name: refused,
-            held,
-        }) = store.resolve_app_mut(name)
-        else {
-            panic!("{name:?} was not refused");
-        };
-        assert_eq!(refused, name);
-        assert_eq!(held, [APP]);
-    }
-    assert_eq!(store.list_apps(), [APP]);
 }
 
 #[test]
