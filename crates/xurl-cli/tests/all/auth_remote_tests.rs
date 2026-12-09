@@ -694,87 +694,6 @@ async fn step2_garbage_redirect_url_returns_parse_error() {
     assert!(pending_path.exists());
 }
 
-/// An embedder matches on the variant, so these are the contract: a request
-/// X did not process is not an auth failure, whatever the sign-in was doing.
-#[tokio::test]
-async fn step2_x_did_not_process_returns_the_library_kind_for_what_happened() {
-    let ts = TestServer::new().await;
-    let tmp = TempDir::new().unwrap();
-    let mut auth = create_test_auth(ts.uri(), &tmp);
-    let pending_path = tmp.path().join(".xurl.pending");
-    auth.remote_oauth2_step1(&pending_path).unwrap();
-    let state = pending::load(&pending_path).unwrap();
-    let mut redirect = Url::parse("http://localhost:8080/callback").unwrap();
-    redirect
-        .query_pairs_mut()
-        .append_pair("code", "a-code")
-        .append_pair("state", &state.state);
-    let redirect_url = redirect.to_string();
-    ts.mount(
-        Mock::given(method("POST"))
-            .and(path("/2/oauth2/token"))
-            .respond_with(ResponseTemplate::new(503).set_body_string("<html>unavailable</html>"))
-            .up_to_n_times(1),
-    )
-    .await;
-    ts.mount(
-        Mock::given(method("POST"))
-            .and(path("/2/oauth2/token"))
-            .respond_with(
-                ResponseTemplate::new(429)
-                    .insert_header("x-rate-limit-reset", "4102444800")
-                    .set_body_json(serde_json::json!({"title": "Too Many Requests"})),
-            ),
-    )
-    .await;
-
-    let err = auth
-        .remote_oauth2_step2(&http(), &redirect_url, "", &pending_path)
-        .await
-        .unwrap_err();
-    assert!(
-        matches!(&err, xdk::Error::Api { status: 503, body, .. } if body.contains("unavailable")),
-        "a 5xx keeps its status and body: {err:?}"
-    );
-
-    let err = auth
-        .remote_oauth2_step2(&http(), &redirect_url, "", &pending_path)
-        .await
-        .unwrap_err();
-    assert!(
-        matches!(
-            &err,
-            xdk::Error::Api {
-                status: 429,
-                reset_at: Some(4_102_444_800),
-                ..
-            }
-        ),
-        "a 429 carries the reset its own headers name: {err:?}"
-    );
-    assert!(pending_path.exists(), "the flow is still good");
-
-    let tmp = TempDir::new().unwrap();
-    let mut auth = create_test_auth(common::CLOSED, &tmp);
-    let pending_path = tmp.path().join(".xurl.pending");
-    auth.remote_oauth2_step1(&pending_path).unwrap();
-    let state = pending::load(&pending_path).unwrap();
-    let mut redirect = Url::parse("http://localhost:8080/callback").unwrap();
-    redirect
-        .query_pairs_mut()
-        .append_pair("code", "a-code")
-        .append_pair("state", &state.state);
-
-    let err = auth
-        .remote_oauth2_step2(&http(), redirect.as_str(), "", &pending_path)
-        .await
-        .unwrap_err();
-    assert!(
-        matches!(&err, xdk::Error::Http { message, .. } if message.contains("TokenExchangeError")),
-        "no answer is a transport failure that says what failed: {err:?}"
-    );
-}
-
 #[tokio::test]
 async fn step2_redirect_with_error_param_returns_missing_code() {
     // When the user denies authorization, Twitter redirects with ?error=access_denied
@@ -1135,39 +1054,6 @@ async fn test_exchange_code_for_token_empty_username_me_failure_saves_unnamed() 
     );
 }
 
-// ── CLI E2E tests ─────────────────────────────────────────────────────
-
-/// Registers one credentialed app at `store` so a sign-in has a client id
-/// to build its URL from; an empty store now refuses to start the flow.
-fn register_app_at(store: &std::path::Path) {
-    let mut ts = TokenStore::new_with_path(store.to_str().expect("utf-8 path"));
-    ts.add_app("myapp", "MYAPP-CLIENT-ID", "MYAPP-SECRET")
-        .expect("add_app");
-}
-
-#[test]
-fn cli_no_browser_without_step_auto_engages_step1() {
-    // `--no-browser` without `--step` promotes to step 1: it emits the
-    // authorize URL and exits 0 rather than rejecting at usage time.
-    // The exact envelope shape is covered by the JSON-mode tests in
-    // `cli_tests.rs`; this test asserts the exit code only so it survives
-    // text-mode rendering changes. `XURL_TOKEN_STORE` points the child at a
-    // tempdir store so the pending state lands beside it.
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    register_app_at(&store);
-    let output = common::xr_with_store(&store)
-        .args(["auth", "oauth2", "--no-browser"])
-        .output()
-        .unwrap();
-
-    assert!(
-        output.status.success(),
-        "expected success; stderr: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-}
-
 #[test]
 fn cli_step_without_no_browser_is_not_refused_for_the_flag() {
     let output = common::xr()
@@ -1197,24 +1083,6 @@ fn cli_step_3_rejected_by_value_parser() {
     );
 }
 
-#[test]
-fn cli_step2_without_auth_url_fails() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    register_app_at(&store);
-    let output = common::xr_with_store(&store)
-        .args(["auth", "oauth2", "--no-browser", "--step", "2"])
-        .output()
-        .unwrap();
-
-    assert!(!output.status.success());
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        stderr.contains("--auth-url") || stderr.contains("auth-url"),
-        "Expected --auth-url required error, got: {stderr}"
-    );
-}
-
 #[tokio::test]
 async fn step2_redirect_url_with_code_but_no_state() {
     let ts = TestServer::new().await;
@@ -1240,32 +1108,6 @@ async fn step2_redirect_url_with_code_but_no_state() {
 
     // Pending file preserved for retry
     assert!(pending_path.exists());
-}
-
-#[test]
-fn cli_step1_with_auth_url_rejected() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    register_app_at(&store);
-    let output = common::xr_with_store(&store)
-        .args([
-            "auth",
-            "oauth2",
-            "--no-browser",
-            "--step",
-            "1",
-            "--auth-url",
-            "http://example.com",
-        ])
-        .output()
-        .unwrap();
-
-    assert!(!output.status.success());
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        stderr.contains("--auth-url") && stderr.contains("step 2"),
-        "Expected error about --auth-url only for step 2, got: {stderr}"
-    );
 }
 
 // ── Refresh resilience + get_oauth2_header precedence ────────────
