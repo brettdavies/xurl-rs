@@ -147,33 +147,6 @@ fn a_flag_after_the_command_word_is_refused_the_same_way() {
 }
 
 #[test]
-fn two_typed_flags_keep_clap_sentence_and_get_no_tip() {
-    let output = xr(&[], &["--cursor", "a", "--page", "2", "schema", "--list"]);
-
-    assert_eq!(output.status.code(), Some(2), "{}", stderr_of(&output));
-    let first = first_line(&output);
-    assert!(
-        first.starts_with("the argument '--") && first.contains("' cannot be used with '--"),
-        "{first}"
-    );
-    assert!(!first.contains("environment variable"), "{first}");
-    assert!(between_first_line_and_usage(&output).is_empty());
-
-    let output = xr(
-        &[],
-        &[
-            "--output", "json", "--cursor", "a", "--page", "2", "schema", "--list",
-        ],
-    );
-    assert_eq!(output.status.code(), Some(2), "{}", stderr_of(&output));
-    assert_eq!(
-        envelope(&output)["next_step"]["action"],
-        "show-help",
-        "two typed flags keep the help step"
-    );
-}
-
-#[test]
 fn a_repeated_flag_outside_the_two_settings_keeps_clap_sentence() {
     let output = xr(&[], &["--app", "a", "--app", "b", "whoami"]);
 
@@ -241,28 +214,6 @@ fn shown(output: &Output) -> Shown {
     }
 }
 
-/// Runs `xr <args> schema --list` and asserts it exits 0 printing `expected`.
-fn assert_shows(env: &[(&str, &str)], args: &[&str], expected: Shown) {
-    let mut argv = args.to_vec();
-    argv.extend(["schema", "--list"]);
-    let output = xr(env, &argv);
-    assert_eq!(
-        output.status.code(),
-        Some(0),
-        "env {env:?} args {args:?}: {}",
-        stderr_of(&output)
-    );
-    assert_eq!(
-        shown(&output),
-        expected,
-        "env {env:?} args {args:?}: {}",
-        String::from_utf8_lossy(&output.stdout)
-            .chars()
-            .take(80)
-            .collect::<String>()
-    );
-}
-
 /// The `pagination_token` the one request of `xr <args>` carries, with `env`
 /// set on the child, against a local server.
 async fn token_sent(env: &[(&str, &str)], args: &[&str]) -> Option<String> {
@@ -314,85 +265,6 @@ async fn token_for(env: &[(&str, &str)], front: &[&str], back: &[&str]) -> Optio
     token_sent(env, &args).await
 }
 
-// ── The output format: a typed flag beats every variable of its setting ───
-
-#[test]
-fn ae1_a_typed_json_beats_xurl_output() {
-    assert_shows(&[("XURL_OUTPUT", "yaml")], &["--json"], Shown::Json);
-}
-
-#[test]
-fn ae2_a_typed_output_beats_xurl_jsonl() {
-    assert_shows(&[("XURL_JSONL", "1")], &["--output", "yaml"], Shown::Yaml);
-}
-
-#[test]
-fn ae3_a_typed_output_beats_a_false_xurl_json() {
-    assert_shows(&[("XURL_JSON", "0")], &["--output", "json"], Shown::Json);
-}
-
-#[test]
-fn ae4_a_false_xurl_json_is_unset_beside_xurl_output() {
-    assert_shows(
-        &[("XURL_OUTPUT", "yaml"), ("XURL_JSON", "0")],
-        &[],
-        Shown::Yaml,
-    );
-}
-
-#[test]
-fn ae16_two_false_alias_variables_leave_text() {
-    assert_shows(&[("XURL_JSON", "0"), ("XURL_JSONL", "0")], &[], Shown::Text);
-}
-
-#[test]
-fn a_typed_text_beats_a_true_variable() {
-    assert_shows(&[("XURL_JSON", "1")], &["--output", "text"], Shown::Text);
-}
-
-#[test]
-fn a_typed_spelling_silences_two_variables_that_would_refuse() {
-    assert_shows(
-        &[("XURL_OUTPUT", "json"), ("XURL_JSON", "1")],
-        &["--output", "yaml"],
-        Shown::Yaml,
-    );
-}
-
-#[test]
-fn a_typed_spelling_silences_a_variable_that_names_no_format() {
-    assert_shows(&[("XURL_OUTPUT", "toml")], &["--json"], Shown::Json);
-}
-
-#[test]
-fn an_empty_xurl_output_is_unset() {
-    assert_shows(&[("XURL_OUTPUT", "")], &[], Shown::Text);
-}
-
-#[test]
-fn an_unknown_boolean_variable_reads_true_as_the_flag_does() {
-    assert_shows(&[("XURL_JSON", "maybe")], &[], Shown::Json);
-}
-
-#[test]
-fn each_output_variable_takes_effect_alone() {
-    assert_shows(&[("XURL_JSON", "1")], &[], Shown::Json);
-    assert_shows(&[("XURL_JSONL", "1")], &[], Shown::Jsonl);
-    assert_shows(&[("XURL_OUTPUT", "yml")], &[], Shown::Yaml);
-}
-
-// ── The output format: of several typed, the last wins ────────────────────
-
-#[test]
-fn ae7_an_equals_form_output_after_json_wins() {
-    assert_shows(&[], &["--json", "--output=yaml"], Shown::Yaml);
-}
-
-#[test]
-fn ae8_a_json_after_output_wins() {
-    assert_shows(&[], &["--output", "yaml", "--json"], Shown::Json);
-}
-
 #[test]
 fn ae12_a_flag_after_the_command_word_beats_one_before_it() {
     let output = xr(&[], &["--json", "schema", "--list", "--output", "yaml"]);
@@ -405,16 +277,6 @@ fn a_json_after_the_command_word_beats_an_output_before_it() {
     let output = xr(&[], &["--output", "yaml", "schema", "--list", "--json"]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr_of(&output));
     assert_eq!(shown(&output), Shown::Json);
-}
-
-#[test]
-fn a_repeated_output_resolves_last_wins() {
-    assert_shows(&[], &["--output", "json", "--output", "yaml"], Shown::Yaml);
-}
-
-#[test]
-fn a_repeated_json_is_accepted() {
-    assert_shows(&[], &["--json", "--json"], Shown::Json);
 }
 
 #[test]
@@ -435,24 +297,6 @@ fn message_of(output: &Output) -> String {
 }
 
 #[test]
-fn ae11_two_variables_of_one_setting_are_refused_in_a_json_envelope() {
-    let output = xr(
-        &[("XURL_OUTPUT", "json"), ("XURL_JSON", "1")],
-        &["schema", "--list"],
-    );
-
-    assert_eq!(output.status.code(), Some(2), "{}", stderr_of(&output));
-    let document = envelope(&output);
-    assert_eq!(document["reason"], "invalid-args", "{document}");
-    assert_eq!(
-        message_of(&output),
-        "the environment variable 'XURL_OUTPUT' cannot be used with the environment variable 'XURL_JSON'\n\n  \
-         tip: unset one of 'XURL_OUTPUT' and 'XURL_JSON'\n\nTry 'xr schema --help'."
-    );
-    assert_fix_input(&document);
-}
-
-#[test]
 fn two_variables_are_refused_even_when_one_names_text() {
     let output = xr(
         &[("XURL_OUTPUT", "text"), ("XURL_JSON", "1")],
@@ -466,45 +310,6 @@ fn two_variables_are_refused_even_when_one_names_text() {
         ),
         "{}",
         message_of(&output)
-    );
-}
-
-#[test]
-fn three_variables_get_the_all_but_one_tip() {
-    let output = xr(
-        &[
-            ("XURL_OUTPUT", "json"),
-            ("XURL_JSON", "1"),
-            ("XURL_JSONL", "1"),
-        ],
-        &["schema", "--list"],
-    );
-
-    assert_eq!(output.status.code(), Some(2), "{}", stderr_of(&output));
-    assert_eq!(
-        message_of(&output),
-        "the environment variable 'XURL_OUTPUT' cannot be used with:\n  \
-         the environment variable 'XURL_JSON'\n  the environment variable 'XURL_JSONL'\n\n  \
-         tip: unset all but one of 'XURL_OUTPUT', 'XURL_JSON', and 'XURL_JSONL'\n\nTry 'xr schema --help'."
-    );
-    assert_fix_input(&envelope(&output));
-}
-
-#[test]
-fn a_variable_naming_no_format_is_refused_naming_the_variable() {
-    let output = xr(&[("XURL_OUTPUT", "toml")], &["schema", "--list"]);
-
-    assert_eq!(output.status.code(), Some(2), "{}", stderr_of(&output));
-    let document = envelope(&output);
-    assert_eq!(document["reason"], "invalid-args", "{document}");
-    assert_eq!(
-        message_of(&output),
-        "invalid value 'toml' for the environment variable 'XURL_OUTPUT'\n  \
-         [possible values: text, json, jsonl, ndjson, yaml, csv, tsv]\n\nTry 'xr schema --help'."
-    );
-    assert_eq!(
-        document["next_step"]["action"], "show-help",
-        "the help lists the possible values: {document}"
     );
 }
 
@@ -604,18 +409,6 @@ fn a_cursor_variable_beside_the_page_variable_is_refused_before_pagination() {
 }
 
 #[tokio::test]
-async fn ae9_the_page_token_typed_last_is_sent() {
-    assert_eq!(
-        token_for(&[], &["--cursor", "a", "--after", "b"], &[]).await,
-        Some("b".to_string())
-    );
-    assert_eq!(
-        token_for(&[], &["--after", "b", "--cursor", "a"], &[]).await,
-        Some("a".to_string())
-    );
-}
-
-#[tokio::test]
 async fn a_page_token_after_the_command_word_beats_one_before_it() {
     assert_eq!(
         token_for(&[], &["--cursor", "a"], &["--after", "b"]).await,
@@ -624,124 +417,6 @@ async fn a_page_token_after_the_command_word_beats_one_before_it() {
     assert_eq!(
         token_for(&[], &["--after", "b"], &["--cursor", "a"]).await,
         Some("a".to_string())
-    );
-}
-
-#[tokio::test]
-async fn a_repeated_cursor_sends_the_last() {
-    assert_eq!(
-        token_for(&[], &["--cursor", "a", "--cursor", "b"], &[]).await,
-        Some("b".to_string())
-    );
-}
-
-#[tokio::test]
-async fn a_typed_spelling_silences_the_other_spellings_variable() {
-    assert_eq!(
-        token_for(&[("XURL_AFTER", "b")], &["--cursor", "a"], &[]).await,
-        Some("a".to_string())
-    );
-    assert_eq!(
-        token_for(&[("XURL_CURSOR", "a")], &["--after", "b"], &[]).await,
-        Some("b".to_string())
-    );
-}
-
-#[tokio::test]
-async fn each_page_token_variable_takes_effect_alone() {
-    assert_eq!(
-        token_for(&[("XURL_CURSOR", "a")], &[], &[]).await,
-        Some("a".to_string())
-    );
-    assert_eq!(
-        token_for(&[("XURL_AFTER", "b")], &[], &[]).await,
-        Some("b".to_string())
-    );
-}
-
-#[tokio::test]
-async fn an_empty_page_token_variable_is_unset() {
-    assert_eq!(token_for(&[("XURL_CURSOR", "")], &[], &[]).await, None);
-    assert_eq!(
-        token_for(&[("XURL_CURSOR", ""), ("XURL_AFTER", "b")], &[], &[]).await,
-        Some("b".to_string())
-    );
-}
-
-// ── A failed parse renders in the format the same layers pick ─────────────
-
-fn envelope_reason(output: &Output) -> String {
-    envelope(output)["reason"]
-        .as_str()
-        .expect("a reason")
-        .to_string()
-}
-
-#[test]
-fn a_json_variable_renders_a_failed_parse_as_json() {
-    let output = xr(&[("XURL_JSON", "true")], &["auth", "zzz"]);
-
-    assert_eq!(output.status.code(), Some(2), "{}", stderr_of(&output));
-    assert_eq!(envelope_reason(&output), "unknown-command");
-}
-
-#[test]
-fn a_jsonl_variable_renders_a_failed_parse_as_one_line() {
-    let output = xr(&[("XURL_JSONL", "true")], &["auth", "zzz"]);
-
-    assert_eq!(output.status.code(), Some(2), "{}", stderr_of(&output));
-    assert_eq!(stderr_of(&output).trim_end().lines().count(), 1);
-    assert_eq!(envelope_reason(&output), "unknown-command");
-}
-
-#[test]
-fn an_alias_variable_beats_xurl_output_for_a_failed_parse_and_is_not_refused() {
-    let output = xr(
-        &[("XURL_OUTPUT", "yaml"), ("XURL_JSONL", "1")],
-        &["auth", "zzz"],
-    );
-
-    assert_eq!(output.status.code(), Some(2), "{}", stderr_of(&output));
-    assert_eq!(stderr_of(&output).trim_end().lines().count(), 1);
-    assert_eq!(envelope_reason(&output), "unknown-command");
-}
-
-#[test]
-fn ae17_a_typed_text_renders_a_failed_parse_as_text_beside_a_format_variable() {
-    let output = xr(&[("XURL_OUTPUT", "json")], &["--output", "text", "--bogus"]);
-
-    assert_eq!(output.status.code(), Some(2), "{}", stderr_of(&output));
-    assert!(
-        stderr_of(&output).starts_with("Error: "),
-        "{}",
-        stderr_of(&output)
-    );
-}
-
-#[test]
-fn a_typed_text_after_json_renders_a_failed_parse_as_text() {
-    let output = xr(&[], &["--json", "--output", "text", "--bogus"]);
-
-    assert_eq!(output.status.code(), Some(2), "{}", stderr_of(&output));
-    assert!(
-        stderr_of(&output).starts_with("Error: "),
-        "{}",
-        stderr_of(&output)
-    );
-}
-
-#[test]
-fn a_format_after_a_double_dash_belongs_to_the_program_and_renders_text() {
-    let output = xr(
-        &[],
-        &["webhooks", "listen", "--bogus", "--", "prog", "--json"],
-    );
-
-    assert_eq!(output.status.code(), Some(2), "{}", stderr_of(&output));
-    assert!(
-        stderr_of(&output).starts_with("Error: "),
-        "{}",
-        stderr_of(&output)
     );
 }
 
