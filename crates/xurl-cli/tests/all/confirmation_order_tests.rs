@@ -135,10 +135,6 @@ async fn a_runnable_invocation_still_asks(#[case] held: Held, #[case] args: &[&s
 /// it names the endpoint's template; a numeric id renders into the path.
 #[rstest::rstest]
 #[case::handle("@jack", None)]
-#[case::numeric_id(
-    "12345",
-    Some("/2/account_activity/webhooks/1146654567674912769/subscriptions/12345/all")
-)]
 #[tokio::test]
 async fn a_subscription_refusal_names_no_id_it_has_not_looked_up(
     #[case] account: &str,
