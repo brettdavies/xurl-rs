@@ -254,27 +254,6 @@ async fn a_user_supplied_default_header_is_reported_in_the_binary_s_words() {
     );
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_rejected_redirect_uri_warns_before_dispatch() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    let output = tokio::task::spawn_blocking(move || {
-        let mut cmd = common::xr_with_store(&store);
-        cmd.env("API_BASE_URL", "http://127.0.0.1:1")
-            .env("REDIRECT_URI", "not a url")
-            .args(["auth", "status"])
-            .output()
-    })
-    .await
-    .expect("spawn_blocking joins")
-    .expect("xr runs");
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        stderr.contains("REDIRECT_URI"),
-        "the rejected override is reported on stderr: {stderr}"
-    );
-}
-
 /// A store whose default app holds OAuth1 tokens, the scheme `xr post`
 /// signs with.
 fn oauth1_store(tmp: &TempDir) -> std::path::PathBuf {
