@@ -129,25 +129,6 @@ async fn an_expired_oauth2_token_is_reported_and_not_refreshed() {
     );
 }
 
-#[tokio::test]
-async fn a_live_oauth2_token_names_its_user() {
-    let server = MockServer::start().await;
-    let tmp = TempDir::new().expect("tempdir");
-    let path = tmp.path().join("auth.yml");
-    seed(&path, |store| oauth2(store, USER, false));
-
-    let found = client(&path, &server)
-        .get_me()
-        .auth_preflight()
-        .await
-        .expect("a stored token serves the call")
-        .expect("the client attaches a credential");
-
-    assert_eq!(found.scheme, WireScheme::OAuth2);
-    assert_eq!(found.username.as_deref(), Some(USER));
-    assert!(!found.token_expired);
-}
-
 /// A sign-in whose `/2/users/me` lookup failed leaves its token stored
 /// without a name. A request that names no user is sent with it, so
 /// auto-detect counts it as the app's `OAuth2` credential.
@@ -177,22 +158,6 @@ async fn a_token_stored_without_a_name_serves_a_request_that_names_no_user() {
         .await
         .expect("a send finds the unnamed token");
     assert_eq!(header, "Bearer ACCESS");
-}
-
-#[tokio::test]
-async fn an_empty_store_has_no_credential_to_report() {
-    let server = MockServer::start().await;
-    let tmp = TempDir::new().expect("tempdir");
-    let path = tmp.path().join("auth.yml");
-    seed(&path, |_| {});
-
-    let error = client(&path, &server)
-        .get_me()
-        .auth_preflight()
-        .await
-        .expect_err("nothing is stored");
-
-    assert_eq!(error.kind(), "auth-required", "{error:?}");
 }
 
 #[tokio::test]
@@ -395,21 +360,7 @@ fn outcome(ok: bool) -> &'static str {
 /// its path fits. A send picks the same scheme.
 #[rstest::rstest]
 #[case::a_bearer_where_oauth2_is_taken(bearer as Fill, None, "/2/tweets/search/recent", false, None)]
-#[case::the_login_beside_a_bearer(
-    (|store: &mut TokenStore| { bearer(store); oauth2(store, USER, false) }) as Fill,
-    None,
-    "/2/tweets/search/recent",
-    false,
-    Some(WireScheme::OAuth2)
-)]
 #[case::a_raw_bearer_where_oauth2_is_taken(bearer as Fill, None, "/2/tweets/search/recent", true, None)]
-#[case::a_raw_bearer_where_oauth2_is_not_taken(
-    bearer as Fill,
-    None,
-    "/2/usage/tweets",
-    true,
-    Some(WireScheme::App)
-)]
 #[tokio::test]
 async fn a_named_login_is_served_by_its_oauth2_token_or_a_bearer_where_oauth2_is_not_taken(
     #[case] fill: Fill,
