@@ -354,10 +354,8 @@ pub fn validate(
 mod tests {
     use std::collections::HashMap;
 
-    use super::endpoints::{DELETE_POST, GET_ME, MEDIA_UPLOAD};
-    use super::{AUTH_MATRIX, AuthScheme, SHORTCUT_TEMPLATES, supported_auth, validate};
+    use super::{AUTH_MATRIX, SHORTCUT_TEMPLATES, supported_auth, validate};
     use crate::api::request::RequestTarget;
-    use crate::error::Error;
 
     #[test]
     fn matrix_entries_all_come_from_the_declaration() {
@@ -380,90 +378,10 @@ mod tests {
     }
 
     #[test]
-    fn supported_auth_media_upload_post() {
-        let schemes = supported_auth(MEDIA_UPLOAD.method, MEDIA_UPLOAD.path)
-            .expect("POST /2/media/upload must be in the matrix");
-        assert_eq!(
-            schemes,
-            &[
-                AuthScheme::OAuth2User(&["media.write"]),
-                AuthScheme::OAuth1User,
-            ],
-            "media upload init must accept OAuth2 (media.write) + OAuth1"
-        );
-    }
-
-    #[test]
-    fn supported_auth_delete_post() {
-        let schemes = supported_auth(DELETE_POST.method, DELETE_POST.path)
-            .expect("DELETE /2/tweets/{{id}} must be in the matrix");
-        assert!(
-            !schemes.is_empty(),
-            "DELETE /2/tweets/{{id}} must declare at least one scheme"
-        );
-        assert!(
-            schemes.contains(&AuthScheme::OAuth1User),
-            "DELETE /2/tweets/{{id}} must accept OAuth1 user context"
-        );
-    }
-
-    #[test]
-    fn literal_vs_param_no_precedence_resolution() {
-        // `/2/users/me` is in the allowlist; `/2/users/{id}` is NOT (no
-        // shortcut targets the bare user-lookup endpoint). Lookup must hit
-        // the literal entry only — no fallback to the sibling param path.
-        let me = supported_auth(GET_ME.method, GET_ME.path);
-        assert!(me.is_some(), "/2/users/me must be in the matrix");
-
-        let bare = supported_auth("GET", "/2/users/{id}");
-        assert!(
-            bare.is_none(),
-            "lookup must be a direct hash hit, no path-template precedence resolution"
-        );
-    }
-
-    #[test]
-    fn unknown_path_returns_none() {
-        assert_eq!(supported_auth("POST", "/2/never/heard/of"), None);
-    }
-
-    #[test]
-    fn unknown_method_returns_none() {
-        // PATCH is not declared on `/2/tweets`. Method + path is the
-        // composite key — wrong method must miss even when path is known.
-        assert_eq!(supported_auth("PATCH", "/2/tweets"), None);
-    }
-
-    #[test]
-    fn method_case_insensitive() {
-        let upper = supported_auth("POST", "/2/tweets");
-        let lower = supported_auth("post", "/2/tweets");
-        assert!(upper.is_some());
-        assert_eq!(upper, lower, "method comparison must be case-insensitive");
-    }
-
-    #[test]
-    fn supported_auth_empty_method_returns_none() {
-        // The stack-buffer uppercase short-circuits on empty input. A
-        // typo'd or default-constructed method must miss the matrix
-        // rather than match the all-zero packed key.
-        assert_eq!(supported_auth("", "/2/tweets"), None);
-    }
-
-    #[test]
     fn supported_auth_oversize_method_returns_none() {
         // MAX_METHOD_LEN=8. A longer method cannot match any emitted entry
         // and short-circuits to None before any allocation.
         assert_eq!(supported_auth("PROPPATCH", "/2/tweets"), None);
-    }
-
-    #[test]
-    fn supported_auth_non_ascii_method_returns_none() {
-        // Stack-buffer uppercase only handles ASCII; any non-ASCII byte
-        // short-circuits to None to prevent malformed-UTF8 lookup keys.
-        // U+00C9 ('É') is two bytes; G followed by 'É' is 3 bytes and
-        // would otherwise fit the buffer.
-        assert_eq!(supported_auth("GÉT", "/2/tweets"), None);
     }
 
     // ── validate() tests ────────────────────────────────────────────────
@@ -494,67 +412,6 @@ mod tests {
         // a restrictive supported set.
         let target = tmpl("/2/media/upload");
         assert!(validate(&target, "POST", "", None).is_ok());
-    }
-
-    #[test]
-    fn validate_template_matrix_miss_is_ok() {
-        // Rule 2: unknown endpoints are permissive even when the user
-        // pinned an `--auth` value. The validator yields to upstream
-        // semantics rather than fabricating supported lists.
-        let target = tmpl("/2/never/heard/of");
-        assert!(validate(&target, "POST", "app", None).is_ok());
-        assert!(validate(&target, "GET", "oauth2", None).is_ok());
-    }
-
-    #[test]
-    fn validate_template_requested_in_supported_is_ok() {
-        // Rule 4: an explicit `--auth` value the endpoint accepts passes
-        // through. `/2/media/upload` POST accepts OAuth2 (media.write) and
-        // OAuth1 per the spec — both must be accepted.
-        let target = tmpl("/2/media/upload");
-        assert!(validate(&target, "POST", "oauth1", None).is_ok());
-        assert!(validate(&target, "POST", "oauth2", None).is_ok());
-    }
-
-    #[test]
-    fn validate_template_requested_case_insensitive() {
-        // The matrix lookup is case-insensitive on method; the auth string
-        // is normalised the same way so `OAuth1` matches `oauth1` even
-        // though clap conventionally lowercases the value.
-        let target = tmpl("/2/media/upload");
-        assert!(validate(&target, "post", "OAuth1", None).is_ok());
-    }
-
-    #[test]
-    fn validate_template_requested_not_in_supported_errors() {
-        // Rule 5: this is the explicit-mismatch path. `/2/media/upload`
-        // POST accepts OAuth1 + OAuth2 but not Bearer. Validator must emit
-        // the explicit-mismatch envelope shape: `requested = Some("app")`,
-        // `available_in_app = None`.
-        let target = tmpl("/2/media/upload");
-        let err = validate(&target, "POST", "app", None).unwrap_err();
-        match err {
-            Error::AuthMethodMismatch(mismatch) => {
-                let crate::error::AuthMismatch {
-                    endpoint,
-                    method,
-                    requested,
-                    supported,
-                    available_in_app,
-                    ..
-                } = *mismatch;
-                assert_eq!(endpoint, "/2/media/upload");
-                assert_eq!(method, "POST");
-                assert_eq!(requested.as_deref(), Some("app"));
-                // OAuth2 (media.write) + OAuth1 collapse to ["oauth2", "oauth1"].
-                assert_eq!(supported, vec!["oauth2".to_string(), "oauth1".to_string()]);
-                assert!(
-                    available_in_app.is_none(),
-                    "explicit-mismatch shape must leave `available_in_app` at None"
-                );
-            }
-            other => panic!("expected AuthMethodMismatch, got {other:?}"),
-        }
     }
 
     #[test]

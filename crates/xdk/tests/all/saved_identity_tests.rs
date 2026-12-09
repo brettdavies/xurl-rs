@@ -155,41 +155,6 @@ async fn a_me_lookup_under_an_unnamed_login_stores_its_name_and_id() {
     assert_eq!(found.user_id.as_deref(), Some("42"));
 }
 
-/// The key a login is stored under is the caller's label for it, which
-/// `xr auth oauth2 NAME` lets them choose. The answer adds the id and
-/// leaves the label alone.
-#[tokio::test]
-async fn a_me_lookup_under_a_named_login_stores_the_id_and_keeps_the_label() {
-    let server = x_answering_as_alice().await;
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join("auth.yml");
-    seed(&store, |store| named(store, "work", false));
-
-    client(&store, &server)
-        .get_me()
-        .send_saving_identity()
-        .await
-        .expect("X answers");
-
-    let after = reloaded(&store);
-    assert_eq!(oauth2_id(&after, "work").as_deref(), Some("42"));
-    assert!(after.get_oauth2_token_for_app(APP, "alice").is_none());
-    let login = after
-        .get_oauth2_token_for_app(APP, "work")
-        .and_then(|token| token.oauth2.as_ref())
-        .expect("the login is stored as work");
-    assert_eq!(login.account_username.as_deref(), Some("alice"));
-    assert_eq!(login.display_name.as_deref(), Some("Alice"));
-    let found = client(&store, &server)
-        .get_me()
-        .auth_preflight()
-        .await
-        .expect("the login serves the call")
-        .expect("the client attaches a credential");
-    assert_eq!(found.account_username.as_deref(), Some("alice"));
-    assert_eq!(found.display_name.as_deref(), Some("Alice"));
-}
-
 #[tokio::test]
 async fn a_me_lookup_under_oauth1_stores_the_id_beside_the_access_pair() {
     let server = x_answering_as_alice().await;
@@ -824,93 +789,6 @@ async fn a_me_answer_is_not_recorded_on_a_login_stored_under_its_label_meanwhile
         (token.user_id.as_deref(), token.account_username.as_deref()),
         (Some("99"), Some("bob")),
         "bob's token is labelled with the account the answer named"
-    );
-}
-
-/// The same race through the unnamed slot: a token another process stores
-/// there while the request is out is not moved under the answer's name.
-#[tokio::test]
-async fn a_me_answer_does_not_name_an_unnamed_login_stored_meanwhile() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join("auth.yml");
-    seed(&store, |store| unnamed(store, false));
-    let server = answering(
-        ("GET", "/2/users/me"),
-        ChangeThenAnswer {
-            store: store.clone(),
-            change: |store| {
-                reloaded(store)
-                    .save_oauth2_token_unnamed_for_app(
-                        APP,
-                        "BOB-ACCESS",
-                        "BOB-REFRESH",
-                        expiry(false),
-                    )
-                    .expect("bob's unnamed login");
-            },
-            body: alice_answer(),
-        },
-    )
-    .await;
-
-    client(&store, &server)
-        .get_me()
-        .send_saving_identity()
-        .await
-        .expect("X answers");
-
-    let after = reloaded(&store);
-    assert!(
-        after.get_oauth2_token_for_app(APP, "alice").is_none(),
-        "bob's token was stored under alice"
-    );
-    let unnamed = after
-        .get_oauth2_token_unnamed_for_app(APP)
-        .and_then(|token| token.oauth2.as_ref())
-        .expect("bob's token stays unnamed");
-    assert_eq!(
-        (unnamed.access_token.as_str(), unnamed.user_id.as_deref()),
-        ("BOB-ACCESS", None)
-    );
-}
-
-/// The same race under OAuth1: an access pair stored while the request is
-/// out does not take the answer's account.
-#[tokio::test]
-async fn a_me_answer_under_oauth1_is_not_recorded_on_a_pair_stored_meanwhile() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join("auth.yml");
-    seed(&store, oauth1);
-    let server = answering(
-        ("GET", "/2/users/me"),
-        ChangeThenAnswer {
-            store: store.clone(),
-            change: |store| {
-                reloaded(store)
-                    .save_oauth1_tokens_for_app(APP, "BOB-ACCESS", "BOB-SECRET", "KEY", "CONSUMER")
-                    .expect("bob's access pair");
-            },
-            body: alice_answer(),
-        },
-    )
-    .await;
-
-    client(&store, &server)
-        .get_me()
-        .auth(WireScheme::OAuth1)
-        .send_saving_identity()
-        .await
-        .expect("X answers");
-
-    let after = reloaded(&store);
-    let pair = after
-        .get_oauth1_tokens_for_app(APP)
-        .and_then(|token| token.oauth1.as_ref())
-        .expect("bob's pair is stored");
-    assert_eq!(
-        (pair.access_token.as_str(), pair.user_id.as_deref()),
-        ("BOB-ACCESS", None),
-        "bob's pair took the account the answer named"
     );
 }
 

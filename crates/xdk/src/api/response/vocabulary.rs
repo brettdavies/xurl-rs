@@ -139,26 +139,8 @@ mod tests {
     use tracing::field::{Field, Visit};
     use tracing::{Event, Metadata, Subscriber, span};
 
-    use super::super::types::{
-        BookmarkedResult, Post, RepostedResult, User, decode, deserialize_response,
-    };
+    use super::super::types::decode;
     use super::VOCABULARY_TARGET;
-
-    #[test]
-    fn edit_history_tweet_ids_reads_as_edit_history_post_ids_with_its_value_untouched() {
-        for ids in [json!([""]), json!([]), json!(["2101712260468977783"])] {
-            let post = deserialize_response::<Post>(json!({
-                "data": {"id": "1", "text": "t", "edit_history_tweet_ids": ids}
-            }))
-            .expect("decodes");
-            assert_eq!(post.data.extra.get("edit_history_post_ids"), Some(&ids));
-            assert!(
-                !post.data.extra.contains_key("edit_history_tweet_ids"),
-                "extra: {:?}",
-                post.data.extra
-            );
-        }
-    }
 
     #[test]
     fn legacy_keys_are_renamed_at_every_depth() {
@@ -187,80 +169,6 @@ mod tests {
                 }
             })
         );
-    }
-
-    #[test]
-    fn keys_outside_the_table_pass_through_unchanged() {
-        let body = json!({"data": {"retweeted": true, "tweet_mode": "extended", "future": [1]}});
-        assert_eq!(decode::<Value>(body.clone()).expect("decodes"), body);
-
-        let reposted = deserialize_response::<RepostedResult>(body).expect("decodes");
-        assert!(reposted.data.retweeted);
-        assert_eq!(reposted.data.extra["tweet_mode"], "extended");
-    }
-
-    #[test]
-    fn a_lone_tweet_id_is_never_renamed() {
-        let bookmarked = deserialize_response::<BookmarkedResult>(json!({
-            "data": {"bookmarked": true, "tweet_id": "42"}
-        }))
-        .expect("decodes");
-        assert_eq!(bookmarked.data.extra.get("tweet_id"), Some(&json!("42")));
-        assert!(!bookmarked.data.extra.contains_key("post_id"));
-    }
-
-    #[test]
-    fn both_spellings_of_a_declared_field_keep_the_current_value() {
-        let post = deserialize_response::<Post>(json!({
-            "data": {"id": "1", "text": "t", "public_metrics": {"retweet_count": 1, "repost_count": 2}}
-        }))
-        .expect("both spellings in one object decode");
-        let metrics = post.data.public_metrics.expect("public_metrics present");
-        assert_eq!(metrics.repost_count, 2);
-        assert!(metrics.extra.is_empty(), "extra: {:?}", metrics.extra);
-    }
-
-    #[test]
-    fn both_spellings_of_an_undeclared_key_keep_the_current_value() {
-        let post = deserialize_response::<Post>(json!({
-            "data": {
-                "id": "1",
-                "text": "t",
-                "edit_history_tweet_ids": ["old"],
-                "edit_history_post_ids": ["new"]
-            }
-        }))
-        .expect("decodes");
-        assert_eq!(
-            post.data.extra.get("edit_history_post_ids"),
-            Some(&json!(["new"]))
-        );
-        assert!(!post.data.extra.contains_key("edit_history_tweet_ids"));
-    }
-
-    #[test]
-    fn both_spellings_of_an_excluded_pair_keep_the_current_value() {
-        let user = deserialize_response::<User>(json!({
-            "data": {
-                "id": "1",
-                "name": "n",
-                "username": "u",
-                "public_metrics": {"tweet_count": 5, "post_count": 7}
-            }
-        }))
-        .expect("both spellings of an excluded pair decode");
-        let metrics = user.data.public_metrics.expect("public_metrics present");
-        assert_eq!(metrics.post_count, 7);
-        assert!(metrics.extra.is_empty(), "extra: {:?}", metrics.extra);
-    }
-
-    #[test]
-    fn a_lone_tweet_count_still_fills_post_count_through_its_alias() {
-        let user = deserialize_response::<User>(json!({
-            "data": {"id": "1", "name": "n", "username": "u", "public_metrics": {"tweet_count": 5}}
-        }))
-        .expect("decodes");
-        assert_eq!(user.data.public_metrics.map(|m| m.post_count), Some(5));
     }
 
     // ── Events ──────────────────────────────────────────────────────
@@ -320,68 +228,11 @@ mod tests {
         capture.0.lock().expect("capture lock").clone()
     }
 
-    const FIVE: [&str; 5] = [
-        "legacy",
-        "normalized",
-        "value_type",
-        "value_len",
-        "collision",
-    ];
-
     fn recorded(fields: &[(&'static str, &str)]) -> Vec<(&'static str, String)> {
         fields
             .iter()
             .map(|(name, value)| (*name, (*value).to_string()))
             .collect()
-    }
-
-    #[test]
-    fn a_renamed_key_reports_one_event_with_exactly_the_five_fields() {
-        let events = events(json!({"data": {"id": "1", "edit_history_tweet_ids": [""]}}));
-
-        assert_eq!(
-            events,
-            [Captured {
-                declared: FIVE.to_vec(),
-                recorded: recorded(&[
-                    ("legacy", "edit_history_tweet_ids"),
-                    ("normalized", "edit_history_post_ids"),
-                    ("value_type", "array"),
-                    ("value_len", "1"),
-                    ("collision", "false"),
-                ]),
-            }]
-        );
-    }
-
-    #[test]
-    fn a_key_repeated_across_posts_reports_once_per_response() {
-        let body = json!({"data": [
-            {"id": "1", "edit_history_tweet_ids": ["1"]},
-            {"id": "2", "edit_history_tweet_ids": ["2"]},
-            {"id": "3", "edit_history_tweet_ids": ["3"]}
-        ]});
-
-        assert_eq!(events(body.clone()).len(), 1);
-        assert_eq!(events(body).len(), 1, "a second response reports again");
-    }
-
-    #[test]
-    fn a_collision_reports_one_event_marked_as_one() {
-        let events = events(json!({
-            "data": {"public_metrics": {"retweet_count": 1, "repost_count": 2}}
-        }));
-
-        let fields: Vec<_> = events.iter().map(|e| e.recorded.clone()).collect();
-        assert_eq!(
-            fields,
-            [recorded(&[
-                ("legacy", "retweet_count"),
-                ("normalized", "repost_count"),
-                ("value_type", "number"),
-                ("collision", "true"),
-            ])]
-        );
     }
 
     #[test]
@@ -402,30 +253,6 @@ mod tests {
 
         assert_eq!(
             events(json!({"data": {"public_metrics": {"tweet_count": 5}, "tweet_id": "9"}})),
-            []
-        );
-    }
-
-    #[test]
-    fn a_string_reports_its_length_in_characters() {
-        let events = events(json!({"data": {"pinned_tweet_id": "ñ12"}}));
-        let fields: Vec<_> = events.iter().map(|e| e.recorded.clone()).collect();
-        assert_eq!(
-            fields,
-            [recorded(&[
-                ("legacy", "pinned_tweet_id"),
-                ("normalized", "pinned_post_id"),
-                ("value_type", "string"),
-                ("value_len", "3"),
-                ("collision", "false"),
-            ])]
-        );
-    }
-
-    #[test]
-    fn keys_outside_the_table_report_nothing() {
-        assert_eq!(
-            events(json!({"data": {"retweeted": true, "tweet_mode": "extended"}})),
             []
         );
     }

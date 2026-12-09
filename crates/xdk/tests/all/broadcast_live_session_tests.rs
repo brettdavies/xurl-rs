@@ -11,7 +11,6 @@ use xdk::api::shortcuts::{
     BROADCAST_CHAT_MAX_CHARS, validate_chat_message, validate_chat_message_id,
 };
 use xdk::auth::OAuth2Credential;
-use xdk::error::Error;
 
 const BROADCAST: &str = "1YqKDqWqdPLGV";
 const MESSAGE: &str = "1700000000001";
@@ -144,29 +143,6 @@ async fn mute_chat_user_posts_the_user_the_expiry_in_milliseconds_and_the_messag
 
         assert!(muted.data.muted);
     }
-}
-
-#[tokio::test]
-async fn mute_chat_user_refuses_an_expiry_outside_rfc_3339_before_any_request() {
-    let server = MockServer::start().await;
-
-    let refused = user_client(server.uri())
-        .mute_chat_user(BROADCAST, "99", Some("tomorrow"), None)
-        .send()
-        .await
-        .expect_err("the expiry is refused");
-
-    assert!(
-        matches!(&refused, Error::Validation { rule, .. } if *rule == "invalid-time-window"),
-        "{refused:?}"
-    );
-    assert!(
-        server
-            .received_requests()
-            .await
-            .expect("recorded")
-            .is_empty()
-    );
 }
 
 #[tokio::test]

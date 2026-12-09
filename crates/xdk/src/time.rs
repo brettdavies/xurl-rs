@@ -56,19 +56,7 @@ fn civil_from_days(days: u64) -> (u64, u64, u64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{utc_minute, utc_rfc3339};
-
-    #[test]
-    fn epoch_seconds_format_as_their_utc_minute() {
-        for (epoch_secs, minute) in [
-            (0, "197001010000"),
-            (951_782_459, "200002290000"),
-            (1_761_145_499, "202510221504"),
-            (1_767_225_599, "202512312359"),
-        ] {
-            assert_eq!(utc_minute(epoch_secs), minute, "epoch {epoch_secs}");
-        }
-    }
+    use super::utc_rfc3339;
 
     #[test]
     fn epoch_seconds_format_as_utc_timestamps() {

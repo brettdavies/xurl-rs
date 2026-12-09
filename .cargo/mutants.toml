@@ -46,11 +46,8 @@ exclude_re = [
     # `default_store_path` is `store_path_under` of the home directory, or of `.`
     # when none resolves, a function whose own mutants a test catches. The mutant
     # returns an empty path in both cases. No test may resolve the real home
-    # directory (`store_isolation_guard.rs`). The one test that reaches the
-    # function, the allowlisted
-    # `test_from_env_without_client_id_builds_a_store_backed_client` through
-    # `Client::from_env` and `Auth::new`, asserts only that a client builds and
-    # checks no path. Its other callers, `Config::default_store_path`,
+    # directory (`store_isolation_guard.rs`), so no test reaches the function.
+    # Its callers, `Client::from_env`, `Config::default_store_path`,
     # `default_pending_path`, and `xr` without `XURL_TOKEN_STORE`, are the ones
     # the tests keep off the real store.
     'crates/xdk/src/store/layout\.rs:[0-9]+:[0-9]+: replace default_store_path -> PathBuf with Default::default\(\)',

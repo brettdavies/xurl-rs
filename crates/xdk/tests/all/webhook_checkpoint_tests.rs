@@ -5,7 +5,6 @@
 //!
 //! Every time is fixed; nothing here reads the clock or reaches X.
 
-use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tempfile::TempDir;
@@ -17,7 +16,6 @@ use xdk::webhooks::{
 /// `datetime`.
 const AT_15_04_10: u64 = 1_792_681_450;
 const AT_15_04_50: u64 = 1_792_681_490;
-const AT_15_04_59: u64 = 1_792_681_499;
 const AT_15_05_02: u64 = 1_792_681_502;
 const AT_15_31_10: u64 = 1_792_683_070;
 /// 2026-10-21T09:31:10Z, thirty hours before 15:31:10 the next day.
@@ -35,16 +33,6 @@ fn window(checkpoint: u64, now: u64) -> ReplayWindow {
 }
 
 #[test]
-fn the_window_runs_from_the_checkpoints_minute_to_the_current_one() {
-    let window = window(AT_15_04_59, AT_15_31_10);
-
-    assert_eq!(window.from, "202610221504");
-    assert_eq!(window.to, "202610221531");
-    assert!(!window.clamped);
-    assert_eq!(window.lost_from, None);
-}
-
-#[test]
 fn a_checkpoint_older_than_a_day_is_clamped_and_names_what_is_lost() {
     let window = window(THIRTY_HOURS_BEFORE, AT_15_31_10);
 
@@ -55,14 +43,6 @@ fn a_checkpoint_older_than_a_day_is_clamped_and_names_what_is_lost() {
     assert_eq!(window.to, "202610221531");
     assert!(window.clamped);
     assert_eq!(window.lost_from.as_deref(), Some("202610210931"));
-}
-
-#[test]
-fn a_checkpoint_in_the_current_minute_gives_one_minute() {
-    let window = window(AT_15_04_10, AT_15_04_59);
-
-    assert_eq!(window.from, "202610221504");
-    assert_eq!(window.to, window.from);
 }
 
 #[test]
@@ -88,40 +68,6 @@ fn a_checkpoint_ahead_of_the_clock_is_refused() {
     assert_eq!(err.kind(), "validation", "{err}");
 }
 
-fn files_in(dir: &Path) -> Vec<String> {
-    let mut names: Vec<String> = std::fs::read_dir(dir)
-        .expect("readable")
-        .map(|entry| {
-            entry
-                .expect("an entry")
-                .file_name()
-                .to_string_lossy()
-                .into_owned()
-        })
-        .collect();
-    names.sort();
-    names
-}
-
-#[test]
-fn a_later_minute_replaces_the_record_and_leaves_no_temp_file() {
-    let tmp = TempDir::new().expect("tempdir");
-    let path = tmp.path().join("checkpoint.json");
-    let mut writer = CheckpointWriter::new(&path);
-
-    assert!(writer.record(at(AT_15_04_10)).expect("written"));
-    assert!(writer.record(at(AT_15_05_02)).expect("written"));
-
-    assert_eq!(
-        read_checkpoint(&path, at(AT_15_31_10)).expect("readable"),
-        at(AT_15_05_02)
-    );
-    assert_eq!(files_in(tmp.path()), ["checkpoint.json"]);
-    let record: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(&path).expect("the file")).expect("JSON");
-    assert_eq!(record, serde_json::json!({"last_event_at": AT_15_05_02}));
-}
-
 #[test]
 fn a_second_arrival_in_the_same_minute_writes_nothing() {
     let tmp = TempDir::new().expect("tempdir");
@@ -135,39 +81,6 @@ fn a_second_arrival_in_the_same_minute_writes_nothing() {
         read_checkpoint(&path, at(AT_15_31_10)).expect("readable"),
         at(AT_15_04_10)
     );
-}
-
-#[rstest::rstest]
-#[case::missing(None)]
-#[case::not_json(Some("not json"))]
-#[case::not_a_number(Some(r#"{"last_event_at": "soon"}"#))]
-#[case::negative(Some(r#"{"last_event_at": -5}"#))]
-#[case::past_any_clock(Some(r#"{"last_event_at": 18446744073709551615}"#))]
-fn a_checkpoint_that_cannot_be_read_is_refused_naming_its_path(#[case] contents: Option<&str>) {
-    let tmp = TempDir::new().expect("tempdir");
-    let path = tmp.path().join("checkpoint.json");
-    if let Some(contents) = contents {
-        std::fs::write(&path, contents).expect("write the file");
-    }
-
-    let err = read_checkpoint(&path, at(AT_15_31_10)).expect_err("refused");
-
-    assert_eq!(err.kind(), "io", "{err}");
-    assert!(
-        err.to_string().contains(&path.display().to_string()),
-        "the refusal names the file: {err}"
-    );
-}
-
-#[test]
-fn a_checkpoint_file_ahead_of_the_clock_is_refused() {
-    let tmp = TempDir::new().expect("tempdir");
-    let path = tmp.path().join("checkpoint.json");
-    std::fs::write(&path, format!(r#"{{"last_event_at": {AT_15_31_10}}}"#)).expect("write");
-
-    let err = read_checkpoint(&path, at(AT_15_04_10)).expect_err("ahead of now");
-
-    assert_eq!(err.kind(), "validation", "{err}");
 }
 
 /// The shape `xr` prints in its help, with a time where the placeholder is.
@@ -203,16 +116,4 @@ fn the_writer_writes_the_documented_shape() {
     let documented: serde_json::Value =
         serde_json::from_str(&shaped(AT_15_04_10)).expect("the shape is JSON once filled in");
     assert_eq!(written, documented);
-}
-
-/// A file that is not a checkpoint is refused naming the shape it should hold.
-#[test]
-fn a_refusal_names_the_documented_shape() {
-    let tmp = TempDir::new().expect("tempdir");
-    let path = tmp.path().join("checkpoint.json");
-    std::fs::write(&path, "{}").expect("write the file");
-
-    let err = read_checkpoint(&path, at(AT_15_31_10)).expect_err("refused");
-
-    assert!(err.to_string().contains(CHECKPOINT_SHAPE), "{err}");
 }

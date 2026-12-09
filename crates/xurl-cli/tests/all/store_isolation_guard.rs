@@ -36,11 +36,6 @@ use common::{Allowed, enclosing_test, stale_allowlist_entries};
 /// Every sanctioned real-home resolution in the suite.
 const ALLOWLIST: &[Allowed] = &[
     Allowed {
-        file: "crates/xdk/tests/isolated/api_tests.rs",
-        test: "test_from_env_without_client_id_builds_a_store_backed_client",
-        reason: "from_env takes no path, so it builds over the default store, which a constructor only reads",
-    },
-    Allowed {
         file: "crates/xurl-cli/tests/all/wiring_tests.rs",
         test: "test_xurl_token_store_env_selects_store_file",
         reason: "proves the variable the spawn seam relies on, so it spawns raw on purpose",

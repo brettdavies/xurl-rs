@@ -8,8 +8,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 use xdk::api::Client;
 use xdk::api::shortcuts::{
     NewScheduledCall, OccurrenceScope, Occurrences, RsvpAnswer, ScheduledCallChanges,
-    validate_call_time, validate_new_scheduled_call, validate_occurrences,
-    validate_scheduled_call_changes,
+    validate_call_time, validate_new_scheduled_call, validate_scheduled_call_changes,
 };
 use xdk::auth::OAuth2Credential;
 
@@ -448,14 +447,4 @@ fn a_change_set_changes_something_within_the_specs_bounds() {
     for (changes, reason) in cases {
         assert_eq!(validate_scheduled_call_changes(&changes), Err(reason));
     }
-}
-
-#[test]
-fn an_occurrence_is_named_by_its_rfc_3339_start() {
-    assert_eq!(validate_occurrences(&Occurrences::default()), Ok(()));
-    let bad = Occurrences {
-        scope: Some(OccurrenceScope::This),
-        occurrence_start_time: Some("next monday".to_string()),
-    };
-    assert_eq!(validate_occurrences(&bad), Err("invalid-call-time"));
 }

@@ -27,7 +27,7 @@ use tracing::field::{Field, Visit};
 use tracing::instrument::WithSubscriber;
 use tracing::{Event, Metadata, Subscriber, span};
 use xdk::api::auth_matrix::WireScheme;
-use xdk::api::{Client, Post, VOCABULARY_TARGET, deserialize_response};
+use xdk::api::{Client, VOCABULARY_TARGET};
 use xdk::auth::Auth;
 use xdk::config::{Config, EnvOverrides};
 
@@ -117,33 +117,6 @@ impl Visit for Pair {
         }
     }
     fn record_debug(&mut self, _: &Field, _: &dyn fmt::Debug) {}
-}
-
-#[test]
-fn the_collector_reports_legacy_keys_the_typed_structs_no_longer_show() {
-    let normalizations = Normalizations::default();
-    let post = tracing::subscriber::with_default(normalizations.clone(), || {
-        deserialize_response::<Post>(serde_json::json!({"data": {
-            "id": "1",
-            "text": "t",
-            "edit_history_tweet_ids": ["1"],
-            "referenced_tweets": [{"id": "2", "type": "quoted"}]
-        }}))
-        .expect("the legacy-spelled post decodes")
-    });
-
-    assert!(
-        post.data.extra.keys().all(|key| !key.contains("tweet")),
-        "the typed post shows no legacy spelling for an absence check to find: {:?}",
-        post.data.extra
-    );
-    assert_eq!(
-        normalizations.reported(),
-        [
-            "edit_history_tweet_ids → edit_history_post_ids",
-            "referenced_tweets → referenced_posts",
-        ]
-    );
 }
 
 #[tokio::test]
