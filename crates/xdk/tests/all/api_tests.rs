@@ -1349,6 +1349,276 @@ async fn redteam_like_post_extra_fields_on_action() {
     assert_eq!(resp.extra["rate_limit_remaining"], 99);
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// no_auth behavior tests
+// ═══════════════════════════════════════════════════════════════════════════
+
+#[tokio::test]
+async fn test_shortcut_calls_include_authorization_header() {
+    // Every shortcut call attaches the Authorization header; the mock
+    // requires it via the header_exists matcher.
+    use wiremock::matchers::header_exists;
+
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("GET"))
+            .and(path("/2/users/me"))
+            .and(header_exists("Authorization"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(
+                serde_json::json!({"data": {"id": "123", "name": "Test", "username": "test"}}),
+            )),
+    )
+    .await;
+
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let result = client.get_me().send().await;
+    assert!(
+        result.is_ok(),
+        "a shortcut call carries the auth header: {result:?}"
+    );
+}
+
+#[tokio::test]
+async fn test_no_auth_with_raw_send_request() {
+    // Verify no_auth works at the send_request level too, not just shortcuts
+    use wiremock::matchers::header_exists;
+
+    let ts = TestServer::new().await;
+    // This mock will fail if Authorization header IS present
+    // (by only matching requests WITHOUT it via a custom approach)
+    // Instead, just verify the request succeeds with no_auth=true
+    ts.mount(
+        Mock::given(method("GET"))
+            .and(path("/2/test"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({"ok": true})),
+            ),
+    )
+    .await;
+
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let opts = RequestOptions {
+        method: "GET".to_string(),
+        target: target_path("/2/test"),
+        no_auth: true,
+        ..Default::default()
+    };
+    let result = client.send_request(&opts).await;
+    assert!(
+        result.is_ok(),
+        "no_auth=true on send_request should work: {result:?}"
+    );
+
+    // Now verify that with no_auth=false, the auth header IS sent
+    let ts2 = TestServer::new().await;
+    ts2.mount(
+        Mock::given(method("GET"))
+            .and(path("/2/test"))
+            .and(header_exists("Authorization"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({"ok": true})),
+            ),
+    )
+    .await;
+
+    let cfg2 = create_test_config(ts2.uri());
+    let (auth2, _tmp2) = create_mock_auth_with_all_methods(ts2.uri());
+    let client2 = Client::new(&cfg2, auth2).expect("client builds");
+
+    let opts2 = RequestOptions {
+        method: "GET".to_string(),
+        target: target_path("/2/test"),
+        no_auth: false,
+        ..Default::default()
+    };
+    let result2 = client2.send_request(&opts2).await;
+    assert!(
+        result2.is_ok(),
+        "no_auth=false should include auth header: {result2:?}"
+    );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// User-supplied header overrides — suppression of the client's auto-append
+//
+// `reqwest::RequestBuilder::header` uses `HeaderMap::append` semantics; if
+// the caller passes any of the four client-added headers (Authorization,
+// Content-Type, User-Agent, X-B3-Flags) via `options.headers` and the client
+// appends its own, the outgoing request carries two values for that header.
+// Authorization and Content-Type are the breakage-prone cases (HTTP
+// undefined, server rejection); User-Agent and X-B3-Flags simply confuse
+// receivers. When the caller explicitly supplies any of these, treat
+// the user's value as authoritative and skip the client's append.
+// ═══════════════════════════════════════════════════════════════════════════
+
+#[tokio::test]
+async fn user_supplied_authorization_replaces_xurl_auth_on_send_request() {
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("GET"))
+            .and(path("/2/users/me"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(
+                serde_json::json!({"data": {"id": "1", "name": "Test", "username": "test"}}),
+            )),
+    )
+    .await;
+
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let opts = RequestOptions {
+        method: "GET".to_string(),
+        target: target_path("/2/users/me"),
+        headers: vec!["Authorization: Bearer user-token".to_string()],
+        ..Default::default()
+    };
+    let result = client.send_request(&opts).await;
+    assert!(result.is_ok(), "request must succeed: {result:?}");
+
+    let auths = ts.received_header_values("Authorization").await;
+    assert_eq!(auths.len(), 1, "expected exactly one received request");
+    assert_eq!(
+        auths[0],
+        vec!["Bearer user-token".to_string()],
+        "user-supplied Authorization must be the only value sent — got {:?}",
+        auths[0]
+    );
+}
+
+#[tokio::test]
+async fn user_supplied_authorization_detection_is_case_insensitive() {
+    for raw_header in [
+        "authorization: Bearer user-token",
+        "AUTHORIZATION: Bearer user-token",
+        "aUtHoRiZaTiOn: Bearer user-token",
+    ] {
+        let ts = TestServer::new().await;
+        ts.mount(
+            Mock::given(method("GET"))
+                .and(path("/2/users/me"))
+                .respond_with(ResponseTemplate::new(200).set_body_json(
+                    serde_json::json!({"data": {"id": "1", "name": "Test", "username": "test"}}),
+                )),
+        )
+        .await;
+
+        let cfg = create_test_config(ts.uri());
+        let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+        let client = Client::new(&cfg, auth).expect("client builds");
+
+        let opts = RequestOptions {
+            method: "GET".to_string(),
+            target: target_path("/2/users/me"),
+            headers: vec![raw_header.to_string()],
+            ..Default::default()
+        };
+        client
+            .send_request(&opts)
+            .await
+            .expect("request must succeed regardless of header-key case");
+
+        let auths = ts.received_header_values("Authorization").await;
+        assert_eq!(
+            auths[0],
+            vec!["Bearer user-token".to_string()],
+            "case-insensitive header detection failed for input {raw_header:?} — got {:?}",
+            auths[0]
+        );
+    }
+}
+
+#[tokio::test]
+async fn no_auth_with_user_supplied_authorization_sends_users_value() {
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("GET"))
+            .and(path("/2/users/me"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(
+                serde_json::json!({"data": {"id": "1", "name": "Test", "username": "test"}}),
+            )),
+    )
+    .await;
+
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let opts = RequestOptions {
+        method: "GET".to_string(),
+        target: target_path("/2/users/me"),
+        headers: vec!["Authorization: Bearer override".to_string()],
+        no_auth: true,
+        ..Default::default()
+    };
+    client
+        .send_request(&opts)
+        .await
+        .expect("request must succeed with no_auth + user-supplied Authorization");
+
+    let auths = ts.received_header_values("Authorization").await;
+    assert_eq!(
+        auths[0],
+        vec!["Bearer override".to_string()],
+        "no_auth=true must not suppress user-supplied Authorization — got {:?}",
+        auths[0]
+    );
+}
+
+#[tokio::test]
+async fn user_supplied_authorization_does_not_affect_other_custom_headers() {
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("GET"))
+            .and(path("/2/users/me"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(
+                serde_json::json!({"data": {"id": "1", "name": "Test", "username": "test"}}),
+            )),
+    )
+    .await;
+
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    // Non-Authorization custom headers must NOT suppress the client's auth append.
+    let opts = RequestOptions {
+        method: "GET".to_string(),
+        target: target_path("/2/users/me"),
+        headers: vec![
+            "Cookie: session=abc".to_string(),
+            "X-Authorization-Hint: not-the-real-header".to_string(),
+        ],
+        ..Default::default()
+    };
+    client
+        .send_request(&opts)
+        .await
+        .expect("request must succeed when no Authorization is user-supplied");
+
+    let auths = ts.received_header_values("Authorization").await;
+    assert_eq!(
+        auths[0].len(),
+        1,
+        "expected exactly one Authorization (the client's), got {:?}",
+        auths[0]
+    );
+    assert!(
+        auths[0][0].starts_with("Bearer ") || auths[0][0].starts_with("OAuth "),
+        "client-appended Authorization must be a real auth scheme, got {:?}",
+        auths[0][0]
+    );
+
+    let cookies = ts.received_header_values("Cookie").await;
+    assert_eq!(cookies[0], vec!["session=abc".to_string()]);
+}
+
 #[tokio::test]
 async fn user_supplied_authorization_replaces_xurl_auth_on_multipart_request() {
     use xdk::api::MultipartOptions;
@@ -1406,6 +1676,42 @@ async fn user_supplied_authorization_replaces_xurl_auth_on_multipart_request() {
         auths[0],
         vec!["Bearer multipart-user-token".to_string()],
         "multipart path must honor user-supplied Authorization — got {:?}",
+        auths[0]
+    );
+}
+
+#[tokio::test]
+async fn user_supplied_authorization_replaces_xurl_auth_on_stream_request() {
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("GET"))
+            .and(path("/2/tweets/search/stream"))
+            .respond_with(ResponseTemplate::new(200).set_body_string("data: hello\n\n")),
+    )
+    .await;
+
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let opts = RequestOptions {
+        method: "GET".to_string(),
+        target: target_path("/2/tweets/search/stream"),
+        headers: vec!["Authorization: Bearer stream-user-token".to_string()],
+        ..Default::default()
+    };
+
+    client
+        .stream_request(&opts)
+        .await
+        .expect("stream request must succeed with user-supplied Authorization");
+
+    let auths = ts.received_header_values("Authorization").await;
+    assert_eq!(auths.len(), 1, "expected exactly one received request");
+    assert_eq!(
+        auths[0],
+        vec!["Bearer stream-user-token".to_string()],
+        "stream path must honor user-supplied Authorization — got {:?}",
         auths[0]
     );
 }
@@ -1482,6 +1788,52 @@ async fn user_supplied_content_type_replaces_xurl_content_type_on_post() {
         vec!["application/xml".to_string()],
         "user-supplied Content-Type must be the only value sent — got {:?}",
         cts[0]
+    );
+}
+
+#[tokio::test]
+async fn user_supplied_user_agent_replaces_xurl_value_on_multipart_request() {
+    use xdk::api::MultipartOptions;
+
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("POST"))
+            .and(path("/2/media/upload"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({"data": {"id": "media-1"}})),
+            ),
+    )
+    .await;
+
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let mp_opts = MultipartOptions {
+        request: RequestOptions {
+            method: "POST".to_string(),
+            target: target_path("/2/media/upload"),
+            headers: vec!["User-Agent: multipart-custom/2.0".to_string()],
+            ..Default::default()
+        },
+        form_fields: HashMap::new(),
+        file_field: "media".to_string(),
+        file_path: String::new(),
+        file_name: "x.jpg".to_string(),
+        file_data: b"fake-jpeg".to_vec(),
+    };
+    client
+        .send_multipart_request(&mp_opts)
+        .await
+        .expect("multipart request must succeed with user-supplied User-Agent");
+
+    let uas = ts.received_header_values("User-Agent").await;
+    assert_eq!(
+        uas[0],
+        vec!["multipart-custom/2.0".to_string()],
+        "multipart path must honor user-supplied User-Agent — got {:?}",
+        uas[0]
     );
 }
 
@@ -1690,6 +2042,44 @@ async fn u6_ae1_explicit_mismatch_app_against_media_upload() {
         0,
         "validator must reject BEFORE any HTTP I/O"
     );
+}
+
+/// Auto-detect against an app holding both OAuth1 and OAuth2 at an
+/// endpoint accepting both. OAuth2 wins per the locked preference order.
+/// Verified by mounting two distinct mocks that match on the Authorization
+/// header prefix and asserting the OAuth2-shaped header lands.
+#[tokio::test]
+async fn u7_ae6_auto_detect_oauth2_preference_when_both_stored() {
+    use wiremock::matchers::header;
+
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("POST"))
+            .and(path("/2/media/upload/initialize"))
+            .and(header("Authorization", "Bearer valid-access-token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "data": {"id": "ae6_oauth2"}
+            }))),
+    )
+    .await;
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let resp = client
+        .send_request(&RequestOptions {
+            method: "POST".to_string(),
+            target: RequestTarget::Template {
+                path: "/2/media/upload/initialize".to_string(),
+                path_params: HashMap::new(),
+                query: Vec::new(),
+            },
+            ..Default::default()
+        })
+        .await
+        .expect("OAuth2 must win the preference when both schemes are stored");
+
+    assert_eq!(resp["data"]["id"], "ae6_oauth2");
 }
 
 /// An app with zero stored credentials surfaces

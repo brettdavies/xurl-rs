@@ -14,6 +14,7 @@ use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
 use xdk::Error;
 use xdk::api::Client;
+use xdk::api::auth_matrix::WireScheme;
 use xdk::auth::{OAuth1Credential, OAuth2Credential, OnTokenRefreshed};
 use xdk::store::TokenStore;
 
@@ -142,6 +143,44 @@ async fn oauth1_credentials_in_code_sign_the_read() {
     assert!(
         authorization.starts_with("OAuth ") && authorization.contains("oauth_consumer_key=\"ck\""),
         "an OAuth1 signature carries the consumer key: {authorization}"
+    );
+}
+
+#[tokio::test]
+async fn an_explicit_scheme_on_the_call_overrides_the_preference_order() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/2/tweets/search/recent"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(search_body()))
+        .mount(&server)
+        .await;
+
+    let client = Client::builder()
+        .bearer("app-token")
+        .oauth2(live_oauth2())
+        .base_url(server.uri())
+        .token_url(crate::common::CLOSED_TOKEN_URL)
+        .build()
+        .unwrap();
+
+    client.search_posts("hello", 10).send().await.unwrap();
+    client
+        .search_posts("hello", 10)
+        .auth(WireScheme::App)
+        .send()
+        .await
+        .unwrap();
+
+    let requests = received(&server).await;
+    assert_eq!(
+        header_value(&requests[0], "Authorization").as_deref(),
+        Some("Bearer old-at"),
+        "OAuth2 wins the auto-detect order"
+    );
+    assert_eq!(
+        header_value(&requests[1], "Authorization").as_deref(),
+        Some("Bearer app-token"),
+        "an explicit scheme is honored"
     );
 }
 
