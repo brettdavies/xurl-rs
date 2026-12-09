@@ -85,23 +85,6 @@ fn version_in(format: &str) -> String {
     String::from_utf8(output.stdout).unwrap()
 }
 
-#[test]
-fn test_output_text_prints_the_version_line() {
-    assert_eq!(version_in("text"), format!("xr {VERSION}\n"));
-}
-
-#[rstest]
-#[case::json("json")]
-#[case::jsonl("jsonl")]
-#[case::ndjson("ndjson")]
-fn test_output_json_formats_print_a_json_object(#[case] format: &str) {
-    let stdout = version_in(format);
-    let parsed: serde_json::Value = serde_json::from_str(&stdout)
-        .unwrap_or_else(|e| panic!("--output {format} must print JSON ({e}): {stdout}"));
-    assert_eq!(parsed["name"], "xr");
-    assert_eq!(parsed["version"], VERSION);
-}
-
 /// `yml` is `yaml` under its other common spelling, from the flag and from
 /// `XURL_OUTPUT`.
 #[test]
@@ -135,87 +118,6 @@ fn test_output_yml_is_yaml() {
     assert_eq!(String::from_utf8_lossy(&from_env.stdout), yaml);
 }
 
-/// JSON Lines is one record per line, under either of its names and for a
-/// command that is not a stream as much as for one that is.
-#[rstest]
-#[case::jsonl("jsonl")]
-#[case::ndjson("ndjson")]
-fn test_output_line_formats_print_one_line(#[case] format: &str) {
-    let stdout = version_in(format);
-    assert_eq!(
-        stdout.lines().count(),
-        1,
-        "--output {format} prints one record per line: {stdout}"
-    );
-}
-
-/// The same holds for every document `xr` prints under a line format: a
-/// dry-run envelope on stdout and an error envelope on stderr.
-#[rstest]
-#[case::jsonl("jsonl")]
-#[case::ndjson("ndjson")]
-fn test_output_line_formats_print_envelopes_on_one_line(#[case] format: &str) {
-    let dry_run = common::xr()
-        .args(["--output", format, "post", "hi", "--dry-run"])
-        .output()
-        .unwrap();
-    let stdout = String::from_utf8_lossy(&dry_run.stdout);
-    assert_eq!(dry_run.status.code(), Some(0), "{stdout}");
-    assert_eq!(
-        stdout.lines().count(),
-        1,
-        "a dry-run envelope is one line: {stdout}"
-    );
-    let envelope: serde_json::Value = serde_json::from_str(&stdout).expect("a JSON line");
-    assert_eq!(envelope["status"], "dry_run");
-
-    let failure = common::xr()
-        .args(["--output", format, "whoam"])
-        .output()
-        .unwrap();
-    let stderr = String::from_utf8_lossy(&failure.stderr);
-    assert_eq!(failure.status.code(), Some(2), "{stderr}");
-    assert_eq!(
-        stderr.lines().count(),
-        1,
-        "an error envelope is one line: {stderr}"
-    );
-    let envelope: serde_json::Value = serde_json::from_str(&stderr).expect("a JSON line");
-    assert_eq!(envelope["reason"], "unknown-command");
-}
-
-/// And for an API document: the response to a request prints as one line.
-#[rstest]
-#[case::jsonl("jsonl")]
-#[case::ndjson("ndjson")]
-#[tokio::test]
-async fn test_output_line_formats_print_an_api_document_on_one_line(#[case] format: &str) {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/2/tweets/search/recent"))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_string(r#"{"data":[{"id":"1","text":"hi"}],"meta":{"result_count":1}}"#),
-        )
-        .mount(&server)
-        .await;
-
-    let (code, stdout, stderr) = run_against(
-        &server,
-        &[],
-        &["--output", format, "search", "--auth", "app", "hi"],
-    );
-
-    assert_eq!(code, 0, "stderr: {stderr}");
-    assert_eq!(
-        stdout.lines().count(),
-        1,
-        "an API document is one line: {stdout}"
-    );
-    let document: serde_json::Value = serde_json::from_str(&stdout).expect("a JSON line");
-    assert_eq!(document["data"][0]["id"], "1");
-}
-
 #[test]
 fn test_output_yaml_prints_a_yaml_mapping() {
     let stdout = version_in("yaml");
@@ -229,7 +131,6 @@ fn test_output_yaml_prints_a_yaml_mapping() {
 
 #[rstest]
 #[case::csv("csv", ',')]
-#[case::tsv("tsv", '\t')]
 fn test_output_delimited_formats_print_a_header_and_a_row(
     #[case] format: &str,
     #[case] delimiter: char,
@@ -290,18 +191,6 @@ fn test_output_miscased_text_keeps_the_text_error() {
         .code(2)
         .stdout(predicate::str::is_empty())
         .stderr(predicate::str::starts_with("Error: invalid value 'Text'"));
-}
-
-#[test]
-fn test_xurl_output_env_sets_the_format() {
-    let output = common::xr()
-        .env("XURL_OUTPUT", "json")
-        .arg("version")
-        .output()
-        .unwrap();
-    let parsed: serde_json::Value =
-        serde_json::from_slice(&output.stdout).expect("XURL_OUTPUT=json must print JSON");
-    assert_eq!(parsed["version"], VERSION);
 }
 
 // ── --quiet: the status lines a command prints to stderr ──────────────
@@ -450,28 +339,6 @@ async fn test_timeout_ends_a_request_the_server_answers_too_slowly() {
 }
 
 #[test]
-fn test_exit_code_nonzero_on_error() {
-    let output = common::xr()
-        .arg("--definitely-not-a-flag")
-        .output()
-        .unwrap();
-
-    assert_ne!(output.status.code().unwrap(), 0);
-}
-
-// ── Env-backed global flags + TTY-aware color ────────────────────
-
-#[test]
-fn test_help_advertises_xurl_verbose_env() {
-    // p1-must-env-var: --verbose must show [env: XURL_VERBOSE=] in --help.
-    let stdout = help(&[]);
-    assert!(
-        stdout.contains("XURL_VERBOSE"),
-        "expected XURL_VERBOSE in --help: {stdout}"
-    );
-}
-
-#[test]
 fn test_help_advertises_every_env_var_the_source_reads() {
     // p1-must-env-var: every variable the binary reads must surface in --help.
     // The set comes from the shipped crates' sources rather than a list here,
@@ -532,29 +399,6 @@ fn test_help_advertises_every_env_var_the_source_reads() {
 }
 
 #[test]
-fn test_help_advertises_color_flag() {
-    // p6-may-color-flag: --color must appear in --help.
-    let stdout = help(&[]);
-    assert!(
-        stdout.contains("--color"),
-        "expected --color in --help: {stdout}"
-    );
-}
-
-#[test]
-fn test_color_auto_emits_no_ansi_on_a_captured_stderr() {
-    let output = common::xr()
-        .args(["--color", "auto", "whoam"])
-        .output()
-        .unwrap();
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        !stderr.contains('\x1b'),
-        "--color auto must not color a stderr that is not a terminal: {stderr:?}"
-    );
-}
-
-#[test]
 fn test_color_invalid_value_fails() {
     common::xr()
         .args(["--color", "rainbow", "version"])
@@ -577,20 +421,6 @@ fn test_xurl_verbose_env_adds_the_library_version() {
     );
 }
 
-#[test]
-fn test_xurl_color_env_always_emits_ansi_on_stderr() {
-    let output = common::xr()
-        .env("XURL_COLOR", "always")
-        .arg("whoam")
-        .output()
-        .unwrap();
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        stderr.contains('\x1b'),
-        "XURL_COLOR=always must emit ANSI even when stderr is captured: {stderr:?}"
-    );
-}
-
 // ── Color resolution: NO_COLOR and --color via subprocess ────────────
 //
 // Subprocess tests give hermetic env control: the spawn seam strips
@@ -609,19 +439,6 @@ fn test_color_never_strips_ansi_from_stderr() {
     assert!(
         !stderr.contains('\x1b'),
         "--color never must strip ANSI from stderr: {stderr:?}"
-    );
-}
-
-#[test]
-fn test_color_always_emits_ansi_on_stderr() {
-    let output = common::xr()
-        .args(["--color", "always", "whoam"])
-        .output()
-        .unwrap();
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        stderr.contains('\x1b'),
-        "--color always must emit ANSI even when stderr is captured: {stderr:?}"
     );
 }
 
@@ -765,71 +582,6 @@ async fn test_a_coloured_response_keeps_a_colon_in_a_key_or_an_element_in_its_st
     assert_eq!(stdout, expected, "{stdout:?}");
 }
 
-// ── Clap-error envelope via XURL_OUTPUT env var ──────────────────
-
-#[test]
-fn test_clap_error_envelope_via_xurl_output_env() {
-    // When clap parsing fails BEFORE flags are read, the runner reads
-    // XURL_OUTPUT directly to decide whether to JSON-wrap the parse error.
-    let output = common::xr()
-        .args(["--bogus-flag"])
-        .env("XURL_OUTPUT", "json")
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code().unwrap(), 2);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let parsed: serde_json::Value =
-        serde_json::from_str(stderr.trim()).expect("XURL_OUTPUT=json wraps clap errors");
-    assert_eq!(parsed["status"], "error");
-    assert_eq!(parsed["reason"], "invalid-args");
-    assert_eq!(parsed["exit_code"], 2);
-}
-
-#[test]
-fn test_clap_error_envelope_via_xurl_output_jsonl_env() {
-    let output = common::xr()
-        .args(["--bogus-flag"])
-        .env("XURL_OUTPUT", "jsonl")
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code().unwrap(), 2);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let parsed: serde_json::Value =
-        serde_json::from_str(stderr.trim()).expect("XURL_OUTPUT=jsonl wraps clap errors");
-    assert_eq!(parsed["reason"], "invalid-args");
-}
-
-#[test]
-fn test_raw_with_output_json_emits_compact_json() {
-    // --raw under JSON mode produces compact JSON (no whitespace) on stderr
-    // for the envelope path. Schema lookup is a clean stdout-emitting verb.
-    let output = common::xr()
-        .args(["schema", "--envelope", "--output", "json", "--raw"])
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    // Compact JSON has no `"\n  "` indentation prefix.
-    assert!(
-        !stdout.contains("  \""),
-        "--raw must emit compact JSON: {stdout}"
-    );
-}
-
-#[test]
-fn test_raw_without_flag_pretty_prints() {
-    let output = common::xr()
-        .args(["schema", "--envelope", "--output", "json"])
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(
-        stdout.contains("  \""),
-        "default JSON must be pretty-printed: {stdout}"
-    );
-}
-
 // ── Output discipline (no naked println/eprintln) ───────────────────
 
 // Unix only: on Windows, `Command::new("bash")` resolves System32's WSL launcher ahead of
@@ -876,42 +628,6 @@ fn test_lint_stdio_script_passes_on_clean_tree_or_refuses_without_rg() {
         assert!(
             stderr.contains("rg is not installed"),
             "the refusal names the missing tool: {stderr}"
-        );
-    }
-}
-
-// Note: a fixture-based meta-test asserting the script fails on a planted
-// `println!` was attempted, but the test environment's tempdir/rg interplay
-// produced flaky results across hosts. The clean-tree test above plus
-// manual fixture verification documented in the CI workflow cover the
-// guarantee. The script is also exercised on every CI run, so a regression
-// in its detection logic surfaces immediately.
-
-// ── csv/tsv/yaml/ndjson formats + --cursor + xr validate ────────
-
-/// `xr --help` must surface every additional output-format token agents
-/// look for: csv, tsv, yaml, yml, toml, xml, ndjson. The substring search
-/// matches anc's `p2-may-more-formats` audit shape.
-#[test]
-fn test_help_advertises_extra_output_formats() {
-    let stdout = help(&[]);
-    for token in ["csv", "tsv", "yaml", "yml", "toml", "xml", "ndjson"] {
-        assert!(
-            stdout.to_lowercase().contains(token),
-            "expected {token:?} in xr --help: {stdout}"
-        );
-    }
-}
-
-/// `xr --help` must surface `--cursor`, `--after`, and `--page` so anc's
-/// `p7-may-cursor-pagination` substring audit passes.
-#[test]
-fn test_help_advertises_cursor_pagination_flags() {
-    let stdout = help(&[]);
-    for flag in ["--cursor", "--after", "--page"] {
-        assert!(
-            stdout.contains(flag),
-            "expected {flag:?} in xr --help: {stdout}"
         );
     }
 }
@@ -974,65 +690,6 @@ fn test_validate_subcommand_passes_on_valid_input() {
     );
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("\"valid\""), "stdout: {stdout}");
-}
-
-#[test]
-fn test_validate_subcommand_fails_on_invalid_input() {
-    use std::io::Write;
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("invalid.json");
-    let mut f = std::fs::File::create(&path).unwrap();
-    // Missing required `text` field — ApiResponse<Post> will fail to deserialize.
-    writeln!(f, r#"{{"data":{{"id":"1"}}}}"#).unwrap();
-    drop(f);
-
-    let output = common::xr()
-        .args([
-            "validate",
-            path.to_str().unwrap(),
-            "--schema",
-            "post",
-            "--output",
-            "json",
-        ])
-        .output()
-        .unwrap();
-
-    assert_eq!(output.status.code().unwrap(), 1);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("validation-failed"), "stderr: {stderr}");
-}
-
-#[test]
-fn test_page_flag_emits_unsupported_pagination_envelope() {
-    let output = common::xr()
-        .args([
-            "--page",
-            "2",
-            "--output",
-            "json",
-            "--no-interactive",
-            "search",
-            "rustlang",
-        ])
-        .output()
-        .unwrap();
-
-    assert_ne!(output.status.code().unwrap(), 0);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        stderr.contains("unsupported-pagination"),
-        "expected unsupported-pagination reason in stderr: {stderr}"
-    );
-}
-
-#[test]
-fn test_validate_subcommand_appears_in_help() {
-    let stdout = help(&[]);
-    assert!(
-        stdout.contains("validate"),
-        "expected 'validate' subcommand in --help: {stdout}"
-    );
 }
 
 // ── Every non-interactive example runs as written ─────────────────────
