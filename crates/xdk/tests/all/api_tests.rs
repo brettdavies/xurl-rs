@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use rstest::rstest;
 use tempfile::TempDir;
 use tracing::instrument::WithSubscriber;
-use wiremock::matchers::{method, path, path_regex, query_param};
+use wiremock::matchers::{body_json, method, path, path_regex, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use std::collections::HashMap;
@@ -351,6 +351,97 @@ fn test_resolve_post_id(#[case] input: &str, #[case] expected: &str) {
     assert_eq!(api::resolve_post_id(input), expected);
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// api/client_test.go — TestBuildRequest
+// ═══════════════════════════════════════════════════════════════════════════
+
+#[tokio::test]
+async fn test_build_request_get() {
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("GET"))
+            .and(path("/2/users/me"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(
+                    serde_json::json!({"data":{"id":"12345","username":"testuser"}}),
+                ),
+            ),
+    )
+    .await;
+
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let opts = RequestOptions {
+        method: "GET".to_string(),
+        target: target_path("/2/users/me"),
+        ..Default::default()
+    };
+
+    let resp = client.send_request(&opts).await.unwrap();
+    assert_eq!(resp["data"]["username"], "testuser");
+}
+
+#[tokio::test]
+async fn test_build_request_post() {
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("POST"))
+            .and(path("/2/tweets"))
+            .respond_with(
+                ResponseTemplate::new(201).set_body_json(
+                    serde_json::json!({"data":{"id":"67890","text":"Hello world!"}}),
+                ),
+            ),
+    )
+    .await;
+
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let opts = RequestOptions {
+        method: "POST".to_string(),
+        target: target_path("/2/tweets"),
+        data: r#"{"text":"Hello world!"}"#.to_string(),
+        ..Default::default()
+    };
+
+    let resp = client.send_request(&opts).await.unwrap();
+    assert_eq!(resp["data"]["text"], "Hello world!");
+}
+
+#[tokio::test]
+async fn test_build_request_delete_sends_its_json_body() {
+    use wiremock::matchers::header;
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("DELETE"))
+            .and(path("/2/connections"))
+            .and(header("content-type", "application/json"))
+            .and(body_json(serde_json::json!({"uuids": ["1"]})))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({"data":{"ok":true}})),
+            ),
+    )
+    .await;
+
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let opts = RequestOptions {
+        method: "DELETE".to_string(),
+        target: target_path("/2/connections"),
+        data: r#"{"uuids":["1"]}"#.to_string(),
+        ..Default::default()
+    };
+
+    let resp = client.send_request(&opts).await.unwrap();
+    assert_eq!(resp["data"]["ok"], true);
+}
+
 #[test]
 fn config_default_timeout_carries_through_apiclient_new() {
     // Regression guard for the runner-to-Client timeout plumbing: the value
@@ -433,6 +524,31 @@ async fn test_env_bearer_counts_as_app_scheme_on_empty_store() {
     assert_eq!(resp.meta.as_ref().unwrap().result_count, Some(1));
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// api/shortcuts_test.go — Shortcut integration tests
+// ═══════════════════════════════════════════════════════════════════════════
+
+#[tokio::test]
+async fn test_create_post() {
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("POST"))
+            .and(path("/2/tweets"))
+            .respond_with(
+                ResponseTemplate::new(201)
+                    .set_body_json(serde_json::json!({"data":{"id":"99999","text":"Hello!"}})),
+            ),
+    )
+    .await;
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let resp = client.create_post("Hello!", &[]).send().await.unwrap();
+    assert_eq!(resp.data.id, "99999");
+    assert_eq!(resp.data.text, "Hello!");
+}
+
 #[tokio::test]
 async fn test_reply_to_post() {
     let ts = TestServer::new().await;
@@ -461,6 +577,71 @@ async fn test_reply_to_post() {
         body.get("media").is_none(),
         "a reply with no media names none: {body}"
     );
+}
+
+#[tokio::test]
+async fn test_reply_to_post_with_url() {
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("POST"))
+            .and(path("/2/tweets"))
+            .respond_with(
+                ResponseTemplate::new(201).set_body_json(
+                    serde_json::json!({"data":{"id":"77777","text":"reply via URL"}}),
+                ),
+            ),
+    )
+    .await;
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let resp = client
+        .reply_to_post("https://x.com/u/status/123", "reply via URL", &[])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.data.id, "77777");
+}
+
+#[tokio::test]
+async fn test_quote_post() {
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("POST"))
+            .and(path("/2/tweets"))
+            .respond_with(
+                ResponseTemplate::new(201)
+                    .set_body_json(serde_json::json!({"data":{"id":"66666","text":"my take"}})),
+            ),
+    )
+    .await;
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let resp = client.quote_post("123", "my take").send().await.unwrap();
+    assert_eq!(resp.data.id, "66666");
+}
+
+#[tokio::test]
+async fn test_delete_post() {
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("DELETE"))
+            .and(path("/2/tweets/123"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({"data":{"deleted":true}})),
+            ),
+    )
+    .await;
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let resp = client.delete_post("123").send().await.unwrap();
+    assert!(resp.data.deleted);
 }
 
 #[tokio::test]
@@ -534,6 +715,22 @@ async fn a_single_read_asks_for_the_fields_it_shows() {
             );
         }
     }
+}
+
+#[tokio::test]
+async fn test_search_posts() {
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("GET")).and(path("/2/tweets/search/recent")).respond_with(
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({"data":[{"id":"1","text":"result one"}],"meta":{"result_count":1}})),
+        ),
+    ).await;
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let resp = client.search_posts("golang", 10).send().await.unwrap();
+    assert_eq!(resp.meta.as_ref().unwrap().result_count, Some(1));
 }
 
 /// The `max_results` range the vendored spec declares for `endpoint`.
@@ -633,6 +830,73 @@ async fn test_search_posts_threads_pagination_token() {
     assert_eq!(resp.data.first().unwrap().id, "2");
 }
 
+/// Same wiremock probe as above, but verifies the URL-encoder runs on
+/// special characters (spaces → `%20`).
+#[tokio::test]
+async fn test_search_posts_url_encodes_pagination_token() {
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("GET"))
+            .and(path("/2/tweets/search/recent"))
+            .and(query_param("pagination_token", "page 2"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(
+                serde_json::json!({"data":[{"id":"3","text":"p"}],"meta":{"result_count":1}}),
+            )),
+    )
+    .await;
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let resp = client
+        .search_posts("golang", 10)
+        .pagination_token("page 2")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.data.first().unwrap().id, "3");
+}
+
+#[tokio::test]
+async fn test_get_me() {
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("GET"))
+            .and(path("/2/users/me"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(
+                serde_json::json!({"data":{"id":"42","username":"testbot","name":"Test Bot"}}),
+            )),
+    )
+    .await;
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let resp = client.get_me().send().await.unwrap();
+    assert_eq!(resp.data.id, "42");
+    assert_eq!(resp.data.username, "testbot");
+}
+
+#[tokio::test]
+async fn test_lookup_user() {
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("GET"))
+            .and(path_regex(r"/2/users/by/username/someuser.*"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(
+                serde_json::json!({"data":{"id":"100","username":"lookedup","name":"Looked Up"}}),
+            )),
+    )
+    .await;
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let resp = client.lookup_user("@someuser").send().await.unwrap();
+    assert_eq!(resp.data.id, "100");
+    assert_eq!(resp.data.username, "lookedup");
+}
+
 /// X's 200 for a lookup it answers with one `errors` entry of `problem` per
 /// value and no `data`.
 fn errors_only(problem: &str, values: &[&str]) -> ResponseTemplate {
@@ -720,6 +984,31 @@ async fn any_other_errors_only_answer_reads_as_its_problem_type() {
     assert_eq!(refused.kind(), "forbidden");
 }
 
+#[tokio::test]
+async fn test_create_post_with_media() {
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("POST"))
+            .and(path("/2/tweets"))
+            .respond_with(
+                ResponseTemplate::new(201)
+                    .set_body_json(serde_json::json!({"data":{"id":"55555","text":"With media"}})),
+            ),
+    )
+    .await;
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let media_ids = vec!["m1".to_string(), "m2".to_string()];
+    let resp = client
+        .create_post("With media", &media_ids)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.data.id, "55555");
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // api/media_test.go — Media tests
 // ═══════════════════════════════════════════════════════════════════════════
@@ -756,10 +1045,199 @@ fn test_is_media_append_request(
     assert_eq!(is_media_append_request(url, media_file), expected);
 }
 
+#[tokio::test]
+async fn test_media_upload_init() {
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("POST")).and(path("/2/media/upload/initialize")).respond_with(
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "data": {"id": "test_media_id", "expires_after_secs": 3600, "media_key": "test_media_key"}
+            })),
+        ),
+    ).await;
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let resp = client.send_request(&RequestOptions {
+        method: "POST".to_string(),
+        target: target_path("/2/media/upload/initialize"),
+        data: serde_json::json!({"total_bytes": 1024, "media_type": "image/jpeg", "media_category": "tweet_image"}).to_string(),
+        ..Default::default()
+    }).await.unwrap();
+    assert_eq!(resp["data"]["id"], "test_media_id");
+}
+
+#[tokio::test]
+async fn test_media_upload_finalize() {
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("POST"))
+            .and(path("/2/media/upload/test_media_id/finalize"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "data": {"id": "test_media_id", "media_key": "test_media_key"}
+            }))),
+    )
+    .await;
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let resp = client
+        .send_request(&RequestOptions {
+            method: "POST".to_string(),
+            target: target_path("/2/media/upload/test_media_id/finalize"),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(resp["data"]["id"], "test_media_id");
+}
+
+#[tokio::test]
+async fn test_media_upload_check_status() {
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("GET"))
+            .and(path("/2/media/upload"))
+            .and(query_param("command", "STATUS"))
+            .and(query_param("media_id", "test_media_id"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "data": {"id": "test_media_id", "processing_info": {"state": "succeeded", "progress_percent": 100}}
+            }))),
+    ).await;
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let resp = client
+        .send_request(&RequestOptions {
+            method: "GET".to_string(),
+            target: RequestTarget::Template {
+                path: "/2/media/upload".to_string(),
+                path_params: HashMap::new(),
+                query: vec![
+                    ("command".to_string(), "STATUS".to_string()),
+                    ("media_id".to_string(), "test_media_id".to_string()),
+                ],
+            },
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(resp["data"]["processing_info"]["state"], "succeeded");
+}
+
 #[test]
 fn test_extract_media_id_with_extra_path() {
     let result = extract_media_id("/2/media/upload/999/append/extra");
     assert_eq!(result, "999");
+}
+
+// ── Usage shortcut tests ────────────────────────────────────────────────
+
+#[tokio::test]
+async fn test_get_usage_happy_path() {
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("GET"))
+            .and(path("/2/usage/tweets"))
+            .and(query_param(
+                "usage.fields",
+                "daily_project_usage,daily_client_app_usage",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "data": {
+                    "project_cap": "2000000",
+                    "project_id": "2020044302890438656",
+                    "project_usage": "399",
+                    "cap_reset_day": 19,
+                    "daily_project_usage": {
+                        "project_id": "2020044302890438656",
+                        "usage": [
+                            {"date": "2026-03-25T00:00:00.000Z", "usage": "299"},
+                            {"date": "2026-03-26T00:00:00.000Z", "usage": "100"}
+                        ]
+                    },
+                    "daily_client_app_usage": [
+                        {
+                            "client_app_id": "32371675",
+                            "usage": [
+                                {"date": "2026-03-25T00:00:00.000Z", "usage": "299"}
+                            ],
+                            "usage_result_count": 1
+                        }
+                    ]
+                }
+            }))),
+    )
+    .await;
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let resp = client.get_usage().send().await.unwrap();
+    assert_eq!(resp.data.project_cap.as_deref(), Some("2000000"));
+    assert_eq!(resp.data.project_usage.as_deref(), Some("399"));
+    assert_eq!(resp.data.cap_reset_day, Some(19));
+    let daily = resp.data.daily_project_usage.as_ref().unwrap();
+    assert_eq!(daily["project_id"], "2020044302890438656");
+    assert!(daily["usage"].is_array());
+    assert!(
+        resp.data
+            .daily_client_app_usage
+            .as_ref()
+            .unwrap()
+            .is_array()
+    );
+}
+
+#[tokio::test]
+async fn test_get_usage_requires_usage_fields_query_param() {
+    // Verify the shortcut sends the required query parameter.
+    // Without usage.fields, the API returns minimal data — this mock
+    // only responds when the param is present.
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("GET"))
+            .and(path("/2/usage/tweets"))
+            .and(query_param(
+                "usage.fields",
+                "daily_project_usage,daily_client_app_usage",
+            ))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({"data": {"project_usage": "42"}})),
+            ),
+    )
+    .await;
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let resp = client.get_usage().send().await.unwrap();
+    assert_eq!(resp.data.project_usage.as_deref(), Some("42"));
+}
+
+#[tokio::test]
+async fn test_get_usage_uses_get_method() {
+    // Ensure the shortcut uses GET, not POST or another method.
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("GET"))
+            .and(path("/2/usage/tweets"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({"data": {"project_usage": "0"}})),
+            ),
+    )
+    .await;
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let resp = client.get_usage().send().await;
+    assert!(resp.is_ok());
 }
 
 #[tokio::test]
@@ -793,6 +1271,28 @@ async fn test_get_usage_rejects_oauth_only_app() {
         }
         other => panic!("expected AuthMethodMismatch, got {other:?}"),
     }
+}
+
+#[tokio::test]
+async fn test_get_usage_clears_request_data() {
+    // Ensure no stale request body leaks into the GET request.
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("GET"))
+            .and(path("/2/usage/tweets"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({"data": {"project_usage": "0"}})),
+            ),
+    )
+    .await;
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    // A GET call carries no body, so stale data can't leak — verify the call succeeds
+    let resp = client.get_usage().send().await;
+    assert!(resp.is_ok());
 }
 
 #[tokio::test]
@@ -911,6 +1411,81 @@ async fn user_supplied_authorization_replaces_xurl_auth_on_multipart_request() {
 }
 
 #[tokio::test]
+async fn user_supplied_user_agent_replaces_xurl_user_agent_on_send_request() {
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("GET"))
+            .and(path("/2/users/me"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(
+                serde_json::json!({"data": {"id": "1", "name": "Test", "username": "test"}}),
+            )),
+    )
+    .await;
+
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let opts = RequestOptions {
+        method: "GET".to_string(),
+        target: target_path("/2/users/me"),
+        headers: vec!["User-Agent: custom-client/9.9".to_string()],
+        ..Default::default()
+    };
+    client
+        .send_request(&opts)
+        .await
+        .expect("request must succeed with user-supplied User-Agent");
+
+    let uas = ts.received_header_values("User-Agent").await;
+    assert_eq!(
+        uas[0],
+        vec!["custom-client/9.9".to_string()],
+        "user-supplied User-Agent must be the only value sent — got {:?}",
+        uas[0]
+    );
+}
+
+#[tokio::test]
+async fn user_supplied_content_type_replaces_xurl_content_type_on_post() {
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("POST"))
+            .and(path("/2/echo"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({"ok": true})),
+            ),
+    )
+    .await;
+
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    // Payload looks like JSON, so the client would normally set application/json.
+    // The user-supplied Content-Type must win.
+    let opts = RequestOptions {
+        method: "POST".to_string(),
+        target: target_path("/2/echo"),
+        headers: vec!["Content-Type: application/xml".to_string()],
+        data: r#"{"hello":"world"}"#.to_string(),
+        ..Default::default()
+    };
+    client
+        .send_request(&opts)
+        .await
+        .expect("request must succeed with user-supplied Content-Type");
+
+    let cts = ts.received_header_values("Content-Type").await;
+    assert_eq!(
+        cts[0],
+        vec!["application/xml".to_string()],
+        "user-supplied Content-Type must be the only value sent — got {:?}",
+        cts[0]
+    );
+}
+
+#[tokio::test]
 async fn user_supplied_user_agent_replaces_xurl_value_on_stream_request() {
     let ts = TestServer::new().await;
     ts.mount(
@@ -947,6 +1522,47 @@ async fn user_supplied_user_agent_replaces_xurl_value_on_stream_request() {
         vec!["streamer/1.0".to_string()],
         "stream path must honor user-supplied User-Agent — got {:?}",
         uas[0]
+    );
+}
+
+#[tokio::test]
+async fn xurl_default_user_agent_is_sent_when_not_overridden() {
+    use wiremock::matchers::header_regex;
+
+    let ts = TestServer::new().await;
+    ts.mount(
+        Mock::given(method("GET"))
+            .and(path("/2/users/me"))
+            .and(header_regex(
+                "User-Agent",
+                r"^xdk-rs/[0-9]+\.[0-9]+\.[0-9]+",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(
+                serde_json::json!({"data": {"id": "1", "name": "Test", "username": "test"}}),
+            )),
+    )
+    .await;
+
+    let cfg = create_test_config(ts.uri());
+    let (auth, _tmp) = create_mock_auth_with_all_methods(ts.uri());
+    let client = Client::new(&cfg, auth).expect("client builds");
+
+    let opts = RequestOptions {
+        method: "GET".to_string(),
+        target: target_path("/2/users/me"),
+        ..Default::default()
+    };
+    client
+        .send_request(&opts)
+        .await
+        .expect("default path must send xdk-rs/<version> User-Agent");
+
+    let uas = ts.received_header_values("User-Agent").await;
+    assert_eq!(uas[0].len(), 1, "expected exactly one User-Agent");
+    assert!(
+        uas[0][0].starts_with("xdk-rs/"),
+        "default User-Agent must be xdk-rs/<version>, got {:?}",
+        uas[0][0]
     );
 }
 

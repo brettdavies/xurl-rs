@@ -183,6 +183,50 @@ mod tests {
 
     const TEST_BASE_URL: &str = "https://api.x.com";
 
+    fn tmpl(path: &str) -> RequestTarget {
+        RequestTarget::Template {
+            path: path.to_string(),
+            path_params: HashMap::new(),
+            query: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn build_url_template_empty_params_and_query() {
+        let url = build_url_for_target(TEST_BASE_URL, &tmpl("/2/users/me")).unwrap();
+        assert_eq!(url, "https://api.x.com/2/users/me");
+    }
+
+    #[test]
+    fn build_url_template_substitutes_path_param() {
+        let mut params = HashMap::new();
+        params.insert("id".to_string(), "12345".to_string());
+        let target = RequestTarget::Template {
+            path: "/2/users/{id}/likes".to_string(),
+            path_params: params,
+            query: Vec::new(),
+        };
+        let url = build_url_for_target(TEST_BASE_URL, &target).unwrap();
+        assert_eq!(url, "https://api.x.com/2/users/12345/likes");
+    }
+
+    #[test]
+    fn build_url_template_query_preserves_insertion_order() {
+        let target = RequestTarget::Template {
+            path: "/2/tweets/search/recent".to_string(),
+            path_params: HashMap::new(),
+            query: vec![
+                ("query".to_string(), "rustlang".to_string()),
+                ("max_results".to_string(), "10".to_string()),
+            ],
+        };
+        let url = build_url_for_target(TEST_BASE_URL, &target).unwrap();
+        assert_eq!(
+            url,
+            "https://api.x.com/2/tweets/search/recent?query=rustlang&max_results=10"
+        );
+    }
+
     #[test]
     fn build_url_template_percent_encodes_value_with_spaces() {
         let target = RequestTarget::Template {

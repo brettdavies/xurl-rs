@@ -14,7 +14,7 @@ use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
 use xdk::Error;
 use xdk::api::Client;
-use xdk::auth::{OAuth2Credential, OnTokenRefreshed};
+use xdk::auth::{OAuth1Credential, OAuth2Credential, OnTokenRefreshed};
 use xdk::store::TokenStore;
 
 fn me_body() -> serde_json::Value {
@@ -51,6 +51,14 @@ async fn received(server: &MockServer) -> Vec<Request> {
     server.received_requests().await.unwrap_or_default()
 }
 
+fn header_value(request: &Request, name: &str) -> Option<String> {
+    request
+        .headers
+        .get(name)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned)
+}
+
 fn oauth2(expires_at: Option<SystemTime>) -> OAuth2Credential {
     OAuth2Credential {
         client_id: "cid".to_string(),
@@ -67,6 +75,15 @@ fn expired_oauth2() -> OAuth2Credential {
 
 fn live_oauth2() -> OAuth2Credential {
     oauth2(Some(SystemTime::now() + Duration::from_secs(3600)))
+}
+
+fn oauth1() -> OAuth1Credential {
+    OAuth1Credential {
+        consumer_key: "ck".to_string(),
+        consumer_secret: "cs".to_string(),
+        access_token: "at".to_string(),
+        token_secret: "ts".to_string(),
+    }
 }
 
 fn now_secs() -> u64 {
@@ -101,6 +118,31 @@ async fn a_bearer_token_in_code_performs_a_read() {
         .await
         .expect("the read completes");
     assert_eq!(posts.data[0].id, "7");
+}
+
+#[tokio::test]
+async fn oauth1_credentials_in_code_sign_the_read() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/2/users/me"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(me_body()))
+        .mount(&server)
+        .await;
+
+    let client = Client::builder()
+        .oauth1(oauth1())
+        .base_url(server.uri())
+        .build()
+        .unwrap();
+
+    client.get_me().send().await.expect("the read completes");
+
+    let requests = received(&server).await;
+    let authorization = header_value(&requests[0], "Authorization").expect("signed");
+    assert!(
+        authorization.starts_with("OAuth ") && authorization.contains("oauth_consumer_key=\"ck\""),
+        "an OAuth1 signature carries the consumer key: {authorization}"
+    );
 }
 
 #[tokio::test]
@@ -273,6 +315,81 @@ async fn a_user_supplied_x_b3_flags_header_wins_over_trace_on_the_call() {
     );
 }
 
+#[tokio::test]
+async fn trace_on_the_call_sends_the_x_b3_flags_header() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/2/users/me"))
+        .and(header("X-B3-Flags", "1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(me_body()))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let client = Client::builder()
+        .oauth2(live_oauth2())
+        .base_url(server.uri())
+        .token_url(crate::common::CLOSED_TOKEN_URL)
+        .build()
+        .unwrap();
+
+    client.get_me().trace(true).send().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_pagination_token_reaches_list_calls_only() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/2/tweets/search/recent"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(search_body()))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/2/users/me"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(me_body()))
+        .mount(&server)
+        .await;
+
+    let client = Client::builder()
+        .oauth2(live_oauth2())
+        .base_url(server.uri())
+        .token_url(crate::common::CLOSED_TOKEN_URL)
+        .build()
+        .unwrap();
+
+    client
+        .search_posts("hello", 10)
+        .pagination_token("page-2")
+        .send()
+        .await
+        .unwrap();
+    client
+        .get_me()
+        .pagination_token("page-2")
+        .send()
+        .await
+        .unwrap();
+
+    let requests = received(&server).await;
+    assert!(
+        requests[0]
+            .url
+            .query()
+            .unwrap_or("")
+            .ends_with("pagination_token=page-2"),
+        "a list call carries the cursor last: {}",
+        requests[0].url
+    );
+    assert!(
+        requests[1]
+            .url
+            .query()
+            .is_none_or(|q| !q.contains("pagination_token")),
+        "a single-item call ignores the cursor: {}",
+        requests[1].url
+    );
+}
+
 // ── Review follow-ups: hook scoping, unauthenticated calls, cursor breadth ──
 
 #[tokio::test]
@@ -369,6 +486,101 @@ async fn a_pair_with_no_spent_token_lands_on_the_default_user_else_the_first_log
     assert_eq!(access("with-default", "alice"), "old-at");
     assert_eq!(access("without-default", "alice"), "new-at");
     assert_eq!(access("without-default", "bob"), "old-at");
+}
+
+#[tokio::test]
+async fn no_auth_on_a_call_sends_no_authorization_header() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/2/users/me"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(me_body()))
+        .mount(&server)
+        .await;
+
+    let client = Client::builder()
+        .oauth2(live_oauth2())
+        .base_url(server.uri())
+        .token_url(crate::common::CLOSED_TOKEN_URL)
+        .build()
+        .unwrap();
+
+    client.get_me().no_auth(true).send().await.unwrap();
+
+    let requests = received(&server).await;
+    assert!(
+        header_value(&requests[0], "Authorization").is_none(),
+        "an unauthenticated call carries no Authorization header"
+    );
+}
+
+/// Every list shortcut sends the cursor; every single-item shortcut drops
+/// it. A new list endpoint that forgets `.paginated()` fails here.
+#[tokio::test]
+async fn the_pagination_token_reaches_every_list_call_and_no_other() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"data": []})))
+        .mount(&server)
+        .await;
+    let client = Client::builder()
+        .oauth2(live_oauth2())
+        .base_url(server.uri())
+        .token_url(crate::common::CLOSED_TOKEN_URL)
+        .build()
+        .unwrap();
+
+    macro_rules! probe {
+        ($name:literal, $call:expr) => {{
+            // Decoding may fail against the catch-all body; only the wire matters.
+            let _ = $call.pagination_token("PROBE").send().await;
+            let last = received(&server).await.pop().expect("a request was sent");
+            (
+                $name,
+                last.url
+                    .query()
+                    .is_some_and(|q| q.ends_with("pagination_token=PROBE")),
+            )
+        }};
+    }
+
+    let lists = [
+        probe!("search_posts", client.search_posts("q", 10)),
+        probe!("get_timeline", client.get_timeline("1", 10)),
+        probe!("get_mentions", client.get_mentions("1", 10)),
+        probe!("get_bookmarks", client.get_bookmarks("1", 10)),
+        probe!("get_liked_posts", client.get_liked_posts("1", 10)),
+        probe!("get_dm_events", client.get_dm_events(10)),
+        probe!("get_following", client.get_following("1", 10)),
+        probe!("get_followers", client.get_followers("1", 10)),
+        probe!("get_muted", client.get_muted("1", 10)),
+        probe!("get_blocked", client.get_blocked("1", 10)),
+    ];
+    let singles = [
+        probe!("get_me", client.get_me()),
+        probe!("lookup_user", client.lookup_user("alice")),
+        probe!("read_post", client.read_post("1")),
+        probe!("get_usage", client.get_usage()),
+        probe!("get_usage_credits", client.get_usage_credits()),
+    ];
+
+    let missing: Vec<_> = lists
+        .iter()
+        .filter(|(_, sent)| !sent)
+        .map(|(n, _)| n)
+        .collect();
+    let leaked: Vec<_> = singles
+        .iter()
+        .filter(|(_, sent)| *sent)
+        .map(|(n, _)| n)
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "list calls that dropped the cursor: {missing:?}"
+    );
+    assert!(
+        leaked.is_empty(),
+        "single-item calls that sent a cursor: {leaked:?}"
+    );
 }
 
 #[tokio::test]
