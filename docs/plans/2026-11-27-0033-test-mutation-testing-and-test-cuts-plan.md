@@ -1827,17 +1827,17 @@ REPORT".
   body. No round 2.
 - 2026-12-08: `/compound-engineering:ce-code-review` round 1 of M9's PR #737 (the cut of the rest of `xdk` and its
   webhooks) started, on Opus, as its own process from a clone of the commit that adds this line.
-- 2026-12-09: `/compound-engineering:ce-code-review` round 1 of M9's PR #737 ended on Opus with 0 P0, 4 P1, 6 P2, and
-  6 P3 findings, and every one is settled in the PR. The P1s: the cut dropped wire-format tests (R11) and the `Debug`
+- 2026-12-09: `/compound-engineering:ce-code-review` round 1 of M9's PR #737 ended on Opus with 0 P0, 4 P1, 6 P2, and 6
+  P3 findings, and every one is settled in the PR. The P1s: the cut dropped wire-format tests (R11) and the `Debug`
   redaction tests of `Config`, a stream key, and the webhook signing secrets. Brett's decision is that a test stays when
-  it pins bytes that cross the wire, a request to X or a webhook delivery or answer, and is about that exchange, so 71
-  tests came back (30 that pin the request the client builds, 31 that pin a shortcut's request to one endpoint, and 10 of
-  the webhook receiver's signatures, headers, and answers), and the three redaction tests with them. The two tests of
-  `xdk-consumer-check` came back too, since that crate belongs to no area's cut. The P2s: the
+  it pins bytes that cross the wire, a request to X or a webhook delivery or answer, and is about that exchange, so 81
+  tests came back (40 that pin the request or the headers the client builds, 31 that pin a shortcut's request to one
+  endpoint, and 10 of the webhook receiver's signatures, headers, and answers), and the three redaction tests with them.
+  The two tests of `xdk-consumer-check` came back too, since that crate belongs to no area's cut. The P2s: the
   redirect-URI refusals (6 tests) and the unsigned-event refusal came back, the retirement cards gained `written` and
   `validation`, and three stay cut by Brett's decision and are named in the body's "Known consequences of the rule": the
   header-name matching in `transport.rs`, the percent in a path parameter, and `Error`'s unwind-safety. The P3s: the
-  `mutants.toml` reason, the body's file list and its count of test functions, and six module headers are fixed, the
+  `mutants.toml` reason, the body's file list and its count of test functions, and the module headers are fixed, the
   `get_me` field request came back with the per-endpoint tests, and the codegen streaming guard stays cut and is named.
   The reviewer's residual risks are fixed, or named in the body with the tests they concern. No round 2.
 
