@@ -31,11 +31,6 @@ pub const MUTATIONS: &[Allowed] = &[
         test: "resolve_redirect_uri_stored_when_no_env",
         reason: "the wrapper's unset-variable leg, which needs the variable actually unset",
     },
-    Allowed {
-        file: "crates/xdk/src/config/mod.rs",
-        test: "resolve_redirect_uri_default_fallback",
-        reason: "the wrapper's no-env no-stored leg, which needs the variable actually unset",
-    },
 ];
 
 /// Every sanctioned process-environment read in the integration suite.
