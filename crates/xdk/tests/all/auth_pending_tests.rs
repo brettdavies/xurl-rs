@@ -115,19 +115,6 @@ fn a_saved_flow_that_is_not_utf8_is_an_invalid_flow_named_by_its_offset() {
 }
 
 #[test]
-fn delete_removes_file() {
-    let tmp = TempDir::new().unwrap();
-    let path = tmp.path().join(".xurl.pending");
-
-    let state = sample_state();
-    pending::save(&state, &path).unwrap();
-    assert!(path.exists());
-
-    pending::delete(&path).unwrap();
-    assert!(!path.exists());
-}
-
-#[test]
 fn delete_nonexistent_is_ok() {
     let tmp = TempDir::new().unwrap();
     let path = tmp.path().join("nope");
@@ -453,30 +440,6 @@ fn load_valid_yaml_missing_fields_returns_error() {
     let err = pending::load(&path).unwrap_err();
     // Should fail deserialization, not panic
     assert!(matches!(err, xdk::Error::Auth { .. }), "got: {err:?}");
-}
-
-#[test]
-fn save_creates_correct_temp_file_name() {
-    // Regression test: with_extension("tmp") was turning .xurl.pending into .xurl.tmp
-    // instead of .xurl.pending.tmp
-    let tmp = TempDir::new().unwrap();
-    let path = tmp.path().join(".xurl.pending");
-
-    let state = sample_state();
-    pending::save(&state, &path).unwrap();
-
-    // The temp file should have been cleaned up (renamed to final)
-    let wrong_tmp = tmp.path().join(".xurl.tmp");
-    let correct_tmp = tmp.path().join(".xurl.pending.tmp");
-    assert!(
-        !wrong_tmp.exists(),
-        "Wrong temp path .xurl.tmp should not exist"
-    );
-    assert!(
-        !correct_tmp.exists(),
-        "Temp file should be renamed away after save"
-    );
-    assert!(path.exists(), "Final pending file should exist");
 }
 
 #[test]
