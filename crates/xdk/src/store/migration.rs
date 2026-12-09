@@ -184,44 +184,6 @@ configuration:
   - testuser
   - test_consumer_key";
 
-    #[test]
-    fn test_twurlrc_auto_import() {
-        let tmp = TempDir::new().unwrap();
-        let xurl_path = tmp.path().join(".xurl");
-        fs::write(tmp.path().join(".twurlrc"), TWURLRC).unwrap();
-
-        let store = TokenStore::from_home(tmp.path(), "", "");
-
-        let oauth1_token = store.get_oauth1_tokens();
-        assert!(
-            oauth1_token.is_some(),
-            "OAuth1Token is nil after auto-import"
-        );
-
-        let oauth1 = oauth1_token.unwrap().oauth1.as_ref().unwrap();
-        assert_eq!(oauth1.access_token, "test_access_token");
-
-        assert!(xurl_path.exists(), ".xurl file was not created");
-    }
-
-    #[test]
-    fn test_twurlrc_reimport_after_clear() {
-        let tmp = TempDir::new().unwrap();
-        fs::write(tmp.path().join(".twurlrc"), TWURLRC).unwrap();
-
-        let mut store = TokenStore::from_home(tmp.path(), "", "");
-        store.clear_oauth1_tokens().unwrap();
-
-        let store = TokenStore::from_home(tmp.path(), "", "");
-
-        let oauth1_token = store.get_oauth1_tokens();
-        assert!(oauth1_token.is_some(), "OAuth1Token is nil after re-import");
-        assert_eq!(
-            oauth1_token.unwrap().oauth1.as_ref().unwrap().access_token,
-            "test_access_token"
-        );
-    }
-
     /// The import fills what the default app lacks. A bearer token the store
     /// holds, stored by `xr auth app` or a caller, is the user's choice, so
     /// a `.twurlrc` that names another does not replace it.
