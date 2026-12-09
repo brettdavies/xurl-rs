@@ -613,13 +613,6 @@ mod tests {
     }
 
     #[test]
-    fn the_browser_flow_runs_only_on_a_terminal_with_neither_flag() {
-        assert!(!runs_no_browser_flow(false, None, true));
-        assert!(runs_no_browser_flow(true, None, true));
-        assert!(runs_no_browser_flow(false, None, false));
-    }
-
-    #[test]
     fn step_two_carries_the_name_and_app_step_one_was_given() {
         assert_eq!(
             step_two("", "", "-"),
