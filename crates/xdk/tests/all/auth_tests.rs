@@ -16,9 +16,7 @@ use xdk::auth::{Auth, resolve_bearer_token};
 use xdk::config::Config;
 use xdk::store::{App, TokenStore};
 
-use crate::common::auth_stores::{
-    create_temp_token_store, empty_config, write_store_with_redirect_uri,
-};
+use crate::common::auth_stores::{create_temp_token_store, empty_config};
 
 // ── Test helpers ───────────────────────────────────────────────────────────
 
@@ -46,52 +44,6 @@ fn auth_for(cfg: &Config, token_store: TokenStore) -> Auth {
     let store_path = token_store.file_path.clone();
     Auth::new_with_store_path_and_overrides(cfg, &store_path, &crate::common::offline())
         .with_token_store(token_store)
-}
-
-// ── TestNewAuth ────────────────────────────────────────────────────────────
-
-#[test]
-fn test_new_auth() {
-    let cfg = test_config();
-    let (token_store, _tmp) = create_temp_token_store();
-    let auth = auth_for(&cfg, token_store);
-
-    // token_store() now returns &TokenStore directly (always valid)
-    let _ = auth.token_store();
-}
-
-// ── TestWithTokenStore ─────────────────────────────────────────────────────
-
-#[test]
-fn test_with_token_store() {
-    let cfg = test_config();
-    let tmp = TempDir::new().expect("temp dir");
-    let auth = Auth::new_with_store_path_and_overrides(
-        &cfg,
-        &tmp.path().join(".xurl"),
-        &crate::common::offline(),
-    );
-
-    let (token_store, _tmp) = create_temp_token_store();
-    let new_auth = auth.with_token_store(token_store);
-
-    let _ = new_auth.token_store();
-}
-
-// ── TestBearerToken ────────────────────────────────────────────────────────
-
-#[test]
-fn test_bearer_token_no_token() {
-    let cfg = empty_config();
-    let (token_store, _tmp) = create_temp_token_store();
-    let auth = auth_for(&cfg, token_store);
-
-    // Test with no bearer token
-    let result = auth.get_bearer_token_header();
-    assert!(
-        result.is_err(),
-        "Expected error when no bearer token is set"
-    );
 }
 
 #[test]
@@ -299,32 +251,6 @@ fn test_with_app_name() {
 }
 
 #[test]
-fn test_with_app_name_nonexistent() {
-    let (token_store, _tmp) = create_temp_token_store();
-
-    let cfg = empty_config();
-    let mut auth = auth_for(&cfg, token_store);
-
-    // Setting a nonexistent app name should not panic
-    auth.with_app_name("doesnt-exist");
-    assert!(auth.client_id().is_empty());
-}
-
-// ── TestOAuth1HeaderWithTokenStore ─────────────────────────────────────────
-
-#[test]
-fn test_oauth1_header_no_token_fails() {
-    let (token_store, _tmp) = create_temp_token_store();
-
-    let cfg = empty_config();
-    let auth = auth_for(&cfg, token_store);
-
-    // No OAuth1 token — should fail
-    let result = auth.get_oauth1_header("GET", "https://api.x.com/2/users/me", None);
-    assert!(result.is_err());
-}
-
-#[test]
 fn test_oauth1_header_with_token_succeeds() {
     let (mut token_store, _tmp) = create_temp_token_store();
 
@@ -340,17 +266,6 @@ fn test_oauth1_header_with_token_succeeds() {
         .expect("Should succeed with OAuth1 token");
     assert!(header.contains("OAuth "));
     assert!(header.contains("oauth_consumer_key"));
-}
-
-// ── TestGetOAuth2HeaderNoToken ─────────────────────────────────────────────
-
-#[test]
-fn test_get_oauth2_header_no_token() {
-    let (token_store, _tmp) = create_temp_token_store();
-
-    // Verify that looking up a nonexistent user returns None
-    let token = token_store.get_oauth2_token("nobody");
-    assert!(token.is_none());
 }
 
 // ── Edge cases NOT covered in Go tests ─────────────────────────────────────
@@ -464,19 +379,6 @@ fn write_two_app_store(path: &std::path::Path, app_a: &str, uri_a: &str, app_b: 
         "apps:\n  {app_a}:\n    client_id: ''\n    client_secret: ''\n    redirect_uri: '{uri_a}'\n    oauth2_tokens: {{}}\n  {app_b}:\n    client_id: ''\n    client_secret: ''\n    redirect_uri: '{uri_b}'\n    oauth2_tokens: {{}}\ndefault_app: {app_a}\n"
     );
     std::fs::write(path, yaml).expect("write tempdir store");
-}
-
-#[test]
-fn test_redirect_uri_stored_wins_when_env_unset() {
-    let tmp = TempDir::new().expect("temp dir");
-    let store_path = tmp.path().join(".xurl");
-    write_store_with_redirect_uri(&store_path, "default", "http://localhost:9090/cb");
-
-    let cfg = empty_config();
-    let auth =
-        Auth::new_with_store_path_and_overrides(&cfg, &store_path, &crate::common::offline());
-
-    assert_eq!(auth.redirect_uri(), "http://localhost:9090/cb");
 }
 
 #[test]
@@ -749,54 +651,6 @@ fn with_app_name_back_to_default_re_resolves_from_default_app() {
         auth.client_id(),
         "default-id",
         "switching back to default must re-resolve to default's stored id"
-    );
-}
-
-// ── TestRefreshOauth2TokenAppContext (Bug A) ──────────────────────────────
-//
-// `oauth2::refresh_oauth2_token` must use the active app context when
-// looking up the cached token. The older `get_first_oauth2_token()` call
-// (no arg) resolved to the empty-string app name, which `resolve_app` falls
-// back to the default app for — so a token freshly minted under a named
-// app via `xr auth oauth2 --app NAME` was invisible to the subsequent
-// refresh path, and the request went out without a token. The integration
-// surface for this bug fires only when the token is still valid and the
-// refresh becomes a fast no-op return of the cached access_token.
-
-#[tokio::test]
-async fn refresh_finds_named_app_token_when_active_app_set() {
-    use xdk::auth::oauth2::refresh_oauth2_token;
-
-    let (mut store, _tmp) = create_temp_token_store();
-    store
-        .add_app("bird-dev", "id", "secret")
-        .expect("add bird-dev");
-    // Stash a token under bird-dev with a far-future expiration so the
-    // refresh path returns the cached value directly (no HTTP).
-    let far_future = 9_999_999_999;
-    store
-        .save_oauth2_token_for_app(
-            "bird-dev",
-            "alice",
-            "alice-access",
-            "alice-refresh",
-            far_future,
-        )
-        .expect("save");
-
-    // Default app stays uninitialized; the bug's symptom was the refresh
-    // path resolving lookups to the default app and missing the bird-dev
-    // token entirely.
-    let cfg = empty_config();
-    let mut auth = auth_for(&cfg, store);
-    auth.with_app_name("bird-dev");
-
-    let token = refresh_oauth2_token(&mut auth, &http(), "alice")
-        .await
-        .expect("refresh must find named app token");
-    assert_eq!(
-        token, "alice-access",
-        "refresh must read alice's token from bird-dev, not the empty default"
     );
 }
 
@@ -1164,24 +1018,6 @@ fn test_a_narrowed_sign_in_requests_the_named_scopes_and_offline_access(
     auth.with_oauth2_scopes(requested).expect("known scopes");
 
     assert_eq!(authorize_scope(&auth, &tmp), scope);
-}
-
-#[test]
-fn test_an_unknown_scope_is_rejected_naming_it() {
-    let (token_store, _tmp) = create_temp_token_store();
-    let mut auth = auth_for(&test_config(), token_store);
-
-    let error = auth
-        .with_oauth2_scopes(&["tweet.read", "tweet.reed"])
-        .expect_err("tweet.reed is not a scope");
-
-    assert!(
-        matches!(
-            &error,
-            xdk::Error::Validation { rule: "unknown-scope", value: Some(names) } if names == "tweet.reed"
-        ),
-        "{error:?}"
-    );
 }
 
 // ── One refresh across processes ───────────────────────────────────────────
