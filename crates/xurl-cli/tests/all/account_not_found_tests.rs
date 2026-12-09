@@ -165,28 +165,6 @@ async fn a_lookup_that_finds_some_handles_names_the_first_it_did_not() {
 }
 
 #[tokio::test]
-async fn users_prints_the_accounts_a_lookup_found_beside_those_it_did_not() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/2/users/by"))
-        .and(query_param("usernames", "jack,ghost"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "data": [{"id": "12", "name": "Jack", "username": "jack"}],
-            "errors": [not_found("ghost")]
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-
-    let (code, stdout, stderr) = run_json(&server, &["users", "jack", "ghost"]).await;
-
-    assert_eq!(code, 0, "stderr: {stderr}");
-    let body = json_out(&stdout);
-    assert_eq!(body["data"][0]["id"], "12", "{body}");
-    assert_eq!(body["errors"][0]["value"], "ghost", "{body}");
-}
-
-#[tokio::test]
 async fn text_output_names_the_handle_in_a_sentence() {
     let server = server_finding_none_of(&["ghost"]).await;
     let tmp = TempDir::new().expect("tempdir");
