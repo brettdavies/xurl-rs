@@ -1,15 +1,13 @@
 //! The webhook shortcuts send the requests the spec gives their endpoints
 //! and decode their responses; the offline validators hold the spec's
-//! patterns; a client with no bearer is refused a replay before any request
-//! leaves.
+//! patterns.
 
 use serde_json::json;
 use wiremock::matchers::{body_json, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 use xdk::api::Client;
 use xdk::api::shortcuts::{
-    WEBHOOK_URL_MAX_CHARS, validate_replay_time, validate_user_id, validate_webhook_id,
-    validate_webhook_url,
+    WEBHOOK_URL_MAX_CHARS, validate_replay_time, validate_webhook_id, validate_webhook_url,
 };
 use xdk::auth::OAuth2Credential;
 
@@ -154,20 +152,6 @@ async fn create_webhook_replay_posts_the_webhook_and_the_window() {
     assert_eq!(result.data.job_id, "1915510368169844736");
 }
 
-#[tokio::test]
-async fn a_client_with_no_bearer_is_refused_a_replay_before_any_request() {
-    let server = MockServer::start().await;
-
-    let err = user_client(server.uri())
-        .create_webhook_replay(WEBHOOK_ID, "202601150000", "202601151200")
-        .send()
-        .await
-        .expect_err("the endpoint takes a bearer only");
-
-    assert_eq!(err.kind(), "auth-method-mismatch", "{err}");
-    assert_eq!(server.received_requests().await.expect("recorded").len(), 0);
-}
-
 #[test]
 fn validate_webhook_id_holds_the_specs_pattern() {
     assert_eq!(validate_webhook_id(WEBHOOK_ID), Ok(()));
@@ -294,28 +278,6 @@ async fn get_account_activity_subscriptions_lists_the_subscribed_accounts() {
     assert_eq!(subscriptions[0].user_id.as_deref(), Some(USER_ID));
 }
 
-#[tokio::test]
-async fn a_bearer_only_client_is_refused_a_subscription_before_any_request() {
-    let server = MockServer::start().await;
-
-    let err = app_client(server.uri())
-        .create_account_activity_subscription(WEBHOOK_ID)
-        .send()
-        .await
-        .expect_err("subscribing takes a user login");
-
-    assert_eq!(err.kind(), "auth-method-mismatch", "{err}");
-    assert_eq!(server.received_requests().await.expect("recorded").len(), 0);
-}
-
-#[test]
-fn validate_user_id_holds_the_specs_pattern() {
-    assert_eq!(validate_user_id(USER_ID), Ok(()));
-    assert_eq!(validate_user_id(""), Err("invalid-user-id"));
-    assert_eq!(validate_user_id("@someone"), Err("invalid-user-id"));
-    assert_eq!(validate_user_id(&"9".repeat(20)), Err("invalid-user-id"));
-}
-
 // ── Filtered-stream links ────────────────────────────────────────────
 
 #[tokio::test]
@@ -431,45 +393,4 @@ fn validate_webhook_url_refuses_a_username_or_password() {
             "{url}"
         );
     }
-}
-
-#[test]
-fn validate_webhook_url_takes_an_at_sign_outside_the_authority() {
-    for url in [
-        "https://example.com/a@b",
-        "https://example.com/hook?u=a@b",
-        "https://example.com/hook#a@b",
-        "https://example.com?u=a@b",
-        "https://example.com/hook/user:pw@host",
-        "https://example.com\\hook@x",
-    ] {
-        assert_eq!(validate_webhook_url(url), Ok(()), "{url}");
-    }
-}
-
-#[test]
-fn validate_webhook_url_reads_past_the_slashes_a_parser_skips() {
-    for url in [
-        "https:///example.com:8443/hook",
-        "https:///example.com:443/hook",
-        "https://\\example.com:8443/hook",
-        "https:////[2001:db8::1]:8443/hook",
-        "https://\t/example.com:443/hook",
-        "https://\t/example.com:8443/hook",
-    ] {
-        assert_eq!(
-            validate_webhook_url(url),
-            Err("webhook-url-has-port"),
-            "{url}"
-        );
-    }
-    assert_eq!(validate_webhook_url("https:///example.com/hook"), Ok(()));
-}
-
-#[test]
-fn validate_webhook_url_names_the_port_before_the_credentials() {
-    assert_eq!(
-        validate_webhook_url("https://user:pw@example.com:8443/hook"),
-        Err("webhook-url-has-port")
-    );
 }

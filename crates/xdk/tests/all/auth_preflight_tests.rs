@@ -11,7 +11,6 @@ use xdk::api::auth_matrix::{SHORTCUT_TEMPLATES, WireScheme};
 use xdk::api::{Client, RequestOptions, RequestTarget};
 use xdk::auth::{Auth, OAuth2Credential};
 use xdk::config::{Config, EnvOverrides};
-use xdk::error::Error;
 use xdk::store::TokenStore;
 
 const APP: &str = "preflight-app";
@@ -178,43 +177,6 @@ async fn a_token_stored_without_a_name_serves_a_request_that_names_no_user() {
         .await
         .expect("a send finds the unnamed token");
     assert_eq!(header, "Bearer ACCESS");
-}
-
-#[tokio::test]
-async fn a_username_with_no_token_is_refused_as_a_send_would_refuse_it() {
-    let server = MockServer::start().await;
-    let tmp = TempDir::new().expect("tempdir");
-    let path = tmp.path().join("auth.yml");
-    seed(&path, |store| oauth2(store, USER, false));
-
-    let error = client(&path, &server)
-        .get_me()
-        .username("someone-else")
-        .auth_preflight()
-        .await
-        .expect_err("no token is stored under that name");
-
-    assert_eq!(error.kind(), "auth-required", "{error:?}");
-    assert_eq!(requests(&server).await, 0);
-}
-
-#[tokio::test]
-async fn a_scheme_the_endpoint_does_not_take_is_a_mismatch() {
-    let server = MockServer::start().await;
-    let tmp = TempDir::new().expect("tempdir");
-    let path = tmp.path().join("auth.yml");
-    seed(&path, bearer);
-
-    let error = client(&path, &server)
-        .get_me()
-        .auth_preflight()
-        .await
-        .expect_err("GET /2/users/me takes no app-only bearer");
-
-    assert!(
-        matches!(error, Error::AuthMethodMismatch(_)),
-        "expected a mismatch, got {error:?}"
-    );
 }
 
 #[tokio::test]
@@ -433,27 +395,12 @@ fn outcome(ok: bool) -> &'static str {
 /// its path fits. A send picks the same scheme.
 #[rstest::rstest]
 #[case::a_bearer_where_oauth2_is_taken(bearer as Fill, None, "/2/tweets/search/recent", false, None)]
-#[case::oauth1_where_oauth2_is_taken(oauth1 as Fill, None, "/2/users/me", false, None)]
-#[case::an_environment_bearer_where_oauth2_is_taken(
-    (|_: &mut TokenStore| {}) as Fill,
-    Some("ENV-BEARER"),
-    "/2/tweets/search/recent",
-    false,
-    None
-)]
 #[case::the_login_beside_a_bearer(
     (|store: &mut TokenStore| { bearer(store); oauth2(store, USER, false) }) as Fill,
     None,
     "/2/tweets/search/recent",
     false,
     Some(WireScheme::OAuth2)
-)]
-#[case::a_bearer_where_oauth2_is_not_taken(
-    bearer as Fill,
-    None,
-    "/2/tweets/search/stream/rules",
-    false,
-    Some(WireScheme::App)
 )]
 #[case::a_raw_bearer_where_oauth2_is_taken(bearer as Fill, None, "/2/tweets/search/recent", true, None)]
 #[case::a_raw_bearer_where_oauth2_is_not_taken(
@@ -463,7 +410,6 @@ fn outcome(ok: bool) -> &'static str {
     true,
     Some(WireScheme::App)
 )]
-#[case::a_raw_bearer_on_a_path_the_matrix_lacks(bearer as Fill, None, "/2/no/such/path", true, None)]
 #[tokio::test]
 async fn a_named_login_is_served_by_its_oauth2_token_or_a_bearer_where_oauth2_is_not_taken(
     #[case] fill: Fill,

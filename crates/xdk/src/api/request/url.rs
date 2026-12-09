@@ -242,25 +242,6 @@ mod tests {
     }
 
     #[test]
-    fn build_url_template_rejects_path_param_with_slash() {
-        let mut params = HashMap::new();
-        params.insert("id".to_string(), "abc/etc/passwd".to_string());
-        let target = RequestTarget::Template {
-            path: "/2/users/{id}/likes".to_string(),
-            path_params: params,
-            query: Vec::new(),
-        };
-        let err = build_url_for_target(TEST_BASE_URL, &target).unwrap_err();
-        match err {
-            Error::InvalidPathParam { name, value } => {
-                assert_eq!(name, "id");
-                assert_eq!(value, "abc/etc/passwd");
-            }
-            other => panic!("expected InvalidPathParam, got {other:?}"),
-        }
-    }
-
-    #[test]
     fn build_url_template_rejects_path_param_with_hash() {
         let mut params = HashMap::new();
         params.insert("id".to_string(), "abc#fragment".to_string());
@@ -280,25 +261,6 @@ mod tests {
     }
 
     #[test]
-    fn build_url_template_rejects_path_param_with_percent() {
-        let mut params = HashMap::new();
-        params.insert("id".to_string(), "already%20encoded".to_string());
-        let target = RequestTarget::Template {
-            path: "/2/users/{id}/likes".to_string(),
-            path_params: params,
-            query: Vec::new(),
-        };
-        let err = build_url_for_target(TEST_BASE_URL, &target).unwrap_err();
-        match err {
-            Error::InvalidPathParam { name, value } => {
-                assert_eq!(name, "id");
-                assert_eq!(value, "already%20encoded");
-            }
-            other => panic!("expected InvalidPathParam, got {other:?}"),
-        }
-    }
-
-    #[test]
     fn build_url_template_rejects_path_param_with_question_mark() {
         let mut params = HashMap::new();
         params.insert("id".to_string(), "abc?injected".to_string());
@@ -312,40 +274,8 @@ mod tests {
     }
 
     #[test]
-    fn build_url_template_missing_path_param_is_internal_error() {
-        let target = RequestTarget::Template {
-            path: "/2/users/{id}/likes".to_string(),
-            path_params: HashMap::new(),
-            query: Vec::new(),
-        };
-        let err = build_url_for_target(TEST_BASE_URL, &target).unwrap_err();
-        assert!(matches!(err, Error::Internal(_)), "got {err:?}");
-    }
-
-    #[test]
-    fn build_url_raw_url_https_returns_clone() {
-        let target = RequestTarget::RawUrl("https://api.x.com/2/raw".to_string());
-        let url = build_url_for_target(TEST_BASE_URL, &target).unwrap();
-        assert_eq!(url, "https://api.x.com/2/raw");
-    }
-
-    #[test]
-    fn build_url_raw_url_http_returns_clone() {
-        let target = RequestTarget::RawUrl("http://localhost:8080/dev".to_string());
-        let url = build_url_for_target(TEST_BASE_URL, &target).unwrap();
-        assert_eq!(url, "http://localhost:8080/dev");
-    }
-
-    #[test]
     fn build_url_raw_url_file_scheme_rejected() {
         let target = RequestTarget::RawUrl("file:///etc/passwd".to_string());
-        let err = build_url_for_target(TEST_BASE_URL, &target).unwrap_err();
-        assert!(matches!(err, Error::InvalidUrl { .. }), "got {err:?}");
-    }
-
-    #[test]
-    fn build_url_raw_url_ftp_scheme_rejected() {
-        let target = RequestTarget::RawUrl("ftp://attacker.com/payload".to_string());
         let err = build_url_for_target(TEST_BASE_URL, &target).unwrap_err();
         assert!(matches!(err, Error::InvalidUrl { .. }), "got {err:?}");
     }

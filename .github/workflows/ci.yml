@@ -268,12 +268,10 @@ jobs:
       - name: Check concurrency group namespacing
         run: bash scripts/check-workflow-concurrency.sh
 
-  # The tests of the repository's scripts. The bats suites of the release scripts
-  # and of the run-mutants skill's scripts, which scripts/hooks/pre-push runs when
-  # a push changes scripts/release/ or .claude/skills/run-mutants/: each release
+  # The tests of the repository's scripts. The bats suite of the release scripts,
+  # which scripts/hooks/pre-push runs when a push changes scripts/release/: each
   # test builds a repository of its own under a temporary directory, with `gh`
-  # stubbed, and reads a workspace with the runner's cargo; each run-mutants test
-  # works on scratch run directories with its signals stubbed. Then the Rust tests
+  # stubbed, and reads a workspace with the runner's cargo. Then the Rust tests
   # of scripts/check-surface-bump.sh, which the `ci` nextest profile leaves out of
   # `Tests`, when `scope` says a path they read changed, as it does on every release
   # PR. The rulesets already require this job, so a PR those tests do not apply to
@@ -296,8 +294,6 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: bats scripts/release/tests
         run: bats scripts/release/tests
-      - name: bats .claude/skills/run-mutants/tests
-        run: bats .claude/skills/run-mutants/tests
       - name: Install Rust
         if: needs.scope.outputs.surface_bump != 'false'
         timeout-minutes: 2

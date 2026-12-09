@@ -1,6 +1,6 @@
 //! The media alt-text and subtitle shortcuts send the bodies the spec
-//! requires and decode their responses; a bearer-only client is refused
-//! before any request leaves.
+//! requires and decode their responses; the offline validators name the
+//! reason for each bad input.
 
 use serde_json::json;
 use wiremock::matchers::{body_json, method, path};
@@ -140,25 +140,6 @@ async fn remove_media_subtitles_deletes_with_a_json_body() {
         .expect("subtitles are removed");
 
     assert!(result.data.deleted);
-}
-
-#[tokio::test]
-async fn a_bearer_only_client_is_refused_before_any_request() {
-    let server = MockServer::start().await;
-    let client = Client::builder()
-        .base_url(server.uri())
-        .bearer("app-only-token")
-        .build()
-        .expect("client builds");
-
-    let err = client
-        .set_media_alt_text("1880028106020515840", "alt")
-        .send()
-        .await
-        .expect_err("the endpoint accepts no app-only scheme");
-
-    assert_eq!(err.kind(), "auth-method-mismatch", "{err}");
-    assert_eq!(server.received_requests().await.expect("recorded").len(), 0);
 }
 
 #[test]

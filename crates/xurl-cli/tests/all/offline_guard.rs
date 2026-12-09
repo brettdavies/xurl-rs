@@ -41,26 +41,6 @@ use regex::Regex;
 /// that reads the process, and send nothing.
 const ALLOWLIST: &[Allowed] = &[
     Allowed {
-        file: "crates/xdk/tests/all/config_tests.rs",
-        test: "test_from_overrides_empty_yields_builtin_defaults",
-        reason: "asserts the production defaults an empty `EnvOverrides` resolves to",
-    },
-    Allowed {
-        file: "crates/xdk/tests/isolated/config_tests.rs",
-        test: "test_config_defaults",
-        reason: "asserts the production defaults `Config::new()` resolves to when no variable is set",
-    },
-    Allowed {
-        file: "crates/xdk/src/config/mod.rs",
-        test: "from_overrides_present_redirect_uri_records_env_provenance",
-        reason: "reads a config's redirect-URI provenance and builds no client",
-    },
-    Allowed {
-        file: "crates/xdk/src/config/mod.rs",
-        test: "from_overrides_absent_redirect_uri_records_builtin_provenance",
-        reason: "reads a config's redirect-URI provenance and builds no client",
-    },
-    Allowed {
         file: "crates/xurl-cli/tests/all/cli_run_tests.rs",
         test: "run_isolated",
         reason: "the helper every test in this file runs `run_with_store_path` through, since the file tests that entrypoint; every command it runs answers locally (help, completions, schema)",

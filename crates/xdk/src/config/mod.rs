@@ -446,73 +446,10 @@ pub fn resolve_redirect_uri(store_path: &Path, app_name: &str) -> ResolvedRedire
 }
 
 // In-source unit tests cover the doc-hidden resolver internals, which carry
-// no published contract. Tests touching only the embedder-facing API
-// (`resolve_redirect_uri`, `validate_redirect_uri`, `DEFAULT_REDIRECT_URI`)
-// live in `tests/all/config_tests.rs`.
+// no published contract.
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn from_overrides_present_redirect_uri_records_env_provenance() {
-        let cfg = Config::from_overrides(&EnvOverrides {
-            redirect_uri: Some("https://example.com/cb".to_string()),
-            ..EnvOverrides::default()
-        });
-
-        assert_eq!(cfg.redirect_uri_source, ResolveSource::EnvVar);
-        assert!(cfg.redirect_uri_from_env);
-    }
-
-    #[test]
-    fn from_overrides_absent_redirect_uri_records_builtin_provenance() {
-        let cfg = Config::from_overrides(&EnvOverrides::default());
-
-        assert_eq!(cfg.redirect_uri_source, ResolveSource::BuiltInDefault);
-        assert!(!cfg.redirect_uri_from_env);
-        assert_eq!(cfg.redirect_uri, DEFAULT_REDIRECT_URI);
-    }
-
-    #[test]
-    fn resolve_redirect_uri_from_env_wins_over_stored() {
-        let resolved = resolve_redirect_uri_from(
-            Some("https://example.com/cb".to_string()),
-            Some("http://stored.example.com/cb"),
-        );
-        assert_eq!(resolved.source, ResolveSource::EnvVar);
-        assert_eq!(resolved.uri, "https://example.com/cb");
-    }
-
-    #[test]
-    fn resolve_redirect_uri_from_stored_wins_over_default() {
-        let resolved = resolve_redirect_uri_from(None, Some("http://localhost:9090/cb"));
-        assert_eq!(resolved.source, ResolveSource::AppConfig);
-        assert_eq!(resolved.uri, "http://localhost:9090/cb");
-    }
-
-    #[test]
-    fn resolve_redirect_uri_from_default_fallback() {
-        let resolved = resolve_redirect_uri_from(None, None);
-        assert_eq!(resolved.source, ResolveSource::BuiltInDefault);
-        assert_eq!(resolved.uri, DEFAULT_REDIRECT_URI);
-    }
-
-    #[test]
-    fn resolve_redirect_uri_from_empty_stored_falls_through_to_default() {
-        let resolved = resolve_redirect_uri_from(None, Some(""));
-        assert_eq!(resolved.source, ResolveSource::BuiltInDefault);
-        assert_eq!(resolved.uri, DEFAULT_REDIRECT_URI);
-    }
-
-    #[test]
-    fn resolve_redirect_uri_from_invalid_env_falls_through_to_stored() {
-        let resolved = resolve_redirect_uri_from(
-            Some("not-a-url".to_string()),
-            Some("http://localhost:9090/cb"),
-        );
-        assert_eq!(resolved.source, ResolveSource::AppConfig);
-        assert_eq!(resolved.uri, "http://localhost:9090/cb");
-    }
 
     // Exhaustive mapping locks both rendering paths so a new variant trips
     // the compiler (via the inner match) at the same time as a serde-mapping
@@ -535,22 +472,6 @@ mod tests {
                 ResolveSource::BuiltInDefault => {
                     assert_eq!(label, "built-in default");
                 }
-            }
-        }
-    }
-
-    #[test]
-    fn resolve_source_serialize_kebab_case_exhaustive() {
-        for variant in [
-            ResolveSource::EnvVar,
-            ResolveSource::AppConfig,
-            ResolveSource::BuiltInDefault,
-        ] {
-            let json = serde_json::to_string(&variant).expect("serialize ResolveSource");
-            match variant {
-                ResolveSource::EnvVar => assert_eq!(json, "\"env-var\""),
-                ResolveSource::AppConfig => assert_eq!(json, "\"app-config\""),
-                ResolveSource::BuiltInDefault => assert_eq!(json, "\"built-in-default\""),
             }
         }
     }

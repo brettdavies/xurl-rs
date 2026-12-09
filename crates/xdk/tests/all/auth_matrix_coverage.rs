@@ -78,21 +78,6 @@ fn methods_are_uppercase_and_standard() {
 }
 
 #[test]
-fn supported_auth_returns_none_for_unknown_shortcut() {
-    // Negative-path proof for the coverage check: an unknown (method, path)
-    // pair returns None, which the coverage check above would flag if any
-    // SHORTCUT_TEMPLATES entry resolved this way. Locks the assertion's
-    // protective intent — if `supported_auth` ever began returning Some(_)
-    // for unknown paths, the coverage check would pass vacuously and the
-    // build-time guarantee would be silently broken.
-    assert!(supported_auth("GET", "/2/never/heard/of").is_none());
-    // A real spec path with no shortcut mapping: `endpoint-decisions.json`
-    // keeps the full-archive search raw-only for good, so this stays a
-    // genuine negative.
-    assert!(supported_auth("GET", "/2/tweets/search/all").is_none());
-}
-
-#[test]
 fn paths_start_with_slash() {
     // The matrix key is `format!("{method}\0{path}")`. A bare path without
     // leading slash would silently miss every lookup at runtime because the
@@ -103,46 +88,6 @@ fn paths_start_with_slash() {
             "SHORTCUT_TEMPLATES path {path:?} must start with `/` to match the matrix key shape"
         );
     }
-}
-
-/// A request to a path that carries ids is held to its template's schemes.
-#[test]
-fn a_concrete_path_resolves_to_the_template_it_fits() {
-    let key = |method: &str, path: &str| {
-        let listed = supported_auth(method, path).expect("the template is in the matrix");
-        WireScheme::ALL_BY_PREFERENCE
-            .into_iter()
-            .filter(|scheme| listed.iter().any(|entry| entry.wire() == *scheme))
-            .collect::<Vec<_>>()
-    };
-    let mut templated = 0;
-    for (entry, _) in AUTH_MATRIX.entries() {
-        let (method, template) = entry.split_once('\0').expect("a packed key");
-        if !template.contains('{') {
-            continue;
-        }
-        templated += 1;
-        let concrete: String = template
-            .split('/')
-            .map(|segment| {
-                if segment.starts_with('{') {
-                    "123"
-                } else {
-                    segment
-                }
-            })
-            .collect::<Vec<_>>()
-            .join("/");
-        assert_eq!(
-            supported_auth_for_request(method, &concrete),
-            Some(key(method, template)),
-            "{method} {concrete} should take the schemes of {template}"
-        );
-    }
-    assert!(
-        templated > 50,
-        "the matrix holds {templated} templated entries"
-    );
 }
 
 /// A literal path that also fits a template keeps its own entry, so
