@@ -1,7 +1,7 @@
 //! The webhook receiver answers X's CRC check with the documented response
 //! token, yields an event only when its signature verifies, and refuses
-//! everything else with the status X's documentation gives. It stops on the
-//! caller's token or when dropped, and it never cancels that token.
+//! everything else with the status X's documentation gives. It stops when
+//! dropped.
 //!
 //! Every expected signature below was computed outside this crate
 //! (`hmac.new(key, message, sha256)` in Python, base64-encoded), so the tests
@@ -142,6 +142,21 @@ async fn an_event_signed_with_the_consumer_secret_is_yielded() {
     assert_eq!(status, 200);
     assert_eq!(event.body, BODY.as_bytes());
     assert_eq!(event.signature, Signature::OAuth1);
+}
+
+#[tokio::test]
+async fn an_event_with_no_signature_is_refused() {
+    let mut receiver = receiver(both_secrets()).await;
+
+    let response = reqwest::Client::new()
+        .post(url(&receiver, "/webhook"))
+        .body(BODY)
+        .send()
+        .await
+        .expect("the receiver answers");
+
+    assert_eq!(response.status(), 401);
+    assert!(nothing_was_yielded(&mut receiver).await);
 }
 
 #[tokio::test]
@@ -381,4 +396,11 @@ async fn an_untaken_delivery_frees_its_slot_once_x_stops_waiting() {
         nothing_was_yielded(&mut receiver).await,
         "the caller was handed an event X had stopped waiting for"
     );
+}
+
+#[test]
+fn the_secrets_do_not_print() {
+    let shown = format!("{:?}", both_secrets());
+    assert!(!shown.contains(CLIENT_SECRET), "{shown}");
+    assert!(!shown.contains(CONSUMER_SECRET), "{shown}");
 }
