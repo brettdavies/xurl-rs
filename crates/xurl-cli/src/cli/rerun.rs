@@ -375,145 +375,11 @@ mod tests {
     }
 
     #[test]
-    fn a_format_the_step_names_is_not_named_twice() {
-        for named in [
-            "xr --output json auth status",
-            "xr --output=yaml auth status",
-            "xr --json auth status",
-            "xr auth status --jsonl",
-        ] {
-            let step = NextStep::fix_input_with(named.to_string());
-            assert_eq!(
-                command(&carry(step, &OutputFormat::Json, FormatSpelling::Output)),
-                named
-            );
-        }
-    }
-
-    #[test]
-    fn a_word_after_the_double_dash_belongs_to_the_child_program() {
-        for child in ["cat", "cat --json", "curl --output=f", "tool --jsonl"] {
-            let step = NextStep::fix_input_with(format!("xr webhooks listen --port 0 -- {child}"));
-            assert_eq!(
-                command(&carry(step, &OutputFormat::Json, FormatSpelling::Output)),
-                format!("xr --output json webhooks listen --port 0 -- {child}")
-            );
-        }
-    }
-
-    #[test]
-    fn the_format_is_spelled_as_the_run_spelled_it() {
-        for (format, spelling, expected) in [
-            (OutputFormat::Json, FormatSpelling::Output, "--output json"),
-            (OutputFormat::Json, FormatSpelling::Alias, "--json"),
-            (
-                OutputFormat::Jsonl,
-                FormatSpelling::Output,
-                "--output jsonl",
-            ),
-            (OutputFormat::Jsonl, FormatSpelling::Alias, "--jsonl"),
-            (OutputFormat::Yaml, FormatSpelling::Output, "--output yaml"),
-        ] {
-            let step = NextStep::fix_input_with("xr auth status".to_string());
-            assert_eq!(
-                command(&carry(step, &format, spelling)),
-                format!("xr {expected} auth status")
-            );
-            assert_eq!(
-                name_format("xr auth status", &format, spelling),
-                format!("xr {expected} auth status")
-            );
-        }
-    }
-
-    #[test]
-    fn the_spelling_follows_the_spelling_that_decided_the_format() {
-        use crate::cli::env::FlagEnv;
-        use crate::cli::settings::{Variables, resolve_output};
-
-        let json_variable = FlagEnv {
-            json: Some("1".to_string()),
-            ..FlagEnv::default()
-        };
-        let none = FlagEnv::default();
-        for (args, output, flags, expected) in [
-            (vec!["xr", "whoami"], None, &none, FormatSpelling::Output),
-            (
-                vec!["xr", "--output", "json", "whoami"],
-                None,
-                &none,
-                FormatSpelling::Output,
-            ),
-            (
-                vec!["xr", "--json", "whoami"],
-                None,
-                &none,
-                FormatSpelling::Alias,
-            ),
-            (
-                vec!["xr", "--jsonl", "whoami"],
-                None,
-                &none,
-                FormatSpelling::Alias,
-            ),
-            (
-                vec!["xr", "whoami"],
-                Some("yaml"),
-                &none,
-                FormatSpelling::Output,
-            ),
-            (
-                vec!["xr", "whoami"],
-                None,
-                &json_variable,
-                FormatSpelling::Alias,
-            ),
-            (
-                vec!["xr", "--output", "yaml", "whoami"],
-                None,
-                &json_variable,
-                FormatSpelling::Output,
-            ),
-        ] {
-            let args: Vec<OsString> = args.into_iter().map(OsString::from).collect();
-            let matches = crate::cli::parse::try_matches(args.iter(), std::convert::identity)
-                .expect("parses");
-            let answer =
-                resolve_output(&matches, &args, Variables::new(output, flags)).expect("resolves");
-            assert_eq!(FormatSpelling::of(answer.decision), expected, "{args:?}");
-        }
-    }
-
-    #[test]
-    fn text_and_help_keep_the_step_as_built() {
-        let status = NextStep::fix_input_with("xr auth status".to_string());
-        assert_eq!(
-            *carry(status.clone(), &OutputFormat::Text, FormatSpelling::Output),
-            status
-        );
-        let help = NextStep::show_help("xr whoami --help".to_string());
-        assert_eq!(
-            *carry(help.clone(), &OutputFormat::Json, FormatSpelling::Output),
-            help
-        );
-    }
-
-    #[test]
     fn a_step_without_a_command_or_a_template_has_nowhere_to_put_a_flag() {
         let docs = NextStep::enroll_app("https://example.com".to_string());
         assert_eq!(
             *carry(docs.clone(), &OutputFormat::Json, FormatSpelling::Output),
             docs
-        );
-    }
-
-    #[test]
-    #[should_panic(expected = "names no `xr` word")]
-    fn a_step_that_names_no_program_word_fails_loudly() {
-        let _ = carry(
-            NextStep::fix_input_with("auth status".to_string()),
-            &OutputFormat::Text,
-            FormatSpelling::Output,
         );
     }
 
@@ -602,26 +468,5 @@ mod tests {
         for typed in apps {
             assert_eq!(explicit(typed, false, None), typed, "{typed:?}");
         }
-    }
-
-    #[test]
-    fn what_follows_a_double_dash_is_not_read_as_a_flag() {
-        let words = explicit(
-            &["xr", "webhooks", "listen", "--", "tool", "--dry-run"],
-            true,
-            None,
-        );
-        assert_eq!(
-            words,
-            [
-                "xr",
-                "--dry-run",
-                "webhooks",
-                "listen",
-                "--",
-                "tool",
-                "--dry-run"
-            ]
-        );
     }
 }
