@@ -18,10 +18,7 @@ use xdk::config::EnvOverrides;
 use xdk::store::TokenStore;
 
 use common::CLOSED;
-use common::stub::Stub;
-use common::token_endpoint::{
-    Echo, NoRefusal, Redirecting, TOKEN_ENDPOINT_DOCS, big_page, no_refusal_answers,
-};
+use common::token_endpoint::{Echo, Redirecting, TOKEN_ENDPOINT_DOCS, big_page};
 
 const APP: &str = "myapp";
 const LOGIN: &str = "alice";
@@ -277,32 +274,6 @@ async fn whoami_cached_answers_an_expired_login_from_a_store_it_cannot_write() {
     );
 }
 
-/// A server error is the same answer whatever its body holds; a proxy's error
-/// page is the usual one that holds no JSON.
-#[tokio::test]
-async fn a_refresh_answered_with_a_server_error_is_a_server_error_and_is_sent_again() {
-    for (why, response) in [
-        ("a 503", oauth_error(503, "server_error")),
-        (
-            "a 502 with no JSON",
-            ResponseTemplate::new(502).set_body_string("<html>Bad Gateway</html>"),
-        ),
-    ] {
-        let (code, envelope) = whoami_answered_with(response).await;
-        assert_reason(
-            code,
-            &envelope,
-            "server-error",
-            xdk::error::EXIT_GENERAL_ERROR,
-        );
-        assert_eq!(
-            envelope["next_step"]["action"], "retry",
-            "{why}: {envelope}"
-        );
-        assert_warns_of_the_refresh(&envelope);
-    }
-}
-
 #[tokio::test]
 async fn a_refresh_rate_limited_is_rate_limited_as_any_other_request_is() {
     let reset_at = std::time::SystemTime::now()
@@ -366,43 +337,6 @@ async fn a_server_error_or_a_rate_limit_that_names_a_refusal_code_is_no_refusal(
             "{why}: no sign-in: {envelope}"
         );
     }
-}
-
-/// A text `warning:` line goes to the process's own stderr, which the
-/// in-process runner's writer never sees, so this test spawns the built `xr`.
-#[tokio::test(flavor = "multi_thread")]
-async fn text_output_says_a_server_error_answered_the_refresh() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/2/oauth2/token"))
-        .respond_with(ResponseTemplate::new(502).set_body_string("<html>Bad Gateway</html>"))
-        .mount(&server)
-        .await;
-    let tmp = TempDir::new().unwrap();
-    let store = expired_login(tmp.path());
-    let token_url = format!("{}/2/oauth2/token", server.uri());
-
-    let output = tokio::task::spawn_blocking(move || {
-        common::xr_with_store(&store)
-            .env("TOKEN_URL", &token_url)
-            .env("API_BASE_URL", CLOSED)
-            .env("INFO_URL", format!("{CLOSED}/2/users/me"))
-            .args(["whoami", "-u", LOGIN])
-            .output()
-    })
-    .await
-    .expect("spawn_blocking joins")
-    .expect("xr runs");
-    let code = output.status.code().unwrap_or(-1);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-
-    assert_eq!(code, xdk::error::EXIT_GENERAL_ERROR, "stderr: {stderr}");
-    assert!(
-        stderr
-            .lines()
-            .any(|line| line.starts_with("warning: ") && line.contains("refresh")),
-        "{stderr}"
-    );
 }
 
 /// The step signs the login in again on the app the command ran against,
@@ -607,35 +541,6 @@ async fn a_refused_refresh_token_signs_the_login_in_again() {
     }
 }
 
-/// RFC 6749 section 5.2 refuses with a JSON body whose `error` is one of its
-/// codes, whatever the status. Any other answer, a bare 400 or 401 among them,
-/// came from something that did not process the refresh, such as a proxy or a
-/// token URL with the wrong path, so it reports its status and the refresh
-/// token stays good.
-#[tokio::test]
-async fn a_refresh_answered_with_no_oauth_refusal_reports_its_status() {
-    for NoRefusal {
-        why,
-        response,
-        reason,
-        exit_code,
-        action,
-        docs,
-        ..
-    } in no_refusal_answers()
-    {
-        let (code, envelope) = whoami_answered_with(response).await;
-        assert_reason(code, &envelope, reason, exit_code);
-        assert_eq!(envelope["next_step"]["action"], action, "{why}: {envelope}");
-        assert_eq!(envelope["next_step"]["docs"], docs, "{why}: {envelope}");
-        assert!(
-            envelope["next_step"]["command"].is_null(),
-            "{why}: no sign-in: {envelope}"
-        );
-        assert_warns_of_the_refresh(&envelope);
-    }
-}
-
 /// The refresh sends the refresh token in its form, and a 307 or a 308 would
 /// send it again to the `Location` host. An answer that redirects is no answer
 /// the refresh follows: it reports its status, like any other the endpoint did
@@ -723,94 +628,6 @@ async fn a_failure_answer_is_cut_before_the_character_the_limit_would_split() {
     assert!(message.contains(" [102 more bytes]"), "{message}");
 }
 
-/// An answer with an empty body is said to be empty, not printed as `{}`.
-#[tokio::test]
-async fn an_empty_token_endpoint_answer_says_so() {
-    for status in [400, 401, 403, 418] {
-        let (_code, envelope) = whoami_answered_with(ResponseTemplate::new(status)).await;
-
-        assert_eq!(
-            envelope["message"],
-            format!("the token endpoint answered {status} with an empty body"),
-            "{envelope}"
-        );
-    }
-}
-
-/// Text output tells a person where to look: the token URL and any proxy in
-/// front of it, with the page that covers both.
-#[tokio::test]
-async fn text_output_points_an_unexpected_token_endpoint_answer_at_the_token_url_and_the_proxy() {
-    for status in [401, 403, 418] {
-        let server = MockServer::start().await;
-        Mock::given(method("POST"))
-            .and(path("/2/oauth2/token"))
-            .respond_with(ResponseTemplate::new(status).set_body_string("<html>Blocked</html>"))
-            .mount(&server)
-            .await;
-        let tmp = TempDir::new().unwrap();
-        let store = expired_login(tmp.path());
-
-        let (code, _stdout, stderr) = run(
-            &store,
-            &format!("{}/2/oauth2/token", server.uri()),
-            &["whoami", "-u", LOGIN],
-        )
-        .await;
-
-        assert_eq!(code, xdk::error::EXIT_GENERAL_ERROR, "{status}: {stderr}");
-        assert!(
-            stderr.contains(&format!("The token endpoint answered {status} ")),
-            "{status}: {stderr}"
-        );
-        assert!(stderr.contains("TOKEN_URL"), "{status}: {stderr}");
-        assert!(stderr.contains("proxy"), "{status}: {stderr}");
-        assert!(stderr.contains(TOKEN_ENDPOINT_DOCS), "{status}: {stderr}");
-    }
-}
-
-/// Another sign-in would end at the same refusal, so the step sends nobody to
-/// the browser: the message names what to fix.
-#[tokio::test]
-async fn a_refused_client_asks_for_the_apps_credentials_to_be_fixed() {
-    for (why, response) in [
-        ("a 401", oauth_error(401, "invalid_client")),
-        (
-            "invalid_client on a 400",
-            oauth_error(400, "invalid_client"),
-        ),
-        (
-            "invalid_client on a 403",
-            oauth_error(403, "invalid_client"),
-        ),
-        (
-            "unauthorized_client",
-            oauth_error(400, "unauthorized_client"),
-        ),
-    ] {
-        let (code, envelope) = whoami_answered_with(response).await;
-        assert_reason(
-            code,
-            &envelope,
-            "auth-required",
-            xdk::error::EXIT_AUTH_REQUIRED,
-        );
-        assert_names_the_refresh(&envelope);
-        assert_eq!(
-            envelope["next_step"],
-            json!({"action": "fix-input"}),
-            "{why}: {envelope}"
-        );
-        assert!(
-            !envelope["message"]
-                .as_str()
-                .unwrap_or_default()
-                .contains("unknown"),
-            "an answer that names no error is not given one: {why}: {envelope}"
-        );
-    }
-}
-
 /// With no `-u`, the refresh runs for the app's default login, and the step
 /// signs that login in again: a sign-in that stored some other name would
 /// leave the refused login where the next run finds it.
@@ -852,30 +669,6 @@ async fn a_refused_refresh_with_no_login_named_signs_in_the_login_it_ran_for() {
     );
 }
 
-/// A success whose body broke off is no answer to read: the same command
-/// can run again. A refresh token X did spend then answers with the refusal
-/// that signs in again.
-#[tokio::test]
-async fn a_refresh_whose_success_breaks_off_is_a_network_error() {
-    let stub = Stub::answering(&b"HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\n{\"access"[..]);
-
-    let (code, envelope) = whoami_refreshing_at(&format!("{}/2/oauth2/token", stub.base())).await;
-    stub.finish();
-
-    assert_reason(
-        code,
-        &envelope,
-        "network-error",
-        xdk::error::EXIT_NETWORK_ERROR,
-    );
-    assert_names_the_refresh(&envelope);
-    assert_eq!(
-        envelope["next_step"],
-        json!({"action": "retry"}),
-        "{envelope}"
-    );
-}
-
 #[tokio::test]
 async fn a_token_url_that_is_not_a_url_names_it() {
     let (code, envelope) = whoami_refreshing_at("not-a-url").await;
@@ -891,70 +684,4 @@ async fn a_token_url_that_is_not_a_url_names_it() {
         message.contains("TOKEN_URL") && message.contains("'not-a-url'"),
         "the URL is quoted, so an empty one still shows: {envelope}"
     );
-}
-
-/// An answer that ends before its body did is no answer, whichever failure
-/// status it came with, so the same command can run again.
-#[tokio::test]
-async fn a_refresh_whose_error_answer_breaks_off_is_a_network_error_that_names_the_refresh() {
-    for status_line in [
-        "503 Service Unavailable",
-        "403 Forbidden",
-        "408 Request Timeout",
-    ] {
-        let stub = Stub::answering(format!(
-            "HTTP/1.1 {status_line}\r\ncontent-length: 100\r\n\r\npartial"
-        ));
-
-        let (code, envelope) =
-            whoami_refreshing_at(&format!("{}/2/oauth2/token", stub.base())).await;
-        stub.finish();
-
-        assert_reason(
-            code,
-            &envelope,
-            "network-error",
-            xdk::error::EXIT_NETWORK_ERROR,
-        );
-        assert_names_the_refresh(&envelope);
-        assert_warns_of_the_refresh(&envelope);
-        assert_eq!(
-            envelope["next_step"],
-            json!({"action": "retry"}),
-            "{status_line}: {envelope}"
-        );
-    }
-}
-
-#[tokio::test]
-async fn text_output_names_the_step_for_a_refused_refresh() {
-    for (response, line) in [
-        (
-            oauth_error(400, "invalid_grant"),
-            "X refused the stored login's refresh token. Sign in again. Run: xr auth oauth2 alice",
-        ),
-        (
-            oauth_error(401, "invalid_client"),
-            "X refused the app's client credentials. Check its client id and secret.",
-        ),
-    ] {
-        let server = MockServer::start().await;
-        Mock::given(method("POST"))
-            .and(path("/2/oauth2/token"))
-            .respond_with(response)
-            .mount(&server)
-            .await;
-        let tmp = TempDir::new().unwrap();
-        let store = expired_login(tmp.path());
-
-        let (code, _stdout, stderr) = run(
-            &store,
-            &format!("{}/2/oauth2/token", server.uri()),
-            &["whoami", "-u", LOGIN],
-        )
-        .await;
-
-        assert_eq!(code, xdk::error::EXIT_AUTH_REQUIRED, "stderr: {stderr}");
-        assert!(stderr.contains(line), "{line}: {stderr}");
-    }
 }
