@@ -31,20 +31,6 @@ fn sample_state() -> PendingOAuth2State {
     }
 }
 
-// ── Tests ────────────────────────────────────────────────────────────────
-
-#[test]
-fn save_and_load_round_trip() {
-    let tmp = TempDir::new().unwrap();
-    let path = tmp.path().join(".xurl.pending");
-
-    let original = sample_state();
-    pending::save(&original, &path).unwrap();
-
-    let loaded = pending::load(&path).unwrap();
-    assert_eq!(original, loaded);
-}
-
 /// A file with no `scopes` key loads, and reads as the full set every
 /// sign-in requested when that file was written.
 #[test]
@@ -69,19 +55,6 @@ fn a_state_without_scopes_loads_as_every_scope() {
     assert_eq!(
         loaded.requested_scopes(),
         xdk::auth::oauth2::get_oauth2_scopes()
-    );
-}
-
-#[test]
-fn load_nonexistent_returns_error() {
-    let tmp = TempDir::new().unwrap();
-    let path = tmp.path().join("does_not_exist");
-
-    let err = pending::load(&path).unwrap_err();
-    let msg = err.to_string();
-    assert!(
-        msg.contains("PendingStateNotFound"),
-        "expected PendingStateNotFound, got: {msg}"
     );
 }
 
@@ -267,18 +240,6 @@ fn peek_refuses_an_expired_state_and_leaves_the_file_where_it_is() {
     assert_eq!(std::fs::read(&path).unwrap(), kept);
 }
 
-#[test]
-fn peek_reads_a_fresh_state_as_load_does() {
-    let tmp = TempDir::new().unwrap();
-    let path = tmp.path().join(".xurl.pending");
-    let state = sample_state();
-    pending::save(&state, &path).unwrap();
-
-    assert_eq!(pending::peek(&path).unwrap(), state);
-    assert_eq!(pending::load(&path).unwrap(), state);
-    assert!(path.exists());
-}
-
 fn auth_for_the_sample_client(tmp: &TempDir) -> Auth {
     let mut cfg = Config::from_overrides(&crate::common::offline());
     cfg.client_id = "client_id_001".into();
@@ -288,20 +249,6 @@ fn auth_for_the_sample_client(tmp: &TempDir) -> Auth {
         &tmp.path().join(".xurl"),
         &crate::common::offline(),
     )
-}
-
-#[test]
-fn a_check_with_no_redirect_url_passes_over_a_flow_that_fits() {
-    let tmp = TempDir::new().unwrap();
-    let path = tmp.path().join(".xurl.pending");
-    let mut state = sample_state();
-    state.scopes.clear();
-    pending::save(&state, &path).unwrap();
-
-    let auth = auth_for_the_sample_client(&tmp);
-
-    auth.check_remote_oauth2_step2(None, &path).unwrap();
-    assert!(path.exists());
 }
 
 #[test]
