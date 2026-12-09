@@ -14,7 +14,10 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio_util::sync::CancellationToken;
 use xdk::error::{Error, NextAction};
-use xdk::webhooks::{Event, Receiver, ReceiverConfig, Signature, SigningSecrets};
+use xdk::webhooks::{
+    Event, LEGACY_SIGNATURE_HEADER, OAUTH2_SIGNATURE_HEADER, Receiver, ReceiverConfig, Signature,
+    SignedSample, SigningSecrets,
+};
 
 use crate::common::bounded::within;
 
@@ -79,6 +82,14 @@ async fn take_delivery(request: reqwest::RequestBuilder, receiver: &mut Receiver
     (status, event)
 }
 
+fn header<'a>(event: &'a Event, name: &str) -> Option<&'a str> {
+    event
+        .headers
+        .iter()
+        .find(|(held, _)| held.eq_ignore_ascii_case(name))
+        .map(|(_, value)| value.as_str())
+}
+
 #[tokio::test]
 async fn the_crc_check_is_answered_with_the_client_secrets_token() {
     let receiver = receiver(both_secrets()).await;
@@ -106,6 +117,17 @@ async fn an_app_with_only_a_consumer_secret_answers_the_crc_check_with_it() {
 
     let body: serde_json::Value = response.json().await.expect("a JSON body");
     assert_eq!(body["response_token"], CRC_UNDER_CONSUMER_SECRET);
+}
+
+#[tokio::test]
+async fn a_crc_check_without_a_token_is_a_bad_request() {
+    let receiver = receiver(both_secrets()).await;
+
+    let response = reqwest::get(url(&receiver, "/webhook"))
+        .await
+        .expect("the receiver answers");
+
+    assert_eq!(response.status(), 400);
 }
 
 #[tokio::test]
@@ -145,6 +167,84 @@ async fn an_event_signed_with_the_consumer_secret_is_yielded() {
 }
 
 #[tokio::test]
+async fn an_event_holds_its_signature_header_and_content_type_as_sent() {
+    let mut receiver = receiver(both_secrets()).await;
+
+    let (_, event) = take_delivery(
+        reqwest::Client::new()
+            .post(url(&receiver, "/webhook"))
+            .header(OAUTH2_HEADER, BODY_UNDER_CLIENT_SECRET)
+            .header("Content-Type", "application/json; charset=utf-8")
+            .body(BODY),
+        &mut receiver,
+    )
+    .await;
+
+    assert_eq!(
+        header(&event, OAUTH2_HEADER),
+        Some(BODY_UNDER_CLIENT_SECRET)
+    );
+    assert_eq!(
+        header(&event, "Content-Type"),
+        Some("application/json; charset=utf-8")
+    );
+    assert_eq!(header(&event, LEGACY_HEADER), None);
+}
+
+#[tokio::test]
+async fn a_legacy_signed_event_holds_the_legacy_header_only() {
+    let mut receiver = receiver(both_secrets()).await;
+
+    let (_, event) = take_delivery(
+        reqwest::Client::new()
+            .post(url(&receiver, "/webhook"))
+            .header(LEGACY_HEADER, BODY_UNDER_CONSUMER_SECRET)
+            .body(BODY),
+        &mut receiver,
+    )
+    .await;
+
+    assert_eq!(
+        header(&event, LEGACY_HEADER),
+        Some(BODY_UNDER_CONSUMER_SECRET)
+    );
+    assert_eq!(header(&event, OAUTH2_HEADER), None);
+}
+
+#[tokio::test]
+async fn the_oauth2_header_decides_when_both_are_sent() {
+    let mut receiver = receiver(both_secrets()).await;
+
+    let response = reqwest::Client::new()
+        .post(url(&receiver, "/webhook"))
+        .header(OAUTH2_HEADER, "sha256=AAAA")
+        .header(LEGACY_HEADER, BODY_UNDER_CONSUMER_SECRET)
+        .body(BODY)
+        .send()
+        .await
+        .expect("the receiver answers");
+
+    assert_eq!(response.status(), 401);
+    assert!(nothing_was_yielded(&mut receiver).await);
+}
+
+#[tokio::test]
+async fn an_event_whose_body_was_changed_is_refused() {
+    let mut receiver = receiver(both_secrets()).await;
+
+    let response = reqwest::Client::new()
+        .post(url(&receiver, "/webhook"))
+        .header(OAUTH2_HEADER, BODY_UNDER_CLIENT_SECRET)
+        .body(BODY.replace("2244994945", "1"))
+        .send()
+        .await
+        .expect("the receiver answers");
+
+    assert_eq!(response.status(), 401);
+    assert!(nothing_was_yielded(&mut receiver).await);
+}
+
+#[tokio::test]
 async fn an_event_with_no_signature_is_refused() {
     let mut receiver = receiver(both_secrets()).await;
 
@@ -157,6 +257,26 @@ async fn an_event_with_no_signature_is_refused() {
 
     assert_eq!(response.status(), 401);
     assert!(nothing_was_yielded(&mut receiver).await);
+}
+
+#[tokio::test]
+async fn an_unsigned_event_is_yielded_only_when_the_caller_allows_it() {
+    let mut config = ReceiverConfig::new(loopback(), both_secrets());
+    config.allow_unsigned = true;
+    let mut receiver = Receiver::bind(config, CancellationToken::new())
+        .await
+        .expect("the receiver binds");
+
+    let (status, event) = take_delivery(
+        reqwest::Client::new()
+            .post(url(&receiver, "/webhook"))
+            .body(BODY),
+        &mut receiver,
+    )
+    .await;
+
+    assert_eq!(status, 200);
+    assert_eq!(event.signature, Signature::Unsigned);
 }
 
 #[tokio::test]
@@ -176,6 +296,46 @@ async fn a_wrong_signature_is_refused_even_when_unsigned_events_are_allowed() {
         .expect("the receiver answers");
 
     assert_eq!(response.status(), 401);
+    assert!(nothing_was_yielded(&mut receiver).await);
+}
+
+#[tokio::test]
+async fn another_path_is_not_found_and_another_method_is_not_allowed() {
+    let receiver = receiver(both_secrets()).await;
+    let client = reqwest::Client::new();
+
+    let elsewhere = client
+        .get(url(&receiver, &format!("/other?crc_token={CRC_TOKEN}")))
+        .send()
+        .await
+        .expect("the receiver answers");
+    let put = client
+        .put(url(&receiver, "/webhook"))
+        .send()
+        .await
+        .expect("the receiver answers");
+
+    assert_eq!(elsewhere.status(), 404);
+    assert_eq!(put.status(), 405);
+}
+
+#[tokio::test]
+async fn a_body_over_the_cap_is_refused() {
+    let mut config = ReceiverConfig::new(loopback(), both_secrets());
+    config.allow_unsigned = true;
+    config.max_body_bytes = 16;
+    let mut receiver = Receiver::bind(config, CancellationToken::new())
+        .await
+        .expect("the receiver binds");
+
+    let response = reqwest::Client::new()
+        .post(url(&receiver, "/webhook"))
+        .body(BODY)
+        .send()
+        .await
+        .expect("the receiver answers");
+
+    assert_eq!(response.status(), 413);
     assert!(nothing_was_yielded(&mut receiver).await);
 }
 
@@ -215,6 +375,46 @@ async fn binding_a_port_another_listener_holds_is_address_in_use() {
         .and_then(|source| source.downcast_ref::<std::io::Error>())
         .expect("the OS error is the source");
     assert_eq!(os.kind(), std::io::ErrorKind::AddrInUse);
+}
+
+/// Posts `sample` to `receiver` the way X delivers an event, and takes it.
+async fn deliver_sample(receiver: &mut Receiver, sample: &SignedSample) -> (u16, Event) {
+    let mut request = reqwest::Client::new()
+        .post(url(receiver, "/webhook"))
+        .body(sample.body);
+    for (name, value) in sample.headers() {
+        request = request.header(name, value);
+    }
+    take_delivery(request, receiver).await
+}
+
+#[tokio::test]
+async fn a_signed_sample_verifies_under_the_client_secret() {
+    let sample = SignedSample::new(&both_secrets()).expect("a sample");
+    let mut receiver = receiver(both_secrets()).await;
+
+    assert_eq!(sample.signature_header, OAUTH2_SIGNATURE_HEADER);
+    let (status, event) = deliver_sample(&mut receiver, &sample).await;
+    assert_eq!(status, 200);
+    assert_eq!(event.signature, Signature::OAuth2);
+    assert_eq!(event.body, sample.body.as_bytes());
+    let body: serde_json::Value = serde_json::from_slice(&event.body).expect("a JSON body");
+    assert_eq!(body["xr_test_event"], true, "the sample marks itself");
+}
+
+#[tokio::test]
+async fn a_signed_sample_verifies_under_the_consumer_secret_alone() {
+    let consumer_only = SigningSecrets {
+        oauth2_client_secret: None,
+        oauth1_consumer_secret: Some(CONSUMER_SECRET.to_string()),
+    };
+    let sample = SignedSample::new(&consumer_only).expect("a sample");
+    let mut receiver = receiver(consumer_only).await;
+
+    assert_eq!(sample.signature_header, LEGACY_SIGNATURE_HEADER);
+    let (status, event) = deliver_sample(&mut receiver, &sample).await;
+    assert_eq!(status, 200);
+    assert_eq!(event.signature, Signature::OAuth1);
 }
 
 #[cfg(feature = "testing")]
@@ -319,6 +519,13 @@ async fn dropping_the_receiver_stops_its_tasks_and_releases_the_port() {
     );
 }
 
+#[test]
+fn the_secrets_do_not_print() {
+    let shown = format!("{:?}", both_secrets());
+    assert!(!shown.contains(CLIENT_SECRET), "{shown}");
+    assert!(!shown.contains(CONSUMER_SECRET), "{shown}");
+}
+
 /// Delivers [`BODY`] signed with the client secret; the status the receiver
 /// answered with, or `None` when it closed the connection unanswered.
 async fn deliver_signed(url: String) -> Option<u16> {
@@ -396,11 +603,4 @@ async fn an_untaken_delivery_frees_its_slot_once_x_stops_waiting() {
         nothing_was_yielded(&mut receiver).await,
         "the caller was handed an event X had stopped waiting for"
     );
-}
-
-#[test]
-fn the_secrets_do_not_print() {
-    let shown = format!("{:?}", both_secrets());
-    assert!(!shown.contains(CLIENT_SECRET), "{shown}");
-    assert!(!shown.contains(CONSUMER_SECRET), "{shown}");
 }
