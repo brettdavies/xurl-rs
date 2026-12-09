@@ -24,7 +24,7 @@ use crate::common::bounded::{within, within_for};
 const CLIENT_SECRET: &str = "client-secret";
 
 /// The bound on a budget that runs on a paused clock, in that clock's time. It
-/// is past the longest run the tests below expect, 127 seconds.
+/// is past the longest run the tests below expect, 7 seconds.
 const VIRTUAL_BOUND: Duration = Duration::from_secs(600);
 
 fn secrets() -> SigningSecrets {
