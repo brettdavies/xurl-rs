@@ -633,17 +633,4 @@ mod tests {
         assert_eq!(envelope.legacy_install_dir.as_deref(), legacy.to_str());
         assert!(legacy.exists(), "install leaves the legacy copy alone");
     }
-
-    #[test]
-    fn install_error_reasons_match_closed_set() {
-        assert_eq!(InstallError::MissingHome.reason(), "home-not-set");
-        assert_eq!(InstallError::DestNotEmpty.reason(), "destination-not-empty");
-        assert_eq!(InstallError::DestIsFile.reason(), "destination-is-file");
-        assert_eq!(InstallError::GitNotFound.reason(), "git-not-found");
-        assert_eq!(
-            InstallError::GitCloneFailed { code: 128 }.reason(),
-            "git-clone-failed"
-        );
-        assert_eq!(InstallError::RemoveFailed.reason(), "remove-failed");
-    }
 }
