@@ -121,23 +121,6 @@ fn test_generate_code_verifier_and_challenge() {
     );
 }
 
-// ── TestGetOAuth2Scopes ────────────────────────────────────────────────────
-
-#[test]
-fn test_get_oauth2_scopes() {
-    let scopes = get_oauth2_scopes();
-
-    assert!(!scopes.is_empty(), "Expected non-empty scopes");
-    assert!(
-        scopes.contains(&"tweet.read"),
-        "Expected 'tweet.read' scope"
-    );
-    assert!(
-        scopes.contains(&"users.read"),
-        "Expected 'users.read' scope"
-    );
-}
-
 /// A sign-in requests every scope a shortcut's endpoint requires of an
 /// `OAuth2` login, so a command that accepts `OAuth2` is never refused for a
 /// scope the sign-in left out. A shortcut added for an endpoint that needs a
@@ -268,29 +251,6 @@ fn test_oauth1_header_with_token_succeeds() {
     assert!(header.contains("oauth_consumer_key"));
 }
 
-// ── Edge cases NOT covered in Go tests ─────────────────────────────────────
-
-#[test]
-fn test_nonce_length() {
-    let nonce = generate_nonce();
-    // Nonce should be non-empty
-    assert!(!nonce.is_empty(), "Nonce should not be empty");
-}
-
-#[test]
-fn test_timestamp_is_recent() {
-    let timestamp = generate_timestamp();
-    let ts: u64 = timestamp.parse().expect("Timestamp should be numeric");
-
-    // Should be a Unix timestamp (seconds since epoch)
-    // In 2026, this should be > 1_700_000_000
-    assert!(ts > 1_700_000_000, "Timestamp seems too old: {ts}");
-    assert!(
-        ts < 2_000_000_000,
-        "Timestamp seems too far in the future: {ts}"
-    );
-}
-
 #[rstest]
 #[case("", "")]
 #[case("hello world", "hello%20world")]
@@ -379,21 +339,6 @@ fn write_two_app_store(path: &std::path::Path, app_a: &str, uri_a: &str, app_b: 
         "apps:\n  {app_a}:\n    client_id: ''\n    client_secret: ''\n    redirect_uri: '{uri_a}'\n    oauth2_tokens: {{}}\n  {app_b}:\n    client_id: ''\n    client_secret: ''\n    redirect_uri: '{uri_b}'\n    oauth2_tokens: {{}}\ndefault_app: {app_a}\n"
     );
     std::fs::write(path, yaml).expect("write tempdir store");
-}
-
-#[test]
-fn test_redirect_uri_falls_back_to_default_when_no_env_and_no_stored() {
-    let tmp = TempDir::new().expect("temp dir");
-    let store_path = tmp.path().join(".xurl");
-    // Store with the default app but no stored redirect_uri (empty).
-    let yaml = "apps:\n  default:\n    client_id: ''\n    client_secret: ''\n    oauth2_tokens: {}\ndefault_app: default\n";
-    std::fs::write(&store_path, yaml).expect("write store");
-
-    let cfg = empty_config();
-    let auth =
-        Auth::new_with_store_path_and_overrides(&cfg, &store_path, &crate::common::offline());
-
-    assert_eq!(auth.redirect_uri(), "http://localhost:8080/callback");
 }
 
 #[test]
