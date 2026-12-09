@@ -112,6 +112,28 @@ async fn upload_media_infers_the_type_and_category_and_returns_the_media_id() {
 }
 
 #[tokio::test]
+async fn upload_media_takes_an_explicit_type_and_category_over_the_inferred_ones() {
+    let server = MockServer::start().await;
+    mount_phases(&server, "42").await;
+    let tmp = TempDir::new().expect("tempdir");
+    let file = tmp.path().join("frame.bin");
+    std::fs::write(&file, b"gif bytes").expect("write");
+
+    user_client(server.uri())
+        .upload_media(&file)
+        .media_type("image/gif")
+        .category("dm_gif")
+        .send()
+        .await
+        .expect("upload succeeds");
+
+    let requests = server.received_requests().await.expect("requests recorded");
+    let init: serde_json::Value = serde_json::from_slice(&requests[0].body).expect("INIT is JSON");
+    assert_eq!(init["media_type"], "image/gif");
+    assert_eq!(init["media_category"], "dm_gif");
+}
+
+#[tokio::test]
 async fn upload_media_rejects_an_unknown_extension_before_any_request() {
     let server = MockServer::start().await;
     let tmp = TempDir::new().expect("tempdir");

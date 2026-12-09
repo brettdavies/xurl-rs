@@ -1,5 +1,6 @@
-//! A clip post resolves a post URL to its id, a post sent with no clip carries
-//! none, and the validator refuses a clip that does not end after it starts.
+//! A clip post sends the `clip` object the spec defines beside the text, with
+//! a post URL resolved to its id and no media; the validator refuses a clip
+//! that does not end after it starts.
 
 use serde_json::json;
 use wiremock::matchers::{body_json, method, path};
@@ -41,6 +42,27 @@ async fn answer_with_body(server: &MockServer, body: serde_json::Value) {
         .expect(1)
         .mount(server)
         .await;
+}
+
+#[tokio::test]
+async fn create_clip_post_sends_the_clip_beside_the_text() {
+    let server = MockServer::start().await;
+    answer_with_body(
+        &server,
+        json!({
+            "text": "Worth watching",
+            "clip": {"post_id": "1585341984679469056", "start_seconds": 30, "end_seconds": 60}
+        }),
+    )
+    .await;
+
+    let resp = user_client(server.uri())
+        .create_clip_post("Worth watching", &clip("1585341984679469056", 30, 60))
+        .send()
+        .await
+        .expect("the clip post is sent");
+
+    assert_eq!(resp.data.id, "55555");
 }
 
 #[tokio::test]
