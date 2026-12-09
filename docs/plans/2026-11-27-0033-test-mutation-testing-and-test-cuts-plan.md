@@ -1832,7 +1832,8 @@ REPORT".
   redaction tests of `Config`, a stream key, and the webhook signing secrets. Brett's decision is that a test stays when
   it pins bytes that cross the wire, a request to X or a webhook delivery or answer, and is about that exchange, so 71
   tests came back (30 that pin the request the client builds, 31 that pin a shortcut's request to one endpoint, and 10 of
-  the webhook receiver's signatures, headers, and answers), and the three redaction tests with them. The P2s: the
+  the webhook receiver's signatures, headers, and answers), and the three redaction tests with them. The two tests of
+  `xdk-consumer-check` came back too, since that crate belongs to no area's cut. The P2s: the
   redirect-URI refusals (6 tests) and the unsigned-event refusal came back, the retirement cards gained `written` and
   `validation`, and three stay cut by Brett's decision and are named in the body's "Known consequences of the rule": the
   header-name matching in `transport.rs`, the percent in a path parameter, and `Error`'s unwind-safety. The P3s: the
