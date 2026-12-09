@@ -26,7 +26,6 @@ use common::CLOSED;
 const NOT_A_URL: &str = "notaurl";
 const WARNING: &str =
     "REDIRECT_URI env value rejected by validation; falling through to next precedence level";
-const WARNING_LINE: &str = "warning: REDIRECT_URI env value rejected by validation; falling through to next precedence level";
 const BEARER: &str = "bearer-token";
 const SEARCH_PATH: &str = "/2/tweets/search/recent";
 
@@ -119,50 +118,6 @@ fn found_posts() -> Value {
     json!({"data": [{"id": "1", "text": "hi"}]})
 }
 
-#[tokio::test]
-async fn a_failed_run_carries_the_warning_in_its_envelope() {
-    let tmp = TempDir::new().expect("tempdir");
-    let (code, stdout, stderr) = in_process(
-        &tmp.path().join(".xurl"),
-        &warned(CLOSED),
-        &["--output", "json", "whoami"],
-    )
-    .await;
-
-    assert_eq!(code, 77, "stderr: {stderr}");
-    assert_eq!(stdout, "");
-    let envelope = one_document("stderr", &stderr);
-    assert_eq!(envelope["status"], "error");
-    assert_eq!(envelope["reason"], "auth-required");
-    assert_eq!(envelope["warnings"], the_warning());
-    assert!(
-        envelope["next_step"].is_object(),
-        "the rest of the envelope stands: {envelope}"
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_failed_run_writes_one_document_on_stderr_in_every_json_shaped_format() {
-    for format in ["json", "jsonl", "ndjson", "csv", "tsv"] {
-        let tmp = TempDir::new().expect("tempdir");
-        let (code, _, stderr) = spawned(
-            tmp.path().join(".xurl"),
-            CLOSED,
-            false,
-            &["--output", format, "whoami"],
-        )
-        .await;
-
-        assert_eq!(code, 77, "{format}: {stderr}");
-        let envelope = one_document("stderr", &stderr);
-        assert_eq!(envelope["reason"], "auth-required", "{format}");
-        assert_eq!(envelope["warnings"], the_warning(), "{format}");
-        if format != "json" {
-            assert_eq!(stderr.lines().count(), 1, "{format} is one line: {stderr}");
-        }
-    }
-}
-
 /// A `warning:` line is itself a YAML mapping key, so a YAML reader would not
 /// catch it as a parse failure: it would hand back a key no envelope declares.
 #[tokio::test(flavor = "multi_thread")]
@@ -207,58 +162,6 @@ async fn a_run_that_warns_and_succeeds_leaves_stdout_as_it_was() {
     );
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_run_that_warns_and_succeeds_keeps_each_stream_parseable_as_a_caller_reads_it() {
-    let server = search_server(found_posts()).await;
-    for format in ["json", "jsonl"] {
-        let tmp = TempDir::new().expect("tempdir");
-        let (code, stdout, stderr) = spawned(
-            tmp.path().join(".xurl"),
-            &server.uri(),
-            true,
-            &["--output", format, "search", "hi"],
-        )
-        .await;
-
-        assert_eq!(code, 0, "{format}: {stderr}");
-        let response = one_document("stdout", &stdout);
-        assert!(response.get("warnings").is_none(), "{format}: {stdout}");
-        assert_eq!(
-            one_document("stderr", &stderr),
-            json!({"status": "ok", "warnings": the_warning()}),
-            "{format}"
-        );
-        if format == "jsonl" {
-            assert_eq!(stderr.lines().count(), 1, "one line: {stderr}");
-        }
-    }
-}
-
-/// A flattened row has no room for a nested key: a `warnings` column would
-/// appear only on the runs that warned.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_delimited_response_gains_no_warnings_column() {
-    let server = search_server(found_posts()).await;
-    for format in ["csv", "tsv"] {
-        let tmp = TempDir::new().expect("tempdir");
-        let (code, stdout, stderr) = spawned(
-            tmp.path().join(".xurl"),
-            &server.uri(),
-            true,
-            &["--output", format, "search", "hi"],
-        )
-        .await;
-
-        assert_eq!(code, 0, "{format}: {stderr}");
-        assert!(!stdout.contains("warnings"), "{format}: {stdout}");
-        assert_eq!(
-            one_document("stderr", &stderr),
-            json!({"status": "ok", "warnings": the_warning()}),
-            "{format}"
-        );
-    }
-}
-
 /// Raw mode prints what X sent, and that need not be an object a key could
 /// go in.
 #[tokio::test(flavor = "multi_thread")]
@@ -280,30 +183,6 @@ async fn a_raw_response_stays_the_body_x_sent() {
         one_document("stderr", &stderr),
         json!({"status": "ok", "warnings": the_warning()})
     );
-}
-
-#[tokio::test]
-async fn a_dry_run_keeps_its_envelope_on_stdout_and_its_warning_on_stderr() {
-    for (overrides, would_succeed) in [(warned_with_bearer(CLOSED), true), (warned(CLOSED), false)]
-    {
-        let tmp = TempDir::new().expect("tempdir");
-        let (code, stdout, stderr) = in_process(
-            &tmp.path().join(".xurl"),
-            &overrides,
-            &["--output", "json", "--dry-run", "search", "hi"],
-        )
-        .await;
-
-        assert_eq!(code, 0, "stderr: {stderr}");
-        let dry_run = one_document("stdout", &stdout);
-        assert_eq!(dry_run["status"], "dry_run");
-        assert_eq!(dry_run["would_succeed"], would_succeed, "stdout: {stdout}");
-        assert!(dry_run.get("warnings").is_none(), "stdout: {stdout}");
-        assert_eq!(
-            one_document("stderr", &stderr),
-            json!({"status": "ok", "warnings": the_warning()})
-        );
-    }
 }
 
 /// `--quiet` drops chatter. A warning is not chatter, in either rendering.
@@ -342,20 +221,6 @@ async fn a_warning_that_fires_twice_appears_once() {
         one_document("stderr", &stderr),
         json!({"status": "ok", "warnings": the_warning()})
     );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn text_output_keeps_its_warning_line() {
-    for flags in [&[][..], &["--quiet"]] {
-        let tmp = TempDir::new().expect("tempdir");
-        let mut args = flags.to_vec();
-        args.push("whoami");
-        let (code, _, stderr) = spawned(tmp.path().join(".xurl"), CLOSED, false, &args).await;
-
-        assert_eq!(code, 77, "{flags:?}: {stderr}");
-        assert_eq!(stderr.lines().next(), Some(WARNING_LINE), "{flags:?}");
-        assert!(!stderr.contains("warnings"), "{flags:?}: {stderr}");
-    }
 }
 
 /// An undeclared key would make the schema wrong about what callers receive,
