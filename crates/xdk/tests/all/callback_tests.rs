@@ -638,6 +638,25 @@ async fn a_held_listener_on_a_port_the_uri_does_not_name_is_refused() {
     );
 }
 
+#[rstest]
+#[case::uppercase_hex("ab%2B%2Fcd%3D%3D")]
+#[case::lowercase_hex("ab%2b%2fcd%3d%3d")]
+fn a_percent_encoded_state_matches(#[case] state: &str) {
+    let listener = serve_on(
+        callback_uri("127.0.0.1", "/callback"),
+        STANDARD_ALPHABET_STATE,
+        CancellationToken::new(),
+        || {},
+    );
+
+    let resp = send_request(
+        &format!("127.0.0.1:{}", listener.port),
+        &format!("/callback?code=encoded&state={state}"),
+    );
+    assert_eq!(http_status_code(&resp), 200, "response: {resp:?}");
+    assert_eq!(listener.finish().expect("ok code"), "encoded");
+}
+
 // ── Reading the redirect ──────────────────────────────────────────────────
 
 /// A state in the standard base64 alphabet, carrying each character a query
@@ -723,6 +742,9 @@ fn headless_step_accepts(query: &str) -> bool {
 /// The interactive listener and the headless step read the same redirect, so
 /// they must agree on whether its state matches, however it is encoded.
 #[rstest]
+#[case::form_encoded("ab%2B%2Fcd%3D%3D")]
+#[case::lowercase_hex("ab%2b%2fcd%3d%3d")]
+#[case::half_encoded("ab%2B/cd==")]
 #[case::unencoded("ab+/cd==")]
 fn the_listener_and_the_headless_step_read_a_redirect_alike(#[case] state: &str) {
     let query = format!("code=agree&state={state}");
