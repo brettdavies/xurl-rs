@@ -1861,6 +1861,13 @@ REPORT".
   P3 findings, and all seven of round 1's P1s fixed: each restored test is the text of `107ee1a`, is listed by nextest,
   and passes. One P3 testing gap that the cut did not cause stays out of scope: no test pins the JSON body of the `dm`
   send, and none did before the cut.
+- 2026-12-09: `/compound-engineering:ce-code-review` round 1 of M9's PR #739 (the cut of the token store's tests)
+  started, on Opus, as its own process from a clone of the commit that adds this line.
+- 2026-12-09: `/compound-engineering:ce-code-review` round 1 of M9's PR #739 ended on Opus with 0 P0, 0 P1, 1 P2,
+  and 3 P3 findings, all four fixed in the PR. `test_twurlrc_auto_import`, the one test of the first-run `.twurlrc`
+  import, and `test_an_unknown_scope_is_rejected_naming_it`, the one test that mixes a known and an unknown scope, are
+  back, each the text of `30d10f8`. The body's `mutants caught` column counts distinct mutants per file, and its Files
+  Modified section names the net diff.
 
 ## GSTACK REVIEW REPORT
 
