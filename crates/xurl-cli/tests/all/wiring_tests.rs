@@ -227,6 +227,7 @@ async fn dm_prints_the_send_confirmation_the_spec_documents() {
         .await;
     Mock::given(method("POST"))
         .and(path("/2/dm_conversations/with/222/messages"))
+        .and(body_json(serde_json::json!({"text": "hello there"})))
         .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
             "data": {"dm_conversation_id": "222-111", "dm_event_id": "1580705921830768647"}
         })))
@@ -263,6 +264,7 @@ async fn dm_reports_a_recipient_not_messageable_problem_in_the_envelope() {
     let problem = fixture("api_problem");
     Mock::given(method("POST"))
         .and(path("/2/dm_conversations/with/222/messages"))
+        .and(body_json(serde_json::json!({"text": "hello there"})))
         .respond_with(
             ResponseTemplate::new(403)
                 .insert_header("content-type", "application/problem+json")
