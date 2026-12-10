@@ -876,6 +876,42 @@ module in `process_tree.rs`, on a tree that matches `dev` at `d8d4ae0` apart fro
   the format rerun 74.1 GiB.
 - **Store canary:** it does not trip in any batch or in any rerun.
 
+### Test counts
+
+`cargo nextest list --workspace --message-format oneline`, run at each PR's merge commit on `dev` and at its first
+parent, in a clone. "Removed" and "added" are test names in the two lists, so an rstest case whose number changed counts
+in both.
+
+| PR   | Unit | Parent    | Merge     | Before | After | Removed | Added |  Net |
+| ---- | ---- | --------- | --------- | -----: | ----: | ------: | ----: | ---: |
+| #688 | M5   | `d7ee522` | `0b6e607` |  3,078 | 3,086 |       0 |     8 |   +8 |
+| #690 | M6   | `6e28b28` | `34a7e0d` |  3,086 | 3,086 |       0 |     0 |    0 |
+| #691 | M6   | `acbf6f7` | `fb8b1e0` |  3,086 | 3,088 |       0 |     2 |   +2 |
+| #695 | M6   | `7abd5ff` | `7218a3c` |  3,088 | 3,113 |       0 |    25 |  +25 |
+| #696 | M4   | `7218a3c` | `bcfca3b` |  3,113 | 3,113 |       0 |     0 |    0 |
+| #716 | M7   | `166db03` | `5c4d635` |  3,156 | 3,174 |       9 |    27 |  +18 |
+| #722 | M8   | `05be87f` | `e2386ea` |  3,175 | 3,249 |       0 |    74 |  +74 |
+| #733 | M8   | `c14f5d7` | `6b7dc28` |  3,250 | 3,250 |       0 |     0 |    0 |
+| #737 | M9   | `6f10a8d` | `107ee1a` |  3,250 | 2,945 |     310 |     5 | -305 |
+| #738 | M9   | `949a5fe` | `30d10f8` |  2,945 | 2,445 |     509 |     9 | -500 |
+| #739 | M9   | `30d10f8` | `6ace23d` |  2,445 | 2,435 |      10 |     0 |  -10 |
+| #740 | M9   | `6ace23d` | `251860a` |  2,435 | 2,431 |       4 |     0 |   -4 |
+
+`dev` held 3,078 tests before M5 (`d7ee522`, the parent of #688) and holds 2,431 after M9 (`251860a`). The gap PRs net
++127 and the cut PRs net -819, so the twelve PRs net -692; 45 further tests came from PRs outside the plan that merged
+between them, 43 of them between #696 and #716.
+
+- The gap PRs remove no test, except #716, whose 9 removed names are the cases of `test_extract_media_id`: a tenth case
+  joins them and the case numbers take two digits. Of the added names, #688's 8 are 6 new tests and 2 new cases of
+  `a_url_that_cannot_be_forwarded_to_is_refused_before_any_request`; #722's 74 are 72 new tests and 2 new cases of
+  `a_raw_target_keeps_the_url_error`; #716's 27 are 15 new tests, 2 new cases of `test_resolve_post_id`, and the 10
+  cases of `test_extract_media_id`, one of them new.
+- The cut PRs add no test. Their added names (5 in #737, 9 in #738) are cases that follow a deleted case in an rstest
+  table and take a new number. Their net is the number of cases retired, matching each PR's body.
+- #690, #696, #733 change no test. #700, #717, and #726 merged into the branches of #696, #716, and #722, so their tests
+  are in those rows.
+- #688's body gives 3,080 and 3,088, each 2 above the measured 3,078 and 3,086; its 8 added tests match.
+
 ### Assumptions
 
 - R's merged test layout (R's U2, U6 of the CI speed plan) gives each crate two integration-test binaries, `tests/all/`
