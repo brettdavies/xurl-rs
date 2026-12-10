@@ -557,11 +557,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn address_list_localhost_dual_binds() {
+        let addrs = address_list("localhost", 9090);
+        assert_eq!(addrs, vec!["127.0.0.1:9090", "[::1]:9090"]);
+    }
+
+    #[test]
+    fn address_list_explicit_ipv4_single() {
+        let addrs = address_list("127.0.0.1", 9090);
+        assert_eq!(addrs, vec!["127.0.0.1:9090"]);
+    }
+
+    #[test]
     fn address_list_explicit_ipv6_wraps_brackets() {
         // The url crate stores `::1` without brackets in `host_str()`; the
         // bind address must wrap it.
         let addrs = address_list("::1", 9090);
         assert_eq!(addrs, vec!["[::1]:9090"]);
+    }
+
+    #[test]
+    fn callback_path_from_explicit_path() {
+        let uri = Url::parse("http://localhost:8080/callback").expect("test URL must parse");
+        assert_eq!(callback_path_from(&uri), "/callback");
+    }
+
+    #[test]
+    fn callback_path_from_trailing_slash_root_honoured() {
+        let uri = Url::parse("http://localhost:8080/").expect("test URL must parse");
+        assert_eq!(callback_path_from(&uri), "/");
     }
 
     #[test]
