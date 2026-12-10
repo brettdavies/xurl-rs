@@ -380,6 +380,34 @@ fn base64_valid(s: &str) -> bool {
     base64::engine::general_purpose::STANDARD.decode(s).is_ok()
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// Error cases
+// ═══════════════════════════════════════════════════════════════════════════
+
+#[test]
+fn test_oauth1_invalid_url_returns_error() {
+    let token = OAuth1Token {
+        consumer_key: "ck".to_string(),
+        consumer_secret: "cs".to_string(),
+        access_token: "at".to_string(),
+        token_secret: "ts".to_string(),
+        user_id: None,
+        account_username: None,
+        display_name: None,
+    };
+
+    let result = build_oauth1_header_with_nonce_ts(
+        "GET",
+        "not a valid url",
+        &token,
+        None,
+        Some("nonce"),
+        Some("12345"),
+    );
+
+    assert!(result.is_err(), "Invalid URL should return an error");
+}
+
 #[test]
 fn test_oauth1_header_contains_all_required_params() {
     let token = OAuth1Token {
