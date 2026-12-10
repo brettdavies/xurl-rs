@@ -1840,6 +1840,8 @@ REPORT".
   `mutants.toml` reason, the body's file list and its count of test functions, and the module headers are fixed, the
   `get_me` field request came back with the per-endpoint tests, and the codegen streaming guard stays cut and is named.
   The reviewer's residual risks are fixed, or named in the body with the tests they concern. No round 2.
+- 2026-12-09: `/compound-engineering:ce-code-review` round 1 of M9's PR #738 (the cut of the CLI's tests) started, on
+  Opus, as its own process from a clone of the commit that adds this line.
 
 ## GSTACK REVIEW REPORT
 
