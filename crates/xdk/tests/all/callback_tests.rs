@@ -320,6 +320,29 @@ fn partial_bind_localhost_proceeds_when_ipv6_unavailable() {
 }
 
 #[test]
+fn both_binds_fail_returns_error() {
+    // Pre-bind 127.0.0.1 at a port the OS picks to make the IPv4 leg fail.
+    // Use the explicit 127.0.0.1 URI to keep this test single-bind and
+    // deterministic across IPv6-disabled environments.
+    let hog4 = StdTcpListener::bind("127.0.0.1:0").expect("bind v4 hog");
+    let port = hog4.local_addr().unwrap().port();
+    let uri = Url::parse(&format!("http://127.0.0.1:{port}/callback")).unwrap();
+    let cancel = CancellationToken::new();
+
+    let res = block_on_listener(within(
+        "the listener",
+        wait_for_callback_with(&uri, "STATE", cancel, || {}),
+    ));
+    assert!(res.is_err(), "expected bind failure error");
+    let msg = res.unwrap_err().to_string();
+    assert!(
+        msg.contains("could not bind callback listener"),
+        "unexpected error message: {msg}"
+    );
+    drop(hog4);
+}
+
+#[test]
 fn custom_callback_path() {
     let listener = start_on(
         callback_uri("127.0.0.1", "/oauth/return"),
@@ -542,6 +565,25 @@ fn state_mismatch_returns_400_and_error() {
 }
 
 #[test]
+fn external_cancellation_returns_quickly_with_typed_error() {
+    // Regression coverage for the SIGTERM/SIGINT wiring in the listener
+    // select: external cancellation must drop through the select arms and
+    // return a typed Auth error without waiting for the 5-minute timeout.
+    let cancel = CancellationToken::new();
+    let listener = start_on(callback_uri("127.0.0.1", "/callback"), &cancel, || {});
+
+    let cancelled = std::time::Instant::now();
+    cancel.cancel();
+    let res = listener.finish();
+    assert!(res.is_err(), "external cancel must return Err");
+    let elapsed = cancelled.elapsed();
+    assert!(
+        elapsed < Duration::from_secs(2),
+        "cancellation should not wait on the 5-minute callback timeout; elapsed = {elapsed:?}"
+    );
+}
+
+#[test]
 fn on_bound_callback_fires_once_after_listener_ready() {
     let invocations: Arc<Mutex<u32>> = Arc::new(Mutex::new(0));
     let counted = Arc::clone(&invocations);
@@ -638,6 +680,12 @@ async fn a_held_listener_on_a_port_the_uri_does_not_name_is_refused() {
     );
 }
 
+// ── Reading the redirect ──────────────────────────────────────────────────
+
+/// A state in the standard base64 alphabet, carrying each character a query
+/// string encodes: `+`, `/`, and the `=` padding.
+const STANDARD_ALPHABET_STATE: &str = "ab+/cd==";
+
 #[rstest]
 #[case::uppercase_hex("ab%2B%2Fcd%3D%3D")]
 #[case::lowercase_hex("ab%2b%2fcd%3d%3d")]
@@ -656,12 +704,6 @@ fn a_percent_encoded_state_matches(#[case] state: &str) {
     assert_eq!(http_status_code(&resp), 200, "response: {resp:?}");
     assert_eq!(listener.finish().expect("ok code"), "encoded");
 }
-
-// ── Reading the redirect ──────────────────────────────────────────────────
-
-/// A state in the standard base64 alphabet, carrying each character a query
-/// string encodes: `+`, `/`, and the `=` padding.
-const STANDARD_ALPHABET_STATE: &str = "ab+/cd==";
 
 #[test]
 fn a_percent_encoded_code_is_delivered_decoded() {
