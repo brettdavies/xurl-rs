@@ -144,6 +144,27 @@ fn a_step_runs_again_where_the_environment_made_it() {
 }
 
 #[test]
+fn a_step_that_runs_the_invocation_again_names_the_rehearsal_the_environment_selected() {
+    let document = refused(
+        &[("XURL_DRY_RUN", "1"), ("XURL_OUTPUT", "json")],
+        &[
+            "auth",
+            "oauth2",
+            "--no-browser",
+            "--step",
+            "2",
+            "--auth-url",
+            "https://localhost/callback?code=c&state=s",
+        ],
+    );
+    let text = step_text(&document);
+    assert!(
+        text.contains("--dry-run"),
+        "`{text}` runs for real where the shell's variable made the run a rehearsal: {document}"
+    );
+}
+
+#[test]
 fn the_sign_in_after_a_registration_names_the_app_it_registered() {
     let tmp = TempDir::new().expect("tempdir");
     let store = tmp.path().join(".xurl");
