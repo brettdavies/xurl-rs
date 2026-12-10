@@ -1663,6 +1663,84 @@ fn a_dry_run_reads_piped_stdin_as_the_real_run_does() {
     }
 }
 
+/// The real run reads stdin only once the client id is there, and checks what
+/// it read against the saved flow. A dry run reads it at the same point and
+/// refuses for the same reason.
+#[test]
+fn a_dry_run_reads_piped_stdin_where_the_real_run_does_and_refuses_as_it_does() {
+    let another_state = b"http://localhost:8080/callback?code=AUTHCODE&state=ANOTHER-NONCE\n";
+    let mut faults = Vec::new();
+    for (name, client_id, saved, stdin) in [
+        ("no client id", false, true, &b""[..]),
+        ("another state", true, true, &another_state[..]),
+        (
+            "nothing on stdin, ahead of a missing flow",
+            true,
+            false,
+            &b""[..],
+        ),
+    ] {
+        let tmp = TempDir::new().unwrap();
+        let store = tmp.path().join(".xurl");
+        if client_id {
+            seed_store(&store);
+        } else {
+            seed_store_without_a_client_id(&store);
+        }
+        if saved {
+            if client_id {
+                seed_pending(&store);
+            } else {
+                save_flow(&store, &saved_flow("default", "test-client-id"));
+            }
+        }
+        let run = |dry: bool| {
+            let mut command = common::xr_with_store(&store);
+            command
+                .env("API_BASE_URL", CLOSED)
+                .env("TOKEN_URL", format!("{CLOSED}/2/oauth2/token"))
+                .env("INFO_URL", format!("{CLOSED}/2/users/me"))
+                .args(["--output", "json"]);
+            if dry {
+                command.arg("--dry-run");
+            }
+            command
+                .args([
+                    "auth",
+                    "oauth2",
+                    "--no-browser",
+                    "--step",
+                    "2",
+                    "--auth-url",
+                    "-",
+                ])
+                .write_stdin(stdin)
+                .output()
+                .expect("xr runs")
+        };
+
+        let dry = run(true);
+        let real = run(false);
+
+        let real_code = real.status.code().unwrap_or_default();
+        let dry_document = serde_json::from_slice(&dry.stdout).unwrap_or_default();
+        let real_document = serde_json::from_slice(&real.stderr).unwrap_or_default();
+        if dry.status.code() != Some(0) || real_code == 0 {
+            faults.push(format!(
+                "{name}: the dry run exits {:?}, the real run {real_code}",
+                dry.status.code()
+            ));
+        }
+        faults.extend(dry_run_faults(
+            name,
+            &dry_document,
+            &real_document,
+            real_code,
+        ));
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
 #[tokio::test]
 async fn a_dry_run_in_text_says_the_real_run_would_refuse_the_argument() {
     let tmp = TempDir::new().unwrap();
@@ -2816,6 +2894,70 @@ fn oauth_error(status: u16, error: &str) -> ResponseTemplate {
         "error": error,
         "error_description": "as the token endpoint put it",
     }))
+}
+
+/// X answered, and the single-use code is spent or was never good, so sending
+/// it again fails the same way. Only a new consent gets a new code.
+#[tokio::test]
+async fn step2_whose_code_x_would_not_exchange_starts_over_at_step_one() {
+    for (why, response) in [
+        ("invalid_grant", oauth_error(400, "invalid_grant")),
+        ("invalid_grant on a 403", oauth_error(403, "invalid_grant")),
+        ("invalid_grant on a 404", oauth_error(404, "invalid_grant")),
+        (
+            "a 200 with no token",
+            ResponseTemplate::new(200).set_body_json(serde_json::json!({"token_type": "bearer"})),
+        ),
+        (
+            "a 200 with no JSON",
+            ResponseTemplate::new(200).set_body_string("<html>"),
+        ),
+    ] {
+        let (code, envelope) = step2_answered_with(response).await;
+        assert_exchange_refused(code, &envelope);
+        assert_step(
+            &envelope,
+            "sign-in",
+            "command",
+            "xr --output json auth oauth2 --no-browser --step 1 alice",
+        );
+        assert!(
+            !envelope.to_string().contains("AUTHCODE"),
+            "{why}: {envelope}"
+        );
+    }
+}
+
+/// X did not process the request, so the code is still good and a new consent
+/// would ask a person for nothing. Nothing about the credentials failed, so
+/// these report what any other request to X would. A 5xx whose body is not JSON
+/// keeps its status: a proxy's error page is the usual one.
+#[tokio::test]
+async fn step2_x_answered_with_a_server_error_is_a_server_error_and_is_sent_again() {
+    for (why, response) in [
+        ("a 503", oauth_error(503, "server_error")),
+        (
+            "a 502 with no JSON",
+            ResponseTemplate::new(502).set_body_string("<html>Bad Gateway</html>"),
+        ),
+    ] {
+        let (code, envelope) = step2_answered_with(response).await;
+        assert_eq!(code, xdk::error::EXIT_GENERAL_ERROR, "{why}: {envelope}");
+        assert_eq!(envelope["reason"], "server-error", "{why}: {envelope}");
+        assert_eq!(
+            envelope["exit_code"],
+            xdk::error::EXIT_GENERAL_ERROR,
+            "{why}: {envelope}"
+        );
+        assert_eq!(
+            envelope["next_step"]["action"], "retry",
+            "{why}: {envelope}"
+        );
+        assert!(
+            envelope["next_step"]["command"].is_null(),
+            "{why}: {envelope}"
+        );
+    }
 }
 
 /// RFC 6749 section 5.2 refuses with a JSON body whose `error` is one of its
