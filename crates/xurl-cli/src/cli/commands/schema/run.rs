@@ -210,6 +210,3 @@ fn print_all_schemas(out: &OutputConfig, stdout: &mut dyn Write) -> Result<()> {
     out.print_response(stdout, &value);
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {}
