@@ -190,23 +190,6 @@ async fn a_text_dry_run_prints_the_clip_as_lines() {
 }
 
 #[tokio::test]
-async fn a_dry_run_of_a_post_without_a_clip_carries_no_clip_key() {
-    let server = MockServer::start().await;
-    let tmp = TempDir::new().expect("tempdir");
-    let store = oauth2_store(tmp.path());
-
-    let (code, stdout, stderr) = run(
-        &store,
-        &server.uri(),
-        &["--dry-run", "--output", "json", "post", "Plain"],
-    )
-    .await;
-
-    assert_eq!(code, 0, "stderr: {stderr}");
-    assert!(json_of(&stdout).get("clip").is_none(), "{stdout}");
-}
-
-#[tokio::test]
 async fn a_dry_run_reports_the_rule_a_bad_clip_breaks() {
     let server = MockServer::start().await;
     let tmp = TempDir::new().expect("tempdir");

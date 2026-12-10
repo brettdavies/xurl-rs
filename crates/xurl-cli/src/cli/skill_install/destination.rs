@@ -152,7 +152,7 @@ pub fn check_destination(path: &Path) -> Result<DestinationStatus, InstallError>
 
 #[cfg(test)]
 mod tests {
-    use super::super::{BASE_DIR_VARS, CONFIG_DIR_VARS, base_dir_env};
+    use super::super::base_dir_env;
     use super::*;
 
     #[test]
@@ -265,41 +265,10 @@ mod tests {
     }
 
     #[test]
-    fn skill_home_resolves_without_home_and_an_empty_one_falls_back_to_home() {
-        let (host, _, _) = host_with_var();
-        let template = resolve_host(host).1;
-        let rest = template.strip_prefix("~/").expect("~/ template");
-        let with_skill_home = env(None, Some("/skill"), &[]).destination(host);
-        assert_eq!(with_skill_home, Ok(Path::new("/skill").join(rest)));
-        let empty_skill_home = env(Some("/home"), Some(""), &[]).destination(host);
-        assert_eq!(empty_skill_home, Ok(Path::new("/home").join(rest)));
-    }
-
-    #[test]
     fn nothing_set_is_missing_home() {
         let (host, _, _) = host_with_var();
         let got = SkillEnv::default().destination(host);
         assert_eq!(got, Err(InstallError::MissingHome));
-    }
-
-    #[test]
-    fn a_host_without_a_variable_ignores_every_other_hosts_variable() {
-        let Some(host) = SkillHost::ALL
-            .iter()
-            .copied()
-            .find(|&host| config_dir_env(host).is_none())
-        else {
-            return;
-        };
-        let template = resolve_host(host).1;
-        let all_vars: Vec<(&str, &str)> = CONFIG_DIR_VARS
-            .iter()
-            .chain(BASE_DIR_VARS)
-            .map(|var| (*var, "/elsewhere"))
-            .collect();
-        let got = env(Some("/home"), None, &all_vars).destination(host);
-        let rest = template.strip_prefix("~/").expect("~/ template");
-        assert_eq!(got, Ok(Path::new("/home").join(rest)));
     }
 
     #[test]

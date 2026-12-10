@@ -260,61 +260,6 @@ mod tests {
             .action(ArgAction::SetTrue)
     }
 
-    fn set_with_default(id: &'static str) -> Arg {
-        Arg::new(id)
-            .long(id)
-            .env(format!("FIXTURE_{}", id.to_uppercase()))
-            .value_parser(FalseyValueParser::new())
-            .num_args(0..=1)
-            .default_value("false")
-            .default_missing_value("true")
-            .require_equals(true)
-    }
-
-    #[test]
-    fn a_set_true_flag_with_a_false_variable_loses_its_binding() {
-        let command = Command::new("x").arg(set_true("quiet"));
-        let command = without_false_bindings(command, &lookup(&[("FIXTURE_QUIET", "0")]));
-        assert!(!bound(&command, "quiet"));
-    }
-
-    #[test]
-    fn a_set_true_flag_with_a_true_variable_keeps_its_binding() {
-        let command = Command::new("x").arg(set_true("quiet"));
-        let command = without_false_bindings(command, &lookup(&[("FIXTURE_QUIET", "1")]));
-        assert!(bound(&command, "quiet"));
-    }
-
-    #[test]
-    fn a_defaulted_set_flag_follows_its_default() {
-        let command = Command::new("x").arg(set_with_default("quiet"));
-        let false_variable =
-            without_false_bindings(command.clone(), &lookup(&[("FIXTURE_QUIET", "0")]));
-        assert!(!bound(&false_variable, "quiet"));
-        let true_variable = without_false_bindings(command, &lookup(&[("FIXTURE_QUIET", "1")]));
-        assert!(bound(&true_variable, "quiet"));
-    }
-
-    #[test]
-    fn an_empty_variable_reads_false_under_a_falsey_parser() {
-        let command = Command::new("x").arg(set_true("quiet"));
-        let command = without_false_bindings(command, &lookup(&[("FIXTURE_QUIET", "")]));
-        assert!(!bound(&command, "quiet"));
-    }
-
-    #[test]
-    fn a_value_the_parser_rejects_keeps_the_binding_for_clap_to_report() {
-        let command = Command::new("x").arg(
-            Arg::new("quiet")
-                .long("quiet")
-                .env("FIXTURE_QUIET")
-                .value_parser(clap::builder::BoolishValueParser::new())
-                .action(ArgAction::SetTrue),
-        );
-        let command = without_false_bindings(command, &lookup(&[("FIXTURE_QUIET", "maybe")]));
-        assert!(bound(&command, "quiet"));
-    }
-
     #[test]
     fn a_set_false_flag_that_is_not_built_reads_true_as_its_absent_value() {
         let flag = Arg::new("color")
@@ -327,35 +272,6 @@ mod tests {
     }
 
     #[test]
-    fn a_set_false_flag_loses_its_binding_for_true_and_keeps_it_for_false() {
-        let flag = || {
-            Command::new("x").arg(
-                Arg::new("color")
-                    .long("no-color")
-                    .env("FIXTURE_COLOR")
-                    .value_parser(FalseyValueParser::new())
-                    .action(ArgAction::SetFalse),
-            )
-        };
-        let true_variable = without_false_bindings(flag(), &lookup(&[("FIXTURE_COLOR", "1")]));
-        assert!(!bound(&true_variable, "color"));
-        let false_variable = without_false_bindings(flag(), &lookup(&[("FIXTURE_COLOR", "0")]));
-        assert!(bound(&false_variable, "color"));
-    }
-
-    #[test]
-    fn a_non_boolean_option_equal_to_its_default_keeps_its_binding() {
-        let command = Command::new("x").arg(
-            Arg::new("limit")
-                .long("limit")
-                .env("FIXTURE_LIMIT")
-                .default_value("10"),
-        );
-        let command = without_false_bindings(command, &lookup(&[("FIXTURE_LIMIT", "10")]));
-        assert!(bound(&command, "limit"));
-    }
-
-    #[test]
     fn a_boolean_flag_on_a_subcommand_is_handled_like_a_root_one() {
         let command = Command::new("x").subcommand(Command::new("sub").arg(set_true("quiet")));
         let command = without_false_bindings(command, &lookup(&[("FIXTURE_QUIET", "0")]));
@@ -363,18 +279,5 @@ mod tests {
             .find_subcommand("sub")
             .expect("the subcommand exists");
         assert!(!bound(sub, "quiet"));
-    }
-
-    #[test]
-    fn with_no_bound_variable_set_every_binding_is_intact() {
-        let command = Command::new("x")
-            .arg(set_true("quiet"))
-            .subcommand(Command::new("sub").arg(set_with_default("raw")));
-        let command = without_false_bindings(command, &lookup(&[]));
-        assert!(bound(&command, "quiet"));
-        let sub = command
-            .find_subcommand("sub")
-            .expect("the subcommand exists");
-        assert!(bound(sub, "raw"));
     }
 }

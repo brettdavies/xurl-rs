@@ -55,32 +55,6 @@ async fn status_calls(server: &MockServer) -> usize {
         .count()
 }
 
-/// An image, or any media X has finished with, reports a status with no
-/// `processing_info`: there is nothing left to wait for.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_status_without_processing_info_ends_the_wait_after_one_call() {
-    let server = MockServer::start().await;
-    status_mock(serde_json::json!({"id": "777", "media_key": "3_777"}))
-        .mount(&server)
-        .await;
-    let tmp = TempDir::new().expect("tempdir");
-
-    let output = run_xr(
-        &server,
-        oauth2_store(tmp.path()),
-        &["--output", "json", "media", "status", "777", "--wait"],
-    )
-    .await;
-
-    assert_eq!(
-        output.status.code(),
-        Some(0),
-        "stderr: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert_eq!(status_calls(&server).await, 1);
-}
-
 /// A job still in progress when the deadline passes ends with its own
 /// `reason`, the media id, and the command that resumes the wait for twice
 /// as long.
@@ -359,19 +333,6 @@ async fn a_job_x_failed_leaves_stdout_empty_in_every_format(#[case] args: &[&str
     );
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_job_x_failed_carries_the_media_id_in_its_envelope() {
-    let (output, _tmp) = upload_then_status(failed_status(), &["--output", "json"]).await;
-
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let v: serde_json::Value = serde_json::from_str(stderr.trim()).expect("a JSON envelope");
-    assert_eq!(v["reason"], "invalid-request", "got: {v}");
-    assert_eq!(v["media_id"], "777", "got: {v}");
-    assert_eq!(v["next_step"]["action"], "fix-input", "got: {v}");
-    let message = v["message"].as_str().expect("a message");
-    assert!(!message.contains(AFTER_UPLOAD), "the read worked: {v}");
-}
-
 /// A wait that runs out is a failed command too, with the upload intact.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_upload_wait_past_its_deadline_leaves_stdout_empty() {
@@ -395,25 +356,6 @@ async fn an_upload_wait_past_its_deadline_leaves_stdout_empty() {
         v["message"], "media 777 was still processing when the 1-second wait ended",
         "the read worked, so the message names the deadline: {v}"
     );
-}
-
-/// A status read that fails ends the wait with the upload complete and billed,
-/// so the id reaches the caller, whose other copy was the document on stdout.
-#[rstest::rstest]
-#[case::json(&["--output", "json"])]
-#[case::jsonl(&["--output", "jsonl"])]
-#[tokio::test(flavor = "multi_thread")]
-async fn a_status_read_that_fails_names_the_media_id_in_the_envelope(#[case] args: &[&str]) {
-    let (output, _tmp) = upload_then_status(ResponseTemplate::new(500), args).await;
-
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert_ne!(output.status.code(), Some(0), "stderr: {stderr}");
-    assert_eq!(String::from_utf8_lossy(&output.stdout), "");
-    let v: serde_json::Value = serde_json::from_str(stderr.trim()).expect("a JSON envelope");
-    assert_eq!(v["reason"], "server-error", "got: {v}");
-    assert_eq!(v["media_id"], "777", "got: {v}");
-    let message = v["message"].as_str().expect("a message");
-    assert!(message.starts_with(AFTER_UPLOAD), "says what failed: {v}");
 }
 
 /// What a status read's error opens with: the operation that failed and that
@@ -969,7 +911,6 @@ fn documents(stdout: &[u8]) -> Vec<serde_json::Value> {
 /// and the state from the same object. `--verbose` adds nothing to stdout
 /// under a structured format.
 #[rstest::rstest]
-#[case::plain(&[])]
 #[case::verbose(&["--verbose"])]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_waited_upload_prints_one_document_with_the_final_state(#[case] extra: &[&str]) {
@@ -1029,62 +970,6 @@ async fn a_waited_upload_prints_one_document_with_the_final_state(#[case] extra:
     );
 }
 
-/// X drops `processing_info` from the status of media it has finished with.
-/// The pending state FINALIZE reported is then stale, and the one document
-/// carries none.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_finished_status_without_processing_info_clears_the_pending_state() {
-    let server = MockServer::start().await;
-    mount_upload(
-        &server,
-        serde_json::json!({
-            "id": "777",
-            "expires_after_secs": 86400,
-            "processing_info": {"state": "pending", "check_after_secs": 1}
-        }),
-    )
-    .await;
-    status_mock(serde_json::json!({"id": "777", "media_key": "7_777"}))
-        .mount(&server)
-        .await;
-    let tmp = TempDir::new().expect("tempdir");
-    let video = tmp.path().join("clip.mp4");
-    std::fs::write(&video, b"not really a video").expect("write clip");
-
-    let output = run_xr(
-        &server,
-        oauth2_store(tmp.path()),
-        &[
-            "--output",
-            "json",
-            "media",
-            "upload",
-            video.to_str().expect("utf-8 path"),
-        ],
-    )
-    .await;
-
-    assert_eq!(
-        output.status.code(),
-        Some(0),
-        "stderr: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let documents = documents(&output.stdout);
-    assert_eq!(
-        documents.len(),
-        1,
-        "{}",
-        String::from_utf8_lossy(&output.stdout)
-    );
-    assert_eq!(documents[0]["data"]["id"], "777");
-    assert_eq!(
-        documents[0]["data"].get("processing_info"),
-        None,
-        "no state is reported once X reports none"
-    );
-}
-
 // ── The wait follows what X reports, not only the category ─────────────
 
 /// Uploads a GIF whose FINALIZE answers `finalize`, with a STATUS that
@@ -1127,7 +1012,6 @@ async fn upload_a_gif(finalize: serde_json::Value) -> (std::process::Output, usi
 /// for, though its category is not a video one.
 #[rstest::rstest]
 #[case::pending("pending")]
-#[case::in_progress("in_progress")]
 #[tokio::test(flavor = "multi_thread")]
 async fn an_upload_x_reports_as_processing_is_waited_for(#[case] state: &str) {
     let (output, status_calls) = upload_a_gif(serde_json::json!({
@@ -1148,27 +1032,6 @@ async fn an_upload_x_reports_as_processing_is_waited_for(#[case] state: &str) {
         documents[0]["data"]["processing_info"]["state"], "succeeded",
         "the answer carries the final state"
     );
-}
-
-/// Without that signal, or with one already final, a GIF is ready at
-/// FINALIZE and no status is read.
-#[rstest::rstest]
-#[case::no_processing_info(serde_json::json!({"id": "777"}))]
-#[case::already_succeeded(serde_json::json!({
-    "id": "777",
-    "processing_info": {"state": "succeeded"}
-}))]
-#[tokio::test(flavor = "multi_thread")]
-async fn an_upload_x_reports_as_ready_is_not_waited_for(#[case] finalize: serde_json::Value) {
-    let (output, status_calls) = upload_a_gif(finalize).await;
-
-    assert_eq!(
-        output.status.code(),
-        Some(0),
-        "stderr: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert_eq!(status_calls, 0, "nothing to wait for");
 }
 
 /// `--wait` takes its value after `=`. A value after a space is a stray

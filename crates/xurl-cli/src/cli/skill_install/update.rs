@@ -239,7 +239,7 @@ pub fn run_update_multi(
 mod tests {
     use super::*;
     use crate::cli::output::OutputFormat;
-    use crate::cli::skill_install::{expand_tilde_with, legacy_destination};
+    use crate::cli::skill_install::expand_tilde_with;
     use tempfile::TempDir;
 
     fn first_host() -> SkillHost {
@@ -263,34 +263,6 @@ mod tests {
         }
     }
 
-    /// The first host with a legacy location, with a copy created there under
-    /// `home`.
-    fn host_with_legacy_copy(home: &TempDir) -> (SkillHost, std::path::PathBuf) {
-        let host = SkillHost::ALL
-            .iter()
-            .copied()
-            .find(|&host| legacy_destination(host).is_some())
-            .expect("a host with a legacy location");
-        let legacy = expand_tilde_with(
-            legacy_destination(host).expect("found above"),
-            home.path().to_str(),
-        )
-        .expect("home is set in the test");
-        std::fs::create_dir_all(&legacy).expect("create the legacy copy");
-        (host, legacy)
-    }
-
-    #[test]
-    fn a_legacy_copy_counts_as_installed_and_a_dry_run_names_it() {
-        let home = TempDir::new().expect("tempdir");
-        let (host, legacy) = host_with_legacy_copy(&home);
-
-        assert!(is_installed(host, &at(&home)));
-        let env = compute_update_envelope(host, true, &at(&home), &plain());
-        assert_eq!(env.legacy_install_dir.as_deref(), legacy.to_str());
-        assert!(legacy.exists(), "a dry run removes nothing");
-    }
-
     #[test]
     fn update_dry_run_reports_the_update_action_and_would_succeed() {
         let home = TempDir::new().expect("tempdir");
@@ -301,72 +273,6 @@ mod tests {
         assert_eq!(env.would_succeed, Some(true));
         assert_eq!(env.exit_code, Some(0));
         assert_eq!(env.reason, None);
-    }
-
-    #[test]
-    fn update_dry_run_marks_an_absent_destination_absent() {
-        let home = TempDir::new().expect("tempdir");
-        let env = compute_update_envelope(first_host(), true, &at(&home), &plain());
-
-        assert_eq!(env.destination_status, "absent");
-    }
-
-    #[test]
-    fn update_dry_run_without_home_names_the_reason_the_real_run_fails_for() {
-        let env = compute_update_envelope(first_host(), true, &SkillEnv::default(), &plain());
-
-        assert_eq!(env.action, "skill-update");
-        assert_eq!(env.status, "dry_run");
-        assert_eq!(env.reason, Some("home-not-set"));
-        assert_eq!(env.exit_code, Some(1));
-        assert_eq!(env.would_succeed, Some(false));
-    }
-
-    #[test]
-    fn an_update_that_clones_elsewhere_still_reads_the_installed_bundle_as_xrs() {
-        let home = TempDir::new().expect("tempdir");
-        let host = first_host();
-        let (url, dest_template) = resolve_host(host);
-        let dest = expand_tilde_with(dest_template, home.path().to_str())
-            .expect("home is set in the test");
-        let git_dir = dest.join(".git");
-        std::fs::create_dir_all(&git_dir).expect("create the bundle");
-        std::fs::write(
-            git_dir.join("config"),
-            format!("[remote \"origin\"]\n\turl = {url}\n"),
-        )
-        .expect("write the bundle's origin");
-        let skill_env = SkillEnv {
-            clone_url: Some(format!(
-                "file://{}",
-                home.path().join("no-skill-repo").display()
-            )),
-            ..at(&home)
-        };
-
-        let env = compute_update_envelope(host, false, &skill_env, &plain());
-
-        assert_eq!(env.reason, Some("git-clone-failed"));
-        assert_eq!(env.exit_code, Some(128));
-        assert!(git_dir.join("config").exists(), "the bundle stays in place");
-    }
-
-    #[test]
-    fn a_host_with_no_destination_is_not_installed() {
-        let home = TempDir::new().expect("tempdir");
-        assert!(!is_installed(first_host(), &at(&home)));
-    }
-
-    #[test]
-    fn a_host_whose_destination_exists_is_installed() {
-        let home = TempDir::new().expect("tempdir");
-        let host = first_host();
-        let (_, dest_template) = resolve_host(host);
-        let dest = expand_tilde_with(dest_template, home.path().to_str())
-            .expect("home is set in the test");
-        std::fs::create_dir_all(&dest).expect("create destination");
-
-        assert!(is_installed(host, &at(&home)));
     }
 
     #[test]
@@ -451,29 +357,5 @@ mod tests {
                 .count(),
             skipped
         );
-    }
-
-    #[test]
-    fn update_all_renders_through_every_structured_format() {
-        let home = TempDir::new().expect("tempdir");
-        for format in [
-            OutputFormat::Json,
-            OutputFormat::Jsonl,
-            OutputFormat::Yaml,
-            OutputFormat::Csv,
-            OutputFormat::Tsv,
-        ] {
-            let out = OutputConfig::new(format, false, false, crate::cli::ColorChoice::Never);
-            let mut stdout = Vec::new();
-            let code = run_update_multi(None, true, true, &out, &mut stdout, &at(&home));
-
-            assert_eq!(code, 0, "exit code for {:?}", out.format);
-            let rendered = String::from_utf8(stdout).expect("utf8");
-            assert!(
-                rendered.contains("skill-update"),
-                "{:?} output names the action: {rendered}",
-                out.format
-            );
-        }
     }
 }

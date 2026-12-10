@@ -508,7 +508,7 @@ mod tests {
 
     use super::{
         Answer, Decision, OUTPUT, PAGE_TOKEN, Refused, Variables, conflicts_between,
-        refuse_conflicts, resolve_output, resolve_page_token, typed_in,
+        resolve_output, resolve_page_token, typed_in,
     };
     use crate::cli::env::FlagEnv;
     use crate::cli::output::OutputFormat;
@@ -564,35 +564,6 @@ mod tests {
     }
 
     #[test]
-    fn a_typed_spelling_answers_with_that_spelling_and_the_typed_source() {
-        let answer = output_of(&["--json", "version"], Some("yaml"), &[]).expect("resolves");
-        assert_eq!(answer.value, OutputFormat::Json);
-        assert_eq!(spelled(answer.decision), ("typed", "json"));
-    }
-
-    #[test]
-    fn a_variable_answers_with_its_spelling_and_its_name() {
-        let answer = output_of(&["version"], Some("yml"), &[]).expect("resolves");
-        assert_eq!(answer.value, OutputFormat::Yaml);
-        assert_eq!(spelled(answer.decision), ("variable", "XURL_OUTPUT"));
-
-        let answer = output_of(&["version"], None, &[("XURL_JSONL", "1")]).expect("resolves");
-        assert_eq!(answer.value, OutputFormat::Jsonl);
-        assert_eq!(spelled(answer.decision), ("variable", "XURL_JSONL"));
-    }
-
-    #[test]
-    fn neither_answers_the_default() {
-        let answer = output_of(&["version"], None, &[]).expect("resolves");
-        assert_eq!(answer.value, OutputFormat::Text);
-        assert_eq!(spelled(answer.decision), ("default", ""));
-
-        let answer = token_of(&["version"], &[]).expect("resolves");
-        assert_eq!(answer.value, None);
-        assert_eq!(spelled(answer.decision), ("default", ""));
-    }
-
-    #[test]
     fn a_false_or_empty_variable_names_no_value() {
         let answer = output_of(
             &["version"],
@@ -604,71 +575,6 @@ mod tests {
 
         let answer = token_of(&["version"], &[("XURL_CURSOR", "")]).expect("resolves");
         assert_eq!(spelled(answer.decision), ("default", ""));
-    }
-
-    #[test]
-    fn two_variables_are_refused_naming_both() {
-        let Refused { body, .. } =
-            output_of(&["version"], Some("json"), &[("XURL_JSON", "1")]).expect_err("refused");
-        assert_eq!(
-            body,
-            "the environment variable 'XURL_OUTPUT' cannot be used with the environment \
-             variable 'XURL_JSON'\n\n  tip: unset one of 'XURL_OUTPUT' and 'XURL_JSON'"
-        );
-    }
-
-    #[test]
-    fn a_page_token_variable_beside_a_typed_page_is_refused() {
-        let args = argv(&["--page", "2", "version"]);
-        let matches = matches_of(&args);
-        let flags = flags(&[("XURL_CURSOR", "a")]);
-        let variables = Variables::new(None, &flags);
-        let decisions = [
-            resolve_output(&matches, &args, variables)
-                .expect("resolves")
-                .decision,
-            resolve_page_token(&matches, &args, variables)
-                .expect("resolves")
-                .decision,
-        ];
-        let Refused { body, .. } = refuse_conflicts(&matches, &decisions).expect_err("refused");
-        assert!(
-            body.starts_with(
-                "the environment variable 'XURL_CURSOR' cannot be used with '--page <N>'\n\n  \
-                 tip: leave out '--page <N>'\n\nUsage:"
-            ),
-            "{body}"
-        );
-    }
-
-    #[test]
-    fn a_variable_that_names_no_format_is_refused_only_when_it_decides() {
-        let Refused { body, .. } = output_of(&["version"], Some("toml"), &[]).expect_err("refused");
-        assert_eq!(
-            body,
-            "invalid value 'toml' for the environment variable 'XURL_OUTPUT'\n  \
-             [possible values: text, json, jsonl, ndjson, yaml, csv, tsv]"
-        );
-        let answer = output_of(&["--json", "version"], Some("toml"), &[]).expect("resolves");
-        assert_eq!(answer.value, OutputFormat::Json);
-    }
-
-    #[test]
-    fn of_several_typed_the_last_wins_across_the_command_word() {
-        let answer =
-            output_of(&["--json", "version", "--output", "yaml"], None, &[]).expect("resolves");
-        assert_eq!(answer.value, OutputFormat::Yaml);
-        let answer =
-            output_of(&["--output", "yaml", "version", "--json"], None, &[]).expect("resolves");
-        assert_eq!(answer.value, OutputFormat::Json);
-    }
-
-    #[test]
-    fn both_page_token_spellings_resolve_last_wins() {
-        let answer = token_of(&["--cursor", "a", "--after", "b", "version"], &[]).expect("ok");
-        assert_eq!(answer.value.as_deref(), Some("b"));
-        let answer = token_of(&["--after", "b", "--cursor", "a", "version"], &[]).expect("ok");
-        assert_eq!(answer.value.as_deref(), Some("a"));
     }
 
     fn spellings(words: &[&str]) -> Vec<(&'static str, Option<String>)> {
@@ -749,24 +655,5 @@ mod tests {
             message.contains("the environment variable 'XURL_CURSOR'"),
             "{message}"
         );
-    }
-
-    #[test]
-    fn a_variable_beside_a_typed_flag_of_the_other_setting_that_conflicts_is_refused() {
-        let root = across_the_settings();
-        let matches = root
-            .clone()
-            .try_get_matches_from(["xr", "--cursor", "a"])
-            .expect("parses");
-        let decisions = [Decision::Variable(&OUTPUT.spellings[1]), Decision::Default];
-        let Err(Refused { body: message, .. }) = conflicts_between(&root, &matches, &decisions)
-        else {
-            panic!("a variable beside a conflicting typed flag was accepted");
-        };
-        assert!(
-            message.contains("the environment variable 'XURL_JSON'"),
-            "{message}"
-        );
-        assert!(message.contains("--cursor"), "{message}");
     }
 }

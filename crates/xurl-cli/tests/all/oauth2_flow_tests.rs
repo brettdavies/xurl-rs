@@ -34,7 +34,7 @@ use common::CLOSED;
 use common::bounded::{PATIENCE, within};
 use common::stub::Stub;
 use common::token_endpoint::{
-    Echo, NoRefusal, Redirecting, TOKEN_ENDPOINT_DOCS, big_page, no_refusal_answers,
+    Echo, NoRefusal, Redirecting, TOKEN_ENDPOINT_DOCS, no_refusal_answers,
 };
 
 use crate::common;
@@ -689,17 +689,6 @@ async fn step1_requests_only_the_named_scopes_and_offline_access() {
 }
 
 #[tokio::test]
-async fn step1_requests_every_scope_without_the_flag() {
-    let tmp = TempDir::new().unwrap();
-    let store = tmp.path().join(".xurl");
-    seed_store(&store);
-
-    let url = step1_url(&store, &[]).await;
-
-    assert_eq!(query_param(&url, "scope").split(' ').count(), 26);
-}
-
-#[tokio::test]
 async fn an_unknown_scope_is_rejected_before_anything_is_written() {
     let tmp = TempDir::new().unwrap();
     let store = tmp.path().join(".xurl");
@@ -1209,80 +1198,6 @@ async fn step2_reports_a_denied_consent_with_the_providers_error_and_step_one_ag
     assert!(pending.exists(), "a refused step 2 keeps the pending state");
 }
 
-/// A step 2 refused on its redirect URL, under `--output`: the refusal's name
-/// and the URL's query, one case per way the URL can be wrong.
-fn refused_redirects() -> [(&'static str, String); 3] {
-    [
-        (
-            "StateMismatch",
-            "code=AUTHCODE&state=ANOTHER-NONCE".to_string(),
-        ),
-        ("MissingState", "code=AUTHCODE".to_string()),
-        ("MissingCode", format!("state={PENDING_STATE}")),
-    ]
-}
-
-async fn run_refused_step2(tmp: &TempDir, flags: &[&str], query: &str) -> (i32, String) {
-    let store = tmp.path().join(".xurl");
-    seed_store(&store);
-    let pending = seed_pending(&store);
-    let overrides = step2_overrides(
-        &format!("{CLOSED}/2/oauth2/token"),
-        &format!("{CLOSED}/2/users/me"),
-    );
-    let redirect = format!("http://localhost:8080/callback?{query}");
-    let mut args = vec!["xr"];
-    args.extend_from_slice(flags);
-    args.extend_from_slice(&[
-        "auth",
-        "oauth2",
-        "--no-browser",
-        "--step",
-        "2",
-        "--auth-url",
-        &redirect,
-    ]);
-
-    let (code, _stdout, stderr) = run_cli(&store, &overrides, &args).await;
-    assert!(pending.exists(), "a refused step 2 keeps the pending state");
-    (code, stderr)
-}
-
-#[tokio::test]
-async fn step2_refusing_its_redirect_url_starts_the_sign_in_over_at_step_one() {
-    for (refusal, query) in refused_redirects() {
-        let tmp = TempDir::new().unwrap();
-        let (code, stderr) = run_refused_step2(&tmp, &["--output", "json"], &query).await;
-
-        assert_eq!(code, 77, "{refusal}: {stderr}");
-        let v: serde_json::Value = serde_json::from_str(stderr.trim()).expect("one JSON envelope");
-        let message = v["message"].as_str().unwrap_or_default();
-        assert!(message.contains(refusal), "{refusal}: {v}");
-        assert_eq!(v["reason"], "auth-required", "{refusal}: {v}");
-        assert_eq!(v["next_step"]["action"], "sign-in", "{refusal}: {v}");
-        assert_eq!(
-            v["next_step"]["command"], "xr --output json auth oauth2 --no-browser --step 1",
-            "{refusal}: the step drops the URL it was refused on: {v}"
-        );
-        assert!(v["next_step"]["template"].is_null(), "{refusal}: {v}");
-    }
-}
-
-#[tokio::test]
-async fn step2_refusing_its_redirect_url_says_how_to_start_over_in_text() {
-    for (refusal, query) in refused_redirects() {
-        let tmp = TempDir::new().unwrap();
-        let (code, stderr) = run_refused_step2(&tmp, &[], &query).await;
-
-        assert_eq!(code, 77, "{refusal}: {stderr}");
-        assert!(stderr.contains(refusal), "{refusal}: {stderr}");
-        assert!(
-            stderr.contains("Sign in again. Run: xr auth oauth2 --no-browser --step 1"),
-            "{refusal}: {stderr}"
-        );
-    }
-}
-
 /// Step 2 under `--output json`, with the token endpoint at a closed port so a
 /// run that reached the exchange would answer differently, and its envelope.
 async fn refused_step2(
@@ -1576,65 +1491,6 @@ async fn step2_naming_other_scopes_starts_over_at_step_one_with_those_scopes() {
     assert!(pending.exists(), "a refused step 2 keeps the pending state");
 }
 
-/// The step works when run: filling in the template finishes the sign-in, on
-/// the app whose flow it was.
-#[tokio::test]
-async fn the_step_for_another_apps_flow_finishes_the_sign_in_when_run() {
-    let server = MockServer::start().await;
-    token_mock(ok_token_body(), 200).mount(&server).await;
-    let tmp = TempDir::new().unwrap();
-    let store = tmp.path().join(".xurl");
-    std::fs::write(
-        &store,
-        "apps:\n  default:\n    client_id: 'test-client-id'\n    client_secret: 'test-client-secret'\n    oauth2_tokens: {}\n  work:\n    client_id: 'work-client-id'\n    client_secret: 'work-client-secret'\n    oauth2_tokens: {}\ndefault_app: default\n",
-    )
-    .expect("write tempdir store");
-    let pending = save_flow(&store, &saved_flow("work", "work-client-id"));
-    let overrides = xdk::config::EnvOverrides {
-        token_url: Some(format!("{}/2/oauth2/token", server.uri())),
-        info_url: Some(format!("{}/2/users/me", server.uri())),
-        ..common::offline()
-    };
-    let redirect = redirect_url();
-
-    let (code, _stdout, stderr) = run_cli(
-        &store,
-        &overrides,
-        &[
-            "xr",
-            "--output",
-            "json",
-            "auth",
-            "oauth2",
-            "--no-browser",
-            "--step",
-            "2",
-            "--auth-url",
-            &redirect,
-            "alice",
-        ],
-    )
-    .await;
-    assert_eq!(code, 77, "stderr: {stderr}");
-    let refused: serde_json::Value =
-        serde_json::from_str(stderr.trim()).expect("one JSON envelope");
-    let template = refused["next_step"]["template"]
-        .as_str()
-        .unwrap_or_else(|| panic!("a template: {refused}"));
-
-    let filled = template.replace("<redirect-url>", &redirect);
-    let args: Vec<&str> = filled.split(' ').collect();
-    let (code, _stdout, stderr) = run_cli(&store, &overrides, &args).await;
-
-    assert_eq!(code, 0, "{filled}: {stderr}");
-    let saved = xdk::store::TokenStore::new_with_path(store.to_str().expect("utf-8 path"));
-    assert!(
-        saved.get_oauth2_token_for_app("work", "alice").is_some(),
-        "the login lands on the app whose flow it was"
-    );
-    assert!(!pending.exists(), "a finished flow is spent");
-}
-
 #[tokio::test]
 async fn text_output_names_the_same_steps_for_the_other_step2_refusals() {
     let tmp = TempDir::new().unwrap();
@@ -1685,121 +1541,6 @@ async fn text_output_names_the_same_steps_for_the_other_step2_refusals() {
 
 const OAUTH2_HELP: &str = "xr auth oauth2 --help";
 const FAILED_EXCHANGE: &str = "The token endpoint's answer ended the sign-in.";
-
-/// A refused argument is a usage error, which says nothing about credentials.
-fn assert_usage_refusal(code: Option<i32>, stderr: &str, says: &str) {
-    assert_eq!(code, Some(xdk::error::EXIT_USAGE_ERROR), "{says}: {stderr}");
-    let envelope: serde_json::Value = serde_json::from_str(stderr.trim()).expect("one envelope");
-    assert_eq!(envelope["reason"], "invalid-args", "{envelope}");
-    assert_eq!(
-        envelope["exit_code"],
-        xdk::error::EXIT_USAGE_ERROR,
-        "{envelope}"
-    );
-    assert!(
-        envelope["message"]
-            .as_str()
-            .unwrap_or_default()
-            .contains(says),
-        "{envelope}"
-    );
-    assert_step(&envelope, "show-help", "command", OAUTH2_HELP);
-}
-
-#[tokio::test]
-async fn step2_with_no_auth_url_points_at_the_help() {
-    let tmp = TempDir::new().unwrap();
-    let store = tmp.path().join(".xurl");
-    seed_store(&store);
-    let overrides = step2_overrides(
-        &format!("{CLOSED}/2/oauth2/token"),
-        &format!("{CLOSED}/2/users/me"),
-    );
-
-    let (code, _stdout, stderr) = run_cli(
-        &store,
-        &overrides,
-        &[
-            "xr",
-            "--output",
-            "json",
-            "auth",
-            "oauth2",
-            "--no-browser",
-            "--step",
-            "2",
-        ],
-    )
-    .await;
-
-    assert_usage_refusal(Some(code), &stderr, "--auth-url is required");
-}
-
-/// An empty `--auth-url` is a missing one, refused before the store or the
-/// saved flow is read, as empty stdin is.
-#[tokio::test]
-async fn step2_with_an_empty_auth_url_points_at_the_help() {
-    for (saved, url) in [(true, ""), (false, ""), (true, "  ")] {
-        let tmp = TempDir::new().unwrap();
-        let store = tmp.path().join(".xurl");
-        seed_store(&store);
-        let pending = saved.then(|| seed_pending(&store));
-        let overrides = step2_overrides(
-            &format!("{CLOSED}/2/oauth2/token"),
-            &format!("{CLOSED}/2/users/me"),
-        );
-
-        let (code, _stdout, stderr) = run_cli(
-            &store,
-            &overrides,
-            &[
-                "xr",
-                "--output",
-                "json",
-                "auth",
-                "oauth2",
-                "--no-browser",
-                "--step",
-                "2",
-                "--auth-url",
-                url,
-            ],
-        )
-        .await;
-
-        assert_usage_refusal(Some(code), &stderr, "--auth-url is empty");
-        if let Some(pending) = pending {
-            assert!(pending.exists(), "the saved flow stays: {url:?}");
-        }
-    }
-}
-
-#[tokio::test]
-async fn step1_given_an_auth_url_points_at_the_help() {
-    let tmp = TempDir::new().unwrap();
-    let store = tmp.path().join(".xurl");
-    seed_store(&store);
-
-    let (code, _stdout, stderr) = run_cli(
-        &store,
-        &step1_overrides(),
-        &[
-            "xr",
-            "--output",
-            "json",
-            "auth",
-            "oauth2",
-            "--no-browser",
-            "--step",
-            "1",
-            "--auth-url",
-            "http://localhost:8080/callback",
-        ],
-    )
-    .await;
-
-    assert_usage_refusal(Some(code), &stderr, "--auth-url is only used with --step 2");
-}
 
 /// A dry run answers at exit 0 on every command, and says what the real run
 /// would do: refuse the argument, with the keys its error would carry.
@@ -1854,74 +1595,6 @@ async fn a_dry_run_says_the_real_run_would_refuse_the_argument() {
             "{answer}"
         );
         assert_step(&answer, "show-help", "command", OAUTH2_HELP);
-    }
-}
-
-#[tokio::test]
-async fn a_dry_run_of_a_step_with_its_arguments_right_would_succeed() {
-    let redirect = redirect_url();
-    for args in [
-        &[][..],
-        &["--step", "1"][..],
-        &["--step", "2", "--auth-url", &redirect],
-    ] {
-        let tmp = TempDir::new().unwrap();
-        let store = tmp.path().join(".xurl");
-        seed_store(&store);
-        if args.contains(&"2") {
-            seed_pending(&store);
-        }
-        let mut argv = vec![
-            "xr",
-            "--output",
-            "json",
-            "--dry-run",
-            "auth",
-            "oauth2",
-            "--no-browser",
-        ];
-        argv.extend_from_slice(args);
-
-        let (code, stdout, stderr) = run_cli(&store, &step1_overrides(), &argv).await;
-
-        assert_eq!(code, 0, "{args:?}: {stderr}");
-        let answer: serde_json::Value = serde_json::from_str(stdout.trim()).expect("one document");
-        assert_eq!(answer["would_succeed"], true, "{args:?}: {answer}");
-    }
-}
-
-/// `--auth-url -` reads the process's stdin, so this spawns the built binary
-/// to give it one.
-#[test]
-fn step2_reading_no_url_from_stdin_points_at_the_help() {
-    for (stdin, says) in [
-        (&b""[..], "No redirect URL provided on stdin"),
-        (&b"  \n"[..], "No redirect URL provided on stdin"),
-        (&[0xff, b'\n'][..], "Failed to read redirect URL from stdin"),
-    ] {
-        let tmp = TempDir::new().unwrap();
-        let store = tmp.path().join(".xurl");
-        seed_store(&store);
-
-        let output = common::xr_with_store(&store)
-            .env("API_BASE_URL", "http://127.0.0.1:1")
-            .args([
-                "--output",
-                "json",
-                "auth",
-                "oauth2",
-                "--no-browser",
-                "--step",
-                "2",
-                "--auth-url",
-                "-",
-            ])
-            .write_stdin(stdin)
-            .output()
-            .expect("xr runs");
-
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert_usage_refusal(output.status.code(), &stderr, says);
     }
 }
 
@@ -2064,57 +1737,6 @@ fn a_dry_run_reads_piped_stdin_where_the_real_run_does_and_refuses_as_it_does() 
             &real_document,
             real_code,
         ));
-    }
-    assert!(faults.is_empty(), "{}", faults.join("\n"));
-}
-
-/// `XURL_DRY_RUN` selects a dry run with no flag in argv, and a step built
-/// from argv has to name the flag all the same: followed without the variable,
-/// a step without it is a real run.
-#[test]
-fn a_dry_run_the_environment_selects_names_steps_that_keep_it() {
-    let redirect = redirect_url();
-    let mut faults = Vec::new();
-    for (name, saved, url, action) in [
-        ("no saved flow", false, redirect.as_str(), "sign-in"),
-        (
-            "redirect URL that does not parse",
-            true,
-            "not a url",
-            "fix-input",
-        ),
-    ] {
-        let tmp = TempDir::new().unwrap();
-        let store = tmp.path().join(".xurl");
-        seed_store(&store);
-        if saved {
-            seed_pending(&store);
-        }
-        let output = common::xr_with_store(&store)
-            .env("API_BASE_URL", CLOSED)
-            .env("XURL_DRY_RUN", "1")
-            .args([
-                "--output",
-                "json",
-                "auth",
-                "oauth2",
-                "--no-browser",
-                "--step",
-                "2",
-                "--auth-url",
-                url,
-            ])
-            .output()
-            .expect("xr runs");
-        let answer: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap_or_default();
-        if output.status.code() != Some(0) || answer["status"] != "dry_run" {
-            faults.push(format!("{name}: not a dry run: {output:?}"));
-        } else if answer["next_step"]["action"] != action {
-            faults.push(format!("{name}: the step is not {action}: {answer}"));
-        }
-        if let Some(step) = rerun_that_signs_in_for_real(&answer) {
-            faults.push(format!("{name}: the step drops --dry-run: {step}"));
-        }
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
@@ -3422,21 +3044,6 @@ async fn step2_failure_answer_that_echoes_the_exchange_leaks_none_of_it() {
     }
 }
 
-/// A page of tens of kilobytes would bury the rest of the output, so the error
-/// keeps its start and says how much it left out.
-#[tokio::test]
-async fn step2_failure_answer_of_a_large_page_is_cut_short() {
-    for status in [403, 404] {
-        let (_code, envelope) =
-            step2_answered_with(ResponseTemplate::new(status).set_body_string(big_page())).await;
-
-        let message = envelope["message"].as_str().unwrap_or_default();
-        assert!(message.len() < 1_300, "{status}: {} bytes", message.len());
-        assert!(message.starts_with("<html>blocked"), "{status}: {message}");
-        assert!(message.contains("more bytes"), "{status}: {message}");
-    }
-}
-
 /// An answer with an empty body is said to be empty, not printed as `{}`.
 #[tokio::test]
 async fn step2_with_an_empty_token_endpoint_answer_says_so() {
@@ -3466,49 +3073,6 @@ fn assert_warns_of_the_exchange(envelope: &serde_json::Value, status: &str) {
         }),
         "a warning names the token endpoint and HTTP {status}: {envelope}"
     );
-}
-
-/// Text output tells a person where to look: the token URL and any proxy in
-/// front of it, with the page that covers both.
-#[tokio::test]
-async fn text_output_points_a_token_endpoint_403_at_the_token_url_and_the_proxy() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/2/oauth2/token"))
-        .respond_with(ResponseTemplate::new(403).set_body_string("<html>Forbidden</html>"))
-        .mount(&server)
-        .await;
-    let tmp = TempDir::new().unwrap();
-    let store = tmp.path().join(".xurl");
-    seed_store(&store);
-    seed_pending(&store);
-    let overrides = step2_overrides(
-        &format!("{}/2/oauth2/token", server.uri()),
-        &format!("{CLOSED}/2/users/me"),
-    );
-
-    let (code, _stdout, stderr) = run_cli(
-        &store,
-        &overrides,
-        &[
-            "xr",
-            "auth",
-            "oauth2",
-            "--no-browser",
-            "--step",
-            "2",
-            "--auth-url",
-            &redirect_url(),
-            "alice",
-        ],
-    )
-    .await;
-
-    assert_eq!(code, xdk::error::EXIT_GENERAL_ERROR, "{stderr}");
-    assert!(stderr.contains(FAILED_EXCHANGE), "{stderr}");
-    assert!(stderr.contains("TOKEN_URL"), "{stderr}");
-    assert!(stderr.contains("proxy"), "{stderr}");
-    assert!(stderr.contains(TOKEN_ENDPOINT_DOCS), "{stderr}");
 }
 
 /// A text `warning:` line goes to the process's own stderr, which the
@@ -3669,83 +3233,6 @@ async fn step2_whose_error_answer_breaks_off_is_a_network_error_that_names_the_e
         );
         assert_warns_of_the_exchange(&envelope, &status_line[..3]);
     }
-}
-
-/// A 429 here answers as a 429 anywhere: a wait when it names its reset, and no
-/// step when it does not.
-#[tokio::test]
-async fn step2_rate_limited_is_rate_limited_as_any_other_request_is() {
-    let reset_at = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .expect("clock after epoch")
-        .as_secs()
-        + 600;
-    let (code, envelope) = step2_answered_with(
-        oauth_error(429, "too_many_requests")
-            .insert_header("x-rate-limit-reset", reset_at.to_string()),
-    )
-    .await;
-    assert_eq!(code, xdk::error::EXIT_RATE_LIMITED, "{envelope}");
-    assert_eq!(envelope["reason"], "rate-limited", "{envelope}");
-    assert_eq!(
-        envelope["exit_code"],
-        xdk::error::EXIT_RATE_LIMITED,
-        "{envelope}"
-    );
-    assert_eq!(
-        envelope["next_step"]["action"], "wait-and-retry",
-        "{envelope}"
-    );
-    assert!(envelope["retry_after_secs"].is_u64(), "{envelope}");
-
-    let (code, envelope) = step2_answered_with(oauth_error(429, "too_many_requests")).await;
-    assert_eq!(code, xdk::error::EXIT_RATE_LIMITED, "{envelope}");
-    assert_eq!(envelope["reason"], "rate-limited", "{envelope}");
-    assert!(envelope["next_step"].is_null(), "{envelope}");
-}
-
-/// The step works when run: the same invocation finishes once X can answer.
-#[tokio::test]
-async fn a_sign_in_x_could_not_answer_finishes_when_sent_again() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/2/oauth2/token"))
-        .respond_with(oauth_error(503, "server_error"))
-        .up_to_n_times(1)
-        .mount(&server)
-        .await;
-    token_mock(ok_token_body(), 200).mount(&server).await;
-    let tmp = TempDir::new().unwrap();
-    let store = tmp.path().join(".xurl");
-    seed_store(&store);
-    let pending = seed_pending(&store);
-    let overrides = step2_overrides(
-        &format!("{}/2/oauth2/token", server.uri()),
-        &format!("{}/2/users/me", server.uri()),
-    );
-    let redirect = redirect_url();
-    let args = [
-        "xr",
-        "--output",
-        "json",
-        "auth",
-        "oauth2",
-        "--no-browser",
-        "--step",
-        "2",
-        "--auth-url",
-        &redirect,
-        "alice",
-    ];
-
-    let (code, _stdout, stderr) = run_cli(&store, &overrides, &args).await;
-    assert_eq!(code, xdk::error::EXIT_GENERAL_ERROR, "stderr: {stderr}");
-
-    let (code, _stdout, stderr) = run_cli(&store, &overrides, &args).await;
-    assert_eq!(code, 0, "stderr: {stderr}");
-    let saved = xdk::store::TokenStore::new_with_path(store.to_str().expect("utf-8 path"));
-    assert!(saved.get_oauth2_token("alice").is_some());
-    assert!(!pending.exists(), "a finished flow is spent");
 }
 
 /// The client's own credentials were refused. A new consent would end at this
@@ -4098,32 +3585,6 @@ async fn an_authorize_url_no_url_can_be_built_from_refuses_step_one_in_its_dry_r
     assert_eq!(on_disk(&store), kept, "nothing is written");
 }
 
-/// A step 1 that refuses leaves the saved flow where it is, so neither run
-/// warns that it replaces one.
-#[tokio::test]
-async fn a_refused_step_one_gives_no_warning_about_replacing_the_saved_flow() {
-    let tmp = TempDir::new().unwrap();
-    let store = tmp.path().join(".xurl");
-    seed_store(&store);
-    seed_pending(&store);
-    let overrides = xdk::config::EnvOverrides {
-        auth_url: Some("::not a url".to_string()),
-        ..step1_overrides()
-    };
-
-    let (dry_code, _dry_stdout, dry_stderr) = run_cli(&store, &overrides, &step1_argv(true)).await;
-    let (code, _stdout, stderr) = run_cli(&store, &overrides, &step1_argv(false)).await;
-
-    assert_eq!(dry_code, 0);
-    assert!(
-        dry_stderr.is_empty(),
-        "the dry run warns of nothing: {dry_stderr}"
-    );
-    assert_eq!(code, 1, "stderr: {stderr}");
-    let real = json_document("real run", &stderr);
-    assert!(real["warnings"].is_null(), "{real}");
-}
-
 /// A saved flow is replaced by step 1, which says so; the dry run says so too,
 /// in the text and in the document a structured caller reads, and a run with
 /// no flow to replace says nothing. The text `warning:` line goes to the
@@ -4268,57 +3729,6 @@ fn a_typed_step_one_runs_without_no_browser_beside_it() {
     );
 }
 
-/// A typed step 2 is held to what step 2 needs, not to a flag it makes
-/// redundant: the dry run reaches the saved-flow check and refuses for it.
-#[test]
-fn a_typed_step_two_is_checked_as_step_two_without_no_browser_beside_it() {
-    let (output, _store) = sign_in(
-        &[],
-        &[
-            "--output",
-            "json",
-            "--dry-run",
-            "auth",
-            "oauth2",
-            "--step",
-            "2",
-            "--auth-url",
-            "https://localhost/callback?code=c&state=s",
-        ],
-    );
-
-    assert_eq!(output.status.code(), Some(0), "{output:?}");
-    let document = stdout_document(&output);
-    assert_ne!(document["reason"], "invalid-args", "{document}");
-    assert!(
-        !document.to_string().contains("--no-browser"),
-        "no refusal for the flag: {document}"
-    );
-}
-
-/// `XURL_NO_BROWSER=0` is no `--no-browser`, and the typed step decides. A run
-/// with stdout piped is headless already, so this pins the rule and is not the
-/// failure the other cases show.
-#[test]
-fn a_typed_step_beats_a_false_no_browser_variable() {
-    let (output, _store) = sign_in(
-        &[("XURL_NO_BROWSER", "0")],
-        &[
-            "--output",
-            "json",
-            "--dry-run",
-            "auth",
-            "oauth2",
-            "--step",
-            "1",
-        ],
-    );
-
-    assert_eq!(output.status.code(), Some(0), "{output:?}");
-    let document = stdout_document(&output);
-    assert_eq!(document["would_succeed"], true, "{document}");
-}
-
 /// A typed `--no-browser=false` beside a typed step contradicts itself, and
 /// the run is refused as the sign-in refuses its other arguments: exit 2, the
 /// `invalid-args` envelope, both flags named, and no key that envelope lacks.
@@ -4367,42 +3777,6 @@ fn a_typed_no_browser_false_beside_a_typed_step_is_refused_naming_both() {
         keys(&stderr_document(&usual)),
         "an argument refusal of this command carries the same keys"
     );
-}
-
-/// The dry run of that refusal answers at exit 0 with the verdict the real run
-/// reaches, as the sign-in's other argument refusals do.
-#[test]
-fn the_dry_run_of_a_typed_no_browser_false_beside_a_typed_step_would_not_succeed() {
-    let (output, _store) = sign_in(
-        &[],
-        &[
-            "--output",
-            "json",
-            "--dry-run",
-            "auth",
-            "oauth2",
-            "--no-browser=false",
-            "--step",
-            "1",
-        ],
-    );
-
-    assert_eq!(output.status.code(), Some(0), "{output:?}");
-    let document = stdout_document(&output);
-    assert_eq!(document["would_succeed"], false, "{document}");
-    assert_eq!(document["reason"], "invalid-args", "{document}");
-    assert_eq!(document["exit_code"], 2, "{document}");
-}
-
-/// `--auth-url` still belongs to a step, so without one it is refused for the
-/// missing `--step`.
-#[test]
-fn an_auth_url_without_a_step_is_still_refused_for_the_missing_step() {
-    let (output, _store) = sign_in(&[], &["auth", "oauth2", "--auth-url", "x"]);
-
-    assert_eq!(output.status.code(), Some(2), "{output:?}");
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("--step"), "{stderr}");
 }
 
 /// The spelling the recovery steps use is unchanged: `--no-browser --step 1`

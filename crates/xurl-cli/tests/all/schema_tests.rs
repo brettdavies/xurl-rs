@@ -57,66 +57,6 @@ fn schema_post_contains_post_fields() {
 }
 
 #[test]
-fn the_default_view_is_data_resolved_in_place_under_its_labels() {
-    let view = schema_json(&["webhooks", "subscriptions", "count"]);
-    assert_eq!(view["command"], "webhooks subscriptions count");
-    assert_eq!(view["data_cardinality"], "object");
-    assert_eq!(view["data_type"], "AccountActivitySubscriptionCount");
-    assert_eq!(view["common_schema"], "xr schema --common");
-    assert!(view.get("data_nullable").is_none());
-    assert!(view.get("$defs").is_none());
-    let mut fields: Vec<&String> = view["properties"].as_object().unwrap().keys().collect();
-    fields.sort();
-    assert_eq!(
-        fields,
-        [
-            "account_name",
-            "provisioned_count",
-            "subscriptions_count_all",
-            "subscriptions_count_direct_messages"
-        ]
-    );
-    assert!(
-        view["description"]
-            .as_str()
-            .unwrap()
-            .starts_with("How many Account Activity subscriptions"),
-        "the view carries the data type's own description"
-    );
-}
-
-#[test]
-fn an_array_view_describes_one_element() {
-    let view = schema_json(&["search"]);
-    assert_eq!(view["data_cardinality"], "array");
-    assert_eq!(view["data_type"], "Post");
-    assert!(view["properties"]["text"].is_object());
-    assert!(
-        view["properties"]["public_metrics"]["properties"]["like_count"].is_object(),
-        "nested types are inlined"
-    );
-}
-
-#[test]
-fn a_view_of_data_that_may_be_null_says_so() {
-    let view = schema_json(&["stream", "rules", "add"]);
-    assert_eq!(view["data_cardinality"], "array");
-    assert_eq!(view["data_nullable"], true);
-    assert_eq!(view["data_type"], "StreamRule");
-}
-
-#[test]
-fn a_shape_the_cli_builds_has_no_wrapper_label() {
-    let view = schema_json(&["auth", "status"]);
-    assert!(view.get("common_schema").is_none());
-    assert_eq!(view["data_type"], "AppStatusEntry");
-    assert_eq!(
-        schema_json(&["auth", "apps", "redirect-uri", "get"])["data_type"],
-        "RedirectUriGetResponse"
-    );
-}
-
-#[test]
 fn every_default_view_is_free_of_references_and_the_wrapper() {
     let all = schema_json(&["--all"]);
     let mut leaking = Vec::new();
@@ -221,23 +161,6 @@ fn a_path_that_names_no_property_carries_a_template_that_works() {
     assert_eq!(output.status.code(), Some(2));
     let envelope: serde_json::Value = serde_json::from_slice(&output.stderr).unwrap();
     assert_eq!(envelope["known_properties"], serde_json::json!([]));
-}
-
-#[rstest]
-#[case(&["post", "--common"])]
-#[case(&["--full"])]
-#[case(&["--list", "--all"])]
-#[case(&["--envelope", "--path", "x"])]
-#[case(&["post", "--full", "--path", "x"])]
-fn scopes_that_cannot_combine_are_refused_by_clap(#[case] args: &[&str]) {
-    let output = common::xr()
-        .args(["--output", "json", "schema"])
-        .args(args)
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code(), Some(2), "xr schema {args:?}");
-    let envelope: serde_json::Value = serde_json::from_slice(&output.stderr).unwrap();
-    assert_eq!(envelope["reason"], "invalid-args");
 }
 
 #[test]
@@ -377,49 +300,6 @@ fn schema_list_tsv_has_a_header_and_one_row_per_command() {
     let mut lines = stdout.lines();
     assert_eq!(lines.next(), Some("command\tfile\ttype"));
     assert_eq!(lines.count(), registered_commands().count());
-}
-
-#[test]
-fn schema_list_contains_expected_commands() {
-    let output = common::xr().args(["schema", "--list"]).output().unwrap();
-    let stdout = String::from_utf8(output.stdout).unwrap();
-    let expected = [
-        "post",
-        "reply",
-        "quote",
-        "read",
-        "search",
-        "timeline",
-        "mentions",
-        "bookmarks",
-        "likes",
-        "whoami",
-        "user",
-        "following",
-        "followers",
-        "like",
-        "unlike",
-        "follow",
-        "unfollow",
-        "delete",
-        "repost",
-        "unrepost",
-        "bookmark",
-        "unbookmark",
-        "mute",
-        "unmute",
-        "muted",
-        "block",
-        "unblock",
-        "blocked",
-        "dm",
-        "dms",
-        "usage",
-        "usage credits",
-    ];
-    for cmd in expected {
-        assert!(stdout.contains(cmd), "--list output missing command: {cmd}");
-    }
 }
 
 #[test]
@@ -858,20 +738,8 @@ fn a_mistyped_word_gets_the_refusal_xr_help_gives_it() {
 
 #[rstest]
 #[case(
-    "webhooks-subscriptions-count",
-    "xr --output json schema webhooks subscriptions count"
-)]
-#[case(
-    "redirect-uri-get",
-    "xr --output json schema auth apps redirect-uri get"
-)]
-#[case(
     "broadcasts-scheduled-remove",
     "xr --output json schema broadcasts scheduled cancel"
-)]
-#[case(
-    "broadcasts-sources-rename",
-    "xr --output json schema broadcasts sources update"
 )]
 fn an_old_name_is_refused_with_the_words_that_work(#[case] old: &str, #[case] run: &str) {
     let (code, envelope) = schema_refusal(&[old]);

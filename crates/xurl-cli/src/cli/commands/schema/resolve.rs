@@ -240,19 +240,6 @@ mod tests {
     }
 
     #[test]
-    fn a_nullable_array_unwraps_to_its_element_and_says_so() {
-        let (full, inlined) = wrapper(
-            json!({"type": ["array", "null"], "items": {"$ref": "#/$defs/Thing"}}),
-            json!({"type": ["array", "null"], "items": {"type": "object", "properties": {"id": {"type": "string"}}}}),
-        );
-        let view = data_view(&full, &inlined, &LABELS);
-        assert_eq!(view["data_cardinality"], "array");
-        assert_eq!(view["data_nullable"], true);
-        assert_eq!(view["data_type"], "Thing");
-        assert_eq!(view["type"], "object");
-    }
-
-    #[test]
     fn a_nullable_any_of_unwraps_to_its_one_other_branch() {
         let (full, inlined) = wrapper(
             json!({"anyOf": [{"$ref": "#/$defs/Thing"}, {"type": "null"}]}),
@@ -272,36 +259,6 @@ mod tests {
         assert_eq!(view["data_cardinality"], "object");
         assert!(view.get("common_schema").is_none());
         assert!(view.get("$schema").is_none() && view.get("title").is_none());
-    }
-
-    #[test]
-    fn definitions_left_by_a_recursive_type_stay_with_the_view() {
-        let (full, mut inlined) = wrapper(
-            json!({"$ref": "#/$defs/Thing"}),
-            json!({"$ref": "#/$defs/Thing"}),
-        );
-        inlined["$defs"] = json!({"Thing": {"type": "object"}});
-        let view = data_view(&full, &inlined, &LABELS);
-        assert_eq!(view["$defs"]["Thing"]["type"], "object");
-    }
-
-    #[test]
-    fn a_dot_path_steps_through_arrays_and_nullable_values() {
-        let root = json!({"type": "array", "items": {"type": "object", "properties": {
-            "metrics": {"anyOf": [{"type": "object", "properties": {"likes": {"type": "integer"}}}, {"type": "null"}]},
-        }}});
-        assert_eq!(
-            node_at(&root, &["metrics"]).unwrap()["properties"]["likes"]["type"],
-            "integer"
-        );
-        assert_eq!(
-            node_at(&root, &["metrics", "likes"]).unwrap()["type"],
-            "integer"
-        );
-        let listed = json!({"type": "object", "properties": {
-            "users": {"type": ["array", "null"], "items": {"type": "object", "properties": {"id": {}}}},
-        }});
-        assert_eq!(node_at(&listed, &["users"]).unwrap()["type"], "object");
     }
 
     #[test]

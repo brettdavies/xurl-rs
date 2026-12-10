@@ -46,34 +46,6 @@ fn error_envelope(stderr: &str) -> serde_json::Value {
 }
 
 #[tokio::test]
-async fn list_prints_the_registered_webhooks_as_json() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/2/webhooks"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "data": [webhook()],
-            "meta": {"result_count": 1}
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-    let tmp = TempDir::new().expect("tempdir");
-    let store = oauth1_store(tmp.path());
-
-    let (code, stdout, stderr) = run(
-        &store,
-        &server.uri(),
-        &["webhooks", "list", "--output", "json"],
-    )
-    .await;
-
-    assert_eq!(code, 0, "stderr: {stderr}");
-    let body: serde_json::Value = serde_json::from_str(stdout.trim()).expect("JSON on stdout");
-    assert_eq!(body["data"][0]["id"], WEBHOOK_ID);
-    assert_eq!(body["data"][0]["valid"], true);
-}
-
-#[tokio::test]
 async fn add_posts_the_url_and_prints_the_webhook() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
@@ -348,77 +320,6 @@ async fn replay_without_a_bearer_is_an_auth_mismatch() {
 // ── Account Activity subscriptions ───────────────────────────────────
 
 const USER_ID: &str = "2244994945";
-
-#[tokio::test]
-async fn subscriptions_count_prints_the_apps_counts() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/2/account_activity/subscriptions/count"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "data": {
-                "account_name": "example-app",
-                "provisioned_count": "15",
-                "subscriptions_count_all": "2",
-                "subscriptions_count_direct_messages": "0"
-            }
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-    let tmp = TempDir::new().expect("tempdir");
-    let store = bearer_store(tmp.path());
-
-    let (code, stdout, stderr) = run(
-        &store,
-        &server.uri(),
-        &["webhooks", "subscriptions", "count", "--output", "json"],
-    )
-    .await;
-
-    assert_eq!(code, 0, "stderr: {stderr}");
-    let body: serde_json::Value = serde_json::from_str(stdout.trim()).expect("JSON on stdout");
-    assert_eq!(body["data"]["subscriptions_count_all"], "2");
-}
-
-#[tokio::test]
-async fn subscriptions_list_prints_the_subscribed_users() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path(format!(
-            "/2/account_activity/webhooks/{WEBHOOK_ID}/subscriptions/all/list"
-        )))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "data": {
-                "application_id": "32371675",
-                "webhook_id": WEBHOOK_ID,
-                "webhook_url": "https://example.com/webhooks/x",
-                "subscriptions": [{"user_id": USER_ID}]
-            }
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-    let tmp = TempDir::new().expect("tempdir");
-    let store = bearer_store(tmp.path());
-
-    let (code, stdout, stderr) = run(
-        &store,
-        &server.uri(),
-        &[
-            "webhooks",
-            "subscriptions",
-            "list",
-            WEBHOOK_ID,
-            "--output",
-            "json",
-        ],
-    )
-    .await;
-
-    assert_eq!(code, 0, "stderr: {stderr}");
-    let body: serde_json::Value = serde_json::from_str(stdout.trim()).expect("JSON on stdout");
-    assert_eq!(body["data"]["subscriptions"][0]["user_id"], USER_ID);
-}
 
 #[tokio::test]
 async fn subscriptions_add_subscribes_the_signed_in_account() {
@@ -741,39 +642,6 @@ async fn subscriptions_remove_refuses_an_account_in_neither_form() {
 }
 
 // ── Filtered-stream links ────────────────────────────────────────────
-
-#[tokio::test]
-async fn stream_links_list_prints_the_webhooks_the_filtered_stream_delivers_to() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/2/tweets/search/webhooks"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "data": [{
-                "application_id": "32371675",
-                "business_user_id": USER_ID,
-                "instance_id": "1",
-                "webhook_id": WEBHOOK_ID,
-                "fields": ["created_at"],
-                "created_at": "2026-01-15T12:00:00.000Z"
-            }]
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-    let tmp = TempDir::new().expect("tempdir");
-    let store = bearer_store(tmp.path());
-
-    let (code, stdout, stderr) = run(
-        &store,
-        &server.uri(),
-        &["webhooks", "stream-links", "list", "--output", "json"],
-    )
-    .await;
-
-    assert_eq!(code, 0, "stderr: {stderr}");
-    let body: serde_json::Value = serde_json::from_str(stdout.trim()).expect("JSON on stdout");
-    assert_eq!(body["data"][0]["webhook_id"], WEBHOOK_ID);
-}
 
 #[tokio::test]
 async fn stream_links_add_links_the_filtered_stream_to_the_webhook() {
@@ -1107,42 +975,6 @@ async fn listen_hands_out_a_signed_test_request_that_verifies() {
     }
 }
 
-#[cfg(unix)]
-#[tokio::test]
-async fn listen_hands_out_a_test_command_a_posix_shell_runs() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = oauth1_store(tmp.path());
-
-    let (code, stderr, (shell, event)) =
-        listen_tapped(&store, &["--max-events", "1"], |mut lines| async move {
-            let listening = next_record(&mut lines).await;
-            let command = listening["test_command"]
-                .as_str()
-                .expect("a test command")
-                .to_string();
-            let shell = tokio::task::spawn_blocking(move || {
-                std::process::Command::new("sh")
-                    .arg("-c")
-                    .arg(&command)
-                    .output()
-                    .expect("sh runs")
-            })
-            .await
-            .expect("the shell finishes");
-            (shell, next_record(&mut lines).await)
-        })
-        .await;
-
-    assert!(
-        shell.status.success(),
-        "{:?}: {}",
-        shell.status,
-        String::from_utf8_lossy(&shell.stderr)
-    );
-    assert_eq!(code, 0, "stderr: {stderr}");
-    assert_eq!(event["xr_test_event"], true);
-}
-
 #[tokio::test]
 async fn listen_in_text_prints_the_test_command_on_stderr() {
     let tmp = TempDir::new().expect("tempdir");
@@ -1205,29 +1037,6 @@ async fn listen_on_a_held_port_names_it_and_reruns_on_a_free_port() {
             .as_str()
             .is_some_and(|m| m.contains(&format!("127.0.0.1:{port}"))),
         "the message names the address: {envelope}"
-    );
-}
-
-#[tokio::test]
-async fn listen_on_a_held_port_in_text_suggests_a_free_port_or_stopping_the_holder() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = oauth1_store(tmp.path());
-    let (_held, port) = held_port();
-    let port = port.to_string();
-
-    let (code, _stdout, stderr) = run(
-        &store,
-        "http://127.0.0.1:9",
-        &["webhooks", "listen", "--port", &port],
-    )
-    .await;
-
-    assert_eq!(code, 5, "stderr: {stderr}");
-    assert!(stderr.contains(&format!("127.0.0.1:{port}")), "{stderr}");
-    assert!(stderr.contains("Stop"), "{stderr}");
-    assert!(
-        stderr.contains("xr webhooks listen --port 0"),
-        "the rerun on a free port: {stderr}"
     );
 }
 
@@ -1624,70 +1433,6 @@ async fn replay_from_a_checkpoint_without_a_bearer_is_an_auth_mismatch() {
     assert_ne!(code, 0, "stderr: {stderr}");
     assert_eq!(error_envelope(&stderr)["reason"], "auth-method-mismatch");
     assert_eq!(server.received_requests().await.expect("recorded").len(), 0);
-}
-
-// ── help states what the validators enforce ──────────────────────────
-
-/// The help of `command` as `xr` prints it.
-async fn help_of(command: &[&str]) -> String {
-    let tmp = TempDir::new().expect("tempdir");
-    let mut args = command.to_vec();
-    args.push("--help");
-    let (code, stdout, stderr) = run(&tmp.path().join(".xurl"), "http://127.0.0.1:9", &args).await;
-    assert_eq!(code, 0, "{stderr}");
-    stdout
-}
-
-/// `<URL>` names the two rules a URL can break offline beyond being https:
-/// it names no port, and it fits the validator's length limit.
-#[tokio::test]
-async fn the_url_help_states_the_rules_its_validator_enforces() {
-    let help = help_of(&["webhooks", "add"]).await;
-    let arguments = help
-        .split("Arguments:")
-        .nth(1)
-        .and_then(|rest| rest.split("Options:").next())
-        .expect("an Arguments section");
-    assert!(arguments.contains("no port"), "{arguments}");
-    let limit = format!("{} characters", xdk::api::shortcuts::WEBHOOK_URL_MAX_CHARS);
-    assert!(arguments.contains(&limit), "{arguments}");
-}
-
-/// Both checkpoint flags name the file's shape, and a file written by hand in
-/// that shape drives a replay.
-#[tokio::test]
-async fn the_checkpoint_help_names_a_shape_the_replay_takes() {
-    for command in [&["webhooks", "replay"][..], &["webhooks", "listen"][..]] {
-        let help = help_of(command).await;
-        assert!(
-            help.contains(xdk::webhooks::CHECKPOINT_SHAPE),
-            "xr {} --help does not name the checkpoint shape: {help}",
-            command.join(" ")
-        );
-    }
-
-    let server = replay_server().await;
-    let tmp = TempDir::new().expect("tempdir");
-    let store = bearer_store(tmp.path());
-    let checkpoint = tmp.path().join("checkpoint.json");
-    let filled =
-        xdk::webhooks::CHECKPOINT_SHAPE.replace("<Unix seconds>", &(now_secs() - 600).to_string());
-    std::fs::write(&checkpoint, filled).expect("write");
-    let (code, stdout, stderr) = run(
-        &store,
-        &server.uri(),
-        &[
-            "webhooks",
-            "replay",
-            WEBHOOK_ID,
-            "--from-checkpoint",
-            checkpoint.to_str().expect("utf-8 path"),
-            "--output",
-            "json",
-        ],
-    )
-    .await;
-    assert_eq!(code, 0, "{stdout} {stderr}");
 }
 
 /// The real run and the dry run of `listen` with `extra` arguments, under

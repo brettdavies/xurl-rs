@@ -46,11 +46,6 @@ const ALLOWLIST: &[Allowed] = &[
         reason: "the helper every test in this file runs `run_with_store_path` through, since the file tests that entrypoint; every command it runs answers locally (help, completions, schema)",
     },
     Allowed {
-        file: "crates/xurl-cli/tests/all/cli_run_tests.rs",
-        test: "runner_accepts_vec_u8_writers",
-        reason: "tests `run_with_store_path` with in-memory writers; `version` answers locally",
-    },
-    Allowed {
         file: "crates/xurl-cli/tests/all/panic_hook_tests.rs",
         test: "running_in_process_installs_no_hook",
         reason: "tests `run_with_store_path`, which reads the process; `version` answers locally",

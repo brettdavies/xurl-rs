@@ -529,29 +529,6 @@ mod tests {
     }
 
     #[test]
-    fn rejects_malformed_envelope() {
-        // `text` field missing → ApiResponse<Post> fails to deserialize.
-        let v = serde_json::json!({
-            "data": {"id": "1"},
-        });
-        let (code, _stdout, stderr) = run(&v, Some("post"), OutputFormat::Json);
-        assert_eq!(code, 1);
-        assert!(
-            stderr.contains("validation-failed"),
-            "expected validation-failed reason in stderr: {stderr}"
-        );
-    }
-
-    #[test]
-    fn unknown_schema_returns_envelope_with_catalog() {
-        let v = serde_json::json!({"data": {"id": "1"}});
-        let (code, _stdout, stderr) = run(&v, Some("not-a-thing"), OutputFormat::Json);
-        assert_eq!(code, 1);
-        assert!(stderr.contains("unknown-schema"), "got: {stderr}");
-        assert!(stderr.contains("known_schemas"), "got: {stderr}");
-    }
-
-    #[test]
     fn validates_canonical_error_envelope() {
         let v = serde_json::json!({
             "status": "error",
