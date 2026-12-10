@@ -499,6 +499,13 @@ mod tests {
         fs::write(path, yaml).expect("write tempdir store");
     }
 
+    fn write_empty_store(path: &std::path::Path, app: &str) {
+        let yaml = format!(
+            "apps:\n  {app}:\n    client_id: ''\n    client_secret: ''\n    oauth2_tokens: {{}}\ndefault_app: {app}\n"
+        );
+        fs::write(path, yaml).expect("write tempdir store");
+    }
+
     #[test]
     #[serial]
     fn resolve_redirect_uri_env_wins() {
@@ -532,5 +539,21 @@ mod tests {
 
         assert_eq!(resolved.source, ResolveSource::AppConfig);
         assert_eq!(resolved.uri, "http://localhost:9090/cb");
+    }
+
+    #[test]
+    #[serial]
+    fn resolve_redirect_uri_default_fallback() {
+        let tmp = TempDir::new().expect("create tempdir for redirect_uri test");
+        let store_path = tmp.path().join(".xurl");
+        write_empty_store(&store_path, "app1");
+
+        unsafe {
+            std::env::remove_var("REDIRECT_URI");
+        }
+        let resolved = resolve_redirect_uri(&store_path, "app1");
+
+        assert_eq!(resolved.source, ResolveSource::BuiltInDefault);
+        assert_eq!(resolved.uri, DEFAULT_REDIRECT_URI);
     }
 }
