@@ -15,7 +15,7 @@ use xdk::config::EnvOverrides;
 use xdk::store::TokenStore;
 use xdk::testing::MockX;
 
-use common::invoke::{Fill, SAMPLE, bearer_only, live_oauth2_only, oauth1_only};
+use common::invoke::{Fill, SAMPLE, bearer_only, live_oauth2_only, nothing, oauth1_only};
 
 fn x_body() -> Value {
     json!({"title": "Unauthorized", "type": "about:blank", "status": 401, "detail": "Unauthorized"})
@@ -56,10 +56,68 @@ async fn run(
     )
 }
 
+/// The JSON envelope of a run X answered 401.
+async fn refused(mock: &MockX, fill: Fill, bearer: Option<&str>, args: &[&str]) -> Value {
+    let (code, stdout, stderr) = run(mock, fill, bearer, args).await;
+    assert_eq!(code, 77, "stdout: {stdout} stderr: {stderr}");
+    let envelope: Value = serde_json::from_str(stderr.trim()).expect("one JSON envelope");
+    assert_eq!(envelope["reason"], "auth-required", "{envelope}");
+    assert_eq!(envelope["message"], x_body().to_string(), "{envelope}");
+    envelope
+}
+
 async fn mock_answering(method: &str, path: &str, status: u16, body: Value) -> MockX {
     let mock = MockX::start().await;
     mock.stub(method, path, status, body).await;
     mock
+}
+
+const WHOAMI: &[&str] = &["xr", "--output", "json", "whoami"];
+const SEARCH: &[&str] = &["xr", "--output", "json", "search", "hello"];
+
+#[tokio::test]
+async fn a_401_under_oauth1_keys_names_them_and_stores_a_pair_again() {
+    let mock = mock_answering("GET", "^/2/users/me$", 401, x_body()).await;
+
+    let envelope = refused(&mock, oauth1_only, None, WHOAMI).await;
+
+    assert_eq!(
+        envelope["auth"],
+        json!({"scheme": "oauth1", "app": SAMPLE}),
+        "{envelope}"
+    );
+    assert_eq!(
+        envelope["next_step"],
+        json!({
+            "action": "fix-input",
+            "template": format!(
+                "xr --output json auth oauth1 --app {SAMPLE} --consumer-key <consumer-key> --consumer-secret-file <path> --access-token-file <path> --token-secret-file <path>"
+            ),
+        }),
+        "{envelope}"
+    );
+}
+
+/// No `xr` command replaces an environment variable, so the step names none.
+#[tokio::test]
+async fn a_401_under_the_environment_bearer_token_names_the_variable() {
+    let mock = mock_answering("GET", "^/2/tweets/search/recent$", 401, x_body()).await;
+
+    let envelope = refused(&mock, nothing, Some("ENV-BEARER"), SEARCH).await;
+
+    assert_eq!(envelope["auth"], json!({"scheme": "app"}), "{envelope}");
+    let step = &envelope["next_step"];
+    assert_eq!(step["action"], "fix-input", "{envelope}");
+    assert!(
+        step["command"].is_null() && step["template"].is_null(),
+        "{envelope}"
+    );
+    assert!(
+        step["docs"]
+            .as_str()
+            .is_some_and(|docs| docs.starts_with("https://docs.x.com/")),
+        "{envelope}"
+    );
 }
 
 #[tokio::test]

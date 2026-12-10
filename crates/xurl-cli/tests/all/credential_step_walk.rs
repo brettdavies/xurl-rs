@@ -217,6 +217,9 @@ async fn faults(mock: &MockX, shapes: &[Shape], case: &Case) -> Vec<String> {
 /// One test per way a caller names a scheme, so each has its own time limit
 /// and a partitioned run can put them on different machines.
 #[rstest::rstest]
+#[case::unnamed(None)]
+#[case::oauth2(Some("oauth2"))]
+#[case::oauth1(Some("oauth1"))]
 #[case::app(Some("app"))]
 fn every_credential_refusal_names_a_step_its_command_accepts(#[case] named: Option<&'static str>) {
     let shapes = shapes();

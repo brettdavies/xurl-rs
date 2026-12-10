@@ -1842,6 +1842,25 @@ REPORT".
   The reviewer's residual risks are fixed, or named in the body with the tests they concern. No round 2.
 - 2026-12-09: `/compound-engineering:ce-code-review` round 1 of M9's PR #738 (the cut of the CLI's tests) started, on
   Opus, as its own process from a clone of the commit that adds this line.
+- 2026-12-09: `/compound-engineering:ce-code-review` round 1 of M9's PR #738 ended on Opus with 0 P0, 7 P1, 4 P2, and 10
+  P3 findings, and every one is settled in the PR. The P1s: the cut dropped rstest cases of two AGENTS.md recipe walks
+  (`credential_step_walk` ran only `--auth app` and `rerun_walk` one chunk of four), five page-token tests and the
+  `lists members remove` and `dm` tests that pin the request a command sends, and the only checks of which credential
+  `auth clear` removes (`--bearer`, `--oauth2-username`, and `--all` for the unnamed login). All came back, with the P2
+  tests (the `XURL_OUTPUT` refusal message, the `bearer_source` field, the refused-refresh and token-URL text hints, the
+  401 steps for OAuth1 and the environment bearer) and the three testing gaps (verbose under JSON, a whitespace-only
+  store file, and the double-dash and flag-spelled page-token examples). The reviewer's sample was 64 deleted tests and
+  66 of the 78 mock cases, so a scan of all 559 for the same classes put 26 more back: the sign-in and store steps of
+  `hints`, the step format of `rerun`, the 401 and refresh messages, and the store file format. 59 tests are back in
+  all, and 500 of the 559 stay retired. `.config/nextest.toml` no longer names a retired test and the section headers
+  and the empty module are fixed. `.cargo/mutants.toml` sets `minimum_test_timeout = 300`: a kept test runs past 120 s
+  under four mutants, which end as timeouts under the 113 s bound the cut leaves although a test catches them.
+- 2026-12-09: `/compound-engineering:ce-code-review` round 2 of M9's PR #738 (the cut of the CLI's tests), which reads
+  round 1's P1 fixes only, started, on Opus, as its own process from a clone of the commit that adds this line.
+- 2026-12-09: `/compound-engineering:ce-code-review` round 2 of M9's PR #738 ended on Opus with 0 P0, 0 P1, 0 P2, and 0
+  P3 findings, and all seven of round 1's P1s fixed: each restored test is the text of `107ee1a`, is listed by nextest,
+  and passes. One P3 testing gap that the cut did not cause stays out of scope: no test pins the JSON body of the `dm`
+  send, and none did before the cut.
 
 ## GSTACK REVIEW REPORT
 

@@ -160,6 +160,22 @@ fn enroll_app_carries_only_docs() {
 }
 
 #[test]
+fn inspect_store_and_select_app_carry_a_runnable_command() {
+    assert_eq!(
+        NextStep::inspect_store().command.as_deref(),
+        Some("xr auth status")
+    );
+    assert_eq!(NextStep::inspect_store().docs.as_deref(), Some(STORE_DOCS));
+    let page = NextStep::inspect_store_page();
+    assert_eq!(page.action, NextAction::InspectStore);
+    assert!(page.command.is_none() && page.template.is_none());
+    assert_eq!(page.docs.as_deref(), Some(STORE_DOCS));
+    let step = NextStep::select_app("xr auth oauth2 --app work".to_string());
+    assert_eq!(step.action, NextAction::SelectApp);
+    assert_eq!(step.command.as_deref(), Some("xr auth oauth2 --app work"));
+}
+
+#[test]
 fn a_name_the_shell_would_split_is_quoted() {
     assert_eq!(quote_app_name("work"), "work");
     assert_eq!(quote_app_name("my.app-2_x"), "my.app-2_x");
@@ -206,6 +222,18 @@ fn a_sign_in_that_could_not_open_the_browser_runs_without_one() {
 }
 
 #[test]
+fn a_sign_in_the_authorization_server_refused_runs_again() {
+    let refused = format!("{CALLBACK_PROVIDER_REFUSED}: access_denied (The user denied access)");
+    let hint = sign_in_again_hint(&Error::auth(refused), &argv("xr auth oauth2 --app work"))
+        .expect("a hint");
+    assert_eq!(hint.next_step.action, NextAction::SignIn);
+    assert_eq!(
+        hint.next_step.command.as_deref(),
+        Some("xr auth oauth2 --app work")
+    );
+}
+
+#[test]
 fn a_headless_step_two_starts_over_at_step_one() {
     for invocation in [
         "xr --output json auth oauth2 --no-browser --step 2 --auth-url http://localhost:8080/callback?error=access_denied --app work",
@@ -237,6 +265,44 @@ fn a_step_two_that_refused_its_redirect_url_starts_over_at_step_one() {
             hint.next_step.command.as_deref(),
             Some("xr --output json auth oauth2 --no-browser --step 1 --app work"),
             "{message}"
+        );
+    }
+}
+
+/// The refresh step names the app the run used, the default one included,
+/// and the format it carries on the way out is the failed run's.
+#[test]
+fn a_refresh_step_names_the_app_and_takes_the_format_the_run_ran_in() {
+    use crate::cli::output::OutputFormat;
+    let tmp = tempfile::TempDir::new().expect("tempdir");
+    let store = two_signed_in_apps(&tmp);
+    let refused = Error::auth(format!("{REFRESH_TOKEN_REFUSED}: HTTP 400"));
+    for (format, headless, expected) in [
+        (
+            OutputFormat::Json,
+            true,
+            "xr --output json auth oauth2 bob --no-browser --step 1 --app work",
+        ),
+        (
+            OutputFormat::Yaml,
+            true,
+            "xr --output yaml auth oauth2 bob --no-browser --step 1 --app work",
+        ),
+        (OutputFormat::Text, false, "xr auth oauth2 bob --app work"),
+    ] {
+        let hint =
+            refresh_refused_hint(&snapshot_of(&store), &refused, &argv("xr whoami"), headless)
+                .expect("a hint");
+        let carried = crate::cli::rerun::carry(
+            hint.next_step.clone(),
+            &format,
+            crate::cli::rerun::FormatSpelling::default(),
+        );
+        assert_eq!(carried.command.as_deref(), Some(expected), "{format:?}");
+        assert!(
+            hint.text_lines[0].ends_with(hint.next_step.command.as_deref().unwrap_or_default()),
+            "the text names the step it carries: {:?}",
+            hint.text_lines
         );
     }
 }
@@ -291,6 +357,19 @@ fn a_select_app_sign_in_keeps_the_invocation_under_the_other_app() {
         assert_eq!(step.action, NextAction::SelectApp, "{invocation}");
         assert_eq!(step.command.as_deref(), Some(expected), "{invocation}");
     }
+}
+
+/// The redirect URL holds an authorization code, which no step carries.
+#[test]
+fn a_select_app_sign_in_from_step_two_starts_at_step_one_without_the_code() {
+    let invocation = argv(
+        "xr --output json auth oauth2 --no-browser --step 2 --auth-url http://localhost:8080/callback?code=SECRET&state=s --app blank",
+    );
+    let step = NextStep::select_app_sign_in(&invocation, true, "myapp");
+    assert_eq!(
+        step.command.as_deref(),
+        Some("xr --output json auth oauth2 --no-browser --step 1 --app myapp")
+    );
 }
 
 /// The URL holds an authorization code, so no spelling of it survives,
@@ -423,6 +502,25 @@ fn a_flow_with_nothing_to_finish_or_other_scopes_starts_over_at_step_one() {
     }
 }
 
+#[test]
+fn a_saved_file_that_does_not_parse_or_a_code_x_would_not_exchange_starts_over() {
+    let invocation = argv("xr auth oauth2 --no-browser --step 2 --auth-url URL");
+    for message in [
+        format!("{PENDING_INVALID} (cause: bad yaml)"),
+        format!("{TOKEN_EXCHANGE_CODE_REFUSED}: HTTP 400 Bad Request — invalid_grant: spent"),
+        TOKEN_EXCHANGE_NO_TOKEN.to_string(),
+        format!("{TOKEN_EXCHANGE_NO_TOKEN} (cause: not JSON)"),
+    ] {
+        let hint = sign_in_again_hint(&Error::auth(message.clone()), &invocation).expect("a hint");
+        assert_eq!(hint.next_step.action, NextAction::SignIn, "{message}");
+        assert_eq!(
+            hint.next_step.command.as_deref(),
+            Some("xr auth oauth2 --no-browser --step 1"),
+            "{message}"
+        );
+    }
+}
+
 /// The message names what to change, and another sign-in would end at the
 /// same refusal, so the step sends nobody back to the browser.
 #[test]
@@ -440,6 +538,22 @@ fn a_refused_client_or_a_file_xr_will_not_read_is_fixed_with_no_invocation() {
         );
     }
     assert!(sign_in_fault_hint(&Error::auth("something else")).is_none());
+}
+
+#[test]
+fn a_url_that_does_not_parse_is_asked_for_again() {
+    let refused = Error::auth_with_cause(REDIRECT_INVALID_URL, &"relative URL without a base");
+    let hint = redirect_url_again_hint(
+        &refused,
+        &argv("xr auth oauth2 --no-browser --step 2 --auth-url nope"),
+    )
+    .expect("a hint");
+    assert_eq!(hint.next_step.action, NextAction::FixInput);
+    assert_eq!(
+        hint.next_step.template.as_deref(),
+        Some("xr auth oauth2 --no-browser --step 2 --auth-url <redirect-url>")
+    );
+    assert!(redirect_url_again_hint(&Error::auth("other"), &[]).is_none());
 }
 
 #[test]
@@ -642,6 +756,32 @@ fn a_login_no_app_holds_signs_in_under_that_name_where_the_rerun_looks() {
     assert_eq!(
         hint.next_step.command.as_deref(),
         Some("xr auth oauth2 nobody --app personal")
+    );
+}
+
+/// An app that holds only a bearer token or OAuth1 keys is not signed
+/// in: a rerun there finds no login either.
+#[test]
+fn an_app_holding_no_login_is_not_offered_as_signed_in() {
+    let tmp = tempfile::TempDir::new().expect("tempdir");
+    let mut store =
+        xdk::store::TokenStore::new_with_path(&tmp.path().join("auth.yml").to_string_lossy());
+    for app in ["work", "other"] {
+        store.add_app(app, "CLIENT-ID", "SECRET").expect("add app");
+    }
+    store.set_default_app("work").expect("default");
+    store
+        .save_bearer_token_for_app("other", "BEARER")
+        .expect("save bearer");
+    store
+        .save_oauth1_tokens_for_app("other", "AT", "TS", "CK", "CS")
+        .expect("save oauth1");
+
+    let hint = choose_hint(&snapshot_of(&store), &words(&["xr", "whoami"]), true);
+
+    assert_eq!(
+        hint.next_step,
+        NextStep::sign_in_as(None, Some("work"), true)
     );
 }
 

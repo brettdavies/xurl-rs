@@ -604,6 +604,22 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_page_token_that_spells_a_flag_is_the_token_not_the_flag() {
+        let words = ["--cursor=--json", "--after", "x"];
+        assert_eq!(
+            typed_in(&argv(&words), &PAGE_TOKEN)
+                .into_iter()
+                .map(|typed| (typed.spelling.id, typed.value))
+                .collect::<Vec<_>>(),
+            [
+                ("cursor", Some("--json".to_string())),
+                ("after", Some("x".to_string())),
+            ]
+        );
+        assert_eq!(spellings(&words), []);
+    }
+
     /// A built command that declares `--json` in conflict with `--cursor`, a
     /// spelling of the other setting.
     fn across_the_settings() -> clap::Command {

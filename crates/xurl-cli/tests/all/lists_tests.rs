@@ -215,6 +215,30 @@ async fn members_add_resolves_the_handle_and_sends_its_id() {
 }
 
 #[tokio::test]
+async fn members_remove_puts_both_ids_in_the_path() {
+    let server = MockServer::start().await;
+    answer(
+        &server,
+        "GET",
+        "/2/users/by",
+        serde_json::json!([{"id": "12", "name": "jack", "username": "jack"}]),
+    )
+    .await;
+    answer(
+        &server,
+        "DELETE",
+        &format!("/2/lists/{LIST_ID}/members/12"),
+        serde_json::json!({"is_member": false}),
+    )
+    .await;
+
+    let (code, _stdout, stderr) =
+        run_json(&server, &["lists", "members", "remove", LIST_ID, "jack"]).await;
+
+    assert_eq!(code, 0, "stderr: {stderr}");
+}
+
+#[tokio::test]
 async fn follow_and_pin_send_the_list_id_from_the_callers_account() {
     let server = MockServer::start().await;
     answer_me(&server).await;
