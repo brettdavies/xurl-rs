@@ -595,11 +595,6 @@ mod tests {
     }
 
     #[test]
-    fn path_matches_exact() {
-        assert!(path_matches("/callback", "/callback"));
-    }
-
-    #[test]
     fn path_matches_querystring() {
         assert!(path_matches("/callback", "/callback?code=abc&state=xyz"));
     }

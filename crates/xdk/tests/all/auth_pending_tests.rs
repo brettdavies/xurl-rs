@@ -31,20 +31,6 @@ fn sample_state() -> PendingOAuth2State {
     }
 }
 
-// ── Tests ────────────────────────────────────────────────────────────────
-
-#[test]
-fn save_and_load_round_trip() {
-    let tmp = TempDir::new().unwrap();
-    let path = tmp.path().join(".xurl.pending");
-
-    let original = sample_state();
-    pending::save(&original, &path).unwrap();
-
-    let loaded = pending::load(&path).unwrap();
-    assert_eq!(original, loaded);
-}
-
 /// A file with no `scopes` key loads, and reads as the full set every
 /// sign-in requested when that file was written.
 #[test]

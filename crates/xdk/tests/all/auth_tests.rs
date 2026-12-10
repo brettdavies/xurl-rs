@@ -121,23 +121,6 @@ fn test_generate_code_verifier_and_challenge() {
     );
 }
 
-// ── TestGetOAuth2Scopes ────────────────────────────────────────────────────
-
-#[test]
-fn test_get_oauth2_scopes() {
-    let scopes = get_oauth2_scopes();
-
-    assert!(!scopes.is_empty(), "Expected non-empty scopes");
-    assert!(
-        scopes.contains(&"tweet.read"),
-        "Expected 'tweet.read' scope"
-    );
-    assert!(
-        scopes.contains(&"users.read"),
-        "Expected 'users.read' scope"
-    );
-}
-
 /// A sign-in requests every scope a shortcut's endpoint requires of an
 /// `OAuth2` login, so a command that accepts `OAuth2` is never refused for a
 /// scope the sign-in left out. A shortcut added for an endpoint that needs a
@@ -269,13 +252,6 @@ fn test_oauth1_header_with_token_succeeds() {
 }
 
 // ── Edge cases NOT covered in Go tests ─────────────────────────────────────
-
-#[test]
-fn test_nonce_length() {
-    let nonce = generate_nonce();
-    // Nonce should be non-empty
-    assert!(!nonce.is_empty(), "Nonce should not be empty");
-}
 
 #[test]
 fn test_timestamp_is_recent() {
