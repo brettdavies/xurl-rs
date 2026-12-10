@@ -444,6 +444,31 @@ fn verbose_writes_under_text_when_verbose_flag_on() {
 }
 
 #[test]
+fn verbose_suppressed_under_json_even_when_verbose_on() {
+    // Agents parsing structured output must not see verbose
+    // request/response prefixes on stderr.
+    let cfg = OutputConfig {
+        format: OutputFormat::Json,
+        quiet: false,
+        no_color: true,
+        use_color: false,
+        verbose: true,
+        raw: false,
+        no_interactive: false,
+        response_schema: None,
+        app_from_env: None,
+        format_spelling: Default::default(),
+        warnings: Default::default(),
+    };
+    let mut buf: Vec<u8> = Vec::new();
+    cfg.verbose(&mut buf, "> GET /2/users/me");
+    assert!(
+        buf.is_empty(),
+        "verbose() must not emit under JSON: {buf:?}"
+    );
+}
+
+#[test]
 fn warning_writes_under_text() {
     let cfg = OutputConfig {
         format: OutputFormat::Text,
