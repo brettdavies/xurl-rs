@@ -641,6 +641,8 @@ async fn subscriptions_remove_refuses_an_account_in_neither_form() {
     assert_eq!(server.received_requests().await.expect("recorded").len(), 0);
 }
 
+// ── Filtered-stream links ────────────────────────────────────────────
+
 #[tokio::test]
 async fn stream_links_add_links_the_filtered_stream_to_the_webhook() {
     let server = MockServer::start().await;
