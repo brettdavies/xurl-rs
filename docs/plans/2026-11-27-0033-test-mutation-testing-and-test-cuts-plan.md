@@ -1870,6 +1870,11 @@ REPORT".
   Modified section names the net diff.
 - 2026-12-09: `/compound-engineering:ce-code-review` round 1 of M9's PR #740 (the cut of auth's tests) started, on
   Opus, as its own process from a clone of the commit that adds this line.
+- 2026-12-09: `/compound-engineering:ce-code-review` round 1 of M9's PR #740 ended on Opus with 0 P0, 0 P1, 2 P2,
+  and 3 P3 findings, all five fixed in the PR. `test_timestamp_is_recent`, `both_binds_fail_returns_error`, and
+  `external_cancellation_returns_quickly_with_typed_error` are back, each the text of `6ace23d`, so `callback_tests.rs`
+  has no net change. The body names `path_matches_root_exact` as the kept test of the equality branch that
+  `path_matches_exact` ran.
 
 ## GSTACK REVIEW REPORT
 
