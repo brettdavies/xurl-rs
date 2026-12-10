@@ -55,6 +55,35 @@ fn everything() -> Held {
     (true, vec!["alice".to_string()], true)
 }
 
+/// A selector with `--app` clears its own credential in that app, and the
+/// default app keeps everything.
+#[rstest::rstest]
+#[case::all(&["--all"], (false, vec![], false))]
+#[case::oauth1(&["--oauth1"], (false, vec!["alice".to_string()], true))]
+#[case::oauth2(&["--oauth2-username", "alice"], (true, vec![], true))]
+#[case::bearer(&["--bearer"], (true, vec!["alice".to_string()], false))]
+fn a_clear_acts_on_the_app_app_selects(#[case] selector: &[&str], #[case] left: Held) {
+    let tmp = TempDir::new().expect("tempdir");
+    let store = two_app_store(&tmp);
+    let mut args = vec!["--app", "second", "auth", "clear", "--force"];
+    args.extend_from_slice(selector);
+
+    let output = run(&store, &args);
+
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(held(&store, "second"), left, "{selector:?}: the named app");
+    assert_eq!(
+        held(&store, "first"),
+        everything(),
+        "{selector:?}: the default app lost a credential"
+    );
+}
+
 /// A store that holds nothing has nothing to clear when no app is named: the
 /// run succeeds and does not create the store.
 #[rstest::rstest]
