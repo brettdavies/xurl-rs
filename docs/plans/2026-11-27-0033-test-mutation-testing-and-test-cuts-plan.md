@@ -1857,6 +1857,10 @@ REPORT".
   under four mutants, which end as timeouts under the 113 s bound the cut leaves although a test catches them.
 - 2026-12-09: `/compound-engineering:ce-code-review` round 2 of M9's PR #738 (the cut of the CLI's tests), which reads
   round 1's P1 fixes only, started, on Opus, as its own process from a clone of the commit that adds this line.
+- 2026-12-09: `/compound-engineering:ce-code-review` round 2 of M9's PR #738 ended on Opus with 0 P0, 0 P1, 0 P2, and 0
+  P3 findings, and all seven of round 1's P1s fixed: each restored test is the text of `107ee1a`, is listed by nextest,
+  and passes. One P3 testing gap that the cut did not cause stays out of scope: no test pins the JSON body of the `dm`
+  send, and none did before the cut.
 
 ## GSTACK REVIEW REPORT
 
