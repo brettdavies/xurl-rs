@@ -2218,6 +2218,11 @@ None.
 - 2026-12-01: the U9 review ended on `eb4910a` (`claude-opus-5-5` only, 32 turns, about 11 minutes): ready to merge,
   with no findings, so no P0 and no P1. It matched the moved module body to `hints/tests.rs` token for token. Its note
   that `http_client_guard` reads only `crates/xdk/src` is corrected in KTD6.
+- 2026-12-09: U10 (#743) `/compound-engineering:ce-code-review` round 1 started on `1c846d7`, as its own Opus process
+  on a clone of that head.
+- 2026-12-09: the U10 review ended on `1c846d7` (`claude-opus-5-5` only, 36 turns, about 4 minutes): ready to merge,
+  with no P0 and no P1. Its one finding, a P3, is that the PR title used `refactor(cli)` where KTD15 gives U10
+  `test(cli)`. It is settled by retitling the PR to `test(cli)`, KTD15's type.
 
 ## GSTACK REVIEW REPORT
 
