@@ -1200,6 +1200,9 @@ the goal. The shortest critical path, #743's 114 s, is under 2 minutes, and #745
 pre-push hook (KD5 in the CI speed plan), which this reading leaves out. At the time of the reading `gh cache list`
 shows all six warm entries on `dev` and on `main`.
 
+Decision (Brett, 2026-12-10, per KTD13): the 182 s median is where this plan ends. The CI plan's tier units stay
+dropped, and no further CI work follows from this reading.
+
 ## Engineering Review
 
 `/plan-eng-review` round 1, on Opus, over this plan at `d7a04d3`. `origin/dev` is the same commit, and its code equals
