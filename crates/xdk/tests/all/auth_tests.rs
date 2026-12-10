@@ -342,6 +342,21 @@ fn write_two_app_store(path: &std::path::Path, app_a: &str, uri_a: &str, app_b: 
 }
 
 #[test]
+fn test_redirect_uri_falls_back_to_default_when_no_env_and_no_stored() {
+    let tmp = TempDir::new().expect("temp dir");
+    let store_path = tmp.path().join(".xurl");
+    // Store with the default app but no stored redirect_uri (empty).
+    let yaml = "apps:\n  default:\n    client_id: ''\n    client_secret: ''\n    oauth2_tokens: {}\ndefault_app: default\n";
+    std::fs::write(&store_path, yaml).expect("write store");
+
+    let cfg = empty_config();
+    let auth =
+        Auth::new_with_store_path_and_overrides(&cfg, &store_path, &crate::common::offline());
+
+    assert_eq!(auth.redirect_uri(), "http://localhost:8080/callback");
+}
+
+#[test]
 fn test_with_app_name_re_resolves_per_app_stored_uri() {
     let tmp = TempDir::new().expect("temp dir");
     let store_path = tmp.path().join(".xurl");
