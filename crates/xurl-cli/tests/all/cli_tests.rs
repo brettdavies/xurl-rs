@@ -93,6 +93,10 @@ async fn run_at(store_path: &Path, args: &[&str]) -> (i32, String, String) {
     )
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// Basic CLI sanity tests
+// ═══════════════════════════════════════════════════════════════════════════
+
 #[tokio::test]
 async fn test_invalid_flag() {
     let (code, _stdout, stderr) = run_isolated(&["xr", "--definitely-not-a-real-flag"]).await;
@@ -1429,6 +1433,46 @@ async fn test_like_without_username_flag_calls_me() {
 }
 
 #[tokio::test]
+async fn test_like_with_username_flag_lookup_404() {
+    // `-u alice` + 404 from lookup → resolver bubbles the transport error up
+    // and the like POST is never issued. Mock the lookup only; if anything
+    // else hits the server, wiremock returns 404 by default and the test
+    // still surfaces a non-zero exit.
+    //
+    // Uses OAuth1 because the like-flow endpoints reject Bearer under v2.0.0
+    // enforcement, and reaching the 404 path requires validation to yield.
+    let ts = CliMockServer::new().await;
+    let tmp = TempDir::new().expect("tempdir");
+    let store = tmp.path().join(".xurl");
+    populate_oauth1_store(&store);
+
+    ts.mount(
+        Mock::given(method("GET"))
+            .and(path("/2/users/by/username/alice"))
+            .respond_with(ResponseTemplate::new(404).set_body_json(serde_json::json!({
+                "title": "Not Found",
+                "detail": "Could not find user with username: [alice]",
+                "status": 404,
+                "type": "https://api.x.com/2/problems/resource-not-found"
+            })))
+            .expect(1),
+    )
+    .await;
+
+    let (code, _stdout, stderr) = run_at_with(
+        &store,
+        &api_env(ts.uri()),
+        &["xr", "like", "12345", "-u", "alice", "--auth", "oauth1"],
+    )
+    .await;
+
+    assert_ne!(
+        code, 0,
+        "expected non-zero exit when lookup 404s; stderr: {stderr}"
+    );
+}
+
+#[tokio::test]
 async fn test_like_with_empty_username_falls_back_to_me() {
     // `-u ""` collapses through `CommonFlags::to_call_options()` to an empty
     // `opts.username`, which falls into the `/me` branch. Documents the
@@ -2238,6 +2282,8 @@ async fn test_search_help_demonstrates_env_var_precedence() {
 /// a surviving credential that should be gone (or the reverse).
 #[rstest::rstest]
 #[case::oauth1(&["--oauth1"], false, true, true)]
+#[case::bearer(&["--bearer"], true, true, false)]
+#[case::oauth2_username(&["--oauth2-username", "alice"], true, false, true)]
 #[tokio::test]
 async fn test_auth_clear_selector_removes_only_its_own_credential(
     #[case] flags: &[&str],
@@ -2366,6 +2412,35 @@ async fn test_dry_run_with_no_credential_reports_auth_required() {
     assert_eq!(v["reason"], "auth-required", "{v}");
     assert_eq!(v["command"], "post", "{v}");
     assert_eq!(v["body"], "Hello", "{v}");
+}
+
+/// An upload's file is an input a dry run can check with nothing sent.
+#[tokio::test]
+async fn test_dry_run_reports_an_upload_file_that_is_not_there() {
+    let tmp = TempDir::new().expect("tempdir");
+    let store = tmp.path().join(".xurl");
+    populate_oauth1_store(&store);
+    let missing = tmp.path().join("no-such-file.png");
+
+    let (code, stdout, stderr) = run_at(
+        &store,
+        &[
+            "xr",
+            "--dry-run",
+            "--output",
+            "json",
+            "media",
+            "upload",
+            missing.to_str().expect("utf-8 path"),
+        ],
+    )
+    .await;
+
+    assert_eq!(code, 0, "a dry run answers at exit 0; stderr: {stderr}");
+    let v = parse_json(&stdout);
+    assert_eq!(v["would_succeed"], false, "{v}");
+    assert_eq!(v["reason"], "io", "{v}");
+    assert_eq!(v["exit_code"], 5, "{v}");
 }
 
 /// A store whose one app holds a live `OAuth2` login under `name`, with
@@ -3004,6 +3079,34 @@ async fn test_status_text_reports_env_bearer_on_active_app() {
     );
 }
 
+/// An app with no bearer anywhere omits `bearer_source` entirely.
+#[tokio::test]
+async fn test_status_json_omits_bearer_source_when_absent() {
+    use xdk::store::TokenStore;
+    let tmp = TempDir::new().expect("tempdir");
+    let store = tmp.path().join(".xurl");
+    let mut ts = TokenStore::new_with_path(store.to_str().expect("utf-8"));
+    ts.add_app("myapp", "CLIENT-ID-VALUE", "SECRET-VALUE")
+        .expect("add_app");
+
+    let (code, stdout, stderr) =
+        run_at(&store, &["xr", "--output", "json", "auth", "status"]).await;
+    assert_eq!(code, 0, "auth status failed; stderr: {stderr}");
+    let v = parse_json(&stdout);
+    let entry = v["apps"]
+        .as_array()
+        .expect("status emits apps as a JSON array")
+        .iter()
+        .find(|e| e["name"] == "myapp")
+        .cloned()
+        .expect("myapp entry present");
+    assert_eq!(entry["bearer"], serde_json::Value::Bool(false));
+    assert!(
+        entry.get("bearer_source").is_none(),
+        "bearer_source must be omitted when no bearer is present; got entry: {entry}"
+    );
+}
+
 /// With the env bearer set, an empty active app, and credentials stored on
 /// another app, a user-context endpoint still names the other app: the env
 /// bearer counts as available but does not hide the wrong-app recovery hint.
@@ -3045,6 +3148,36 @@ async fn test_env_bearer_keeps_wrong_app_hint_on_user_context_endpoint() {
     assert!(
         v["message"].as_str().unwrap_or("").contains("--app"),
         "text names the --app recovery; envelope: {v}"
+    );
+}
+
+/// When both a stored bearer and the env bearer exist, the env value wins
+/// the precedence chain and status reports it as the source.
+#[tokio::test]
+async fn test_status_json_env_bearer_wins_over_stored_bearer() {
+    let tmp = TempDir::new().expect("tempdir");
+    let store = tmp.path().join(".xurl");
+    populate_bearer_store(&store);
+
+    let env = xdk::config::EnvOverrides {
+        bearer_token: Some("env-bearer-value".to_string()),
+        ..common::offline()
+    };
+    let (code, stdout, stderr) =
+        run_at_with(&store, &env, &["xr", "--output", "json", "auth", "status"]).await;
+    assert_eq!(code, 0, "auth status failed; stderr: {stderr}");
+    let v = parse_json(&stdout);
+    let entry = v["apps"]
+        .as_array()
+        .expect("status emits apps as a JSON array")
+        .iter()
+        .find(|e| e["name"] == "myapp")
+        .cloned()
+        .expect("myapp entry present");
+    assert_eq!(entry["bearer"], serde_json::Value::Bool(true));
+    assert_eq!(
+        entry["bearer_source"], "env",
+        "env wins over the stored bearer; got entry: {entry}"
     );
 }
 
@@ -3267,6 +3400,40 @@ async fn test_apps_add_rejects_a_spaced_name() {
     .await;
     assert_ne!(code, 0, "a spaced name must be rejected");
     assert!(stderr.contains("my app"), "names the value; got: {stderr}");
+}
+
+/// Sign-in on an empty store refuses before building a URL or writing the
+/// pending file, and hands an agent a registration template.
+#[tokio::test]
+async fn test_oauth2_on_empty_store_refuses_with_register_app() {
+    let tmp = TempDir::new().expect("tempdir");
+    let store = tmp.path().join(".xurl");
+
+    let (code, stdout, stderr) = run_at(
+        &store,
+        &[
+            "xr",
+            "--output",
+            "json",
+            "auth",
+            "oauth2",
+            "--no-browser",
+            "--step",
+            "1",
+        ],
+    )
+    .await;
+    assert_eq!(code, 2, "stderr: {stderr}");
+    assert!(stdout.is_empty(), "no URL is printed; stdout: {stdout}");
+    let v: serde_json::Value =
+        serde_json::from_str(stderr.trim()).expect("stderr is a JSON envelope");
+    assert_eq!(v["reason"], "client-credentials-missing", "got: {v}");
+    assert_eq!(v["next_step"]["action"], "register-app", "got: {v}");
+    assert!(v["next_step"]["template"].is_string(), "got: {v}");
+    assert!(v["next_step"]["command"].is_null(), "never both; got: {v}");
+
+    let pending = tmp.path().join(".xurl.pending");
+    assert!(!pending.exists(), "no pending file is written");
 }
 
 /// With a credentialed app present but a credential-less one selected, the
@@ -3965,6 +4132,25 @@ async fn test_hint_env_client_id_names_sign_in() {
     assert!(!stderr.contains("apps add"), "got: {stderr}");
 }
 
+/// A store the loader could not read sends the reader to the file, naming it.
+#[tokio::test]
+async fn test_hint_unreadable_store_names_the_path() {
+    let tmp = TempDir::new().expect("tempdir");
+    let store = tmp.path().join("store-as-directory");
+    std::fs::create_dir(&store).expect("seed a directory");
+
+    let (code, _stdout, stderr) = run_at(&store, &["xr", "whoami"]).await;
+    assert_eq!(code, 77, "stderr: {stderr}");
+    assert!(
+        stderr.contains(store.to_str().expect("utf-8 path")),
+        "the hint names the store path; got: {stderr}"
+    );
+    assert!(
+        !stderr.contains("apps add"),
+        "a damaged store is not a missing registration; got: {stderr}"
+    );
+}
+
 /// `--quiet` suppresses the advice and never the error.
 #[tokio::test]
 async fn test_hint_is_suppressed_under_quiet() {
@@ -4194,6 +4380,20 @@ async fn test_enrollment_403_without_detail_omits_the_quote() {
     assert!(
         !stderr.contains("higher X access level"),
         "and does not name the access-level cause; got: {stderr}"
+    );
+}
+
+/// A 403 that is not an enrollment refusal carries no hint.
+#[tokio::test]
+async fn test_unrelated_403_carries_no_hint() {
+    let body = r#"{"title":"Forbidden","detail":"You cannot like your own post","status":403}"#;
+    let (code, _stdout, stderr) = run_against_canned_response(403, body).await;
+    assert_ne!(code, 0, "stderr: {stderr}");
+    let v: serde_json::Value =
+        serde_json::from_str(stderr.trim()).expect("stderr is a JSON envelope");
+    assert!(
+        v.get("next_step").is_none(),
+        "only an enrollment refusal gets the hint; got: {v}"
     );
 }
 

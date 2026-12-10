@@ -265,6 +265,8 @@ async fn token_for(env: &[(&str, &str)], front: &[&str], back: &[&str]) -> Optio
     token_sent(env, &args).await
 }
 
+// ── The output format: of several typed, the last wins ────────────────────
+
 #[test]
 fn ae12_a_flag_after_the_command_word_beats_one_before_it() {
     let output = xr(&[], &["--json", "schema", "--list", "--output", "yaml"]);
@@ -310,6 +312,24 @@ fn two_variables_are_refused_even_when_one_names_text() {
         ),
         "{}",
         message_of(&output)
+    );
+}
+
+#[test]
+fn a_variable_naming_no_format_is_refused_naming_the_variable() {
+    let output = xr(&[("XURL_OUTPUT", "toml")], &["schema", "--list"]);
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr_of(&output));
+    let document = envelope(&output);
+    assert_eq!(document["reason"], "invalid-args", "{document}");
+    assert_eq!(
+        message_of(&output),
+        "invalid value 'toml' for the environment variable 'XURL_OUTPUT'\n  \
+         [possible values: text, json, jsonl, ndjson, yaml, csv, tsv]\n\nTry 'xr schema --help'."
+    );
+    assert_eq!(
+        document["next_step"]["action"], "show-help",
+        "the help lists the possible values: {document}"
     );
 }
 
@@ -409,6 +429,18 @@ fn a_cursor_variable_beside_the_page_variable_is_refused_before_pagination() {
 }
 
 #[tokio::test]
+async fn ae9_the_page_token_typed_last_is_sent() {
+    assert_eq!(
+        token_for(&[], &["--cursor", "a", "--after", "b"], &[]).await,
+        Some("b".to_string())
+    );
+    assert_eq!(
+        token_for(&[], &["--after", "b", "--cursor", "a"], &[]).await,
+        Some("a".to_string())
+    );
+}
+
+#[tokio::test]
 async fn a_page_token_after_the_command_word_beats_one_before_it() {
     assert_eq!(
         token_for(&[], &["--cursor", "a"], &["--after", "b"]).await,
@@ -419,6 +451,49 @@ async fn a_page_token_after_the_command_word_beats_one_before_it() {
         Some("a".to_string())
     );
 }
+
+#[tokio::test]
+async fn a_repeated_cursor_sends_the_last() {
+    assert_eq!(
+        token_for(&[], &["--cursor", "a", "--cursor", "b"], &[]).await,
+        Some("b".to_string())
+    );
+}
+
+#[tokio::test]
+async fn a_typed_spelling_silences_the_other_spellings_variable() {
+    assert_eq!(
+        token_for(&[("XURL_AFTER", "b")], &["--cursor", "a"], &[]).await,
+        Some("a".to_string())
+    );
+    assert_eq!(
+        token_for(&[("XURL_CURSOR", "a")], &["--after", "b"], &[]).await,
+        Some("b".to_string())
+    );
+}
+
+#[tokio::test]
+async fn each_page_token_variable_takes_effect_alone() {
+    assert_eq!(
+        token_for(&[("XURL_CURSOR", "a")], &[], &[]).await,
+        Some("a".to_string())
+    );
+    assert_eq!(
+        token_for(&[("XURL_AFTER", "b")], &[], &[]).await,
+        Some("b".to_string())
+    );
+}
+
+#[tokio::test]
+async fn an_empty_page_token_variable_is_unset() {
+    assert_eq!(token_for(&[("XURL_CURSOR", "")], &[], &[]).await, None);
+    assert_eq!(
+        token_for(&[("XURL_CURSOR", ""), ("XURL_AFTER", "b")], &[], &[]).await,
+        Some("b".to_string())
+    );
+}
+
+// ── A failed parse renders in the format the same layers pick ─────────────
 
 #[test]
 fn ae15_renders_in_the_format_xurl_output_names() {

@@ -628,6 +628,38 @@ async fn a_failure_answer_is_cut_before_the_character_the_limit_would_split() {
     assert!(message.contains(" [102 more bytes]"), "{message}");
 }
 
+/// Text output tells a person where to look: the token URL and any proxy in
+/// front of it, with the page that covers both.
+#[tokio::test]
+async fn text_output_points_an_unexpected_token_endpoint_answer_at_the_token_url_and_the_proxy() {
+    for status in [401, 403, 418] {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/2/oauth2/token"))
+            .respond_with(ResponseTemplate::new(status).set_body_string("<html>Blocked</html>"))
+            .mount(&server)
+            .await;
+        let tmp = TempDir::new().unwrap();
+        let store = expired_login(tmp.path());
+
+        let (code, _stdout, stderr) = run(
+            &store,
+            &format!("{}/2/oauth2/token", server.uri()),
+            &["whoami", "-u", LOGIN],
+        )
+        .await;
+
+        assert_eq!(code, xdk::error::EXIT_GENERAL_ERROR, "{status}: {stderr}");
+        assert!(
+            stderr.contains(&format!("The token endpoint answered {status} ")),
+            "{status}: {stderr}"
+        );
+        assert!(stderr.contains("TOKEN_URL"), "{status}: {stderr}");
+        assert!(stderr.contains("proxy"), "{status}: {stderr}");
+        assert!(stderr.contains(TOKEN_ENDPOINT_DOCS), "{status}: {stderr}");
+    }
+}
+
 /// With no `-u`, the refresh runs for the app's default login, and the step
 /// signs that login in again: a sign-in that stored some other name would
 /// leave the refused login where the next run finds it.
@@ -684,4 +716,37 @@ async fn a_token_url_that_is_not_a_url_names_it() {
         message.contains("TOKEN_URL") && message.contains("'not-a-url'"),
         "the URL is quoted, so an empty one still shows: {envelope}"
     );
+}
+
+#[tokio::test]
+async fn text_output_names_the_step_for_a_refused_refresh() {
+    for (response, line) in [
+        (
+            oauth_error(400, "invalid_grant"),
+            "X refused the stored login's refresh token. Sign in again. Run: xr auth oauth2 alice",
+        ),
+        (
+            oauth_error(401, "invalid_client"),
+            "X refused the app's client credentials. Check its client id and secret.",
+        ),
+    ] {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/2/oauth2/token"))
+            .respond_with(response)
+            .mount(&server)
+            .await;
+        let tmp = TempDir::new().unwrap();
+        let store = expired_login(tmp.path());
+
+        let (code, _stdout, stderr) = run(
+            &store,
+            &format!("{}/2/oauth2/token", server.uri()),
+            &["whoami", "-u", LOGIN],
+        )
+        .await;
+
+        assert_eq!(code, xdk::error::EXIT_AUTH_REQUIRED, "stderr: {stderr}");
+        assert!(stderr.contains(line), "{line}: {stderr}");
+    }
 }

@@ -599,6 +599,54 @@ fn with_app_name_back_to_default_re_resolves_from_default_app() {
     );
 }
 
+// ── TestRefreshOauth2TokenAppContext (Bug A) ──────────────────────────────
+//
+// `oauth2::refresh_oauth2_token` must use the active app context when
+// looking up the cached token. The older `get_first_oauth2_token()` call
+// (no arg) resolved to the empty-string app name, which `resolve_app` falls
+// back to the default app for — so a token freshly minted under a named
+// app via `xr auth oauth2 --app NAME` was invisible to the subsequent
+// refresh path, and the request went out without a token. The integration
+// surface for this bug fires only when the token is still valid and the
+// refresh becomes a fast no-op return of the cached access_token.
+
+#[tokio::test]
+async fn refresh_finds_named_app_token_when_active_app_set() {
+    use xdk::auth::oauth2::refresh_oauth2_token;
+
+    let (mut store, _tmp) = create_temp_token_store();
+    store
+        .add_app("bird-dev", "id", "secret")
+        .expect("add bird-dev");
+    // Stash a token under bird-dev with a far-future expiration so the
+    // refresh path returns the cached value directly (no HTTP).
+    let far_future = 9_999_999_999;
+    store
+        .save_oauth2_token_for_app(
+            "bird-dev",
+            "alice",
+            "alice-access",
+            "alice-refresh",
+            far_future,
+        )
+        .expect("save");
+
+    // Default app stays uninitialized; the bug's symptom was the refresh
+    // path resolving lookups to the default app and missing the bird-dev
+    // token entirely.
+    let cfg = empty_config();
+    let mut auth = auth_for(&cfg, store);
+    auth.with_app_name("bird-dev");
+
+    let token = refresh_oauth2_token(&mut auth, &http(), "alice")
+        .await
+        .expect("refresh must find named app token");
+    assert_eq!(
+        token, "alice-access",
+        "refresh must read alice's token from bird-dev, not the empty default"
+    );
+}
+
 #[tokio::test]
 async fn refresh_finds_first_token_in_named_app_when_username_empty() {
     use xdk::auth::oauth2::refresh_oauth2_token;

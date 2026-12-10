@@ -94,6 +94,45 @@ fn test_oauth2_token_operations() {
     );
 }
 
+#[test]
+fn test_oauth1_token_operations() {
+    let (mut store, _tmp) = create_temp_token_store();
+
+    store
+        .save_oauth1_tokens(
+            "access-token",
+            "token-secret",
+            "consumer-key",
+            "consumer-secret",
+        )
+        .expect("Failed to save OAuth1 tokens");
+
+    let token = store.get_oauth1_tokens();
+    assert!(token.is_some(), "Expected non-nil token");
+    let token = token.unwrap();
+
+    assert_eq!(token.token_type, TokenType::Oauth1);
+    let oauth1 = token
+        .oauth1
+        .as_ref()
+        .expect("Expected non-nil OAuth1 token");
+    assert_eq!(oauth1.access_token, "access-token");
+    assert_eq!(oauth1.token_secret, "token-secret");
+    assert_eq!(oauth1.consumer_key, "consumer-key");
+    assert_eq!(oauth1.consumer_secret, "consumer-secret");
+
+    assert!(store.has_oauth1_tokens());
+
+    store
+        .clear_oauth1_tokens()
+        .expect("Failed to clear OAuth1 tokens");
+
+    assert!(
+        !store.has_oauth1_tokens(),
+        "Expected HasOAuth1Tokens to return false after clearing"
+    );
+}
+
 // ── TestMultiApp ───────────────────────────────────────────────────────────
 
 #[test]
@@ -640,6 +679,22 @@ configuration:
     assert!(xurl_path.exists(), ".xurl file was not created");
 }
 
+/// A `.twurlrc` that is not YAML is a store-import failure, reported as one.
+#[test]
+fn test_twurlrc_that_is_not_yaml_is_a_token_store_error() {
+    let tmp = TempDir::new().expect("tempdir");
+    let twurl_path = tmp.path().join(".twurlrc");
+    std::fs::write(&twurl_path, "{{{ not yaml").expect("write .twurlrc");
+    let mut store =
+        TokenStore::new_with_path(tmp.path().join(".xurl").to_str().expect("utf-8 path"));
+
+    let err = store
+        .import_from_twurlrc(&twurl_path)
+        .expect_err("the file does not parse");
+
+    assert_eq!(err.kind(), "token-store", "got: {err:?}");
+}
+
 /// A `.twurlrc` holds the consumer and token secrets, so its import failure
 /// names the file and the position the parser stopped at, and quotes nothing.
 #[test]
@@ -712,6 +767,41 @@ fn test_twurlrc_import_failure_names_the_file_and_quotes_nothing() {
         }
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+#[test]
+fn test_twurlrc_malformed_error() {
+    let tmp = TempDir::new().unwrap();
+    let xurl_path = tmp.path().join(".xurl");
+    let malformed_path = tmp.path().join(".malformed-twurlrc");
+
+    fs::write(&malformed_path, "this is not valid yaml").unwrap();
+
+    let mut store = TokenStore {
+        apps: BTreeMap::new(),
+        default_app: "default".to_string(),
+        file_path: xurl_path,
+        load_state: xdk::store::LoadState::Loaded,
+    };
+    store.apps.insert(
+        "default".to_string(),
+        App {
+            client_id: String::new(),
+            client_secret: String::new(),
+            default_user: String::new(),
+            redirect_uri: String::new(),
+            oauth2_tokens: BTreeMap::new(),
+            oauth1_token: None,
+            bearer_token: None,
+            unnamed_oauth2_token: None,
+        },
+    );
+
+    let err = store.import_from_twurlrc(&malformed_path);
+    assert!(
+        err.is_err(),
+        "Expected error when importing from malformed .twurlrc"
+    );
 }
 
 // ── Edge cases NOT covered in Go tests ─────────────────────────────────────
@@ -864,6 +954,31 @@ fn test_save_unnamed_oauth2_token_last_write_wins() {
     assert_eq!(oauth2.access_token, "second-at");
     assert_eq!(oauth2.refresh_token, "second-rt");
     assert_eq!(oauth2.expiration_time, 200);
+}
+
+#[test]
+fn test_clear_all_for_app_clears_unnamed_slot() {
+    let (mut store, _tmp) = create_temp_token_store();
+
+    store.add_app("app1", "id1", "secret1").unwrap();
+    // Seed with all four token shapes.
+    store
+        .save_oauth2_token_for_app("app1", "alice", "at", "rt", 1)
+        .unwrap();
+    store.save_bearer_token_for_app("app1", "bearer").unwrap();
+    store
+        .save_oauth1_tokens_for_app("app1", "a", "t", "c", "s")
+        .unwrap();
+    store
+        .save_oauth2_token_unnamed_for_app("app1", "u-at", "u-rt", 2)
+        .unwrap();
+
+    store.clear_all_for_app("app1").expect("clear_all_for_app");
+
+    assert!(store.get_oauth2_usernames_for_app("app1").is_empty());
+    assert!(store.get_oauth1_tokens_for_app("app1").is_none());
+    assert!(store.get_bearer_token_for_app("app1").is_none());
+    assert!(store.get_oauth2_token_unnamed_for_app("app1").is_none());
 }
 
 #[test]
@@ -1127,6 +1242,22 @@ fn registration_rejects_a_name_outside_the_allowed_set() {
 }
 
 #[test]
+fn a_pre_existing_spaced_app_name_still_loads() {
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join(".xurl");
+    std::fs::write(
+        &path,
+        "apps:\n  my app:\n    client_id: SPACED-ID\n    client_secret: SPACED-SECRET\ndefault_app: my app\n",
+    )
+    .unwrap();
+
+    let store = TokenStore::new_with_path(&path.to_string_lossy());
+    assert_eq!(store.load_state, xdk::store::LoadState::Loaded);
+    assert_eq!(store.get_default_app(), "my app");
+    assert!(store.get_app("my app").is_some());
+}
+
+#[test]
 fn an_unrelated_json_file_is_not_adopted_as_a_legacy_store() {
     // Every legacy field is optional, so any JSON object would deserialize.
     // A file carrying none of the legacy token keys is not a store, and the
@@ -1186,6 +1317,19 @@ fn clearing_an_empty_store_creates_no_placeholder_app() {
 
     assert!(store.apps.is_empty(), "no app is created by a clear");
     assert!(store.default_app.is_empty());
+}
+
+#[test]
+fn a_whitespace_only_store_file_is_fresh() {
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join(".xurl");
+    std::fs::write(&path, b"\n\n   \t\n").unwrap();
+
+    let mut store = TokenStore::new_with_path(&path.to_string_lossy());
+    assert_eq!(store.load_state, xdk::store::LoadState::Fresh);
+    store
+        .add_app("myapp", "id", "secret")
+        .expect("a blank file is not a damaged store");
 }
 
 // ── Durability under concurrent writers ────────────────────────────────────

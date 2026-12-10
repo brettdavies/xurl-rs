@@ -1054,6 +1054,8 @@ async fn test_exchange_code_for_token_empty_username_me_failure_saves_unnamed() 
     );
 }
 
+// ── CLI E2E tests ─────────────────────────────────────────────────────
+
 #[test]
 fn cli_step_without_no_browser_is_not_refused_for_the_flag() {
     let output = common::xr()

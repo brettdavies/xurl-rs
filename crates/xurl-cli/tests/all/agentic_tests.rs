@@ -338,6 +338,8 @@ async fn test_timeout_ends_a_request_the_server_answers_too_slowly() {
     );
 }
 
+// ── Env-backed global flags + TTY-aware color ────────────────────
+
 #[test]
 fn test_help_advertises_every_env_var_the_source_reads() {
     // p1-must-env-var: every variable the binary reads must surface in --help.
@@ -631,6 +633,8 @@ fn test_lint_stdio_script_passes_on_clean_tree_or_refuses_without_rg() {
         );
     }
 }
+
+// ── csv/tsv/yaml/ndjson formats + --cursor + xr validate ────────
 
 /// `--after` is the documented alias of `--cursor`: its token reaches the wire
 /// as `pagination_token`.

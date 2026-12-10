@@ -360,7 +360,21 @@ fn outcome(ok: bool) -> &'static str {
 /// its path fits. A send picks the same scheme.
 #[rstest::rstest]
 #[case::a_bearer_where_oauth2_is_taken(bearer as Fill, None, "/2/tweets/search/recent", false, None)]
+#[case::the_login_beside_a_bearer(
+    (|store: &mut TokenStore| { bearer(store); oauth2(store, USER, false) }) as Fill,
+    None,
+    "/2/tweets/search/recent",
+    false,
+    Some(WireScheme::OAuth2)
+)]
 #[case::a_raw_bearer_where_oauth2_is_taken(bearer as Fill, None, "/2/tweets/search/recent", true, None)]
+#[case::a_raw_bearer_where_oauth2_is_not_taken(
+    bearer as Fill,
+    None,
+    "/2/usage/tweets",
+    true,
+    Some(WireScheme::App)
+)]
 #[tokio::test]
 async fn a_named_login_is_served_by_its_oauth2_token_or_a_bearer_where_oauth2_is_not_taken(
     #[case] fill: Fill,

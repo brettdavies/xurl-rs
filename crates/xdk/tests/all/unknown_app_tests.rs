@@ -7,6 +7,7 @@ use std::path::Path;
 
 use tempfile::TempDir;
 use wiremock::MockServer;
+use xdk::api::auth_matrix::WireScheme;
 use xdk::api::{Client, RequestOptions, RequestTarget};
 use xdk::auth::Auth;
 use xdk::config::{Config, EnvOverrides};
@@ -122,6 +123,33 @@ async fn a_request_under_an_app_the_store_does_not_hold_is_refused_before_it_is_
     assert_refuses_the_app(&sent, GHOST);
 
     assert_eq!(requests(&server).await, 0, "a request went out");
+}
+
+#[tokio::test]
+async fn the_empty_name_and_a_held_app_are_served_as_they_always_were() {
+    let server = MockServer::start().await;
+    let tmp = TempDir::new().expect("tempdir");
+    let path = tmp.path().join("auth.yml");
+    seed(&path);
+
+    for app in ["", APP] {
+        let found = client(&path, &server, app, None)
+            .get_me()
+            .auth_preflight()
+            .await
+            .expect("the default app's token serves the call")
+            .expect("the client attaches a credential");
+        assert_eq!(found.scheme, WireScheme::OAuth2, "app {app:?}");
+        assert_eq!(found.app.as_deref(), Some(APP), "app {app:?}");
+    }
+
+    let error = client(&path, &server, OTHER, None)
+        .get_me()
+        .auth_preflight()
+        .await
+        .expect_err("a held app with no credential serves nothing");
+    assert_ne!(error.kind(), "token-store", "{error:?}");
+    assert_eq!(requests(&server).await, 0);
 }
 
 #[tokio::test]

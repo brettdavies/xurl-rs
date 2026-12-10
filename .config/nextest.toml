@@ -43,6 +43,5 @@ test(xr_output_matches_the_golden_fixtures)
 | test(every_step_keeps_what_the_run_it_answers_asked_for)
 | test(no_example_passes_a_secret_on_the_command_line)
 | test(readers_never_observe_a_partial_store)
-| test(test_every_subcommand_help_has_examples_block)
 """
 priority = 100

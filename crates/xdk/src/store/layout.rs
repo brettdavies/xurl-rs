@@ -484,6 +484,64 @@ mod tests {
     }
 
     #[test]
+    fn locating_a_single_file_store_returns_it_and_moves_nothing() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, store) = paths(&tmp);
+        fs::write(&dir, STORE).unwrap();
+        fs::write(with_suffix(&dir, ".pending"), b"pending").unwrap();
+
+        assert_eq!(locate_store(&store), dir);
+        assert!(dir.is_file());
+        assert_eq!(fs::read(&dir).unwrap(), STORE);
+        assert!(with_suffix(&dir, ".pending").is_file());
+    }
+
+    #[test]
+    fn locating_a_store_in_its_directory_or_not_yet_written_returns_its_path() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, store) = paths(&tmp);
+        assert_eq!(locate_store(&store), store);
+        assert!(!dir.exists());
+
+        fs::create_dir(&dir).unwrap();
+        fs::write(&store, STORE).unwrap();
+        assert_eq!(locate_store(&store), store);
+
+        let explicit = tmp.path().join("my-store.yaml");
+        assert_eq!(locate_store(&explicit), explicit);
+    }
+
+    #[test]
+    fn a_path_with_nothing_there_is_returned_and_nothing_is_created() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, store) = paths(&tmp);
+
+        assert_eq!(adopt_directory_layout(&store), store);
+        assert!(!dir.exists());
+    }
+
+    #[test]
+    fn a_store_already_in_its_directory_is_left_alone() {
+        let tmp = TempDir::new().unwrap();
+        let (dir, store) = paths(&tmp);
+        fs::create_dir(&dir).unwrap();
+        fs::write(&store, STORE).unwrap();
+
+        assert_eq!(adopt_directory_layout(&store), store);
+        assert_eq!(fs::read(&store).unwrap(), STORE);
+    }
+
+    #[test]
+    fn a_path_outside_the_directory_layout_is_returned_as_given() {
+        let tmp = TempDir::new().unwrap();
+        let explicit = tmp.path().join("my-store.yaml");
+        fs::write(&explicit, STORE).unwrap();
+
+        assert_eq!(adopt_directory_layout(&explicit), explicit);
+        assert!(explicit.is_file());
+    }
+
+    #[test]
     fn a_move_interrupted_between_its_renames_is_finished() {
         let tmp = TempDir::new().unwrap();
         let (dir, store) = paths(&tmp);

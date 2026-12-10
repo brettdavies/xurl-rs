@@ -233,6 +233,9 @@ fn walked(cases: &[Case]) -> Vec<Walked> {
 
 #[rstest::rstest]
 #[case::first(0)]
+#[case::second(1)]
+#[case::third(2)]
+#[case::fourth(3)]
 fn every_step_keeps_what_the_run_it_answers_asked_for(#[case] chunk: usize) {
     let cases = cases(chunk);
     assert!(!cases.is_empty(), "chunk {chunk} holds no command");

@@ -256,6 +256,13 @@ mod tests {
     }
 
     #[test]
+    fn two_temp_paths_for_one_target_differ() {
+        let a = temp_path_for(Path::new("/h/.xurl"));
+        let b = temp_path_for(Path::new("/h/.xurl"));
+        assert_ne!(a, b);
+    }
+
+    #[test]
     fn a_stale_temp_file_is_swept_and_a_recent_one_is_left_alone() {
         let dir = tempfile::TempDir::new().unwrap();
         let target = dir.path().join("store");
