@@ -140,6 +140,11 @@ async fn text_output_names_the_credential_and_the_step() {
 /// captured: the one 403 whose problem `type` names the credential.
 const UNSUPPORTED_AUTHENTICATION: &str = r#"{"title":"Unsupported Authentication","detail":"Authenticating with OAuth 2.0 Application-Only is forbidden for this endpoint.  Supported authentication types are [OAuth 1.0a User Context, OAuth 2.0 User Context].","type":"https://api.twitter.com/2/problems/unsupported-authentication","status":403}"#;
 
+/// X's 403 for a login without the scope an endpoint needs, as captured: the
+/// generic answer, which names no credential.
+const GENERIC_FORBIDDEN: &str =
+    r#"{"detail":"Forbidden","status":403,"title":"Forbidden","type":"about:blank"}"#;
+
 const UNLISTED: &[&str] = &[
     "xr",
     "--output",
@@ -197,4 +202,13 @@ async fn a_403_refusing_the_credential_gets_a_scheme_the_app_stores_none_of() {
         "{envelope}"
     );
     assert_eq!(envelope["next_step"]["action"], "sign-in", "{envelope}");
+}
+
+/// A scope the login lacks is X's generic 403, which names no credential.
+#[tokio::test]
+async fn a_403_about_the_request_keeps_its_envelope() {
+    let envelope = forbidden(GENERIC_FORBIDDEN, live_oauth2_only, WHOAMI).await;
+
+    assert!(envelope.get("auth").is_none(), "{envelope}");
+    assert!(envelope.get("next_step").is_none(), "{envelope}");
 }
