@@ -251,6 +251,22 @@ fn test_oauth1_header_with_token_succeeds() {
     assert!(header.contains("oauth_consumer_key"));
 }
 
+// ── Edge cases NOT covered in Go tests ─────────────────────────────────────
+
+#[test]
+fn test_timestamp_is_recent() {
+    let timestamp = generate_timestamp();
+    let ts: u64 = timestamp.parse().expect("Timestamp should be numeric");
+
+    // Should be a Unix timestamp (seconds since epoch)
+    // In 2026, this should be > 1_700_000_000
+    assert!(ts > 1_700_000_000, "Timestamp seems too old: {ts}");
+    assert!(
+        ts < 2_000_000_000,
+        "Timestamp seems too far in the future: {ts}"
+    );
+}
+
 #[rstest]
 #[case("", "")]
 #[case("hello world", "hello%20world")]
