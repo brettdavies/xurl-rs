@@ -1868,6 +1868,8 @@ REPORT".
   import, and `test_an_unknown_scope_is_rejected_naming_it`, the one test that mixes a known and an unknown scope, are
   back, each the text of `30d10f8`. The body's `mutants caught` column counts distinct mutants per file, and its Files
   Modified section names the net diff.
+- 2026-12-09: `/compound-engineering:ce-code-review` round 1 of M9's PR #740 (the cut of auth's tests) started, on
+  Opus, as its own process from a clone of the commit that adds this line.
 
 ## GSTACK REVIEW REPORT
 
