@@ -1068,6 +1068,24 @@ fn test_a_narrowed_sign_in_requests_the_named_scopes_and_offline_access(
     assert_eq!(authorize_scope(&auth, &tmp), scope);
 }
 
+#[test]
+fn test_an_unknown_scope_is_rejected_naming_it() {
+    let (token_store, _tmp) = create_temp_token_store();
+    let mut auth = auth_for(&test_config(), token_store);
+
+    let error = auth
+        .with_oauth2_scopes(&["tweet.read", "tweet.reed"])
+        .expect_err("tweet.reed is not a scope");
+
+    assert!(
+        matches!(
+            &error,
+            xdk::Error::Validation { rule: "unknown-scope", value: Some(names) } if names == "tweet.reed"
+        ),
+        "{error:?}"
+    );
+}
+
 // ── One refresh across processes ───────────────────────────────────────────
 
 /// Each `Auth` below loads the same store file on its own, which is what two
