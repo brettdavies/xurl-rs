@@ -693,7 +693,7 @@ Notes on KTD3:
   Each review runs once on Opus, in its own `claude -p` process from a throwaway clone of the pushed head (slot-rules
   § Reviews), and its verdict goes in a PR comment. Each PR's two Changelog sections stay empty: no user of `xr` and no
   embedder of `xdk-rs` observes a change. Commit types follow: `test(skill)` for U1, `test` for U2, `build` for a kept
-  U3, `refactor(cli)` for U5 to U7 and U9, `refactor(xdk)` for U8, and `test(cli)` for U10.
+  U3, `refactor(cli)` for U5 to U7, U9, and U10, and `refactor(xdk)` for U8.
 
 ### High-Level Technical Design
 
@@ -2218,8 +2218,11 @@ None.
 - 2026-12-01: the U9 review ended on `eb4910a` (`claude-opus-5-5` only, 32 turns, about 11 minutes): ready to merge,
   with no findings, so no P0 and no P1. It matched the moved module body to `hints/tests.rs` token for token. Its note
   that `http_client_guard` reads only `crates/xdk/src` is corrected in KTD6.
-- 2026-12-09: U10 (#743) `/compound-engineering:ce-code-review` round 1 started on `1b23f79`, as its own Opus process
+- 2026-12-09: U10 (#743) `/compound-engineering:ce-code-review` round 1 started on `1c846d7`, as its own Opus process
   on a clone of that head.
+- 2026-12-09: the U10 review ended on `1c846d7` (`claude-opus-5-5` only, 36 turns, about 4 minutes): ready to merge,
+  with no P0 and no P1. Its one finding, a P3, is that KTD15 gave U10 the commit type `test(cli)` while the PR is
+  titled `refactor(cli)`, as the unit's task sets it. KTD15 gives U10 `refactor(cli)`.
 
 ## GSTACK REVIEW REPORT
 
