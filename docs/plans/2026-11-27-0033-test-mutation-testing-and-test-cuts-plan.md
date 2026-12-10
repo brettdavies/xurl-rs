@@ -1855,6 +1855,8 @@ REPORT".
   all, and 500 of the 559 stay retired. `.config/nextest.toml` no longer names a retired test and the section headers
   and the empty module are fixed. `.cargo/mutants.toml` sets `minimum_test_timeout = 300`: a kept test runs past 120 s
   under four mutants, which end as timeouts under the 113 s bound the cut leaves although a test catches them.
+- 2026-12-09: `/compound-engineering:ce-code-review` round 2 of M9's PR #738 (the cut of the CLI's tests), which reads
+  round 1's P1 fixes only, started, on Opus, as its own process from a clone of the commit that adds this line.
 
 ## GSTACK REVIEW REPORT
 
