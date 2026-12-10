@@ -1252,6 +1252,14 @@ mod tests {
     }
 
     #[test]
+    fn test_verbose_suppressed_under_json() {
+        let cfg = OutputConfig::new(OutputFormat::Json, false, true, ColorChoice::Never);
+        let mut buf = Vec::new();
+        cfg.verbose(&mut buf, "hello");
+        assert!(buf.is_empty(), "verbose must not leak under JSON");
+    }
+
+    #[test]
     fn test_verbose_suppressed_under_quiet() {
         let cfg = OutputConfig::new(OutputFormat::Text, true, true, ColorChoice::Never);
         let mut buf = Vec::new();
