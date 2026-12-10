@@ -1741,6 +1741,57 @@ fn a_dry_run_reads_piped_stdin_where_the_real_run_does_and_refuses_as_it_does() 
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
+/// `XURL_DRY_RUN` selects a dry run with no flag in argv, and a step built
+/// from argv has to name the flag all the same: followed without the variable,
+/// a step without it is a real run.
+#[test]
+fn a_dry_run_the_environment_selects_names_steps_that_keep_it() {
+    let redirect = redirect_url();
+    let mut faults = Vec::new();
+    for (name, saved, url, action) in [
+        ("no saved flow", false, redirect.as_str(), "sign-in"),
+        (
+            "redirect URL that does not parse",
+            true,
+            "not a url",
+            "fix-input",
+        ),
+    ] {
+        let tmp = TempDir::new().unwrap();
+        let store = tmp.path().join(".xurl");
+        seed_store(&store);
+        if saved {
+            seed_pending(&store);
+        }
+        let output = common::xr_with_store(&store)
+            .env("API_BASE_URL", CLOSED)
+            .env("XURL_DRY_RUN", "1")
+            .args([
+                "--output",
+                "json",
+                "auth",
+                "oauth2",
+                "--no-browser",
+                "--step",
+                "2",
+                "--auth-url",
+                url,
+            ])
+            .output()
+            .expect("xr runs");
+        let answer: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap_or_default();
+        if output.status.code() != Some(0) || answer["status"] != "dry_run" {
+            faults.push(format!("{name}: not a dry run: {output:?}"));
+        } else if answer["next_step"]["action"] != action {
+            faults.push(format!("{name}: the step is not {action}: {answer}"));
+        }
+        if let Some(step) = rerun_that_signs_in_for_real(&answer) {
+            faults.push(format!("{name}: the step drops --dry-run: {step}"));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
 #[tokio::test]
 async fn a_dry_run_in_text_says_the_real_run_would_refuse_the_argument() {
     let tmp = TempDir::new().unwrap();
