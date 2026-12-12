@@ -1,0 +1,282 @@
+#!/usr/bin/env bash
+#
+# Decide whether spec-refresh-release.yml may merge a spec-refresh release PR to
+# main and tag it, from what the workflow read about it over the REST API.
+#
+# Usage:
+#   scripts/release/refresh-release-gate.sh refresh --pr FILE
+#   scripts/release/refresh-release-gate.sh decide --ref REF --pr FILE --files FILE
+#       --checks FILE --statuses FILE --rules FILE --compare FILE --refresh FILE
+#       --refresh-files FILE --mode MODE --manual true|false --main-head SHA
+#       --remote-tags FILE
+#
+# `refresh` prints the number of the refresh PR the release PR's body names in
+# its first line, `<!-- spec-refresh-release: #<n> -->`.
+#
+# `decide` prints `key=value` lines for $GITHUB_OUTPUT: `decision` (`merge` or
+# `tag-only`), `version`, `tag`, `refresh`, and `head_sha`. `merge` answers an
+# open PR that every check below passes; `tag-only` answers a PR that already
+# merged as main's head while its tag is missing from the remote, which is a
+# merge whose tag-release.sh failed.
+#
+# Inputs, each a file the workflow wrote from the API:
+#   --ref REF            The ref the workflow runs on ($GITHUB_REF).
+#   --pr FILE            repos/{o}/{r}/pulls/{n}: the release PR.
+#   --files FILE         Its changed files: one JSON array of pulls/{n}/files entries.
+#   --checks FILE        commits/{head}/check-runs: the check runs on its head.
+#   --statuses FILE      commits/{head}/statuses: the commit statuses on its head.
+#   --rules FILE         rules/branches/main: the rules main's rulesets apply.
+#   --compare FILE       compare/main...{head}: how far the head is behind main.
+#   --refresh FILE       pulls/{n} of the refresh PR the body names.
+#   --refresh-files FILE Its changed files, as for --files.
+#   --mode MODE          The SPEC_REFRESH_RELEASE variable: `full`, or `trial` or
+#                        empty, which mean trial.
+#   --manual BOOL        The dispatch's `manual` input.
+#   --main-head SHA      main's head commit.
+#   --remote-tags FILE   The remote's tag names, one per line.
+#
+# Exit codes:
+#   0 = a decision is printed
+#   1 = a refusal: `error[<code>]:` on stderr with the values behind it, a
+#       `next:` line, and a `see:` line naming the RELEASES.md heading for the code
+#   2 = a usage error or an input file that is missing or not JSON
+
+set -euo pipefail
+
+DOCS="RELEASES.md"
+REFRESH_TITLE="refresh vendored X API spec"
+HEAD_RE='^release/v([0-9]+\.[0-9]+\.[0-9]+)-spec-refresh$'
+MARKER_RE='^<!-- spec-refresh-release: #([0-9]+) -->$'
+# The files a release adds to what its refresh changed: the version carriers,
+# the changelogs, and the completions the release regenerates.
+CARRIER_RE='(^|/)(Cargo\.toml|Cargo\.lock|CHANGELOG\.md)$|^completions/'
+
+usage() {
+  sed -n '3,/^$/{s/^# \{0,1\}//;p}' "$0" >&2
+  exit 2
+}
+
+# refuse CODE MESSAGE NEXT: the one way this script stops on a check.
+refuse() {
+  printf 'error[%s]: %s\n' "$1" "$2" >&2
+  printf 'next: %s\n' "$3" >&2
+  printf 'see: %s#%s\n' "$DOCS" "$1" >&2
+  exit 1
+}
+
+json_file() {
+  [[ -f "$2" ]] || {
+    echo "$1: no such file: $2" >&2
+    exit 2
+  }
+  jaq -e . "$2" >/dev/null 2>&1 || {
+    echo "$1: not JSON: $2" >&2
+    exit 2
+  }
+}
+
+# The refresh PR number in the first non-empty line of the PR body on stdin, or nothing.
+marker_number() {
+  local line
+  line=$(jaq -r '.body // ""' "$1" | sed 's/\r$//' | awk 'NF { print; exit }')
+  [[ "$line" =~ $MARKER_RE ]] && printf '%s\n' "${BASH_REMATCH[1]}"
+  return 0
+}
+
+refresh_cmd() {
+  local pr=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --pr)
+        [[ $# -ge 2 ]] || usage
+        pr="$2"
+        shift 2
+        ;;
+      *) usage ;;
+    esac
+  done
+  [[ -n "$pr" ]] || usage
+  json_file --pr "$pr"
+  local n
+  n=$(marker_number "$pr")
+  [[ -n "$n" ]] || refuse refresh-not-merged \
+    "PR #$(jaq -r .number "$pr")'s body does not open with <!-- spec-refresh-release: #<n> -->, so it names no refresh PR" \
+    "open the body with the marker naming the refresh PR this release carries, then dispatch again"
+  printf '%s\n' "$n"
+}
+
+decide_cmd() {
+  local ref="" pr="" files="" checks="" statuses="" rules="" compare="" refresh="" refresh_files=""
+  local mode="" manual="" main_head="" remote_tags=""
+  while [[ $# -gt 0 ]]; do
+    [[ $# -ge 2 ]] || usage
+    case "$1" in
+      --ref) ref="$2" ;;
+      --pr) pr="$2" ;;
+      --files) files="$2" ;;
+      --checks) checks="$2" ;;
+      --statuses) statuses="$2" ;;
+      --rules) rules="$2" ;;
+      --compare) compare="$2" ;;
+      --refresh) refresh="$2" ;;
+      --refresh-files) refresh_files="$2" ;;
+      --mode) mode="$2" ;;
+      --manual) manual="$2" ;;
+      --main-head) main_head="$2" ;;
+      --remote-tags) remote_tags="$2" ;;
+      *) usage ;;
+    esac
+    shift 2
+  done
+  local flag
+  for flag in ref pr files checks statuses rules compare refresh refresh_files manual main_head remote_tags; do
+    [[ -n "${!flag}" ]] || {
+      echo "decide: --${flag//_/-} is required" >&2
+      exit 2
+    }
+  done
+  json_file --pr "$pr"
+  json_file --files "$files"
+  json_file --checks "$checks"
+  json_file --statuses "$statuses"
+  json_file --rules "$rules"
+  json_file --compare "$compare"
+  json_file --refresh "$refresh"
+  json_file --refresh-files "$refresh_files"
+  [[ -f "$remote_tags" ]] || {
+    echo "--remote-tags: no such file: $remote_tags" >&2
+    exit 2
+  }
+
+  local number state merged base head label head_sha merge_sha
+  number=$(jaq -r .number "$pr")
+  state=$(jaq -r .state "$pr")
+  merged=$(jaq -r '.merged_at != null' "$pr")
+  base=$(jaq -r .base.ref "$pr")
+  head=$(jaq -r .head.ref "$pr")
+  head_sha=$(jaq -r .head.sha "$pr")
+  merge_sha=$(jaq -r '.merge_commit_sha // ""' "$pr")
+  label=$(jaq -r '[.labels[]?.name] | any(. == "spec-refresh-release")' "$pr")
+
+  [[ "$ref" == refs/heads/main ]] || refuse wrong-ref \
+    "the workflow ran on $ref; it merges and tags only from refs/heads/main" \
+    "dispatch it with --ref main"
+  if [[ "$state" != open && "$merged" != true ]]; then
+    refuse pr-not-open "PR #$number is $state and never merged" \
+      "open a new release PR for the refresh, or reopen this one, then dispatch again"
+  fi
+  [[ "$base" == main ]] || refuse wrong-base "PR #$number targets $base, not main" \
+    "retarget the PR to main, then dispatch again"
+  [[ "$head" =~ $HEAD_RE ]] || refuse wrong-head \
+    "PR #$number comes from $head, not a release/v<version>-spec-refresh branch" \
+    "only a spec-refresh release goes through this workflow; release any other branch by hand (RELEASES.md § Tagging and publishing)"
+  local version="${BASH_REMATCH[1]}"
+  local tag="v$version"
+  [[ "$label" == true ]] || refuse missing-label "PR #$number does not carry the spec-refresh-release label" \
+    "add the label if the PR is a spec-refresh release, then dispatch again"
+  if [[ "$mode" != full && "$manual" != true ]]; then
+    refuse trial-needs-manual \
+      "SPEC_REFRESH_RELEASE is '${mode:-unset}', so the release runs only from a dispatch with manual=true" \
+      "gh workflow run spec-refresh-release.yml --ref main -f pr=$number -f manual=true"
+  fi
+
+  local n
+  n=$(marker_number "$pr")
+  [[ -n "$n" ]] || refuse refresh-not-merged \
+    "PR #$number's body does not open with <!-- spec-refresh-release: #<n> -->, so it names no refresh PR" \
+    "open the body with the marker naming the refresh PR this release carries, then dispatch again"
+  local r_number r_merged r_base r_head r_title
+  r_number=$(jaq -r .number "$refresh")
+  r_merged=$(jaq -r '.merged_at != null' "$refresh")
+  r_base=$(jaq -r .base.ref "$refresh")
+  r_head=$(jaq -r .head.ref "$refresh")
+  r_title=$(jaq -r .title "$refresh")
+  [[ "$r_number" == "$n" ]] || refuse refresh-not-merged \
+    "PR #$number names refresh #$n, and the refresh read was #$r_number" \
+    "dispatch again; the workflow reads the PR the body names"
+  if [[ "$r_merged" != true || "$r_base" != dev || "$r_head" != spec-refresh || "$r_title" != *"$REFRESH_TITLE"* ]]; then
+    refuse refresh-not-merged \
+      "#$n is not a refresh merged into dev from spec-refresh (merged: $r_merged, base: $r_base, head: $r_head, title: $r_title)" \
+      "merge the refresh into dev first, or name the refresh this release carries in the body's first line"
+  fi
+
+  local unexpected
+  # shellcheck disable=SC2016  # $carriers and $refresh are jaq bindings
+  unexpected=$(jaq -r -n --arg carriers "$CARRIER_RE" \
+    --slurpfile refresh "$refresh_files" --slurpfile release "$files" '
+      ($refresh[0] | map(.filename, (.previous_filename // empty))) as $allowed
+      | $release[0][]
+      | .filename
+      | select((test($carriers) | not) and (. as $f | any($allowed[]; . == $f) | not))' | sort -u)
+  [[ -z "$unexpected" ]] || refuse unexpected-files \
+    "PR #$number changes files refresh #$n did not, beyond the version carriers, changelogs, and completions: $(paste -sd' ' <<<"$unexpected")" \
+    "drop those changes from the release branch; a refresh release ships only what its refresh merged into dev"
+
+  if [[ "$merged" == true ]]; then
+    [[ "$merge_sha" == "$main_head" ]] || refuse main-moved \
+      "PR #$number merged as ${merge_sha:0:12}, and main's head is now ${main_head:0:12}" \
+      "tag the release by hand from its merge commit (RELEASES.md § Tagging and publishing), or cut a new refresh release"
+    if grep -qxF "$tag" "$remote_tags"; then
+      refuse already-tagged "PR #$number merged and $tag is already on the remote" \
+        "nothing to release; the release chain runs from the tag (RELEASES.md § What the tags start)"
+    fi
+    printf 'decision=tag-only\nversion=%s\ntag=%s\nrefresh=%s\nhead_sha=%s\n' "$version" "$tag" "$n" "$head_sha"
+    return 0
+  fi
+
+  local behind
+  behind=$(jaq -r '.behind_by // 0' "$compare")
+  [[ "$behind" == 0 ]] || refuse head-behind-main \
+    "PR #$number's head ${head_sha:0:12} is $behind commit(s) behind main" \
+    "cut the release branch again from origin/main, or rebase it, then dispatch again"
+
+  local required context verdict missing=() failing=()
+  # shellcheck disable=SC2016  # jaq program
+  required=$(jaq -r '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] | unique | .[]' "$rules")
+  while IFS= read -r context; do
+    [[ -n "$context" ]] || continue
+    # The newest check run of that name, else the newest status of that context.
+    # shellcheck disable=SC2016  # $c is a jaq binding
+    verdict=$(jaq -r -n --arg c "$context" --slurpfile runs "$checks" --slurpfile statuses "$statuses" '
+      ([$runs[0].check_runs[]? | select(.name == $c)] | sort_by([.started_at // "", .id]) | last) as $run
+      | ([$statuses[0][]? | select(.context == $c)] | sort_by([.updated_at // "", .id]) | last) as $status
+      | if $run != null then
+          (if $run.status != "completed" then $run.status
+           elif any(("success", "neutral", "skipped"); . == $run.conclusion) then "ok"
+           else $run.conclusion end)
+        elif $status != null then
+          (if $status.state == "success" then "ok" else $status.state end)
+        else "missing" end')
+    case "$verdict" in
+      ok) ;;
+      missing) missing+=("$context") ;;
+      *) failing+=("$context ($verdict)") ;;
+    esac
+  done <<<"$required"
+  if [[ ${#missing[@]} -gt 0 || ${#failing[@]} -gt 0 ]]; then
+    local detail=""
+    [[ ${#failing[@]} -eq 0 ]] || detail="not green: $(printf '%s, ' "${failing[@]}")"
+    [[ ${#missing[@]} -eq 0 ]] || detail="${detail}no run on the head: $(printf '%s, ' "${missing[@]}")"
+    refuse check-not-green "the checks main's ruleset requires are not all green on PR #$number's head ${head_sha:0:12}; ${detail%, }" \
+      "wait for the checks to pass, or fix the release branch, then dispatch again"
+  fi
+
+  printf 'decision=merge\nversion=%s\ntag=%s\nrefresh=%s\nhead_sha=%s\n' "$version" "$tag" "$n" "$head_sha"
+}
+
+command -v jaq >/dev/null || {
+  echo "jaq is not on PATH" >&2
+  exit 2
+}
+[[ $# -ge 1 ]] || usage
+sub="$1"
+shift
+case "$sub" in
+  refresh) refresh_cmd "$@" ;;
+  decide) decide_cmd "$@" ;;
+  -h | --help)
+    sed -n '3,/^$/{s/^# \{0,1\}//;p}' "$0"
+    exit 0
+    ;;
+  *) usage ;;
+esac
