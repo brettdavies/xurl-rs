@@ -2156,7 +2156,7 @@
           },
           "media_key": {
             "description": "The media key of the uploaded image, GIF or video to add.",
-            "pattern": "^[0-9]+_[0-9]+$",
+            "pattern": "^([0-9]+)_([0-9]+)$",
             "type": "string"
           },
           "monetization": {
@@ -3623,6 +3623,7 @@
             "type": "string"
           },
           "id": {
+            "pattern": "^([0-9]{1,19}|[0-9]{1,19}-[0-9]{1,19}|g[0-9]{1,19})$",
             "type": "string"
           },
           "invite": {
@@ -3754,6 +3755,7 @@
         "properties": {
           "conversation_id": {
             "description": "Public ID of the conversation this key belongs to (hyphen-joined for 1:1 chats, g-prefixed for groups).",
+            "pattern": "^([0-9]{1,19}|[0-9]{1,19}-[0-9]{1,19}|g[0-9]{1,19})$",
             "type": "string"
           },
           "encoded_event": {
@@ -4032,6 +4034,7 @@
         "properties": {
           "conversation_id": {
             "description": "The 1:1 conversation ID: both user IDs joined by a hyphen.",
+            "pattern": "^([0-9]{1,19}|[0-9]{1,19}-[0-9]{1,19}|g[0-9]{1,19})$",
             "type": "string"
           },
           "conversation_key_events": {
@@ -4073,6 +4076,7 @@
         "properties": {
           "conversation_id": {
             "description": "The 1:1 conversation ID: both user IDs joined by a hyphen.",
+            "pattern": "^([0-9]{1,19}|[0-9]{1,19}-[0-9]{1,19}|g[0-9]{1,19})$",
             "type": "string"
           },
           "conversation_key_events": {
@@ -4430,6 +4434,7 @@
               "broadcast.end",
               "broadcast.chat",
               "broadcast.chat.remove",
+              "broadcast.edit",
               "chat.received",
               "chat.sent",
               "chat.conversation.join",
@@ -6880,6 +6885,11 @@
             "description": "Lock the broadcast.",
             "type": "boolean"
           },
+          "live_category_id": {
+            "description": "The live category the host picked, e.g. `gaming`. Ids come from GET /2/broadcasts/categories; an unknown id is a 400.",
+            "maxLength": 64,
+            "type": "string"
+          },
           "locale": {
             "description": "Locale.",
             "type": "string"
@@ -6958,6 +6968,10 @@
           },
           "description": {
             "description": "Optional description.",
+            "type": "string"
+          },
+          "live_category_id": {
+            "description": "Id of the live category the host picked, as listed by GET /2/broadcasts/categories, when the broadcast has one.",
             "type": "string"
           },
           "locale": {
@@ -13294,6 +13308,10 @@
             "description": "Optional description.",
             "type": "string"
           },
+          "live_category_id": {
+            "description": "Id of the live category the host picked, as listed by GET /2/broadcasts/categories, when the broadcast has one.",
+            "type": "string"
+          },
           "locale": {
             "description": "Optional locale.",
             "type": "string"
@@ -14951,6 +14969,10 @@
             "description": "Optional description.",
             "type": "string"
           },
+          "live_category_id": {
+            "description": "Id of the live category the host picked, as listed by GET /2/broadcasts/categories, when the broadcast has one.",
+            "type": "string"
+          },
           "locale": {
             "description": "Optional locale.",
             "type": "string"
@@ -15648,6 +15670,10 @@
             "description": "Optional description.",
             "type": "string"
           },
+          "live_category_id": {
+            "description": "Id of the live category the host picked, as listed by GET /2/broadcasts/categories, when the broadcast has one.",
+            "type": "string"
+          },
           "locale": {
             "description": "Optional locale.",
             "type": "string"
@@ -16256,6 +16282,7 @@
             "type": "integer"
           },
           "media_key": {
+            "pattern": "^([0-9]+)_([0-9]+)$",
             "type": "string"
           },
           "non_public_metrics": {
@@ -16300,6 +16327,7 @@
             "type": "integer"
           },
           "media_key": {
+            "pattern": "^([0-9]+)_([0-9]+)$",
             "type": "string"
           },
           "play_from_tap": {
@@ -24330,6 +24358,11 @@
             "description": "Lock the broadcast.",
             "type": "boolean"
           },
+          "live_category_id": {
+            "description": "New live category, e.g. `gaming`. Ids come from GET /2/broadcasts/categories; an unknown id is a 400. An empty string removes the broadcast's category.",
+            "maxLength": 64,
+            "type": "string"
+          },
           "locale": {
             "description": "Locale.",
             "type": "string"
@@ -24408,6 +24441,10 @@
           },
           "description": {
             "description": "Optional description.",
+            "type": "string"
+          },
+          "live_category_id": {
+            "description": "Id of the live category the host picked, as listed by GET /2/broadcasts/categories, when the broadcast has one.",
             "type": "string"
           },
           "locale": {
@@ -26743,7 +26780,7 @@
         ]
       },
       "post": {
-        "description": "Creates a subscription for an X activity event. OAuth2 user-context tokens must hold the scope matching the requested event_type: dm.read for chat.* and dm.* events, like.read for like.* events, mute.read for mute.* events, block.read for block.* events, follows.read for subscriptions.* events, and tweet.read for all other event types. OAuth 1.0a user tokens need an app with the Read, Write, and Direct Messages permission for chat.* and dm.* events. Mute and block subscriptions are actor-only: filter.user_id must identify the authenticated user and direction is not supported. subscriptions.* events require a user-context token and filter.user_id must identify the authenticated user. Optional filter.qualifiers further narrow supported chat, follow, unfollow, like, subscriptions, and trends events.",
+        "description": "Creates a subscription for an X activity event. OAuth2 user-context tokens must hold the scope matching the requested event_type: dm.read for chat.* and dm.* events, like.read for like.* events, mute.read for mute.* events, block.read for block.* events, follows.read for subscriptions.* events, broadcast.read for broadcast.* events, and tweet.read for all other event types. OAuth 1.0a user tokens need an app with the Read, Write, and Direct Messages permission for chat.* and dm.* events. Mute and block subscriptions are actor-only: filter.user_id must identify the authenticated user and direction is not supported. subscriptions.* events require a user-context token and filter.user_id must identify the authenticated user. So do broadcast.chat, broadcast.chat.remove, and broadcast.edit, which are delivered only to the broadcaster. Optional filter.qualifiers further narrow supported chat, follow, unfollow, like, subscriptions, and trends events.",
         "externalDocs": {
           "url": "https://docs.x.com/x-api/activity/create-x-activity-subscription"
         },
@@ -28258,7 +28295,7 @@
         ]
       },
       "put": {
-        "description": "Updates a scheduled broadcast. Path `:id` is the broadcast id; the body must include `scheduled_broadcast_id`. Re-send every field that should be kept. Passing a stream key as `source_id` is deprecated and stops working when the /2/users/:id/sources and /2/users/:id/broadcasts routes reach end of life on January 1, 2027; pass the source's `id` from GET /2/sources instead.",
+        "description": "Updates a scheduled broadcast before it starts. Path `:id` is the broadcast id; the body must include `scheduled_broadcast_id`, `scheduled_start_ms` and `scheduled_end_ms`. Other fields left out keep their values. Passing a stream key as `source_id` is deprecated and stops working when the /2/users/:id/sources and /2/users/:id/broadcasts routes reach end of life on January 1, 2027; pass the source's `id` from GET /2/sources instead.",
         "operationId": "updateScheduledBroadcast",
         "parameters": [
           {
@@ -36736,7 +36773,7 @@
             "name": "media_key",
             "required": true,
             "schema": {
-              "pattern": "^[0-9]+_[0-9]+$",
+              "pattern": "^([0-9]+)_([0-9]+)$",
               "type": "string"
             },
             "style": "simple"
@@ -36804,7 +36841,7 @@
             "name": "media_key",
             "required": true,
             "schema": {
-              "pattern": "^[0-9]+_[0-9]+$",
+              "pattern": "^([0-9]+)_([0-9]+)$",
               "type": "string"
             },
             "style": "simple"
