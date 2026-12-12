@@ -855,6 +855,96 @@ writes the CLI's changelog through the generator alone, so `scripts/release/pref
 `scripts/release/changelog.py --missed` beside its audit and names any PR the section leaves out that way. When it
 names one, regenerate the section through the front, as step 6 above does, and check the version against `--bump`.
 
+### The refresh release workflow
+
+`.github/workflows/spec-refresh-release.yml` merges a spec-refresh release PR to `main` and pushes its tags, the two
+steps a Claude cloud session cannot take: its proxy refuses tag pushes, and its admin role would let a direct merge land
+a PR whose checks are red. It runs from a dispatch on `main`:
+
+```bash
+gh workflow run spec-refresh-release.yml --ref main -f pr=<release PR> [-f manual=true]
+```
+
+The repository variable `SPEC_REFRESH_RELEASE` sets the mode. `full` lets the spec-refresh skill dispatch it; `trial`,
+or the variable unset, runs it only from a dispatch with `manual=true`, which a person gives and the skill never does.
+The workflow reads the release PR, its files, the checks on its head, the rules `main`'s rulesets apply, and the refresh
+PR its body names, over the REST API, and `scripts/release/refresh-release-gate.sh` decides. `merge` squash-merges the
+PR with `RELEASE_TAG_TOKEN`, refusing if the head moved after the gate read it. `tag-only` answers a PR that already
+merged as `main`'s head while `v<version>` is missing from the remote: a merge whose tagging failed. Either way the job
+checks out `main` at its merge commit and runs `tag-release.sh --note "spec-refresh-release: #<n>"`, retrying
+`runners-busy` three times, five minutes apart.
+
+The token that merges also bypasses `main`'s required checks, which the ruleset's admin bypass covers along with the
+review, so the gate checks them itself, from the live ruleset rather than a copied list, and refuses a head behind
+`main`. A refusal or a failed step comments on the release PR and opens an issue assigned to the owner, titled
+`spec-refresh stop: <code> (#<release PR>)` and labeled `spec-refresh:needs-brett`, which holds every spec-refresh run
+until it closes. A failure after the merge says the PR merged and the tags are missing, with the dispatch that takes
+the `tag-only` path. A gate refusal prints `error[<code>]:`, `next:`, and `see:` lines; the codes are below.
+
+#### `wrong-ref`
+
+The workflow ran on another ref than `refs/heads/main`. Dispatch it with `--ref main`: the scripts it runs and the
+`main` it merges into are the ones the release ships from.
+
+#### `pr-not-open`
+
+The release PR is closed and never merged. Reopen it, or cut a new release PR for the refresh, then dispatch again.
+
+#### `wrong-base`
+
+The release PR targets a branch other than `main`. Retarget it to `main`, then dispatch again.
+
+#### `wrong-head`
+
+The release PR's head is not a `release/v<version>-spec-refresh` branch. Only a spec-refresh release goes through the
+workflow; release any other branch by hand, as § Tagging and publishing says.
+
+#### `missing-label`
+
+The release PR does not carry the `spec-refresh-release` label. Add it when the PR is a spec-refresh release, then
+dispatch again.
+
+#### `trial-needs-manual`
+
+`SPEC_REFRESH_RELEASE` is not `full`, and the dispatch did not set `manual=true`. In trial a person finishes each
+release: the `next:` line gives the dispatch with the PR number filled in. Set the variable to `full` to let the skill
+dispatch it.
+
+#### `refresh-not-merged`
+
+The release PR's body does not open with `<!-- spec-refresh-release: #<n> -->`, or #n is not a PR merged into `dev`
+from `spec-refresh` with "refresh vendored X API spec" in its title. The marker names the refresh whose files the
+release may change, so the gate reads it only from a refresh that merged the way the drift workflow opens one. Merge
+the refresh first, or fix the marker, then dispatch again.
+
+#### `unexpected-files`
+
+The release PR changes a file its refresh did not, beyond the version carriers (`Cargo.toml` and `Cargo.lock` at any
+depth), the changelogs, and `completions/`. A refresh release ships what its refresh merged into `dev` and nothing
+else. Drop the named files from the release branch, then dispatch again.
+
+#### `head-behind-main`
+
+The release PR's head is behind `main`. `main`'s ruleset requires a current head, and the bypass that merges the PR
+would skip that rule, so the gate holds it. Cut the release branch again from `origin/main`, then dispatch again.
+
+#### `check-not-green`
+
+A check `main`'s rulesets require has not passed on the release PR's head: it is pending, it failed, or no run or status
+of that name exists on the head. The gate reads the list from `repos/{owner}/{repo}/rules/branches/main`; a skipped or
+neutral run counts as passed, and the newest run of a name decides. Wait for the checks, or fix the branch, then
+dispatch again.
+
+#### `main-moved`
+
+The release PR merged, its tag is missing, and `main` has moved past its merge commit, so tagging `main`'s head would
+tag another commit. Tag the merge commit by hand (§ Tagging and publishing), or cut a new spec-refresh release.
+
+#### `already-tagged`
+
+The release PR merged and `v<version>` is already on the remote, so there is nothing left to release. The tag started
+the release chain (§ What the tags start).
+
 ### First-time publish (one-time)
 
 The initial publish of a crate requires a regular crates.io API token, because Trusted Publishing is configured on a
@@ -890,12 +980,17 @@ Subsequent releases use the OIDC flow built into `release.yml` and `release-lib.
 
 ### Required secrets
 
-| Secret                 | Purpose                                                                                                           | Lifecycle                                         |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `CI_RELEASE_TOKEN`     | Fine-grained PAT, Contents R+W, Pull requests R+W. Used by `release.yml` to dispatch the Homebrew formula update. | Rotated annually. 1Password vault: `secrets-dev`. |
-| `CARGO_REGISTRY_TOKEN` | crates.io API token. Required only for the first publish.                                                         | Removed after Trusted Publishing was enforced.    |
+| Secret                      | Purpose                                                                                                                                                                                                                 | Lifecycle                                         |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `CI_RELEASE_TOKEN`          | Fine-grained PAT, Contents R+W, Pull requests R+W. Used by `release.yml` to dispatch the Homebrew formula update.                                                                                                       | Rotated annually. 1Password vault: `secrets-dev`. |
+| `RELEASE_TAG_TOKEN`         | Fine-grained PAT on this repository only, Contents R+W, Pull requests R+W, for an account whose role bypasses `main`'s ruleset. `spec-refresh-release.yml` reads and merges the release PR and pushes its tags with it. | Rotated annually. 1Password vault: `secrets-dev`. |
+| `RUNNER_CHECK_TOKEN`        | Fine-grained PAT on every repository of the owner, Actions read and Metadata read. `spec-refresh-release.yml` gives it to `tag-release.sh` for the runner check.                                                        | Rotated annually. 1Password vault: `secrets-dev`. |
+| `CLAUDE_SPEC_REFRESH_TOKEN` | The bearer token of the spec-refresh scheduled task's API trigger. `spec-drift.yml` starts the task with it.                                                                                                            | Regenerated with the task's trigger.              |
+| `CARGO_REGISTRY_TOKEN`      | crates.io API token. Required only for the first publish.                                                                                                                                                               | Removed after Trusted Publishing was enforced.    |
 
 `GITHUB_TOKEN` is automatic; CI (`ci.yml`) needs `contents: read` and `pull-requests: read` and uses no extra secrets.
+The repository variables `SPEC_REFRESH_RELEASE` (§ The refresh release workflow) and `CLAUDE_SPEC_REFRESH_TRIGGER_ID`
+(the task's trigger id, which `spec-drift.yml` fires) are not secrets.
 
 ### Distribution channels
 

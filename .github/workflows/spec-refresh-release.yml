@@ -1,0 +1,238 @@
+# Merges a spec-refresh release PR to main and pushes its tags, the two steps a
+# Claude cloud session cannot take: its proxy refuses tag pushes, and the
+# session's admin role would let a direct merge land a PR whose checks are red.
+#
+# Trigger: workflow_dispatch only, on main. The spec-refresh skill
+# (.claude/skills/spec-refresh/) dispatches it once a release PR from
+# release/v<version>-spec-refresh is open, labeled spec-refresh-release, and green.
+# While the SPEC_REFRESH_RELEASE variable is not `full`, it runs only from a
+# dispatch with manual=true, which a person sets and the skill never does.
+#
+# scripts/release/refresh-release-gate.sh decides from what this reads over the
+# REST API: `merge` for an open PR that passes every check, `tag-only` for a PR
+# that already merged as main's head while its tag is missing (a merge whose
+# tag-release.sh failed), or a named refusal. RELEASES.md § Spec-refresh releases
+# lists the refusals.
+#
+# Tokens:
+#   RELEASE_TAG_TOKEN   fine-grained, this repository only: Contents R+W, Pull
+#                       requests R+W. It reads the PR, merges it past main's
+#                       review rule, and pushes the tags, so the tag push starts
+#                       release.yml as a person's push does.
+#   RUNNER_CHECK_TOKEN  fine-grained, every repository the owner has: Actions read
+#                       and Metadata read, for tag-release.sh's runner check.
+#   GITHUB_TOKEN        comments on the PR and opens the issue on a failure, so
+#                       the issue notifies its assignee.
+name: Spec Refresh Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: The release PR's number
+        required: true
+        type: number
+      manual:
+        description: A person's dispatch; while SPEC_REFRESH_RELEASE is not full, only this releases
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# A literal token leads the key: see the note in ci.yml. One group for every
+# dispatch, queued and never cancelled, so two releases never race for main.
+concurrency:
+  group: spec-refresh-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Merge and tag the refresh release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    env:
+      PR: ${{ inputs.pr }}
+      MANUAL: ${{ inputs.manual }}
+      MODE: ${{ vars.SPEC_REFRESH_RELEASE }}
+    steps:
+      - name: Set paths
+        run: |
+          {
+            echo "GATE_DIR=$RUNNER_TEMP/gate"
+            echo "FAILURE=$RUNNER_TEMP/failure.txt"
+          } >> "$GITHUB_ENV"
+
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TAG_TOKEN }}
+
+      - name: Install jaq
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          version="$(bash scripts/tool-version.sh jaq)"
+          curl -fsSL -o "$RUNNER_TEMP/jaq" \
+            "https://github.com/01mf02/jaq/releases/download/v${version}/jaq-x86_64-unknown-linux-gnu"
+          chmod +x "$RUNNER_TEMP/jaq"
+          mkdir -p "$RUNNER_TEMP/bin"
+          mv "$RUNNER_TEMP/jaq" "$RUNNER_TEMP/bin/jaq"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/jaq" --version
+
+      - name: Read the release PR and its refresh
+        id: read
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TAG_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$GATE_DIR"
+          # Every failure below leaves its words in $FAILURE for the report step.
+          exec 2> >(tee -a "$FAILURE" >&2)
+          repo="$GITHUB_REPOSITORY"
+          gh api "repos/$repo/pulls/$PR" > "$GATE_DIR/pr.json"
+          gh api --paginate "repos/$repo/pulls/$PR/files?per_page=100" | jaq -s 'add' > "$GATE_DIR/files.json"
+          head_sha="$(jaq -r .head.sha "$GATE_DIR/pr.json")"
+          gh api --paginate "repos/$repo/commits/$head_sha/check-runs?per_page=100" \
+            | jaq -s '{check_runs: (map(.check_runs) | add)}' > "$GATE_DIR/checks.json"
+          gh api --paginate "repos/$repo/commits/$head_sha/statuses?per_page=100" | jaq -s 'add // []' > "$GATE_DIR/statuses.json"
+          gh api "repos/$repo/rules/branches/main" > "$GATE_DIR/rules.json"
+          gh api "repos/$repo/compare/main...$head_sha" --jq '{behind_by, ahead_by}' > "$GATE_DIR/compare.json"
+          refresh="$(scripts/release/refresh-release-gate.sh refresh --pr "$GATE_DIR/pr.json")"
+          gh api "repos/$repo/pulls/$refresh" > "$GATE_DIR/refresh.json"
+          gh api --paginate "repos/$repo/pulls/$refresh/files?per_page=100" | jaq -s 'add' > "$GATE_DIR/refresh-files.json"
+          gh api "repos/$repo/branches/main" --jq .commit.sha > "$GATE_DIR/main-head.txt"
+          git ls-remote --tags --refs origin | sed 's|.*refs/tags/||' > "$GATE_DIR/tags.txt"
+
+      - name: Gate
+        id: gate
+        run: |
+          set -euo pipefail
+          exec 2> >(tee -a "$FAILURE" >&2)
+          scripts/release/refresh-release-gate.sh decide \
+            --ref "$GITHUB_REF" \
+            --pr "$GATE_DIR/pr.json" --files "$GATE_DIR/files.json" \
+            --checks "$GATE_DIR/checks.json" --statuses "$GATE_DIR/statuses.json" \
+            --rules "$GATE_DIR/rules.json" --compare "$GATE_DIR/compare.json" \
+            --refresh "$GATE_DIR/refresh.json" --refresh-files "$GATE_DIR/refresh-files.json" \
+            --mode "$MODE" --manual "$MANUAL" \
+            --main-head "$(cat "$GATE_DIR/main-head.txt")" --remote-tags "$GATE_DIR/tags.txt" \
+            | tee -a "$GITHUB_OUTPUT"
+
+      - name: Merge the release PR
+        id: merge
+        if: steps.gate.outputs.decision == 'merge'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TAG_TOKEN }}
+          HEAD_SHA: ${{ steps.gate.outputs.head_sha }}
+          TAG: ${{ steps.gate.outputs.tag }}
+        run: |
+          set -euo pipefail
+          exec 2> >(tee -a "$FAILURE" >&2)
+          # `sha` makes GitHub refuse the merge if the head moved after the gate read it.
+          merged="$(gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$PR/merge" \
+            -f merge_method=squash -f sha="$HEAD_SHA" \
+            -f commit_title="release: ${TAG} (#${PR})" --jq .sha)"
+          echo "sha=$merged" >> "$GITHUB_OUTPUT"
+          echo "Merged #$PR as $merged" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check out the merged main
+        if: steps.gate.outputs.decision == 'merge' || steps.gate.outputs.decision == 'tag-only'
+        env:
+          EXPECTED: ${{ steps.merge.outputs.sha }}
+        run: |
+          set -euo pipefail
+          exec 2> >(tee -a "$FAILURE" >&2)
+          git fetch --quiet --tags origin main
+          # A branch named main at origin/main: tag-release.sh refuses a detached
+          # HEAD, and a main that differs from origin/main.
+          git checkout -B main origin/main
+          head="$(git rev-parse HEAD)"
+          expected="${EXPECTED:-$(cat "$GATE_DIR/main-head.txt")}"
+          if [ "$head" != "$expected" ]; then
+            echo "main's head is $head, not the release's merge commit $expected; nothing was tagged" >&2
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Tag the release
+        if: steps.gate.outputs.decision == 'merge' || steps.gate.outputs.decision == 'tag-only'
+        env:
+          GH_TOKEN: ${{ secrets.RUNNER_CHECK_TOKEN }}
+          REFRESH: ${{ steps.gate.outputs.refresh }}
+        run: |
+          set -euo pipefail
+          # Runs that share the account's runners can hold the cut for a while,
+          # since an hourly drift run can overlap; three tries, five minutes apart.
+          attempt=1
+          while :; do
+            status=0
+            scripts/release/tag-release.sh --note "spec-refresh-release: #${REFRESH}" 2> "$RUNNER_TEMP/tag.err" || status=$?
+            cat "$RUNNER_TEMP/tag.err" >&2
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            if [ "$attempt" -lt 3 ] && grep -q '^error\[runners-busy\]' "$RUNNER_TEMP/tag.err"; then
+              echo "runners busy; trying again in five minutes (attempt $attempt of 3)"
+              attempt=$((attempt + 1))
+              sleep 300
+              continue
+            fi
+            cat "$RUNNER_TEMP/tag.err" >> "$FAILURE"
+            exit "$status"
+          done
+
+      - name: Report the failure on the PR and in an issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGED: ${{ steps.merge.outputs.sha }}
+          DECISION: ${{ steps.gate.outputs.decision }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -uo pipefail
+          words="$(tail -n 40 "$FAILURE" 2>/dev/null || true)"
+          # The gate's and tag-release.sh's refusals name a code; anything else is a failed step.
+          reason="$(grep -o -m1 '^error\[[a-z-]*\]' "$FAILURE" 2>/dev/null | sed 's/^error\[//; s/\]$//' || true)"
+          reason="${reason:-release-workflow-failed}"
+          case "$words" in
+            *"HTTP 401"* | *"Bad credentials"*)
+              token_line="A token was rejected (HTTP 401). RELEASE_TAG_TOKEN reads, merges, and pushes; RUNNER_CHECK_TOKEN reads the runner check. Rotate the one the step below names, then dispatch again." ;;
+            *) token_line="" ;;
+          esac
+          redo="gh workflow run spec-refresh-release.yml --ref main -f pr=${PR}"
+          if [ "${MODE}" != full ]; then
+            redo="${redo} -f manual=true"
+          fi
+          if [ -n "${MERGED}" ] || [ "${DECISION}" = tag-only ]; then
+            state="The PR merged to main and the tags are missing. Once the cause is fixed, \`${redo}\` takes the tag-only path."
+          else
+            state="Nothing merged and nothing was tagged."
+          fi
+          body="$(mktemp)"
+          {
+            echo "<!-- spec-refresh-release:failure -->"
+            echo "The spec-refresh release workflow stopped on #${PR}: ${RUN_URL}"
+            echo ""
+            echo "${state}"
+            [ -z "${token_line}" ] || { echo ""; echo "${token_line}"; }
+            echo ""
+            echo '```text'
+            printf '%s\n' "${words:-the failing step left no message; see the run}"
+            echo '```'
+          } > "${body}"
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments" -F body=@"${body}" > /dev/null || true
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/issues" \
+            -f title="spec-refresh stop: ${reason} (#${PR})" \
+            -F body=@"${body}" -f "assignees[]=${OWNER}" -f "labels[]=spec-refresh:needs-brett" \
+            --jq .html_url >> "$GITHUB_STEP_SUMMARY"

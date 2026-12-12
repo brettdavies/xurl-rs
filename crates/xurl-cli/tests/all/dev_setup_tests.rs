@@ -722,6 +722,7 @@ const STUBBED_COMMANDS: &[&str] = &[
     "rg",
     "bash",
     "bats",
+    "jaq",
     "shellcheck",
     "markdownlint-cli2",
     "actionlint",
