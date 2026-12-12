@@ -5,6 +5,8 @@
 # `git push` goes through a wrapper that can be told to fail.
 
 setup() {
+  # CI runs this suite inside Actions; a test that wants those variables sets them.
+  unset GITHUB_ACTIONS GITHUB_REPOSITORY GITHUB_RUN_ID
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   T="$BATS_TEST_TMPDIR"
   REAL_GIT="$(command -v git)"
