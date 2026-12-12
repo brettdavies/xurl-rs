@@ -2,22 +2,29 @@
 # crates/xdk/vendor/x-api-openapi.json and the live upstream at api.x.com/2/openapi.json.
 #
 # Triggers:
-#   - schedule: daily 09:00 UTC — opens (or updates) a refresh PR to dev
-#     carrying the new vendored spec on divergence; never merges it
-#   - workflow_dispatch: manual re-run
+#   - schedule: hourly at minute 17 — opens (or updates) a refresh PR to dev
+#     carrying the new vendored spec on divergence, then starts the spec-refresh
+#     task, which reconciles, merges, and releases it (.claude/skills/spec-refresh/);
+#     and daily at 09:00 UTC, which also reports the endpoint-decision triggers
+#   - workflow_dispatch: manual re-run, and the re-vendor the spec-refresh skill
+#     asks for; it ignores the hold and never starts the task
 #   - pull_request: only when the crates/xdk/vendor/build/matrix surface changes —
 #     surface drift in the PR before the matrix takes a stale snapshot
 #
 # The schedule/dispatch path pushes the refresh branch and opens the PR with
 # CI_RELEASE_TOKEN (a GITHUB_TOKEN push would not trigger CI on the PR); the
-# PR run can comment on the PR with the workflow token. Non-blocking on
-# every trigger — drift is informational, not gating; a human reviews and
-# merges the refresh PR.
+# PR run can comment on the PR with the workflow token. The schedule path stands
+# down while a spec-refresh run holds the refresh PR (spec-refresh:agent-running)
+# or a stop waits on its owner (spec-refresh:needs-brett on the PR or any open
+# issue or PR), and fails the job when the work has stalled
+# (scripts/release/spec-refresh-hold.sh --alarm). Drift itself is informational,
+# never gating.
 name: Spec Drift
 
 on:
   schedule:
     - cron: '0 9 * * *'
+    - cron: '17 * * * *'
   workflow_dispatch:
   pull_request:
     paths:
@@ -42,6 +49,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      issues: read
       pull-requests: write
     env:
       UPSTREAM_URL: https://api.x.com/2/openapi.json
@@ -53,9 +61,11 @@ jobs:
 
       # A decision in endpoint-decisions.json holds until its trigger fires;
       # this reports each one daily, whether or not the spec drifted, so a
-      # fired trigger reaches a person who decides the endpoint again.
+      # fired trigger reaches a person who decides the endpoint again. The
+      # daily line alone runs it: GitHub delays scheduled runs, so the clock's
+      # hour could skip it or run it twice.
       - name: Report endpoint-decision triggers
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        if: github.event.schedule == '0 9 * * *' || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -203,12 +213,35 @@ jobs:
             gh api -X POST "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" -F body=@"${comment}" > /dev/null
           fi
 
+      # A spec-refresh run that holds the refresh PR pushes to its branch and
+      # merges it, and a stop waits on its owner; either way a scheduled run
+      # leaves the PR alone. A dispatch, which the skill uses to re-vendor,
+      # goes on.
+      - name: Check the spec-refresh hold
+        id: hold
+        if: steps.diff.outputs.drift == '1' && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          labels="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls?state=open&base=dev&per_page=100" \
+            --jq '.[] | select(.title | contains("refresh vendored X API spec")) | .labels[].name')"
+          needs="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues?state=open&labels=spec-refresh:needs-brett&per_page=100" \
+            --jq '.[].html_url')"
+          if grep -qxE 'spec-refresh:(agent-running|needs-brett)' <<<"${labels}" || [ -n "${needs}" ]; then
+            echo "standdown=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "Spec-refresh hold stands; the refresh PR is left as it is."
+              [ -z "${needs}" ] || printf 'Waiting on its owner: %s\n' "${needs}"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       # A human-owned refresh PR (different head) wins and this run stands
       # down; the workflow's own branch gets force-pushed and its PR
       # updated. Deduped by title match across any head branch.
       - name: Find open refresh PR
         id: dedupe
-        if: steps.diff.outputs.drift == '1' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        if: steps.diff.outputs.drift == '1' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.hold.outputs.standdown != 'true'))
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -234,9 +267,69 @@ jobs:
           fi
 
       - name: Open or update spec refresh PR
-        if: steps.diff.outputs.drift == '1' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && steps.dedupe.outputs.mode != 'standdown'
+        id: refresh
+        if: steps.dedupe.outcome == 'success' && steps.dedupe.outputs.mode != 'standdown'
         env:
           GH_TOKEN: ${{ secrets.CI_RELEASE_TOKEN }}
           UPSTREAM_SPEC: ${{ steps.fetch.outputs.tmp }}
           REFRESH_PR_NUMBER: ${{ steps.dedupe.outputs.number }}
         run: scripts/open-spec-refresh-pr.sh
+
+      # The task's API trigger starts one session per request, and the agent's
+      # own pushes never come through here, so a scheduled run that changed the
+      # PR starts exactly one. The task's six-hourly schedule retries a failure.
+      # The fire text is untrusted data to the agent, which confirms the PR
+      # through the API.
+      - name: Start the spec-refresh task
+        if: github.event_name == 'schedule' && steps.refresh.outputs.changed == 'true'
+        env:
+          FIRE_TOKEN: ${{ secrets.CLAUDE_SPEC_REFRESH_TOKEN }}
+          TRIGGER_ID: ${{ vars.CLAUDE_SPEC_REFRESH_TRIGGER_ID }}
+          PR_NUMBER: ${{ steps.refresh.outputs.number }}
+        run: |
+          set -uo pipefail
+          if [ -z "${FIRE_TOKEN}" ] || [ -z "${TRIGGER_ID}" ]; then
+            echo "The spec-refresh task was not started: CLAUDE_SPEC_REFRESH_TOKEN or CLAUDE_SPEC_REFRESH_TRIGGER_ID is unset." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          request="$(mktemp)"
+          response="$(mktemp)"
+          jq -n --arg text "spec-drift.yml run ${GITHUB_RUN_ID} opened or changed refresh PR #${PR_NUMBER} in ${GITHUB_REPOSITORY}." \
+            '{text: $text}' > "${request}"
+          code="$(curl -sS --max-time 30 -o "${response}" -w '%{http_code}' -X POST \
+            "https://api.anthropic.com/v1/claude_code/routines/${TRIGGER_ID}/fire" \
+            -H "Authorization: Bearer ${FIRE_TOKEN}" \
+            -H "anthropic-version: 2023-06-01" \
+            -H "Content-Type: application/json" \
+            --data-binary @"${request}")" || code="no response"
+          if [ "${code}" = 200 ]; then
+            echo "Started the spec-refresh task: $(jq -r '.claude_code_session_url // "session URL not returned"' "${response}")" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning title=spec-refresh not started::The fire request answered HTTP ${code}, with the secret CLAUDE_SPEC_REFRESH_TOKEN and the variable CLAUDE_SPEC_REFRESH_TRIGGER_ID. The task's six-hourly schedule retries, and the stall alarm on this workflow fails the job if no run starts."
+          fi
+
+      - name: Install jaq
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          version="$(bash scripts/tool-version.sh jaq)"
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL -o "$RUNNER_TEMP/bin/jaq" \
+            "https://github.com/01mf02/jaq/releases/download/v${version}/jaq-x86_64-unknown-linux-gnu"
+          chmod +x "$RUNNER_TEMP/bin/jaq"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      # Fails the job, which GitHub emails, when a refresh PR has waited more
+      # than eight hours with no commit and no spec-refresh run, while setup is
+      # finished and nothing waits on its owner. The rules live in the script.
+      - name: Stall alarm
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+          MODE: ${{ vars.SPEC_REFRESH_RELEASE }}
+          TRIGGER_ID: ${{ vars.CLAUDE_SPEC_REFRESH_TRIGGER_ID }}
+        run: |
+          scripts/release/spec-refresh-hold.sh --alarm --login "${OWNER}" \
+            --mode "${MODE}" --trigger-id "${TRIGGER_ID}"
