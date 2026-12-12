@@ -40,11 +40,14 @@ EOF
   api "repos/o/app/issues?state=open&labels=spec-refresh:needs-brett&per_page=100" <<<'[]'
   api "repos/o/app/pulls?state=open&base=main&per_page=100" <<<'[]'
   api "repos/o/app/pulls?state=open&base=dev&per_page=100" <<'EOF'
-[{"number": 700, "title": "feat: unrelated", "head": {"ref": "feat/x", "sha": "f00"}, "labels": []},
- {"number": 734, "title": "feat(spec): refresh vendored X API spec to upstream 2.175", "head": {"ref": "spec-refresh", "sha": "abc"}, "labels": []}]
+[{"number": 700, "title": "feat: unrelated", "head": {"ref": "feat/x", "sha": "f00", "repo": {"full_name": "o/app"}}, "labels": []},
+ {"number": 734, "title": "feat(spec): refresh vendored X API spec to upstream 2.175", "head": {"ref": "spec-refresh", "sha": "abc", "repo": {"full_name": "o/app"}}, "labels": []}]
 EOF
   commit_at "2026-12-12T11:00:00Z"
   comments
+  api "repos/o/app/issues?state=closed&labels=spec-refresh:needs-brett&sort=updated&direction=desc&per_page=20" <<<'[]'
+  api "repos/o/app/issues/734/events?per_page=100" <<<'[]'
+  api "repos/o/app/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=20" <<<'[]'
 }
 
 api() {
@@ -160,6 +163,58 @@ field() {
   [[ "$output" == *"since the PR opened"* ]]
 }
 
+@test "a hold that ended within eight hours is no stall, however old the stop and the commit" {
+  comments "brett|claim|12" "brett|stop:decision-needed|11"
+  commit_at "2026-12-12T01:00:00Z"
+  api "repos/o/app/issues?state=closed&labels=spec-refresh:needs-brett&sort=updated&direction=desc&per_page=20" \
+    <<<'[{"closed_at": "2026-12-12T11:00:00Z"}, {"closed_at": "2026-11-01T00:00:00Z"}]'
+  TRIGGER=trig hold --alarm
+  [ "$status" -eq 0 ]
+  [ "$(field state)" = free ]
+  api "repos/o/app/issues?state=closed&labels=spec-refresh:needs-brett&sort=updated&direction=desc&per_page=20" \
+    <<<'[{"closed_at": "2026-12-12T02:00:00Z"}]'
+  TRIGGER=trig hold --alarm
+  [ "$status" -eq 1 ]
+}
+
+@test "the needs-brett label taken off the refresh PR, or a refresh release PR closed, starts the quiet period" {
+  comments "brett|claim|12" "brett|stop:decision-needed|11"
+  commit_at "2026-12-12T01:00:00Z"
+  api "repos/o/app/issues/734/events?per_page=100" \
+    <<<'[{"event": "unlabeled", "label": {"name": "spec-refresh:needs-brett"}, "created_at": "2026-12-12T10:30:00Z"},
+         {"event": "unlabeled", "label": {"name": "other"}, "created_at": "2026-12-12T11:59:00Z"}]'
+  TRIGGER=trig hold --alarm
+  [ "$status" -eq 0 ]
+  api "repos/o/app/issues/734/events?per_page=100" <<<'[]'
+  api "repos/o/app/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=20" \
+    <<<'[{"head": {"ref": "release/v4.9.3-spec-refresh"}, "closed_at": "2026-12-12T09:00:00Z"},
+         {"head": {"ref": "release/v4.9.2"}, "closed_at": "2026-12-12T11:00:00Z"}]'
+  TRIGGER=trig hold --alarm
+  [ "$status" -eq 0 ]
+}
+
+@test "a refresh-titled PR from a fork is not the refresh PR" {
+  api "repos/o/app/pulls?state=open&base=dev&per_page=100" \
+    <<<'[{"number": 690, "title": "feat(spec): refresh vendored X API spec", "head": {"ref": "spec-refresh", "sha": "bad", "repo": {"full_name": "mallory/app"}}, "labels": []},
+         {"number": 734, "title": "feat(spec): refresh vendored X API spec to upstream 2.175", "head": {"ref": "spec-refresh", "sha": "abc", "repo": {"full_name": "o/app"}}, "labels": []}]'
+  hold
+  [ "$(field pr)" = 734 ]
+  api "repos/o/app/pulls?state=open&base=dev&per_page=100" \
+    <<<'[{"number": 690, "title": "feat(spec): refresh vendored X API spec", "head": {"ref": "spec-refresh", "sha": "bad", "repo": {"full_name": "mallory/app"}}, "labels": []}]'
+  hold
+  [ "$(field state)" = free ]
+  [ "$(field pr)" = "" ]
+}
+
+@test "a spec-refresh release PR from a fork does not stand in for a trial release waiting on its owner" {
+  comments "brett|claim|10"
+  commit_at "2026-12-12T03:00:00Z"
+  api "repos/o/app/pulls?state=open&base=main&per_page=100" \
+    <<<'[{"number": 751, "head": {"ref": "release/v4.9.3-spec-refresh", "repo": {"full_name": "mallory/app"}}}]'
+  MODE="" TRIGGER=trig hold --alarm
+  [ "$status" -eq 1 ]
+}
+
 @test "a commit two hours old, or the trigger variable unset, is no stall" {
   comments "brett|claim|10" "brett|progress:reconciled|9"
   commit_at "2026-12-12T10:00:00Z"
@@ -175,7 +230,7 @@ field() {
   comments "brett|claim|10" "brett|progress:release-pr|9"
   commit_at "2026-12-12T03:00:00Z"
   api "repos/o/app/pulls?state=open&base=main&per_page=100" \
-    <<<'[{"number": 750, "head": {"ref": "release/v4.9.3-spec-refresh"}}]'
+    <<<'[{"number": 750, "head": {"ref": "release/v4.9.3-spec-refresh", "repo": {"full_name": "o/app"}}}]'
   MODE="" TRIGGER=trig hold --alarm
   [ "$status" -eq 0 ]
   MODE=full TRIGGER=trig hold --alarm

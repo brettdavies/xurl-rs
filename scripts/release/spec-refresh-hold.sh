@@ -52,6 +52,9 @@
 # release/v*-spec-refresh PR is open while the mode is not `full`, and the PR's
 # newest commit and newest marked claim or progress comment are both more than
 # eight hours old: the six-hourly backstop plus a margin, twice the abandonment.
+# Since nothing moves while a hold stands, the eight hours also count from the
+# newest end of a hold: a needs-brett issue closed, the label removed from the
+# refresh PR, or a spec-refresh release PR closed.
 #
 # Exit codes: 0 = the state is printed, 1 = --alarm found a stall, 2 = a usage
 # error or a GitHub read that failed.
@@ -149,9 +152,13 @@ needs=$(api --paginate "repos/$REPO/issues?state=open&labels=spec-refresh:needs-
 if [[ -n "$PR" ]]; then
   pr_json=$(api "repos/$REPO/pulls/$PR")
 else
-  # shellcheck disable=SC2016  # $t is a jaq binding
+  # A fork's PR can carry the title and any branch name, so only a PR whose head
+  # lives in this repository is the refresh.
+  # shellcheck disable=SC2016  # $t and $repo are jaq bindings
   pr_json=$(api --paginate "repos/$REPO/pulls?state=open&base=dev&per_page=100" \
-    | jaq -s -c --arg t "$REFRESH_TITLE" 'add // [] | map(select(.title | contains($t))) | sort_by(.number) | first // empty')
+    | jaq -s -c --arg t "$REFRESH_TITLE" --arg repo "$REPO" '
+      add // [] | map(select((.title | contains($t)) and ((.head.repo // {}).full_name // "") == $repo))
+      | sort_by(.number) | first // empty')
 fi
 
 number=""
@@ -199,13 +206,27 @@ if [[ -n "$ALARM" && "$state" != needs-brett && "$state" != held && -n "$number"
   waiting=""
   if [[ "$MODE" != full ]]; then
     waiting=$(api --paginate "repos/$REPO/pulls?state=open&base=main&per_page=100" \
-      --jq '.[] | select(.head.ref | test("^release/v[0-9.]+-spec-refresh$")) | .number')
+      --jq ".[] | select((.head.ref | test(\"^release/v[0-9.]+-spec-refresh\$\")) and .head.repo.full_name == \"$REPO\") | .number")
   fi
+  # Nothing moves while a hold stands: runs post nothing and the drift workflow
+  # leaves the PR alone. So the quiet period also starts when a hold last ended:
+  # a needs-brett issue closed, the label taken off the refresh PR, or a
+  # spec-refresh release PR closed.
+  cleared=$(
+    {
+      api "repos/$REPO/issues?state=closed&labels=spec-refresh:needs-brett&sort=updated&direction=desc&per_page=20" \
+        --jq '.[].closed_at'
+      api --paginate "repos/$REPO/issues/$number/events?per_page=100" \
+        --jq '.[] | select(.event == "unlabeled" and .label.name == "spec-refresh:needs-brett") | .created_at'
+      api "repos/$REPO/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=20" \
+        --jq '.[] | select(.head.ref | test("^release/v[0-9.]+-spec-refresh$")) | .closed_at'
+    } | sed '/^null$/d; /^$/d' | sort | tail -n 1
+  )
   # shellcheck disable=SC2016  # jaq program
-  quiet=$(jaq -n -r --arg commit "$commit_time" --arg activity "$activity" \
+  quiet=$(jaq -n -r --arg commit "$commit_time" --arg activity "$activity" --arg cleared "$cleared" \
     --argjson now "$NOW" --argjson stall "$STALL_SECS" '
-    ($now - ($commit | fromdateiso8601)) > $stall
-    and ($activity == "" or ($now - ($activity | fromdateiso8601)) > $stall)')
+    def old($t): $t == "" or ($now - ($t | fromdateiso8601)) > $stall;
+    old($commit) and old($activity) and old($cleared)')
   if [[ -n "$TRIGGER" && -z "$waiting" && "$quiet" == true ]]; then
     state=stalled
   fi
