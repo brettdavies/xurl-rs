@@ -894,6 +894,8 @@ Unresolved decisions from this review: the five devex items under Open Questions
   variable precedence" makes an empty variable unset (KTD8, U5), and a renamed pricing row keeps R12 as written, since
   `row-not-in-card` names the cause. Open for Brett: the release type and the skill bundle; for `/plan-eng-review`: the
   failed-fetch cache.
+- 2026-12-12: `/plan-eng-review` round 1 started, on Opus, effort high, as its own process from a clone of the commit
+  that adds this line.
 
 ## GSTACK REVIEW REPORT
 
