@@ -29,7 +29,10 @@
 # The rules. A marked comment opens with one of these lines, and counts only
 # when LOGIN wrote it:
 #   <!-- spec-refresh:claim -->               a run takes the work
-#   <!-- spec-refresh:progress <phase> -->    it finished a phase; `released` ends the hold
+#   <!-- spec-refresh:progress <phase> -->    it finished a phase; `released`, and
+#                                             `handed-off` from a run that ended
+#                                             with work only someone else can
+#                                             move, end the hold
 #   <!-- spec-refresh:stop <reason> -->       it stopped for its owner; the hold ends
 # A claim starts a hold when none stands; while one stands, a later claim loses,
 # so the earliest claim since the hold last ended wins. A hold whose newest claim
@@ -177,7 +180,7 @@ hold=$(jaq -n -c --argjson comments "$comments" --arg login "$LOGIN" \
       elif $c.kind == "progress" then
         .activity = $c
         | if .claim != null then .last = $c else . end
-        | if $c.arg == "released" then .claim = null | .last = null else . end
+        | if $c.arg == "released" or $c.arg == "handed-off" then .claim = null | .last = null else . end
       else .claim = null | .last = null end)
   | {state: (if .claim == null then "free"
              elif ($now - .last.t) > $abandon then "abandoned"

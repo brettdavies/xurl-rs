@@ -121,11 +121,14 @@ field() {
   [[ "$(field claim)" == "2 "* ]]
 }
 
-@test "a stop or a released progress ends the hold" {
+@test "a stop, or a released or handed-off progress, ends the hold" {
   comments "brett|claim|2" "brett|stop:cherry-pick-conflict|1"
   hold
   [ "$(field state)" = free ]
   comments "brett|claim|2" "brett|progress:released|1"
+  hold
+  [ "$(field state)" = free ]
+  comments "brett|claim|2" "brett|progress:handed-off|1"
   hold
   [ "$(field state)" = free ]
 }
