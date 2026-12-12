@@ -194,13 +194,15 @@ header "Runners"
 # no job is skip: GitHub can leave a run created during an incident queued with
 # zero jobs, and no API cancels or deletes it. Inside Actions, the run that called
 # this script is self: it waits on the push, so holding the cut on it would refuse
-# every time.
+# every time. Inside Actions the output lands in a log anyone can read for a public
+# repository, so a run in a private repository ($2 is true) prints with its
+# repository, workflow, and URL withheld.
 list_active_runs() {
-  local status runs id age rest verdict jobs
+  local private=${2:-false} status runs id age r_repo r_name r_status r_url r_created verdict jobs
   for status in queued in_progress; do
     runs=$(gh api --paginate "repos/$1/actions/runs?status=${status}&per_page=100" \
       --jq '.workflow_runs[] | [.id, (if .status == "queued" and now - (.created_at | fromdateiso8601) >= 86400 then "old" else "new" end), .repository.full_name, (.name | if . == null or . == "" then "-" else . end), .status, .html_url, .created_at] | @tsv') || return 1
-    while IFS=$'\t' read -r id age rest; do
+    while IFS=$'\t' read -r id age r_repo r_name r_status r_url r_created; do
       [[ -n "$id" ]] || continue
       verdict=hold
       if [[ "${GITHUB_ACTIONS:-}" == true && "$1" == "${GITHUB_REPOSITORY:-}" && "$id" == "${GITHUB_RUN_ID:-}" ]]; then
@@ -212,7 +214,10 @@ list_active_runs() {
           verdict=skip
         fi
       fi
-      printf '%s\t%s\n' "$verdict" "$rest"
+      if [[ "$private" == true && "${GITHUB_ACTIONS:-}" == true ]]; then
+        r_repo="a private repository" r_name="-" r_url="-"
+      fi
+      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$verdict" "$r_repo" "$r_name" "$r_status" "$r_url" "$r_created"
     done <<<"$runs"
   done
 }
@@ -223,13 +228,14 @@ if [[ -n "$FORCE" ]]; then
 else
   check_err=$(mktemp)
   trap 'rm -f "$check_err"' EXIT
+  # One line per repository: its full name, then true when it is private.
   if ! repos=$(gh api --paginate 'user/repos?type=owner&per_page=100' \
-    --jq '.[] | select(.archived | not) | .full_name' 2>"$check_err"); then
+    --jq '.[] | select(.archived | not) | "\(.full_name) \(.private == true)"' 2>"$check_err"); then
     refuse runner-check-failed 2 "could not list the account's repositories: $(tr '\n' ' ' <"$check_err")" \
       "gh auth status, then run this again; or pass --force to push without the check"
   fi
-  # shellcheck disable=SC2016  # $1 expands in the child bash, not here
-  if ! active=$(printf '%s\n' "$repos" | xargs -r -P 8 -n 1 bash -c 'list_active_runs "$1"' _ 2>"$check_err"); then
+  # shellcheck disable=SC2016  # $1 and $2 expand in the child bash, not here
+  if ! active=$(printf '%s\n' "$repos" | xargs -r -P 8 -n 2 bash -c 'list_active_runs "$1" "$2"' _ 2>"$check_err"); then
     refuse runner-check-failed 2 "could not read the runs and jobs of every repository: $(tr '\n' ' ' <"$check_err")" \
       "gh auth status, then run this again; or pass --force to push without the check"
   fi

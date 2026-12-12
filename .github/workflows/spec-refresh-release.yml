@@ -187,7 +187,14 @@ jobs:
               sleep 300
               continue
             fi
-            cat "$RUNNER_TEMP/tag.err" >> "$FAILURE"
+            # A refusal's detail can list runs across the account's repositories,
+            # and the report step posts $FAILURE in public, so a refusal passes on
+            # its code, next step, and pointer alone; the full text is in this log.
+            if grep -q '^error\[' "$RUNNER_TEMP/tag.err"; then
+              grep -E '^(error\[|next:|see:)' "$RUNNER_TEMP/tag.err" >> "$FAILURE"
+            else
+              cat "$RUNNER_TEMP/tag.err" >> "$FAILURE"
+            fi
             exit "$status"
           done
 

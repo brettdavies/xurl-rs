@@ -498,6 +498,10 @@ A line reading `calling run in <repository>` names the workflow run that called 
 GitHub Actions the script reads `GITHUB_REPOSITORY` and `GITHUB_RUN_ID` and leaves that one run out, since it waits on
 the push and would otherwise hold the cut every time. Outside Actions no run is left out.
 
+Inside GitHub Actions, a run in a private repository prints as `a private repository`, with its workflow and URL
+withheld, since a public repository's run log is public. It still counts toward the runs that hold the cut. Run the
+script from a terminal to see which run it is.
+
 The rule reads a run's age and its jobs, not GitHub's status. A dispatch outage that lasts longer than 24 hours leaves
 the runs it queues skipped as well, so check that Actions is dispatching before a cut made during an outage.
 

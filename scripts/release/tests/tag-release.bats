@@ -89,6 +89,7 @@ EOF
   cat >"$T/gh/repos-owned.json" <<'EOF'
 [{"full_name": "o/app", "archived": false, "pushed_at": "2026-11-07T00:00:00Z"},
  {"full_name": "o/bird", "archived": false, "pushed_at": "2026-11-07T00:00:00Z"},
+ {"full_name": "o/secret", "archived": false, "private": true, "pushed_at": "2026-11-07T00:00:00Z"},
  {"full_name": "o/quiet", "archived": false, "pushed_at": "2025-01-01T00:00:00Z"},
  {"full_name": "o/old", "archived": true, "pushed_at": "2024-01-01T00:00:00Z"}]
 EOF
@@ -215,6 +216,34 @@ local_tags() { "$REAL_GIT" -C "$W" tag --list | tr '\n' ' '; }
   [[ "$output" == *"error[runners-busy]: 1 workflow run(s) hold the account's runners"* ]]
   [[ "$output" == *"https://github.com/o/bird/actions/runs/7"* ]]
   [[ "$output" == *"calling run in o/app"* ]]
+}
+
+@test "inside Actions, a run in a private repository holds the cut without its name, workflow, or URL" {
+  run_record o/secret in_progress push
+  cd "$W" && GITHUB_ACTIONS=true GITHUB_REPOSITORY=o/app GITHUB_RUN_ID=99 PATH="$T/bin:$PATH" \
+    run bash scripts/release/tag-release.sh --dry-run
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"error[runners-busy]: 1 workflow run(s) hold the account's runners"* ]]
+  [[ "$output" == *"a private repository"* ]]
+  [[ "$output" != *"o/secret"* ]]
+  [[ "$output" != *"actions/runs/7"* ]]
+}
+
+@test "inside Actions, a skipped stale run in a private repository prints without its name or URL" {
+  run_record o/secret queued push 30
+  jobs_record o/secret 0
+  cd "$W" && GITHUB_ACTIONS=true GITHUB_REPOSITORY=o/app GITHUB_RUN_ID=99 PATH="$T/bin:$PATH" \
+    run bash scripts/release/tag-release.sh --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"skipped run in a private repository"* ]]
+  [[ "$output" != *"o/secret"* ]]
+}
+
+@test "outside Actions, a run in a private repository is named in full" {
+  run_record o/secret in_progress push
+  cd "$W" && PATH="$T/bin:$PATH" run bash scripts/release/tag-release.sh --dry-run
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"o/secret"*"https://github.com/o/secret/actions/runs/7"* ]]
 }
 
 @test "outside Actions, a run whose id matches GITHUB_RUN_ID still holds the cut" {
@@ -457,7 +486,7 @@ local_tags() { "$REAL_GIT" -C "$W" tag --list | tr '\n' ' '; }
   tag_release --dry-run
   [ "$status" -eq 0 ]
   [[ "$output" == *"will tag corelib-v0.3.0"* ]]
-  [[ "$output" == *"no queued or in-progress run holds the account's runners in the 3 repositories the account owns"* ]]
+  [[ "$output" == *"no queued or in-progress run holds the account's runners in the 4 repositories the account owns"* ]]
   [[ "$output" == *"Dry run: would tag corelib-v0.3.0 v1.2.0"* ]]
   [ -z "$(local_tags)" ]
   [ ! -e "$T/push.log" ] || ! grep -q refs/tags "$T/push.log"
