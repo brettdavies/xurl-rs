@@ -606,3 +606,5 @@ No unit sends a request to X. A manual run of a development `xr` sets `XURL_TOKE
   author as a wording fix that keeps AE1: the tree is built from the posts returned as `data`, and an orphan carries its
   parent post when X included it (R5, KTD4, U6). The FYI limits the rate card load to runs that recorded a request or
   quote a dry run (U5). The residual corrects the success criterion, since the root fills one of the 100 search slots.
+- 2026-12-12: `/plan-devex-review` round 1 started, on Opus, effort high, as its own process from a clone of the commit
+  that adds this line.
