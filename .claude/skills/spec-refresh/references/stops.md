@@ -44,10 +44,12 @@ Write one message, used for the comment and the issue, that gives in order:
 2. **What the run left done**, so Brett knows what not to redo: merged to `dev` at a commit, release branch pushed,
    release PR open, tags pushed, release published, backport PR open.
 3. **The question and the recommendation**, grounded in the precedent the run followed.
-4. **The next step:** how to answer (a reply on the refresh PR, or on the issue once that PR has merged), how to clear
-   the hold (remove `spec-refresh:needs-brett` from the PR, or close the issue), and how to start the next run at once
-   (the task's run-now control at claude.ai/code/routines, or the fire command in `references/task-setup.md`) rather
-   than wait for the six-hourly schedule.
+4. **The next step:** how to answer, which is a reply comment on the refresh PR, or on the issue once that PR has
+   merged (a later drift run can rewrite the PR body, so an answer written there can be lost); how to clear the hold;
+   and how to start the next run at once (the task's run-now control at claude.ai/code/routines, or the fire command in
+   `references/task-setup.md`) rather than wait for the six-hourly schedule. Exactly one object carries the hold, and
+   the message names it: before the refresh PR merged, remove `spec-refresh:needs-brett` from the PR, and closing the
+   issue alone changes nothing; after, close the issue.
 
 Then, **before the refresh PR merged:**
 
@@ -56,8 +58,8 @@ Then, **before the refresh PR merged:**
 3. Swap `spec-refresh:agent-running` for `spec-refresh:needs-brett` on the PR.
 4. Post the message as a comment opening with `<!-- spec-refresh:stop <reason> -->`.
 5. Prefix the PR's title with `[needs Brett]`, keeping the rest: the drift workflow finds the PR by its title phrase.
-6. Open an issue titled `spec-refresh stop: <reason> (#<refresh PR>)`, assigned to `brettdavies`, labeled
-   `spec-refresh:needs-brett`, with the same message.
+6. Open an issue titled `spec-refresh stop: <reason> (#<refresh PR>)`, assigned to `brettdavies`, with the same
+   message and without `spec-refresh:needs-brett`: the PR's label is the hold, and the issue is the notice.
 
 **After the refresh PR merged**, a closed PR is no longer read, so the issue carries the hold:
 
@@ -73,4 +75,5 @@ title is how a stop reaches him: it shows in his pull request list.
 ## After Brett clears it
 
 The run that takes the work next reads his answer first (`references/run-start.md` § The refresh PR), applies it,
-removes the `[needs Brett]` prefix from every title it added it to, and finishes the pending work.
+removes the `[needs Brett]` prefix from every title it added it to, closes the stop's issue if it is still open, and
+finishes the pending work.
