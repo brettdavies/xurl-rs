@@ -365,9 +365,25 @@ git cherry HEAD origin/dev | grep '^+' || echo "(none)"
 ```
 
 Cherry-picks of PRs that touched guarded paths hit modify/delete or rename/delete conflicts, since those paths live on
-`dev` but are blocked from `main`; resolve them per the next section. Then generate the CLI's changelog the way the cut
-script does (`scripts/generate-changelog.py --crate xurl-rs --from-dev-prs --tag v1.3.0`), work through § Project
-specifics, and finish with steps 3 and 4 of the overlay procedure.
+`dev` but are blocked from `main`; resolve them per the next section. Then generate the changelogs from the picked PRs
+alone, through `scripts/release/changelog.py`, the repository's front for `scripts/generate-changelog.py`, with one
+`--pr` for each PR picked. Without `--pr` the generator reads every unreleased PR on `dev`, and the section would list
+work this release does not ship:
+
+```bash
+scripts/release/changelog.py --bump --crate xurl-rs --pr 1234
+scripts/release/changelog.py --from-dev-prs --crate xurl-rs --tag v1.3.0 --pr 1234
+scripts/release/changelog.py --from-dev-prs --crate xdk-rs --tag xdk-rs-v0.2.0 --pr 1234
+CHANGELOG_PRS=1234 scripts/release/preflight.sh changelog-sections
+```
+
+Run `--bump` before the section is written, or pass the release's `--tag`: once the section lists a PR, a run without
+`--tag` reads it as carried. With `--pr`, `--bump` reads `rust-version` from the release branch, since a raise elsewhere
+on `dev` does not ship. A named PR outside the window is refused by number. Then work through § Project specifics, and
+finish with steps 3 and 4 of the overlay procedure.
+
+On a release that carries some of `dev`'s PRs, check B lists the files of every unreleased PR it leaves behind. Those are
+the next normal release's work, not missed picks; a file the picked PRs changed is the only one check B must not list.
 
 → Triple-diff false-positive triage:
 [`RELEASES-RATIONALE.md` § Triple-diff verification](./RELEASES-RATIONALE.md#triple-diff-verification).
@@ -806,18 +822,38 @@ cargo update -p xdk-rs
 #    contributes what its `## Changelog (xdk-rs)` block says, so a PR that touched
 #    both crates contributes only what it addressed to the library. The dry run is
 #    idempotent and answers whether the file still matches its inputs.
-scripts/generate-changelog.py --crate xdk-rs --from-dev-prs --tag xdk-rs-v0.2.0
-scripts/generate-changelog.py --crate xdk-rs --from-dev-prs --tag xdk-rs-v0.2.0 --dry-run
+scripts/release/changelog.py --crate xdk-rs --from-dev-prs --tag xdk-rs-v0.2.0
+scripts/release/changelog.py --crate xdk-rs --from-dev-prs --tag xdk-rs-v0.2.0 --dry-run
 
 # 6. Scrub both changelogs per § Prose scrubbing. Fix findings on the PR bodies and
-#    regenerate, never by hand-editing a changelog; the CLI's regenerates with the
-#    command the cut ran.
-scripts/generate-changelog.py --crate xurl-rs --from-dev-prs --tag v1.3.0
+#    regenerate, never by hand-editing a changelog. The CLI's regenerates through the
+#    front, which reads the same PRs the cut's command did unless spec-refresh
+#    releases came since the last release of all of dev (§ Spec-refresh releases).
+scripts/release/changelog.py --crate xurl-rs --from-dev-prs --tag v1.3.0
 ```
+
+`scripts/release/changelog.py` runs the vendored `scripts/generate-changelog.py` with every option it documents, and
+changes two of its rules: a spec-refresh release does not close the window of PRs a release carries (§ Spec-refresh
+releases), and `--pr` narrows a release to the PRs it names (§ Exception: cherry-pick).
 
 `scripts/release/preflight.sh mechanics` checks the result: the CLI's version against the top section of its changelog,
 and, while a library release is pending (no `xdk-rs-v<version>` tag at the library's manifest version), the library's
 version against the top section of its own.
+
+### Spec-refresh releases
+
+`dev` holds unreleased work at most times, and a refresh of the vendored X API spec ships on its own within hours of X
+publishing it, so a spec-refresh release cherry-picks the one refresh PR onto a branch cut from `origin/main` rather
+than overlay `dev` (§ Exception: cherry-pick). The branch is `release/v<version>-spec-refresh`, and its changelogs come
+from `scripts/release/changelog.py --pr <n>`.
+
+Its tags carry the line `spec-refresh-release: #<n>` in their annotation (`tag-release.sh --note`). The generator opens
+a release's window at the backport before the previous one, so after two spec-refresh releases in a row it would miss a
+`dev` PR merged before the first. `scripts/release/changelog.py` reads the note and opens the window at the backport
+before the newest release that carried all of `dev`, and the generator still drops every PR the changelog lists. The cut
+writes the CLI's changelog through the generator alone, so `scripts/release/preflight.sh changelog-sections` runs
+`scripts/release/changelog.py --missed` beside its audit and names any PR the section leaves out that way. When it
+names one, regenerate the section through the front, as step 6 above does, and check the version against `--bump`.
 
 ### First-time publish (one-time)
 
