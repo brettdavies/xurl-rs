@@ -198,6 +198,10 @@ X ships additive API changes often and does not version them.
   typed responses read X's legacy post vocabulary. When the contract's own name has to change, add the new name in a
   minor, deprecate the old one, and remove it in a major.
 - X changes behavior in a way that makes `xr` wrong: the fix is a patch.
+- X stops sending a field or accepting a value outright, with no old spelling left to read: the change `xr` makes to
+  keep working is `### Fixed`, and when it changes a public `xdk-rs` type, such as a field removed from a typed
+  response, it is an `xdk-rs` `### Breaking changes` entry with before and after code. Read-both-spellings above holds
+  while X still sends the old name.
 
 ### Closed sets
 
@@ -854,6 +858,30 @@ before the newest release that carried all of `dev`, and the generator still dro
 writes the CLI's changelog through the generator alone, so `scripts/release/preflight.sh changelog-sections` runs
 `scripts/release/changelog.py --missed` beside its audit and names any PR the section leaves out that way. When it
 names one, regenerate the section through the front, as step 6 above does, and check the version against `--bump`.
+
+The spec-refresh task makes these releases unattended, by the procedure in `.claude/skills/spec-refresh/` on `dev`:
+`spec-drift.yml` checks X's spec hourly, opens or updates the refresh PR, and starts the task, which reconciles the
+refresh, merges it to `dev`, cuts and verifies the release, and hands the merge to `main` and the tags to the refresh
+release workflow below. After the release publishes, the task merges its backport. Its setup, and how to start a run at
+once, are in that skill's `references/task-setup.md`.
+
+A normal release waits while a spec-refresh release is in flight, since both cut from the same `main`. Before a cut,
+check for an open spec-refresh release PR:
+
+```bash
+gh pr list --base main --state open --json number,headRefName
+```
+
+When `cut-release-branch.sh` stops at `drift.sh`'s gate 0 after a spec-refresh release, that release's backport has not
+reached `dev`: wait for the task's next run to merge it, or run `scripts/sync-dev-after-release.sh <tag>` and merge that
+PR. The task waits in turn while an open release PR from any other `release/*` branch is in flight.
+
+Three labels steer the task. `spec-refresh:agent-running` marks the refresh PR a run holds; the drift workflow leaves
+that PR alone while it is there. `spec-refresh:needs-brett` marks a stop, on the refresh PR or on its issue: every run
+and the drift workflow's scheduled path wait until it is removed or the issue closes. An issue labeled
+`spec-refresh:needs-brett` is also the off switch, which pauses all of it. `spec-refresh-release` marks a release PR the
+refresh release workflow may merge. The trial setting, `SPEC_REFRESH_RELEASE=trial`, is narrower than the off switch:
+runs go on, and only the merge to `main` and the tags wait for a person's dispatch.
 
 ### The refresh release workflow
 
