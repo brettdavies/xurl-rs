@@ -5,4 +5,13 @@
 .env.local
 *.local
 docs/solutions
-.claude/
+# .claude/ is local tooling, except the spec-refresh skill: the cloud task that
+# reconciles and releases spec refreshes reads it from a clone of dev. The first
+# line undoes a global ignore of `.claude/` for this folder alone, since git never
+# searches an ignored folder for a file to re-include. guard-main-docs keeps all of
+# .claude/ off main, and the release cut strips it.
+!/.claude/
+/.claude/*
+!/.claude/skills/
+/.claude/skills/*
+!/.claude/skills/spec-refresh/
