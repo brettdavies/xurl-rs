@@ -14,7 +14,8 @@ sha=$(gh api "repos/$R/pulls/$n" --jq .merge_commit_sha)
 
 ## 1. Before cutting
 
-- No open PR to `main` from a `release/*` branch but this refresh's own (`references/run-start.md` § Pending work).
+- No open PR to `main` from a `release/*` branch of this repository but this refresh's own
+  (`references/run-start.md` § Pending work). A PR from a fork does not count, whatever its branch name.
 - `scripts/release/drift.sh` passes: `main` carries nothing `dev` never received, and the last release's backport has
   reached `dev`. A failure there is a stop (`release-gate-failed`).
 

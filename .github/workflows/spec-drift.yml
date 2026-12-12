@@ -224,8 +224,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          # A fork's PR can carry the title, so only a head in this repository counts.
           labels="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls?state=open&base=dev&per_page=100" \
-            --jq '.[] | select(.title | contains("refresh vendored X API spec")) | .labels[].name')"
+            --jq ".[] | select((.title | contains(\"refresh vendored X API spec\")) and .head.repo.full_name == \"${GITHUB_REPOSITORY}\") | .labels[].name")"
           needs="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues?state=open&labels=spec-refresh:needs-brett&per_page=100" \
             --jq '.[].html_url')"
           if grep -qxE 'spec-refresh:(agent-running|needs-brett)' <<<"${labels}" || [ -n "${needs}" ]; then
@@ -238,7 +239,8 @@ jobs:
 
       # A human-owned refresh PR (different head) wins and this run stands
       # down; the workflow's own branch gets force-pushed and its PR
-      # updated. Deduped by title match across any head branch.
+      # updated. Deduped by title match across any head branch of this
+      # repository; a fork's PR never counts, whatever its title or branch.
       - name: Find open refresh PR
         id: dedupe
         if: steps.diff.outputs.drift == '1' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.hold.outputs.standdown != 'true'))
@@ -250,8 +252,8 @@ jobs:
           # search index lags minutes behind and can miss it.
           existing="$(gh pr list \
             --state open --base dev \
-            --json number,headRefName,title \
-            --jq '[.[] | select(.title | test("refresh vendored X API spec"))][0] // empty')"
+            --json number,headRefName,title,isCrossRepository \
+            --jq '[.[] | select((.title | test("refresh vendored X API spec")) and (.isCrossRepository | not))][0] // empty')"
           if [ -z "${existing}" ]; then
             echo "mode=create" >> "$GITHUB_OUTPUT"
           else

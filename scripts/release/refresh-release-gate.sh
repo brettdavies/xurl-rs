@@ -75,7 +75,7 @@ json_file() {
   }
 }
 
-# The refresh PR number in the first non-empty line of the PR body on stdin, or nothing.
+# The refresh PR number in the first non-empty line of the body of the PR JSON file $1, or nothing.
 marker_number() {
   local line
   line=$(jaq -r '.body // ""' "$1" | sed 's/\r$//' | awk 'NF { print; exit }')
@@ -148,7 +148,7 @@ decide_cmd() {
     exit 2
   }
 
-  local number state merged base head label head_sha merge_sha
+  local number state merged base head label head_sha merge_sha head_repo base_repo
   number=$(jaq -r .number "$pr")
   state=$(jaq -r .state "$pr")
   merged=$(jaq -r '.merged_at != null' "$pr")
@@ -157,6 +157,10 @@ decide_cmd() {
   head_sha=$(jaq -r .head.sha "$pr")
   merge_sha=$(jaq -r '.merge_commit_sha // ""' "$pr")
   label=$(jaq -r '[.labels[]?.name] | any(. == "spec-refresh-release")' "$pr")
+  # A fork's head repository can carry any branch name, so a release or refresh PR
+  # counts only when its head lives in the repository it targets.
+  head_repo=$(jaq -r '(.head.repo // {}).full_name // ""' "$pr")
+  base_repo=$(jaq -r '(.base.repo // {}).full_name // ""' "$pr")
 
   [[ "$ref" == refs/heads/main ]] || refuse wrong-ref \
     "the workflow ran on $ref; it merges and tags only from refs/heads/main" \
@@ -167,6 +171,9 @@ decide_cmd() {
   fi
   [[ "$base" == main ]] || refuse wrong-base "PR #$number targets $base, not main" \
     "retarget the PR to main, then dispatch again"
+  [[ -n "$head_repo" && "$head_repo" == "$base_repo" ]] || refuse wrong-head \
+    "PR #$number's head is in ${head_repo:-a deleted repository}, not $base_repo; a release PR comes from a branch of this repository" \
+    "only a spec-refresh release cut in this repository goes through this workflow"
   [[ "$head" =~ $HEAD_RE ]] || refuse wrong-head \
     "PR #$number comes from $head, not a release/v<version>-spec-refresh branch" \
     "only a spec-refresh release goes through this workflow; release any other branch by hand (RELEASES.md § Tagging and publishing)"
@@ -185,18 +192,21 @@ decide_cmd() {
   [[ -n "$n" ]] || refuse refresh-not-merged \
     "PR #$number's body does not open with <!-- spec-refresh-release: #<n> -->, so it names no refresh PR" \
     "open the body with the marker naming the refresh PR this release carries, then dispatch again"
-  local r_number r_merged r_base r_head r_title
+  local r_number r_merged r_base r_head r_title r_head_repo r_base_repo
   r_number=$(jaq -r .number "$refresh")
   r_merged=$(jaq -r '.merged_at != null' "$refresh")
   r_base=$(jaq -r .base.ref "$refresh")
   r_head=$(jaq -r .head.ref "$refresh")
   r_title=$(jaq -r .title "$refresh")
+  r_head_repo=$(jaq -r '(.head.repo // {}).full_name // ""' "$refresh")
+  r_base_repo=$(jaq -r '(.base.repo // {}).full_name // ""' "$refresh")
   [[ "$r_number" == "$n" ]] || refuse refresh-not-merged \
     "PR #$number names refresh #$n, and the refresh read was #$r_number" \
     "dispatch again; the workflow reads the PR the body names"
-  if [[ "$r_merged" != true || "$r_base" != dev || "$r_head" != spec-refresh || "$r_title" != *"$REFRESH_TITLE"* ]]; then
+  if [[ "$r_merged" != true || "$r_base" != dev || "$r_head" != spec-refresh || "$r_title" != *"$REFRESH_TITLE"* \
+    || -z "$r_head_repo" || "$r_head_repo" != "$r_base_repo" || "$r_base_repo" != "$base_repo" ]]; then
     refuse refresh-not-merged \
-      "#$n is not a refresh merged into dev from spec-refresh (merged: $r_merged, base: $r_base, head: $r_head, title: $r_title)" \
+      "#$n is not a refresh merged into dev from this repository's spec-refresh (merged: $r_merged, base: $r_base, head: ${r_head_repo:-?}:$r_head, title: $r_title)" \
       "merge the refresh into dev first, or name the refresh this release carries in the body's first line"
   fi
 
