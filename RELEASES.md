@@ -924,8 +924,9 @@ The release PR targets a branch other than `main`. Retarget it to `main`, then d
 
 #### `wrong-head`
 
-The release PR's head is not a `release/v<version>-spec-refresh` branch. Only a spec-refresh release goes through the
-workflow; release any other branch by hand, as § Tagging and publishing says.
+The release PR's head is not a `release/v<version>-spec-refresh` branch of this repository. Only a spec-refresh
+release goes through the workflow; release any other branch by hand, as § Tagging and publishing says. A PR from a fork
+can carry any branch name, so the gate also refuses one whose head lives in another repository.
 
 #### `missing-label`
 
@@ -941,9 +942,9 @@ dispatch it.
 #### `refresh-not-merged`
 
 The release PR's body does not open with `<!-- spec-refresh-release: #<n> -->`, or #n is not a PR merged into `dev`
-from `spec-refresh` with "refresh vendored X API spec" in its title. The marker names the refresh whose files the
-release may change, so the gate reads it only from a refresh that merged the way the drift workflow opens one. Merge
-the refresh first, or fix the marker, then dispatch again.
+from this repository's `spec-refresh` branch with "refresh vendored X API spec" in its title. The marker names the
+refresh whose files the release may change, so the gate reads it only from a refresh that merged the way the drift
+workflow opens one. Merge the refresh first, or fix the marker, then dispatch again.
 
 #### `unexpected-files`
 

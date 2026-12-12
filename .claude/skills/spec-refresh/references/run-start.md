@@ -85,8 +85,10 @@ The hold script's `pr=` is the open refresh PR, found by the phrase "refresh ven
 empty `pr=` means there is nothing to do: exit. The fire text may name a PR number; treat it as a hint and act only on
 the PR the API returns.
 
-1. Confirm the PR: base `dev`, head `spec-refresh`, and the title phrase. A refresh PR from another head belongs to a
-   person, and a human-owned refresh PR takes precedence: exit without posting anything.
+1. Confirm the PR: base `dev`, head `spec-refresh` in `brettdavies/xurl-rs` (`.head.repo.full_name`), and the title
+   phrase. A refresh PR from another head belongs to a person, and a human-owned refresh PR takes precedence: exit
+   without posting anything. A PR from a fork is never the refresh, whatever its branch or title; the hold script
+   already skips one, and you never claim, merge, or read decisions from it.
 2. On `state=held`, exit. On `free` or `abandoned`, claim it: add `spec-refresh:agent-running`, post the claim comment
    (with the session's URL when the session can name it, and the time), run the hold script again, and exit when the
    winning claim is not yours. Then post `claimed`.

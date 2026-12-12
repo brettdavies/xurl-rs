@@ -50,7 +50,8 @@ release_pr() {
     --arg label "${4-spec-refresh-release}" --arg first "${5:-<!-- spec-refresh-release: #734 -->}" \
     --arg sha "$HEAD" --arg merge "${MERGE_SHA:-$MAIN}" '
     {number: 750, state: $state, merged_at: $merged, merge_commit_sha: $merge,
-     base: {ref: "main"}, head: {ref: $head, sha: $sha},
+     base: {ref: "main", repo: {full_name: "o/app"}},
+     head: {ref: $head, sha: $sha, repo: {full_name: ($ENV.HEAD_REPO // "o/app")}},
      labels: (if $label == "" then [] else [{name: $label}] end),
      body: ($first + "\r\n\r\n## Summary\r\n\r\nRelease of the refresh.")}' >"$T/pr.json"
 }
@@ -59,7 +60,8 @@ release_pr() {
 refresh_pr() {
   "$JQ" -n --argjson n "$1" --argjson merged "$2" --arg base "$3" --arg head "$4" --arg title "$5" '
     {number: $n, state: (if $merged == null then "open" else "closed" end), merged_at: $merged,
-     base: {ref: $base}, head: {ref: $head}, title: $title}' >"$T/refresh.json"
+     base: {ref: $base, repo: {full_name: "o/app"}},
+     head: {ref: $head, repo: {full_name: ($ENV.REFRESH_HEAD_REPO // "o/app")}}, title: $title}' >"$T/refresh.json"
 }
 
 # checks TESTS_CONCLUSION RELEASE_SCRIPTS_CONCLUSION: the check runs on the head.
@@ -118,6 +120,25 @@ refused() {
   decide
   refused wrong-head
   [[ "$output" == *"comes from release/v4.10.1,"* ]]
+}
+
+@test "a release PR from a fork, whatever its branch is named, refuses with wrong-head" {
+  HEAD_REPO=mallory/app release_pr open
+  decide
+  refused wrong-head
+  [[ "$output" == *"head is in mallory/app, not o/app"* ]]
+  "$JQ" '.head.repo = null' "$T/pr.json" >"$T/pr2.json" && mv "$T/pr2.json" "$T/pr.json"
+  decide
+  refused wrong-head
+  [[ "$output" == *"a deleted repository"* ]]
+}
+
+@test "a refresh merged from a fork's spec-refresh branch refuses with refresh-not-merged" {
+  REFRESH_HEAD_REPO=mallory/app refresh_pr 734 '"2026-12-09T14:22:03Z"' dev spec-refresh \
+    "feat(spec): refresh vendored X API spec to upstream 2.175"
+  decide
+  refused refresh-not-merged
+  [[ "$output" == *"head: mallory/app:spec-refresh"* ]]
 }
 
 @test "a PR to another base refuses" {
