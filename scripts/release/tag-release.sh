@@ -3,7 +3,7 @@
 # Tag the release on main and push every tag it needs in one push.
 #
 # Usage:
-#   scripts/release/tag-release.sh [--dry-run] [--force] [--remote NAME]
+#   scripts/release/tag-release.sh [--dry-run] [--force] [--remote NAME] [--note TEXT]
 #
 # Runs after the release/v<version> -> main PR merges, from a clean checkout of
 # main that equals origin/main. It tags the release package's version as
@@ -26,6 +26,10 @@
 #   --force         Push while runs hold the account's runners, or when they
 #                   could not be read.
 #   --remote NAME   The remote to push to (default: origin).
+#   --note TEXT     A paragraph to add to each tag's annotation after its
+#                   `Release <tag>` line. A spec-refresh release passes
+#                   `spec-refresh-release: #<n>`, which scripts/release/changelog.py
+#                   reads to tell that release from one that carried all of dev.
 #   -h, --help      This text.
 #
 # Exit codes:
@@ -52,6 +56,7 @@ usage() {
 DRY_RUN=""
 FORCE=""
 REMOTE="origin"
+NOTE=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -66,6 +71,11 @@ while [[ $# -gt 0 ]]; do
     --remote)
       [[ $# -ge 2 ]] || usage
       REMOTE="$2"
+      shift 2
+      ;;
+    --note)
+      [[ $# -ge 2 && -n "$2" ]] || usage
+      NOTE="$2"
       shift 2
       ;;
     -h | --help) usage 0 ;;
@@ -252,6 +262,7 @@ if [[ -n "$DRY_RUN" ]]; then
   print_summary
   printf '\nDry run: would tag %s on %s and push to %s. Nothing was created.\n' \
     "${tags[*]}" "${local_head:0:12}" "$REMOTE"
+  [[ -z "$NOTE" ]] || printf 'Each annotation would add: %s\n' "$NOTE"
   exit 0
 fi
 
@@ -259,7 +270,9 @@ header "Push"
 
 created=()
 for tag in "${tags[@]}"; do
-  git tag -a -m "Release ${tag}" "$tag" "$local_head"
+  annotation=(-m "Release ${tag}")
+  [[ -z "$NOTE" ]] || annotation+=(-m "$NOTE")
+  git tag -a "${annotation[@]}" "$tag" "$local_head"
   created+=("$tag")
 done
 
