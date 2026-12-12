@@ -16,9 +16,11 @@
 #
 # Tokens:
 #   RELEASE_TAG_TOKEN   fine-grained, this repository only: Contents R+W, Pull
-#                       requests R+W. It reads the PR, merges it past main's
-#                       review rule, and pushes the tags, so the tag push starts
-#                       release.yml as a person's push does.
+#                       requests R+W, and Actions, Checks, and Commit statuses
+#                       read. It reads the PR, its checks, and main's rules,
+#                       merges it past main's review rule, and pushes the tags,
+#                       so the tag push starts release.yml as a person's push
+#                       does.
 #   RUNNER_CHECK_TOKEN  fine-grained, every repository the owner has: Actions read
 #                       and Metadata read, for tag-release.sh's runner check.
 #   GITHUB_TOKEN        comments on the PR and opens the issue on a failure, so

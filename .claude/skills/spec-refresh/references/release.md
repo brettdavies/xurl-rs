@@ -134,8 +134,8 @@ refresh PR and end the run. The next run waits while the release PR is open and 
 **Full.** Dispatch `spec-refresh-release.yml` for the release PR (`references/github.md` § Workflows) and post
 `dispatched`. Watch its run. It merges the PR, tags, and starts the release chain, or it refuses or fails: then it has
 commented on the release PR and opened an issue labeled `spec-refresh:needs-brett`, and the run stops
-(`release-workflow-failed`), naming that issue rather than opening another. A tagging step that waits on busy runners
-retries for up to fifteen minutes.
+(`release-workflow-failed`), naming that issue rather than opening another. A tagging step that meets busy runners
+tries three times, five minutes apart, so it can wait about ten minutes.
 
 ## 7. Publish
 
