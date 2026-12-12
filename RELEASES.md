@@ -198,6 +198,10 @@ X ships additive API changes often and does not version them.
   typed responses read X's legacy post vocabulary. When the contract's own name has to change, add the new name in a
   minor, deprecate the old one, and remove it in a major.
 - X changes behavior in a way that makes `xr` wrong: the fix is a patch.
+- X stops sending a field or accepting a value outright, with no old spelling left to read: the change `xr` makes to
+  keep working is `### Fixed`, and when it changes a public `xdk-rs` type, such as a field removed from a typed
+  response, it is an `xdk-rs` `### Breaking changes` entry with before and after code. Read-both-spellings above holds
+  while X still sends the old name.
 
 ### Closed sets
 
@@ -365,9 +369,25 @@ git cherry HEAD origin/dev | grep '^+' || echo "(none)"
 ```
 
 Cherry-picks of PRs that touched guarded paths hit modify/delete or rename/delete conflicts, since those paths live on
-`dev` but are blocked from `main`; resolve them per the next section. Then generate the CLI's changelog the way the cut
-script does (`scripts/generate-changelog.py --crate xurl-rs --from-dev-prs --tag v1.3.0`), work through § Project
-specifics, and finish with steps 3 and 4 of the overlay procedure.
+`dev` but are blocked from `main`; resolve them per the next section. Then generate the changelogs from the picked PRs
+alone, through `scripts/release/changelog.py`, the repository's front for `scripts/generate-changelog.py`, with one
+`--pr` for each PR picked. Without `--pr` the generator reads every unreleased PR on `dev`, and the section would list
+work this release does not ship:
+
+```bash
+scripts/release/changelog.py --bump --crate xurl-rs --pr 1234
+scripts/release/changelog.py --from-dev-prs --crate xurl-rs --tag v1.3.0 --pr 1234
+scripts/release/changelog.py --from-dev-prs --crate xdk-rs --tag xdk-rs-v0.2.0 --pr 1234
+CHANGELOG_PRS=1234 scripts/release/preflight.sh changelog-sections
+```
+
+Run `--bump` before the section is written, or pass the release's `--tag`: once the section lists a PR, a run without
+`--tag` reads it as carried. With `--pr`, `--bump` reads `rust-version` from the release branch, since a raise elsewhere
+on `dev` does not ship. A named PR outside the window is refused by number. Then work through § Project specifics, and
+finish with steps 3 and 4 of the overlay procedure.
+
+On a release that carries some of `dev`'s PRs, check B lists the files of every unreleased PR it leaves behind. Those are
+the next normal release's work, not missed picks; a file the picked PRs changed is the only one check B must not list.
 
 → Triple-diff false-positive triage:
 [`RELEASES-RATIONALE.md` § Triple-diff verification](./RELEASES-RATIONALE.md#triple-diff-verification).
@@ -473,6 +493,14 @@ A line reading `skipped run in <repository>` names a queued run 24 hours old or 
 since a run with no job never holds a runner, and it stays in the output so it remains visible. GitHub can leave a run
 created during an incident queued with zero jobs, and no API cancels or deletes it. The line gives the run's repository,
 workflow, creation time, and URL.
+
+A line reading `calling run in <repository>` names the workflow run that called the script, which holds nothing. Inside
+GitHub Actions the script reads `GITHUB_REPOSITORY` and `GITHUB_RUN_ID` and leaves that one run out, since it waits on
+the push and would otherwise hold the cut every time. Outside Actions no run is left out.
+
+Inside GitHub Actions, a run in a private repository prints as `a private repository`, with its workflow and URL
+withheld, since a public repository's run log is public. It still counts toward the runs that hold the cut. Run the
+script from a terminal to see which run it is.
 
 The rule reads a run's age and its jobs, not GitHub's status. A dispatch outage that lasts longer than 24 hours leaves
 the runs it queues skipped as well, so check that Actions is dispatching before a cut made during an outage.
@@ -802,18 +830,154 @@ cargo update -p xdk-rs
 #    contributes what its `## Changelog (xdk-rs)` block says, so a PR that touched
 #    both crates contributes only what it addressed to the library. The dry run is
 #    idempotent and answers whether the file still matches its inputs.
-scripts/generate-changelog.py --crate xdk-rs --from-dev-prs --tag xdk-rs-v0.2.0
-scripts/generate-changelog.py --crate xdk-rs --from-dev-prs --tag xdk-rs-v0.2.0 --dry-run
+scripts/release/changelog.py --crate xdk-rs --from-dev-prs --tag xdk-rs-v0.2.0
+scripts/release/changelog.py --crate xdk-rs --from-dev-prs --tag xdk-rs-v0.2.0 --dry-run
 
 # 6. Scrub both changelogs per § Prose scrubbing. Fix findings on the PR bodies and
-#    regenerate, never by hand-editing a changelog; the CLI's regenerates with the
-#    command the cut ran.
-scripts/generate-changelog.py --crate xurl-rs --from-dev-prs --tag v1.3.0
+#    regenerate, never by hand-editing a changelog. The CLI's regenerates through the
+#    front, which reads the same PRs the cut's command did unless spec-refresh
+#    releases came since the last release of all of dev (§ Spec-refresh releases).
+scripts/release/changelog.py --crate xurl-rs --from-dev-prs --tag v1.3.0
 ```
+
+`scripts/release/changelog.py` runs the vendored `scripts/generate-changelog.py` with every option it documents, and
+changes two of its rules: a spec-refresh release does not close the window of PRs a release carries (§ Spec-refresh
+releases), and `--pr` narrows a release to the PRs it names (§ Exception: cherry-pick).
 
 `scripts/release/preflight.sh mechanics` checks the result: the CLI's version against the top section of its changelog,
 and, while a library release is pending (no `xdk-rs-v<version>` tag at the library's manifest version), the library's
 version against the top section of its own.
+
+### Spec-refresh releases
+
+`dev` holds unreleased work at most times, and a refresh of the vendored X API spec ships on its own within hours of X
+publishing it, so a spec-refresh release cherry-picks the one refresh PR onto a branch cut from `origin/main` rather
+than overlay `dev` (§ Exception: cherry-pick). The branch is `release/v<version>-spec-refresh`, and its changelogs come
+from `scripts/release/changelog.py --pr <n>`.
+
+Its tags carry the line `spec-refresh-release: #<n>` in their annotation (`tag-release.sh --note`). The generator opens
+a release's window at the backport before the previous one, so after two spec-refresh releases in a row it would miss a
+`dev` PR merged before the first. `scripts/release/changelog.py` reads the note and opens the window at the backport
+before the newest release that carried all of `dev`, and the generator still drops every PR the changelog lists. The cut
+writes the CLI's changelog through the generator alone, so `scripts/release/preflight.sh changelog-sections` runs
+`scripts/release/changelog.py --missed` beside its audit and names any PR the section leaves out that way. When it
+names one, regenerate the section through the front, as step 6 above does, and check the version against `--bump`.
+
+The spec-refresh task makes these releases unattended, by the procedure in `.claude/skills/spec-refresh/` on `dev`:
+`spec-drift.yml` checks X's spec hourly, opens or updates the refresh PR, and starts the task, which reconciles the
+refresh, merges it to `dev`, cuts and verifies the release, and hands the merge to `main` and the tags to the refresh
+release workflow below. After the release publishes, the task merges its backport. Its setup, and how to start a run at
+once, are in that skill's `references/task-setup.md`.
+
+A normal release waits while a spec-refresh release is in flight, since both cut from the same `main`. Before a cut,
+check for an open spec-refresh release PR:
+
+```bash
+gh pr list --base main --state open --json number,headRefName
+```
+
+When `cut-release-branch.sh` stops at `drift.sh`'s gate 0 after a spec-refresh release, that release's backport has not
+reached `dev`: wait for the task's next run to merge it, or run `scripts/sync-dev-after-release.sh <tag>` and merge that
+PR. The task waits in turn while an open release PR from any other `release/*` branch is in flight.
+
+Three labels steer the task. `spec-refresh:agent-running` marks the refresh PR a run holds; the drift workflow leaves
+that PR alone while it is there. `spec-refresh:needs-brett` marks a stop, on exactly one object: the refresh PR when
+the run stopped before that PR merged, otherwise the stop's issue. Every run and the drift workflow's scheduled path
+wait until the label is removed or that issue closes, and the stop's message names which one to clear. An issue labeled
+`spec-refresh:needs-brett` is also the off switch, which pauses all of it. `spec-refresh-release` marks a release PR the
+refresh release workflow may merge. The trial setting, `SPEC_REFRESH_RELEASE=trial`, is narrower than the off switch:
+runs go on, and only the merge to `main` and the tags wait for a person's dispatch.
+
+### The refresh release workflow
+
+`.github/workflows/spec-refresh-release.yml` merges a spec-refresh release PR to `main` and pushes its tags, the two
+steps a Claude cloud session cannot take: its proxy refuses tag pushes, and its admin role would let a direct merge land
+a PR whose checks are red. It runs from a dispatch on `main`:
+
+```bash
+gh workflow run spec-refresh-release.yml --ref main -f pr=<release PR> [-f manual=true]
+```
+
+The repository variable `SPEC_REFRESH_RELEASE` sets the mode. `full` lets the spec-refresh skill dispatch it; `trial`,
+or the variable unset, runs it only from a dispatch with `manual=true`, which a person gives and the skill never does.
+The workflow reads the release PR, its files, the checks on its head, the rules `main`'s rulesets apply, and the refresh
+PR its body names, over the REST API, and `scripts/release/refresh-release-gate.sh` decides. `merge` squash-merges the
+PR with `RELEASE_TAG_TOKEN`, refusing if the head moved after the gate read it. `tag-only` answers a PR that already
+merged as `main`'s head while `v<version>` is missing from the remote: a merge whose tagging failed. Either way the job
+checks out `main` at its merge commit and runs `tag-release.sh --note "spec-refresh-release: #<n>"`, retrying
+`runners-busy` three times, five minutes apart.
+
+The token that merges also bypasses `main`'s required checks, which the ruleset's admin bypass covers along with the
+review, so the gate checks them itself, from the live ruleset rather than a copied list, and refuses a head behind
+`main`. A refusal or a failed step comments on the release PR and opens an issue assigned to the owner, titled
+`spec-refresh stop: <code> (#<release PR>)` and labeled `spec-refresh:needs-brett`, which holds every spec-refresh run
+until it closes. A failure after the merge says the PR merged and the tags are missing, with the dispatch that takes
+the `tag-only` path. A gate refusal prints `error[<code>]:`, `next:`, and `see:` lines; the codes are below.
+
+#### `wrong-ref`
+
+The workflow ran on another ref than `refs/heads/main`. Dispatch it with `--ref main`: the scripts it runs and the
+`main` it merges into are the ones the release ships from.
+
+#### `pr-not-open`
+
+The release PR is closed and never merged. Reopen it, or cut a new release PR for the refresh, then dispatch again.
+
+#### `wrong-base`
+
+The release PR targets a branch other than `main`. Retarget it to `main`, then dispatch again.
+
+#### `wrong-head`
+
+The release PR's head is not a `release/v<version>-spec-refresh` branch of this repository. Only a spec-refresh
+release goes through the workflow; release any other branch by hand, as § Tagging and publishing says. A PR from a fork
+can carry any branch name, so the gate also refuses one whose head lives in another repository.
+
+#### `missing-label`
+
+The release PR does not carry the `spec-refresh-release` label. Add it when the PR is a spec-refresh release, then
+dispatch again.
+
+#### `trial-needs-manual`
+
+`SPEC_REFRESH_RELEASE` is not `full`, and the dispatch did not set `manual=true`. In trial a person finishes each
+release: the `next:` line gives the dispatch with the PR number filled in. Set the variable to `full` to let the skill
+dispatch it.
+
+#### `refresh-not-merged`
+
+The release PR's body does not open with `<!-- spec-refresh-release: #<n> -->`, or #n is not a PR merged into `dev`
+from this repository's `spec-refresh` branch with "refresh vendored X API spec" in its title. The marker names the
+refresh whose files the release may change, so the gate reads it only from a refresh that merged the way the drift
+workflow opens one. Merge the refresh first, or fix the marker, then dispatch again.
+
+#### `unexpected-files`
+
+The release PR changes a file its refresh did not, beyond the version carriers (`Cargo.toml` and `Cargo.lock` at any
+depth), the changelogs, and `completions/`. A refresh release ships what its refresh merged into `dev` and nothing
+else. Drop the named files from the release branch, then dispatch again.
+
+#### `head-behind-main`
+
+The release PR's head is behind `main`. `main`'s ruleset requires a current head, and the bypass that merges the PR
+would skip that rule, so the gate holds it. Cut the release branch again from `origin/main`, then dispatch again.
+
+#### `check-not-green`
+
+A check `main`'s rulesets require has not passed on the release PR's head: it is pending, it failed, or no run or status
+of that name exists on the head. The gate reads the list from `repos/{owner}/{repo}/rules/branches/main`; a skipped or
+neutral run counts as passed, and the newest run of a name decides. Wait for the checks, or fix the branch, then
+dispatch again.
+
+#### `main-moved`
+
+The release PR merged, its tag is missing, and `main` has moved past its merge commit, so tagging `main`'s head would
+tag another commit. Tag the merge commit by hand (§ Tagging and publishing), or cut a new spec-refresh release.
+
+#### `already-tagged`
+
+The release PR merged and `v<version>` is already on the remote, so there is nothing left to release. The tag started
+the release chain (§ What the tags start).
 
 ### First-time publish (one-time)
 
@@ -850,12 +1014,17 @@ Subsequent releases use the OIDC flow built into `release.yml` and `release-lib.
 
 ### Required secrets
 
-| Secret                 | Purpose                                                                                                           | Lifecycle                                         |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `CI_RELEASE_TOKEN`     | Fine-grained PAT, Contents R+W, Pull requests R+W. Used by `release.yml` to dispatch the Homebrew formula update. | Rotated annually. 1Password vault: `secrets-dev`. |
-| `CARGO_REGISTRY_TOKEN` | crates.io API token. Required only for the first publish.                                                         | Removed after Trusted Publishing was enforced.    |
+| Secret                      | Purpose                                                                                                                                                                                                                                                            | Lifecycle                                         |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| `CI_RELEASE_TOKEN`          | Fine-grained PAT, Contents R+W, Pull requests R+W. Used by `release.yml` to dispatch the Homebrew formula update.                                                                                                                                                  | Rotated annually. 1Password vault: `secrets-dev`. |
+| `RELEASE_TAG_TOKEN`         | Fine-grained PAT on this repository only, Contents R+W, Pull requests R+W, Actions, Checks, and Commit statuses read, for an account whose role bypasses `main`'s ruleset. `spec-refresh-release.yml` reads and merges the release PR and pushes its tags with it. | Rotated annually. 1Password vault: `secrets-dev`. |
+| `RUNNER_CHECK_TOKEN`        | Fine-grained PAT on every repository of the owner, Actions read and Metadata read. `spec-refresh-release.yml` gives it to `tag-release.sh` for the runner check.                                                                                                   | Rotated annually. 1Password vault: `secrets-dev`. |
+| `CLAUDE_SPEC_REFRESH_TOKEN` | The bearer token of the spec-refresh scheduled task's API trigger. `spec-drift.yml` starts the task with it.                                                                                                                                                       | Regenerated with the task's trigger.              |
+| `CARGO_REGISTRY_TOKEN`      | crates.io API token. Required only for the first publish.                                                                                                                                                                                                          | Removed after Trusted Publishing was enforced.    |
 
 `GITHUB_TOKEN` is automatic; CI (`ci.yml`) needs `contents: read` and `pull-requests: read` and uses no extra secrets.
+The repository variables `SPEC_REFRESH_RELEASE` (§ The refresh release workflow) and `CLAUDE_SPEC_REFRESH_TRIGGER_ID`
+(the task's trigger id, which `spec-drift.yml` fires) are not secrets.
 
 ### Distribution channels
 

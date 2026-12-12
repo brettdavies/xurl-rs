@@ -20,8 +20,8 @@ order. Drift is informational, never build-blocking: it triggers the refresh pro
 
 ### Drift report
 
-The comparison of the vendored spec against the live upstream document that a refresh PR's agent runbook carries, as do
-the drift workflow's PR comment and the local pre-push warning. It gives each kind of change its own section: the path
+The comparison of the vendored spec against the live upstream document that a refresh PR's body carries, as do the
+drift workflow's PR comment and the local pre-push warning. It gives each kind of change its own section: the path
 and schema inventories, categorical values, auth methods, and every other field added, removed, or changed in place,
 grouped by location. Prose edits are counted rather than listed, so each change appears in exactly one place. No
 section's silence stands in for another's: the section for changes in place is built from those changes alone, so it
@@ -33,9 +33,10 @@ The automation-owned pull request that carries a new vendored spec revision towa
 head branch belongs to the workflow: the branch is regenerated rather than manually maintained, and at most one refresh
 PR is open at a time — a human-owned refresh PR takes precedence and the automation stands down.
 
-The body starts workflow-owned (an agent runbook, rewritten with a fresh drift report whenever the vendored content
-changes) and becomes agent-owned once the reconciling agent rewrites it to the repository's PR template; a no-change
-pass updates only the run reference so agent-authored sections survive.
+The body starts workflow-owned (the refresh's drift report and a pointer to the agent runbook, rewritten whenever the
+vendored content changes) and becomes agent-owned once the reconciling agent rewrites it to the repository's PR
+template; a no-change pass updates only the run reference so agent-authored sections survive. Each refresh PR ships
+alone once it merges, as a refresh release.
 
 The workflow recognizes its open refresh PR by a fixed phrase in the title, so a reconciling agent that retitles the PR
 for what it adds keeps that phrase. A refresh PR without it is invisible to the next run, which regenerates the head
@@ -43,18 +44,29 @@ branch from the integration branch, and that closes the PR.
 
 ### Agent runbook
 
-The generated body of a fresh refresh PR: hardcoded reconciliation instructions addressed to whichever agent works the
-PR. It assigns the role explicitly (executing the reconciliation is the deliverable, not a review), orders the steps,
-and splits decision authority — spec-mandated changes are implemented and logged as breaking changes, while judgment
-calls are proposed with a recommendation and precedent-based reasoning for a human to resolve.
+The reconciliation procedure for a refresh PR, kept as a repository skill on the integration branch rather than in the
+PR's body, so it is reviewed like code and every refresh reads the same one. It assigns the role explicitly (executing
+the reconciliation and releasing it is the deliverable, not a review), orders the steps, and splits decision authority:
+spec-mandated changes are implemented, a judgment call that matches a recorded precedent is made and marked as the
+agent's, and every other judgment call stops the work with a recommendation and precedent-based reasoning for the
+maintainer to decide.
 
 ### Reconciling agent
 
-The agent invoked against an open refresh PR to bring the codebase in line with the new vendored spec: renames the spec
-mandates, retirements the spec forces, commands for the added endpoints that fit the tool with an endpoint decision
-proposed for each one that does not, derived-artifact regeneration, and the final rewrite of the PR body to the
-repository template. Invocation phrasing matters: a review-shaped prompt routes agents into report-only behavior before
-the runbook is read.
+The agent that follows the agent runbook against an open refresh PR to bring the codebase in line with the new vendored
+spec: renames the spec mandates, retirements the spec forces, commands for the added endpoints that fit the tool with an
+endpoint decision recorded or proposed for each one that does not, derived-artifact regeneration, and the final rewrite
+of the PR body to the repository template; then it merges the refresh and releases it. It usually runs unattended,
+started by the drift workflow, and holds the refresh PR while it works (agent hold). Invocation phrasing matters: a
+review-shaped prompt routes agents into report-only behavior before the runbook is read.
+
+### Agent hold
+
+The claim one run of the reconciling agent keeps on a refresh PR, so the drift workflow neither rewrites the PR nor
+starts another run while it works, and two runs never act on one refresh. It lives in a label and in marked comments
+from the account the agent acts as; the earliest claim since the last hold ended wins, and a hold with no progress for
+four hours is abandoned to the next run. A stop replaces it with a hold for the maintainer, which pauses all refresh work
+until cleared.
 
 ### Auth-method matrix
 
@@ -66,14 +78,14 @@ request, is permissive: the request goes out under the preferred stored credenti
 
 ### Endpoint decision
 
-An entry in `endpoint-decisions.json` recording what was decided for spec operations that have no shortcut command:
-`planned` (a command family to build, retired when it ships), `raw-only`, or `not-supported` (no command until the
-entry's `revisit_when` trigger fires). `raw-only` means `xr` already serves the need, so a command would add nothing:
-raw mode or another command covers it, as with a second path to a resource a command reads, a batch of one, a niche
-read, or a stream. `not-supported` means the capability needs something `xr` does not hold or drive, such as XChat's
-encryption keys, a live call's audio socket, or the encoder that takes a broadcast live; raw mode still reaches the
-endpoint. Each entry carries a reason, who decided, and when. Every spec operation has a shortcut or a decision, and
-only a person changes one.
+The recorded verdict for spec operations that have no shortcut command: a command family planned for them, or no
+command until a stated trigger fires. No command means either that `xr` already serves the need, so a command would add
+nothing (raw mode or another command covers it, as with a second path to a resource a command reads, a batch of one, a
+niche read, or a stream), or that the capability needs something `xr` does not hold or drive, such as XChat's encryption
+keys, a live call's audio socket, or the encoder that takes a broadcast live; raw mode still reaches the endpoint. Each
+decision carries a reason, who decided, and when, and every spec operation has a shortcut or a decision. The maintainer
+makes them; the reconciling agent records one itself only when an operation matches an existing decision's deciding
+factor exactly, and marks it as its own. Only the maintainer changes one.
 
 ### Spec↔types validation gate
 
@@ -304,6 +316,14 @@ code leaves it matching. A mutant that cannot compile, or that recurses until th
 needs none.
 
 ## Release flow
+
+### Refresh release
+
+A release that carries one merged refresh PR and nothing else from the integration branch, cut from the production
+branch by cherry-picking the refresh's squash commit, so a spec change reaches users within hours while other
+unreleased work waits for the next full release. Its tags are marked as a refresh release, which keeps the next full
+release's window open far enough back to list every integration-branch PR the refresh releases left behind, and its
+backport closes it like any other release.
 
 ### Backport
 

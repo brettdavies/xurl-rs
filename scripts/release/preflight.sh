@@ -20,7 +20,9 @@
 #                 release's xr, when installed, and reports whether the two behave differently
 #   changelog-sections
 #                 No PR this release carries leaves its changelog entry to its title for want
-#                 of a ## Changelog section (generate-changelog.py --audit-sections)
+#                 of a ## Changelog section (generate-changelog.py --audit-sections), and no
+#                 section leaves out a PR a run of spec-refresh releases hid from the generator
+#                 (scripts/release/changelog.py --missed)
 #   mechanics     Release mechanics sanity (version, lockfile, advisories, toolchain age, leak check,
 #                 unguarded docs added to main, diff-B vs origin/dev)
 #   all           Run drift, canon-drift, surface, api-contract, smoke, multi-app, oauth2-interactive,
@@ -41,6 +43,9 @@
 # Environment:
 #   CHANGELOG_PR_BASE   Branch whose merged PRs changelog-sections reads (default: dev, or main
 #                       when origin/dev does not exist)
+#   CHANGELOG_PRS       The PR numbers a release that carries only some of dev's PRs ships, such
+#                       as a spec-refresh release, separated by spaces or commas. changelog-sections
+#                       then audits those PRs alone, through scripts/release/changelog.py --pr
 #   CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET
 #                       Access service token for a gated staging host. Set both for the one command;
 #                       only the surface smoke receives them
@@ -898,6 +903,14 @@ gate_surface_smoke() {
 # One audit per changelog the release writes: the release package's, and each
 # workspace member whose release is pending (no tag yet at its version), each
 # under the heading its [package.metadata.changelog] table declares.
+#
+# The generator runs through scripts/release/changelog.py, this repository's
+# front for it. CHANGELOG_PRS names the PRs a release that carries only some of
+# dev's ships, such as a spec-refresh release, and the audit reads those alone
+# (--pr), since the other unreleased PRs are the next release's. A release that
+# carries all of dev also runs --missed: after two spec-refresh releases in a
+# row the generator's window misses a PR merged before the first, and the cut
+# wrote the section through the generator alone.
 gate_changelog_sections() {
   header "PR changelog sections"
   if [[ ! -x "$REPO_ROOT/scripts/generate-changelog.py" ]]; then
@@ -912,6 +925,23 @@ gate_changelog_sections() {
   local base
   base="${CHANGELOG_PR_BASE:-dev}"
   git -C "$REPO_ROOT" rev-parse --verify --quiet "origin/$base" >/dev/null 2>&1 || base="main"
+
+  local generator="scripts/generate-changelog.py" picks=() pr
+  [[ -x "$REPO_ROOT/scripts/release/changelog.py" ]] && generator="scripts/release/changelog.py"
+  if [[ -n "${CHANGELOG_PRS:-}" ]]; then
+    if [[ "$generator" != scripts/release/changelog.py ]]; then
+      gate_fail "PR changelog sections" "CHANGELOG_PRS is set, and scripts/release/changelog.py, which reads it, is not here"
+      return
+    fi
+    for pr in ${CHANGELOG_PRS//,/ }; do
+      pr="${pr#\#}"
+      if [[ ! "$pr" =~ ^[0-9]+$ ]]; then
+        gate_fail "PR changelog sections" "CHANGELOG_PRS holds '$pr', which is not a PR number"
+        return
+      fi
+      picks+=(--pr "$pr")
+    done
+  fi
 
   local targets=() name prefix version
   targets+=("$(cd "$REPO_ROOT" && changelog_crate_args)")
@@ -929,7 +959,15 @@ gate_changelog_sections() {
       label="$label ($name)"
     fi
     # shellcheck disable=SC2086  # target is a flag list, split on purpose
-    if out=$(cd "$REPO_ROOT" && scripts/generate-changelog.py --audit-sections --dev-branch "$base" $target 2>&1); then
+    if out=$(cd "$REPO_ROOT" && "$generator" --audit-sections --dev-branch "$base" $target "${picks[@]}" 2>&1); then
+      gate_pass "$label: ${out%%$'\n'*}"
+    else
+      gate_fail "$label" "$out"
+    fi
+    [[ "$generator" == scripts/release/changelog.py && ${#picks[@]} -eq 0 ]] || continue
+    label="${label/sections/window}"
+    # shellcheck disable=SC2086  # target is a flag list, split on purpose
+    if out=$(cd "$REPO_ROOT" && "$generator" --missed --dev-branch "$base" $target 2>&1); then
       gate_pass "$label: ${out%%$'\n'*}"
     else
       gate_fail "$label" "$out"

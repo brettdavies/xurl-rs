@@ -524,7 +524,9 @@ These items duplicate steps in `RELEASES.md` deliberately: easy to skip, expensi
   and, while a library release is pending, for `xdk-rs`. It reads the PRs from `dev`'s history since the previous
   release on the tag line, stacked PRs included, and names every one that never offered the crate's `## Changelog
   (<crate>)` section under a title the fallback would print. A section left empty on purpose passes: the generator reads
-  it as nothing for that crate.
+  it as nothing for that crate. The audit runs through `scripts/release/changelog.py`, which also names any PR a run of
+  spec-refresh releases hid from the section the cut wrote (`--missed`; `RELEASES.md` § Spec-refresh releases), and on a
+  release that carries some PRs alone reads only the ones `CHANGELOG_PRS` names.
 - [ ] `rust-toolchain.toml` last bumped ≥7 days ago (supply-chain quarantine). If a bump landed inside the window, hold
   or revert it before tagging.
 - [ ] No unmerged dependency advisories from `cargo deny check advisories`. The full local pre-push check

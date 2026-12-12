@@ -11,6 +11,10 @@
 #                      (steps.dedupe.outputs.number)
 #   REFRESH_BRANCH, VENDOR_PATH, UPSTREAM_URL  the job's env
 #   GH_TOKEN           the token gh pushes and opens the PR with
+#
+# Outputs, to $GITHUB_OUTPUT: changed=true and number=<PR> when the run opened the
+# PR or changed its content, which is when spec-drift.yml starts the spec-refresh
+# task; nothing on a run that left the content as it was.
 
 # The braces make bash read the whole body before running it: the git switch
 # below rewrites the working tree, this file included. Errexit is on, as in the
@@ -107,21 +111,21 @@ if [ -z "${result}" ]; then
   fi
 fi
 
-# The body is an agent runbook, not the repo PR template: the
-# agent that reconciles the codebase rewrites it to
-# .github/pull_request_template.md when the PR is merge-ready. The
-# marker on the first line records that the workflow still owns
-# the body; the tail below rewrites only marker-owned bodies on a
-# no-change run, so an agent's template rewrite survives until a
-# real content update invalidates the reconciliation.
+# The body holds this refresh's data and points at the procedure, the
+# spec-refresh skill on dev, rather than the repo PR template: the agent that
+# reconciles the codebase rewrites it to .github/pull_request_template.md when the
+# PR is merge-ready. The marker on the first line records that the workflow still
+# owns the body; the tail below rewrites only marker-owned bodies on a no-change
+# run, so an agent's template rewrite survives until a real content update
+# invalidates the reconciliation.
 body_marker='<!-- spec-drift-runbook -->'
 pr_body="$(mktemp)"
 {
   echo "${body_marker}"
   echo ""
-  echo "## Spec refresh (agent runbook)"
+  echo "## Spec refresh"
   echo ""
-  echo "You are the reconciling agent for this spec refresh. Executing this runbook is the deliverable; a review or a report is not. This PR vendors upstream ${upstream_version}; the diff carries only vendored artifacts, and the codebase must be reconciled to them on this branch before merge."
+  echo "This PR vendors upstream ${upstream_version}. The diff carries only vendored artifacts; the codebase is reconciled to them on this branch before merge, by the procedure in [\`.claude/skills/spec-refresh/SKILL.md\`](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/dev/.claude/skills/spec-refresh/SKILL.md) on \`dev\`. The spec-refresh task runs it when this workflow changes the PR; to run it by hand, ask an agent in a \`dev\` checkout to triage and fix this PR with that skill."
   echo ""
   echo "Latest workflow pass: [run ${GITHUB_RUN_ID}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) on $(date -u +%Y-%m-%d)."
   echo ""
@@ -135,47 +139,17 @@ pr_body="$(mktemp)"
   echo ""
   echo "### Endpoint decisions"
   echo ""
-  echo "Operations this refresh adds that \`endpoint-decisions.json\` already decides. Build a \`planned\` one with the rest of the refresh; build no command for a \`raw-only\` or \`not-supported\` one while it holds. An added operation no decision covers takes the judgment in step 4: a command where it fits \`xr\`, a proposed decision where it does not. The daily run's summary reports a decision whose trigger has fired."
+  echo "Operations this refresh adds that \`endpoint-decisions.json\` already decides. Build a \`planned\` one with the rest of the refresh; build no command for a \`raw-only\` or \`not-supported\` one while it holds. The skill decides an added operation no decision covers. The daily run's summary reports a decision whose trigger has fired."
   echo ""
   cat "${decisions_dev}"
   echo ""
-  echo "### Automated gates (this PR's CI)"
-  echo ""
-  echo "- \`cargo build\` regenerates the auth-method matrix from the new spec; a build panic names a shortcut template that no longer resolves. Update the endpoint in \`crates/xdk/src/api/shortcuts.rs\` and the \`SHORTCUT_TEMPLATES\` allowlist in \`crates/xdk/build.rs\`."
-  echo "- \`crates/xdk/tests/all/spec_types_validation.rs\` fails when a typed response still declares a field, or maps a component schema, that the spec renamed or removed. \`ALLOWED_DIVERGENCES\` applies only to field-level divergences with a documented upstream reason; it cannot suppress a missing component schema. For a renamed schema, repoint the test's mapping table and rework the affected struct under \`crates/xdk/src/api/response/types/\`."
-  echo ""
-  echo "### Execute, in order"
-  echo ""
-  echo "1. Run the gates locally (\`cargo build\`, \`cargo test\`) and fix everything they force."
-  echo "2. Apply every rename the spec mandates: wire params and expansions in \`crates/xdk/src/api/shortcuts.rs\`, field and schema names under \`crates/xdk/src/api/response/types/\`. Grep for old names across \`crates/\` so no call site survives. Record each under Breaking changes below."
-  echo "3. Retire shortcuts whose endpoints the spec removed, including their typed responses and help examples. Record under Breaking changes."
-  echo "4. Judge each added endpoint that Endpoint decisions does not cover. A command fits \`xr\` when the endpoint belongs to a family \`xr\` has or a domain it serves, uses a credential \`xr\` holds, and is a read or an action a user or agent would run from a CLI. Build each one that fits through every surface in \`AGENTS.md\` § \"Adding a command family\". For one that does not (a feature \`xr\` does not support, or supports only in part, or one that needs keys or a client flow \`xr\` lacks), build nothing: propose under Open decisions the \`endpoint-decisions.json\` entry it would take (\`raw-only\` or \`not-supported\`, the reason, and \`revisit_when\`), grounded in how similar endpoints were decided. Until a person adds that entry, \`crates/xdk/tests/all/endpoint_decisions.rs\` fails for the operation; name that failure in the same entry. Retitle this PR for what it adds, and keep \"refresh vendored X API spec\" in the title: the workflow finds this PR by it, and opens a new one from \`dev\` over this branch when it does not."
-  echo "5. You may verify a renamed wire param with read-only calls against the live API using stored credentials (\`xr whoami\`, \`xr search\` with the renamed param); never mutating calls."
-  echo "6. Regenerate derived artifacts: \`scripts/generate-response-schemas.sh\` and \`scripts/generate-completions.sh\`."
-  echo "7. Update \`README.md\` and \`AGENTS.md\` where the CLI surface changed."
-  echo "8. Rewrite this PR body per \`.github/pull_request_template.md\`, carrying Breaking changes and Open decisions into it. Use the template verbatim: its first line is \`## Summary\`; add no headings of your own above or around it. Its two Changelog blocks list what a user of \`xr\` or an embedder of \`xdk-rs\` can observe, such as a command added, behavior fixed because X changed something, or a type that changed, each under its usual heading in each crate whose surface it touches. A refresh with none of those, as when X edits only prose, leaves the xurl-rs block empty, since \`xr\` reports none of the spec constants. Its xdk-rs block stays empty too when another PR merged to \`dev\` since the last \`xdk-rs-v*\` release already records the spec moving in its own xdk-rs block (look among titles carrying \"refresh vendored X API spec\"); otherwise it takes one \`### Changed\` bullet saying \`API_SPEC_SHA256\` and \`API_SPEC_DATE\` follow the new content, with \`API_SPEC_VERSION\` when \`info.version\` moved."
-  echo ""
-  echo "### Decision authority"
-  echo ""
-  echo "- Decide and implement without asking: spec-mandated renames, mapping repoints, retirements forced by removed endpoints, derived-artifact regeneration, documentation updates."
-  echo "- Judge, and show the precedent: whether each added endpoint no decision covers fits \`xr\`, by the test in step 4. Build a command for one that fits. Ground every call in \`endpoint-decisions.json\` and in how similar endpoints were decided, and name that precedent in the PR body."
-  echo "- Propose under Open decisions, never implement unprompted: leaving an added endpoint without a command, a new or changed \`endpoint-decisions.json\` entry, \`ALLOWED_DIVERGENCES\` entries, version-bump classification, anything the spec leaves ambiguous. Every proposal carries your recommendation and the contextual reasoning behind it, grounded in repo precedent (for example: this endpoint resembles existing shortcuts X and Y, or similar endpoints deliberately have no shortcut)."
-  echo "- A command is a judgment, not a default: \`xr\` adds commands only where they make sense. Describe the PR as adding commands for the endpoints that fit and proposing decisions for the rest, never as a command for every added endpoint."
-  echo ""
   echo "### Open decisions"
   echo ""
-  echo "(none yet; append entries as: the question, your recommendation, and the precedent-based reasoning. A human resolves each by editing this section or commenting.)"
+  echo "(none yet; each entry gives the question, the recommendation, and the precedent behind it. Brett answers with a reply comment: a later run that vendors newer upstream content rewrites this body.)"
   echo ""
   echo "### Breaking changes"
   echo ""
-  echo "(none yet; append each user-observable change here as you make it)"
-  echo ""
-  echo "### Completion criteria"
-  echo ""
-  echo "- [ ] All CI checks green"
-  echo "- [ ] Breaking changes enumerated above"
-  echo "- [ ] Derived artifacts regenerated"
-  echo "- [ ] Body rewritten to the repo template, commits signed"
+  echo "(none yet; each user-observable change is added here as it is made)"
   echo ""
   echo "A later run that vendors newer upstream content rewrites this body and restarts the reconciliation. A no-change run refreshes only the run-link line, so sections appended under the marker survive."
 } > "${pr_body}"
@@ -194,8 +168,10 @@ if [ "${result}" = "current" ]; then
   fi
 elif [ -n "${existing_num}" ]; then
   gh pr edit "${existing_num}" --title "${title}" --body-file "${pr_body}"
+  printf 'changed=true\nnumber=%s\n' "${existing_num}" >> "$GITHUB_OUTPUT"
 else
-  gh pr create --base dev --head "${REFRESH_BRANCH}" --title "${title}" --body-file "${pr_body}"
+  url="$(gh pr create --base dev --head "${REFRESH_BRANCH}" --title "${title}" --body-file "${pr_body}")"
+  printf 'changed=true\nnumber=%s\n' "${url##*/}" >> "$GITHUB_OUTPUT"
 fi
 exit
 }
