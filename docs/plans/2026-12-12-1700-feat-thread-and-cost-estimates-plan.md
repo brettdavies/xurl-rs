@@ -82,8 +82,8 @@ already paid for. `docs/brainstorms/2026-12-11-thread-reconstruction-and-cost-es
 - R4. The command pages the conversation's search results up to a page cap the caller can set, and reports how many
   pages it fetched, whether paging ended or the cap stopped it, and the page token to continue from when the cap stopped
   it.
-- R5. A fetched reply whose parent was not fetched is listed among the conversation's orphans with its parent's id,
-  never dropped.
+- R5. A reply the lookups or search return whose parent is not among the posts they return is listed among the
+  conversation's orphans with its parent's id, never dropped.
 - R6. The output states that replies come from the last 7 days, and says so as a notice when the root post is older than
   7×24 hours.
 - R7. A response that carries posts beside partial errors keeps the posts and passes the errors on; the command fails
@@ -125,8 +125,8 @@ already paid for. `docs/brainstorms/2026-12-11-thread-reconstruction-and-cost-es
 
 - An agent can branch on `cost` in the structured output of any command that sends a request, without parsing text.
 - A rate change on X's pricing page reaches every `xr` within a day plus the 8-hour cache, with no release.
-- `xr thread` on a conversation of 100 replies or fewer sends three requests at most (the given post, the root, one
-  search page) and, without `--authors`, asks X for no user objects.
+- `xr thread` on a conversation whose posts, the root included, fit one search page of 100 sends three requests at most
+  (the given post, the root, one search page) and, without `--authors`, asks X for no user objects.
 
 ### Scope Boundaries
 
@@ -174,19 +174,23 @@ already paid for. `docs/brainstorms/2026-12-11-thread-reconstruction-and-cost-es
   `MediaUpload` (`crates/xdk/src/api/media_upload.rs`) whose `send()` reads the given post, reads the root when the
   given post is a reply (its `conversation_id` names the root), then pages `SEARCH_POSTS` with
   `query=conversation_id:<root>`, `max_results=100`, and `sort_order=recency`. Rationale: a tree cannot be assembled
-  across separate runs, so this is the one command that pages within a run, bounded by `--max-pages` (default 5, clamped
-  to 1..25). The command honors the global `--cursor` as the first page token and reports `next_token` when the cap
-  stops it, so the help-claims guard's page-token check holds; a resumed run lists replies whose parents were on earlier
-  pages as orphans. No `-n`: a page is always 100 posts, the size that costs the fewest requests per post.
+  across separate runs, so this is the one command that pages within a run, bounded by `--max-pages` (default 5). Clap's
+  range check refuses a value outside 1..25 with `invalid-args`, as it does a command's own counts such as `trends -n`;
+  only the global `--limit` clamps. The command honors the global `--cursor` as the first page token and reports
+  `next_token` when the cap stops it, so the help-claims guard's page-token check holds; a resumed run lists replies
+  whose parents were on earlier pages as orphans. No `-n`: a page is always 100 posts, the size that costs the fewest
+  requests per post.
 - KTD3. **Thread fields.** Every thread request asks for `post.fields=conversation_id,created_at` and
   `expansions=referenced_posts`, the only route to a reply's parent link (Sources: the probe). `--authors` adds
   `author_id` to `expansions` and `user.fields=username,name`. Conflict with the no-author-objects decision: the
   vendored spec offers `author_id` only through the billed expansion, so the default carries no author ids either, and
   ids and names arrive together under `--authors` (Open Questions).
-- KTD4. **Tree assembly.** A post's parent is its `referenced_posts` entry of type `replied_to`. Children sort by
-  `created_at`, oldest first, then by id. The tree is walked depth-first from the root, each post carrying `depth`;
-  posts unreachable from the root form orphan subtrees, each rooted at a post whose parent was not fetched and carrying
-  that parent's id. The typed response `Thread` (deriving `JsonSchema`) lives in a new
+- KTD4. **Tree assembly.** The tree is built from the posts the lookups and search pages return as `data`. A post's
+  parent is its `referenced_posts` entry of type `replied_to`. Children sort by `created_at`, oldest first, then by id.
+  The tree is walked depth-first from the root, each post carrying `depth`; posts unreachable from the root form orphan
+  subtrees, each rooted at a post whose parent is not among them. An orphan carries its parent's id and, when X returned
+  the parent as an included object (`includes.posts`), the parent post itself, so a parent the run paid for is never
+  dropped. The typed response `Thread` (deriving `JsonSchema`) lives in a new
   `crates/xdk/src/api/response/types/threads.rs` and holds the ordered posts, the orphans, `includes` when `--authors`
   asked for them, any partial `errors`, and a `meta` with the conversation id, the root id, the given post's id, the
   post count, the pages fetched, whether paging completed, the next page token, and whether the root is older than the
@@ -216,10 +220,11 @@ already paid for. `docs/brainstorms/2026-12-11-thread-reconstruction-and-cost-es
   store's directory, since `XURL_TOKEN_STORE` is the binary's alone. The cache is written to a temporary file and
   renamed into place, and a failed write leaves the fetched card in use for the run. Nothing in the library fetches on
   its own: `xr` calls the loader once per run, so an embedder that never calls it sends nothing new. A failed refresh
-  keeps the stale card and reports its age. `XURL_RATES_URL` overrides the URL and an empty value turns fetching off;
-  `EnvOverrides::from_env` reads it, per `AGENTS.md` § "Where a change goes" rule 2. The fetch uses a short timeout and
-  a size cap, sends a `User-Agent` naming `xr` and the repository and nothing else, and a dry run reads only the cache
-  (R13).
+  keeps the stale card and reports its age. The loader takes the URL as an argument: `xr` reads `XURL_RATES_URL` in
+  `crates/xurl-cli/src/cli/env.rs`, beside `XURL_TOKEN_STORE`, and passes it on, and an empty value turns fetching off.
+  `EnvOverrides` therefore gains no field: its fields are public and it is not `#[non_exhaustive]`, so a new field would
+  fail the `release-type: minor` semver gate. The fetch uses a short timeout and a size cap, sends a `User-Agent` naming
+  `xr` and the repository and nothing else, and a dry run reads only the cache (R13).
 - KTD9. **Pricing rows map to endpoints in one table in `xdk`.** Each `SHORTCUT_TEMPLATES` endpoint, keyed by method and
   spec path template, names its pricing row exactly as X's page names it, or `unpriced` when X lists no row for it. A
   raw request is matched to a template by the auth matrix's matcher (`crates/xdk/src/api/auth_matrix.rs`). A walk in
@@ -299,9 +304,10 @@ flowchart TB
 
 - **New network egress from `xr`:** one HTTPS GET to `raw.githubusercontent.com` at most every 8 hours. The README
   states it, and `XURL_RATES_URL=` turns it off.
-- **Test isolation:** from PR2 on, `common::offline()` and `common::xr()` point `XURL_RATES_URL` at
-  `http://127.0.0.1:1`, and `crates/xurl-cli/tests/all/offline_guard.rs` treats it as an endpoint variable.
-- **Help:** `xr --help` lists `XURL_RATES_URL` from PR2 on, since `crates/xurl-cli/tests/all/agentic_tests.rs` fails for
+- **Test isolation:** from PR3 on, the CLI's spawn helpers (`common::xr()` and its siblings) and the environment data
+  in-process runs take point `XURL_RATES_URL` at `http://127.0.0.1:1`, and `crates/xurl-cli/tests/all/offline_guard.rs`
+  treats it as an endpoint variable. The library's loader tests pass their mock's URL to the loader.
+- **Help:** `xr --help` lists `XURL_RATES_URL` from PR3 on, since `crates/xurl-cli/tests/all/agentic_tests.rs` fails for
   a variable either crate reads that the help leaves out.
 - **Golden fixtures:** dry-run envelopes and the structured success documents gain `cost`, so those fixtures move in
   PR3, the change the surface names.
@@ -376,30 +382,25 @@ card unavailable.
 - **Requirements:** R11, R13. KTD5, KTD8.
 - **Dependencies:** none in code.
 - **Files:** `crates/xdk/src/api/pricing/mod.rs`, `crates/xdk/src/api/pricing/card.rs`,
-  `crates/xdk/src/api/pricing/loader.rs`, `crates/xdk/src/config/` (the `XURL_RATES_URL` override),
-  `crates/xdk/tests/support/offline.rs`, `crates/xdk/tests/fixtures/x-api-rates.json`,
-  `crates/xdk/tests/all/pricing_loader_tests.rs`, `crates/xurl-cli/src/cli/mod.rs` (the `xr --help` line),
-  `crates/xurl-cli/tests/common/` (the spawn helpers).
+  `crates/xdk/src/api/pricing/loader.rs`, `crates/xdk/tests/fixtures/x-api-rates.json`,
+  `crates/xdk/tests/all/pricing_loader_tests.rs`.
 - **Approach:**
   1. Parse the card into micro-dollar prices keyed by row name; reject unknown format versions, files over the size cap,
      and malformed rows.
   2. Load: a fresh cache is used as is; a stale or absent cache is refreshed; a failed refresh falls back to a stale
      cache, else reports unavailable with a reason.
   3. Expose a cache-only load for dry runs.
-  4. List `XURL_RATES_URL` in `xr --help` and point both crates' offline helpers at the closed port (System-Wide
-     Impact).
-- **Patterns to follow:** `crates/xdk/src/store/layout.rs` for paths in the store's directory; `EnvOverrides` for the
-  variable.
+- **Patterns to follow:** `crates/xdk/src/store/layout.rs` for paths in the store's directory.
 - **Test scenarios:**
   - A cache written 7 hours ago is used and no request reaches the mock.
   - A cache written 9 hours ago is refreshed from the mock and rewritten.
   - A refresh answering 500 keeps the 9-hour-old card and reports it stale.
   - No cache and a closed port report unavailable, naming the fetch failure.
-  - `XURL_RATES_URL` set empty sends nothing and reports fetching turned off.
+  - A load given no URL sends nothing and reports fetching turned off.
   - Format version 2 and a 10 MB body are each refused as unavailable.
   - The cache-only load never sends a request.
   - A cache path in a directory that cannot be written still yields the fetched card for the run.
-- **Verification:** the loader tests pass offline, and `offline_guard` and `agentic_tests` accept the new variable.
+- **Verification:** the loader tests pass offline, and the semver gate shows only additions to `xdk-rs`.
 
 ### U4. Estimator, endpoint table, and client log
 
@@ -443,15 +444,20 @@ separate change from the library work.
 - **Requirements:** R8, R9, R10, R11. KTD12.
 - **Dependencies:** U4.
 - **Files:** `crates/xurl-cli/src/cli/output/mod.rs`, `crates/xurl-cli/src/cli/output/dry_run.rs`,
-  `crates/xurl-cli/src/cli/output/cost.rs`, `crates/xurl-cli/src/cli/envelope.rs`, `schema/output.schema.json`,
-  `crates/xurl-cli/tests/all/cost_output_tests.rs`, the dry-run and success golden fixtures,
-  `crates/xurl-cli/README.md`, `AGENTS.md`.
+  `crates/xurl-cli/src/cli/output/cost.rs`, `crates/xurl-cli/src/cli/envelope.rs`, `crates/xurl-cli/src/cli/env.rs`,
+  `crates/xurl-cli/src/cli/mod.rs` (the `xr --help` line), `schema/output.schema.json`, `crates/xurl-cli/tests/common/`,
+  `crates/xurl-cli/tests/all/offline_guard.rs`, `crates/xurl-cli/tests/all/cost_output_tests.rs`, the dry-run and
+  success golden fixtures, `crates/xurl-cli/README.md`, `AGENTS.md`.
 - **Approach:**
   1. After a run, read the client's log; render one text line, or add `cost` to the closing document, error envelope, or
      dry-run envelope.
   2. Write the closing document whenever the log is non-empty.
-  3. Load the card once per run from the token store's directory, cache-only under `--dry-run`.
-  4. Document the key, the line, the variable, and the egress.
+  3. Load the card from the token store's directory only once the run has recorded a request's units, or for a dry run's
+     quote, cache-only under `--dry-run`, so a command that never reaches X (`xr schema`, `xr auth status`, help)
+     fetches nothing.
+  4. Read `XURL_RATES_URL` in `env.rs`, list it in `xr --help`, and point the test helpers at the closed port
+     (System-Wide Impact).
+  5. Document the key, the line, the variable, and the egress.
 - **Patterns to follow:** `OutputConfig::write_kept_warnings` and `keeps_warning` for the closing document; `ErrorBody`
   for envelope keys; `crates/xurl-cli/src/cli/output/dry_run.rs` for the dry-run envelope.
 - **Test scenarios:**
@@ -464,6 +470,8 @@ separate change from the library work.
   - A dry run of `post` quotes $0.015 with the card cached and sends nothing.
   - A dry run with no cache quotes nothing, says the card is unavailable, and sends nothing to the rates URL.
   - `-s` streaming prints no `cost`.
+  - `xr schema --list` and `xr auth status` send nothing to the rates URL.
+  - `XURL_RATES_URL` set empty sends nothing to any rates URL, and `cost` says fetching is off.
   - `schema/output.schema.json` validates every new document.
 - **Verification:** the suite passes, the moved golden fixtures change only by `cost`, and `/devex-review` runs on the
   PR.
@@ -487,8 +495,8 @@ Waits on: PR3, merge order only. A separate PR per `AGENTS.md` § "Where a chang
   3. Add the mock routes the thread's requests reach and fixtures with `referenced_posts` links.
 - **Patterns to follow:** `MediaUpload` for a multi-request builder; `read_posts` for errors beside data.
 - **Test scenarios:**
-  - Covers AE1. The given reply sits at depth 2 under the root, and the reply with an unfetched parent is an orphan
-    naming that parent.
+  - Covers AE1. The given reply sits at depth 2 under the root, and the reply whose parent came back only in
+    `includes.posts` heads an orphan subtree carrying that parent's id and post.
   - A root input sends two requests for a one-page conversation: the read and the search.
   - Children of one parent come out oldest first; equal times order by id.
   - Three pages with `max_pages` 2 report two pages fetched, not complete, and the third page's token.
@@ -496,6 +504,8 @@ Waits on: PR3, merge order only. A separate PR per `AGENTS.md` § "Where a chang
   - Without `authors`, no request carries `author_id` or `user.fields`; with it, `includes.users` reaches the output.
   - A search page with `data` and an `errors` entry keeps the posts and the error.
   - A given post X answers not found fails with the not-found error and sends no search.
+  - A given reply whose root X answers not found still succeeds: the search pages' posts come back, the root's error
+    rides in `errors`, and the root's direct replies head orphan subtrees naming the root's id.
   - A root created 8 days before the clock is flagged older than the window; one 6 days 23 hours old is not.
   - A post whose `created_at` does not parse leaves the window flag absent rather than guessing.
 - **Verification:** the thread tests pass, and the semver gate shows only additions to `xdk-rs`.
@@ -527,7 +537,7 @@ Waits on: PR4, merge order only. A separate PR per `AGENTS.md` § "Where a chang
     maxima.
   - `thread abc` refuses with `invalid-post-id` before any request.
   - A post URL resolves to its id.
-  - `--max-pages 0` and `--max-pages 26` refuse as `validation` naming the value.
+  - `--max-pages 0` and `--max-pages 26` refuse with `invalid-args` at exit 2 before any request.
   - Text output indents each reply by its depth and marks the given post.
   - `--output json thread` validates against `xr schema thread`.
   - The thread's `cost` reports one entry per request.
@@ -579,9 +589,20 @@ No unit sends a request to X. A manual run of a development `xr` sets `XURL_TOKE
 
 ## Review log
 
-- 2026-12-12: plan written. Reviews picked, one round each, in this order: `/compound-engineering:ce-doc-review` for
-  the requirements and the process prose; `/plan-devex-review` for the new command, its flags, the `cost` output, and
+- 2026-12-12: plan written. Reviews picked, one round each, in this order: `/compound-engineering:ce-doc-review` for the
+  requirements and the process prose; `/plan-devex-review` for the new command, its flags, the `cost` output, and
   `XURL_RATES_URL`; `/plan-eng-review` for the library design, the workflow and ruleset change, and the test plan. None
   skipped.
 - 2026-12-12: `/compound-engineering:ce-doc-review` round 1 started, `mode:non-interactive`, on Opus, effort high, as
   its own process from a clone of the commit that adds this line.
+- 2026-12-12: `/compound-engineering:ce-doc-review` round 1 ended, having reviewed `44336917` (`claude-opus-5-5` only,
+  478 s, 51 turns; coherence, feasibility, scope-guardian, security-lens, and adversarial lenses run inline, no
+  cross-model peer): 1 fix applied, 2 proposed fixes, 1 decision, 1 FYI, and 1 residual concern, all six folded in. The
+  applied fix adds U6's test for a reply whose root X answers not found (R7). P1: a field on `EnvOverrides`, whose
+  fields are public and which is not `#[non_exhaustive]`, fails the `release-type: minor` semver gate, so `xr` reads
+  `XURL_RATES_URL` in `env.rs` and passes the URL to the loader, and the help line and test helpers move to PR3 (KTD8,
+  U3, U5). P2: KTD2 clamped `--max-pages` while U7 refused it; both now refuse outside 1..25 with `invalid-args`, as
+  clap's range check does for a command's own counts such as `trends -n`. The decision on R5 and AE1 is settled by the
+  author as a wording fix that keeps AE1: the tree is built from the posts returned as `data`, and an orphan carries its
+  parent post when X included it (R5, KTD4, U6). The FYI limits the rate card load to runs that recorded a request or
+  quote a dry run (U5). The residual corrects the success criterion, since the root fills one of the 100 search slots.
