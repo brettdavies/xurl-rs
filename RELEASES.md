@@ -474,6 +474,10 @@ since a run with no job never holds a runner, and it stays in the output so it r
 created during an incident queued with zero jobs, and no API cancels or deletes it. The line gives the run's repository,
 workflow, creation time, and URL.
 
+A line reading `calling run in <repository>` names the workflow run that called the script, which holds nothing. Inside
+GitHub Actions the script reads `GITHUB_REPOSITORY` and `GITHUB_RUN_ID` and leaves that one run out, since it waits on
+the push and would otherwise hold the cut every time. Outside Actions no run is left out.
+
 The rule reads a run's age and its jobs, not GitHub's status. A dispatch outage that lasts longer than 24 hours leaves
 the runs it queues skipped as well, so check that Actions is dispatching before a cut made during an outage.
 

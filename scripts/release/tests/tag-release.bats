@@ -197,6 +197,35 @@ local_tags() { "$REAL_GIT" -C "$W" tag --list | tr '\n' ' '; }
   [ "$(remote_tags)" = "corelib-v0.3.0 v1.2.0 " ]
 }
 
+@test "inside Actions, the calling workflow run holds nothing and is named as the caller" {
+  run_record o/app in_progress workflow_dispatch
+  cd "$W" && GITHUB_ACTIONS=true GITHUB_REPOSITORY=o/app GITHUB_RUN_ID=7 PATH="$T/bin:$PATH" \
+    run bash scripts/release/tag-release.sh --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"calling run in o/app"*"https://github.com/o/app/actions/runs/7"* ]]
+  [[ "$output" == *"Dry run: would tag"* ]]
+}
+
+@test "inside Actions, another run still holds the cut beside the calling one" {
+  run_record o/app in_progress workflow_dispatch
+  run_record o/bird in_progress push
+  cd "$W" && GITHUB_ACTIONS=true GITHUB_REPOSITORY=o/app GITHUB_RUN_ID=7 PATH="$T/bin:$PATH" \
+    run bash scripts/release/tag-release.sh --dry-run
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"error[runners-busy]: 1 workflow run(s) hold the account's runners"* ]]
+  [[ "$output" == *"https://github.com/o/bird/actions/runs/7"* ]]
+  [[ "$output" == *"calling run in o/app"* ]]
+}
+
+@test "outside Actions, a run whose id matches GITHUB_RUN_ID still holds the cut" {
+  run_record o/app in_progress push
+  cd "$W" && GITHUB_REPOSITORY=o/app GITHUB_RUN_ID=7 PATH="$T/bin:$PATH" \
+    run bash scripts/release/tag-release.sh --dry-run
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"error[runners-busy]"* ]]
+  [[ "$output" == *"https://github.com/o/app/actions/runs/7"* ]]
+}
+
 @test "a scheduled run in an owned repository with no recent push holds the cut" {
   run_record o/quiet queued schedule
   tag_release
