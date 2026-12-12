@@ -226,6 +226,26 @@ local_tags() { "$REAL_GIT" -C "$W" tag --list | tr '\n' ' '; }
   [[ "$output" == *"https://github.com/o/app/actions/runs/7"* ]]
 }
 
+@test "--note adds its paragraph to every tag's annotation" {
+  tag_release --note "spec-refresh-release: #42"
+  [ "$status" -eq 0 ]
+  for tag in v1.2.0 corelib-v0.3.0; do
+    [ "$("$REAL_GIT" -C "$W" tag -l --format='%(contents)' "$tag")" = "$(printf 'Release %s\n\nspec-refresh-release: #42' "$tag")" ]
+  done
+}
+
+@test "--note shows in a dry run, which creates nothing" {
+  tag_release --dry-run --note "spec-refresh-release: #42"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Each annotation would add: spec-refresh-release: #42"* ]]
+  [ -z "$(local_tags)" ]
+}
+
+@test "--note with no text is a usage error" {
+  tag_release --note ""
+  [ "$status" -eq 2 ]
+}
+
 @test "a scheduled run in an owned repository with no recent push holds the cut" {
   run_record o/quiet queued schedule
   tag_release
