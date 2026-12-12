@@ -17,7 +17,9 @@
 # those runs share the account's concurrent-job limit with the release. An
 # in-progress run, a queued run under 24 hours old, and a queued run of any age
 # that has a job hold the cut, unless --force. A queued run 24 hours old or more
-# with no job holds nothing: the script prints it as skipped.
+# with no job holds nothing: the script prints it as skipped. Inside GitHub
+# Actions, the workflow run that called the script (GITHUB_REPOSITORY and
+# GITHUB_RUN_ID) holds nothing either: it is the caller, and it prints as such.
 #
 # Options:
 #   --dry-run       Run every check and print the tags; create and push nothing.
@@ -177,10 +179,12 @@ done
 
 header "Runners"
 
-# One repository's queued and in-progress runs, each as hold or skip, then repo,
-# workflow, status, URL, created_at. A queued run 24 hours old or more with no job
-# is skip: GitHub can leave a run created during an incident queued with zero
-# jobs, and no API cancels or deletes it.
+# One repository's queued and in-progress runs, each as hold, skip, or self, then
+# repo, workflow, status, URL, created_at. A queued run 24 hours old or more with
+# no job is skip: GitHub can leave a run created during an incident queued with
+# zero jobs, and no API cancels or deletes it. Inside Actions, the run that called
+# this script is self: it waits on the push, so holding the cut on it would refuse
+# every time.
 list_active_runs() {
   local status runs id age rest verdict jobs
   for status in queued in_progress; do
@@ -189,7 +193,9 @@ list_active_runs() {
     while IFS=$'\t' read -r id age rest; do
       [[ -n "$id" ]] || continue
       verdict=hold
-      if [[ "$age" == old ]]; then
+      if [[ "${GITHUB_ACTIONS:-}" == true && "$1" == "${GITHUB_REPOSITORY:-}" && "$id" == "${GITHUB_RUN_ID:-}" ]]; then
+        verdict=self
+      elif [[ "$age" == old ]]; then
         jobs=$(gh api "repos/$1/actions/runs/${id}/jobs?per_page=1" --jq .total_count) \
           || { echo "(reading the jobs of run ${id} in $1)" >&2; return 1; }
         if [[ "$jobs" == 0 ]]; then
@@ -219,6 +225,11 @@ else
   fi
   held=$(awk -F'\t' '$1 == "hold" { print substr($0, 6) }' <<<"$active")
   skipped=$(awk -F'\t' '$1 == "skip" { print substr($0, 6) }' <<<"$active")
+  caller=$(awk -F'\t' '$1 == "self" { print substr($0, 6) }' <<<"$active")
+  while IFS=$'\t' read -r run_repo run_name _ run_url _; do
+    [[ -n "$run_repo" ]] || continue
+    printf '  %s⊝%s calling run in %s: %s, %s\n' "$C_YLW" "$C_RST" "$run_repo" "$run_name" "$run_url"
+  done <<<"$caller"
   while IFS=$'\t' read -r run_repo run_name _ run_url run_created; do
     [[ -n "$run_repo" ]] || continue
     printf '  %s⊝%s skipped run in %s: %s, queued since %s with no job, %s\n' \
