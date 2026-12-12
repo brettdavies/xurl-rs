@@ -583,5 +583,5 @@ No unit sends a request to X. A manual run of a development `xr` sets `XURL_TOKE
   the requirements and the process prose; `/plan-devex-review` for the new command, its flags, the `cost` output, and
   `XURL_RATES_URL`; `/plan-eng-review` for the library design, the workflow and ruleset change, and the test plan. None
   skipped.
-- 2026-12-12: `/compound-engineering:ce-doc-review` round 1 started, on Opus, non-interactive, in the planning session,
-  on `e76e9e07`.
+- 2026-12-12: `/compound-engineering:ce-doc-review` round 1 started, `mode:non-interactive`, on Opus, effort high, as
+  its own process from a clone of the commit that adds this line.
