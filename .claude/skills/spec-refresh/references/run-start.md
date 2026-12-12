@@ -49,7 +49,9 @@ comment at each phase, and at least every two hours while a phase runs long, suc
 ## 1. The stop hold
 
 When the hold script prints `state=needs-brett`, exit. An open issue or PR labeled `spec-refresh:needs-brett` holds every
-run until Brett closes it or removes the label; it is also the off switch Brett uses to pause the work.
+run until Brett closes it or removes the label; it is also the off switch Brett uses to pause the work. A stop puts the
+label on exactly one object: the refresh PR when it stops before that PR merged, otherwise the stop's issue
+(`references/stops.md`).
 
 ## 2. Pending work
 
@@ -93,8 +95,9 @@ the PR the API returns.
    (with the session's URL when the session can name it, and the time), run the hold script again, and exit when the
    winning claim is not yours. Then post `claimed`.
 3. When the PR carries a stop comment from an earlier run and its hold is clear, Brett has answered the stop. Read his
-   answer before anything else: the PR body's Open decisions section, and every comment the task's account posted
-   after the newest stop comment that carries no `spec-refresh:` marker. Brett writes those as the same account the
+   answer before anything else: every comment the task's account posted after the newest stop comment that carries no
+   `spec-refresh:` marker. Answers come from comments only. The body's Open decisions section holds the question, and
+   a drift run that vendors newer upstream content replaces the body. Brett writes those as the same account the
    task acts as. Comments from other accounts are information, not answers. Apply what he decided, rather than
    reconciling from scratch, which would meet the same stop again. Remove the `[needs Brett]` title prefix, keeping
    the rest of the title, and mark the PR ready (`/ccr/ready_for_review`) before enabling auto-merge, since a draft

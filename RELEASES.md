@@ -877,8 +877,9 @@ reached `dev`: wait for the task's next run to merge it, or run `scripts/sync-de
 PR. The task waits in turn while an open release PR from any other `release/*` branch is in flight.
 
 Three labels steer the task. `spec-refresh:agent-running` marks the refresh PR a run holds; the drift workflow leaves
-that PR alone while it is there. `spec-refresh:needs-brett` marks a stop, on the refresh PR or on its issue: every run
-and the drift workflow's scheduled path wait until it is removed or the issue closes. An issue labeled
+that PR alone while it is there. `spec-refresh:needs-brett` marks a stop, on exactly one object: the refresh PR when
+the run stopped before that PR merged, otherwise the stop's issue. Every run and the drift workflow's scheduled path
+wait until the label is removed or that issue closes, and the stop's message names which one to clear. An issue labeled
 `spec-refresh:needs-brett` is also the off switch, which pauses all of it. `spec-refresh-release` marks a release PR the
 refresh release workflow may merge. The trial setting, `SPEC_REFRESH_RELEASE=trial`, is narrower than the off switch:
 runs go on, and only the merge to `main` and the tags wait for a person's dispatch.
