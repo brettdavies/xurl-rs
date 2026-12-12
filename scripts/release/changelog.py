@@ -50,6 +50,11 @@ from pathlib import Path
 
 GENERATOR = Path(__file__).resolve().parent.parent / "generate-changelog.py"
 
+# Loading the generator as a module would otherwise leave scripts/__pycache__ in
+# the checkout when this runs without the shebang's PYTHONDONTWRITEBYTECODE, and
+# a release branch with an untracked file fails the scripts that need a clean tree.
+sys.dont_write_bytecode = True
+
 # The line a spec-refresh release's tag annotation carries, written by
 # scripts/release/tag-release.sh --note.
 REFRESH_NOTE_RE = re.compile(r"^spec-refresh-release: #\d+\s*$", re.MULTILINE)

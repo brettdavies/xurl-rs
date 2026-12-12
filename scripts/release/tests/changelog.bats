@@ -301,6 +301,11 @@ three_unreleased() {
   [[ "$output" == *"--pr #77"* ]]
 }
 
+@test "the front leaves no bytecode cache in the checkout, run with or without its shebang" {
+  run python3 scripts/release/changelog.py --check --crate app
+  [ ! -e scripts/__pycache__ ]
+}
+
 @test "--pr without a mode that reads PRs is refused" {
   run python3 scripts/release/changelog.py --check --pr 11
   [ "$status" -eq 1 ]
