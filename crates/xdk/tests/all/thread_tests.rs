@@ -6,7 +6,6 @@ use wiremock::matchers::{method, path, query_param, query_param_is_missing};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 use xdk::api::auth_matrix::WireScheme;
 use xdk::api::{Client, Thread, ThreadPost};
-use xdk::testing::MockX;
 
 const SEARCH: &str = "/2/tweets/search/recent";
 const NOT_FOUND: &str = "https://api.twitter.com/2/problems/resource-not-found";
@@ -417,9 +416,10 @@ async fn a_threads_preflight_names_the_credential_and_sends_nothing() {
     assert!(requests(&server).await.is_empty());
 }
 
+#[cfg(feature = "testing")]
 #[tokio::test]
 async fn the_testing_mock_answers_a_thread_with_a_tree() {
-    let mock = MockX::start().await;
+    let mock = xdk::testing::MockX::start().await;
 
     let thread = mock
         .app_client()
