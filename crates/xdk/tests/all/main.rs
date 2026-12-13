@@ -53,6 +53,7 @@ mod store_default_tests;
 mod store_layout_tests;
 mod store_rehearsal_tests;
 mod stream_source_tests;
+mod thread_tests;
 mod time_window_tests;
 mod tls_backend;
 mod unknown_app_tests;

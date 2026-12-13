@@ -189,7 +189,9 @@ already paid for. `docs/brainstorms/2026-12-11-thread-reconstruction-and-cost-es
   pages run newest first and a reply is always newer than its parent, so a run the cap stops lacks the oldest replies,
   those nearest the root, and lists as orphans the replies whose parents are older than its last page; a run resumed
   with `--cursor` fetches those older replies, which attach to the root, and lacks the newer ones the earlier run
-  printed. No `-n`: a page is always 100 posts, the size that costs the fewest requests per post.
+  printed. A request after the given post's that fails ends the reading, not the run (R7): `meta` then has `complete`
+  false, `stopped_by` naming the failure, `reset_at` when a 429 names its reset, and as `next_token` the page left
+  unread. No `-n`: a page is always 100 posts, the size that costs the fewest requests per post.
 - KTD3. **Thread fields.** Every thread request asks for `post.fields=conversation_id,created_at` and
   `expansions=referenced_posts`, the only route to a reply's parent link (Sources: the probe). `--authors` adds
   `author_id` to `expansions` and `user.fields=username,name`. Conflict with the no-author-objects decision: the
@@ -1310,6 +1312,11 @@ moot with helpers at `off`); `raw.githubusercontent.com` caches a file for minut
 - 2026-12-13: PR2 (#749), `/cso` round 1 completed on `2656925d`: no security findings, partial only on
   `pricing/rows.rs` and `quote.rs`, which map endpoints to rows and add. Every `ce-code-review` finding is fixed or
   answered on the PR.
+- 2026-12-13: PR4 (#747), `ce-code-review` round 1 started on Opus, effort high, as its own process from a clone of
+  the commit that adds this line.
+- 2026-12-13: PR4 (#747), `ce-code-review` round 1 ended on `bb09c2e`: ready to merge, 0 P0, 0 P1, 0 P2, 1 P3. The P3,
+  `max_pages` raising 0 to 1 rather than refusing it, stands as xurl-rs-prime decided it. The testing gap the review
+  named, the serialized shape of `Thread`, has a test.
 
 ## GSTACK REVIEW REPORT
 

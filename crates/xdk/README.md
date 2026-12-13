@@ -188,13 +188,14 @@ refusal they get without credentials against the real API.
 Every published module is one an embedder has a reason to call:
 
 - `api`: the client and its builder, one `Call` per shortcut, the `MediaUpload` builder behind `Client::upload_media`,
-  the typed responses, the raw-request path for endpoints without a shortcut, and the last rate-limit window a response
-  reported. A `tracing` subscriber on `api::VOCABULARY_TARGET` receives one `DEBUG` event for each key a typed response
-  carried in X's legacy post vocabulary and the library read under its current name, with the fields `legacy`,
-  `normalized`, `value_type`, `value_len`, and `collision`, and no values. `api::pricing` estimates what requests cost
-  under X's pay-per-use pricing: a client handed a `RequestLog` records what its requests bill into it, a call can be
-  quoted before it is sent, and `price_units` prices either with the rate card `load_rate_card` fetches and caches.
-  Nothing records until a log is handed in, and nothing fetches the card until a caller asks.
+  the `ThreadRead` builder behind `Client::thread`, which reads a conversation as a reply tree, the typed responses, the
+  raw-request path for endpoints without a shortcut, and the last rate-limit window a response reported. A `tracing`
+  subscriber on `api::VOCABULARY_TARGET` receives one `DEBUG` event for each key a typed response carried in X's legacy
+  post vocabulary and the library read under its current name, with the fields `legacy`, `normalized`, `value_type`,
+  `value_len`, and `collision`, and no values. `api::pricing` estimates what requests cost under X's pay-per-use
+  pricing: a client handed a `RequestLog` records what its requests bill into it, a call can be quoted before it is
+  sent, and `price_units` prices either with the rate card `load_rate_card` fetches and caches. Nothing records until a
+  log is handed in, and nothing fetches the card until a caller asks.
 - `auth`: credentials held in code, the refresh hook that receives a rotated token pair, the store-backed `Auth`, and
   the OAuth2 sign-in flows.
 - `config`: base URL, timeouts, and the environment overrides a client built from the environment reads.

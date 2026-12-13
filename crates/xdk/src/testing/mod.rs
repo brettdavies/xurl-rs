@@ -33,6 +33,9 @@
 //! }
 //! ```
 //!
+//! A search for a conversation (`conversation_id:`) answers with replies to
+//! the seeded post, so [`Client::thread`] reads a tree from the mock.
+//!
 //! A route the fixtures do not cover, or a failure to rehearse, is stubbed
 //! with [`MockX::stub`]; a stub outranks the seeded route for the same path.
 //! The fixture file also carries the two failure shapes the API documents,
@@ -43,7 +46,7 @@ use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
-use wiremock::matchers::{method, path_regex};
+use wiremock::matchers::{method, path_regex, query_param_contains};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::api::auth_matrix::{Endpoint, endpoints};
@@ -921,6 +924,17 @@ impl MockX {
                 .mount(&server)
                 .await;
         }
+        // A conversation search is answered with replies to the seeded post,
+        // and no next page, so a thread read against the mock is a tree.
+        Mock::given(method(endpoints::SEARCH_POSTS.method))
+            .and(path_regex(pattern(endpoints::SEARCH_POSTS.path)))
+            .and(query_param_contains("query", "conversation_id:"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(fixtures()["thread_replies"].clone()),
+            )
+            .with_priority(4)
+            .mount(&server)
+            .await;
         Self { server }
     }
 
