@@ -661,3 +661,28 @@ async fn a_post_and_a_user_with_the_same_id_are_two_resources() {
         [("Posts: Read", 1), ("User: Read", 1)]
     );
 }
+
+#[tokio::test]
+async fn a_raw_path_two_templates_fit_equally_keeps_its_path_and_has_no_price() {
+    // `/2/broadcasts/scheduled/{id}` and `/2/broadcasts/{id}/chat` both fit.
+    let server = answering(
+        "GET",
+        "/2/broadcasts/scheduled/chat",
+        200,
+        serde_json::json!({"data": {"id": "1"}}),
+    )
+    .await;
+    let (client, log) = user_client(&server);
+
+    client
+        .send_request(&raw(
+            "GET",
+            format!("{}/2/broadcasts/scheduled/chat", server.uri()),
+        ))
+        .await
+        .expect("sent");
+    let request = &priced(&log).requests[0];
+
+    assert_eq!(request.endpoint, "/2/broadcasts/scheduled/chat");
+    assert_eq!(request.unpriced, Some(Unpriced::NoRow));
+}
