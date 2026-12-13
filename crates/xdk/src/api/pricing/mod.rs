@@ -2,19 +2,33 @@
 //! pay-per-use pricing.
 //!
 //! X bills a read per resource it returns and a write per request. A
-//! [`RateCard`] holds the price of each row X's pricing page names, and
-//! [`load_rate_card`] fetches the copy the repository publishes and keeps it
-//! in a cache file the caller names.
+//! [`crate::api::Client`] records what each request it sends bills into its
+//! [`RequestLog`], which needs no prices and sends nothing. A [`RateCard`]
+//! holds the price of each row X's pricing page names, [`load_rate_card`]
+//! fetches the copy the repository publishes and keeps it in a cache file
+//! the caller names, and [`price_units`] turns recorded or quoted units into
+//! an [`Estimate`].
 
 mod card;
+mod client;
+mod estimate;
+mod links;
 mod loader;
+mod log;
+mod quote;
+mod rows;
+mod target;
 
 use serde::{Deserialize, Serialize};
 
 pub use card::{RATE_CARD_FORMAT, RATE_CARD_MAX_BYTES, Rate, RateCard, RateUnit};
+pub use estimate::{Estimate, PricedLine, PricedRequest, Unpriced, price_units};
 pub use loader::{
     DEFAULT_RATES_URL, LoadedRateCard, RATE_CARD_MAX_AGE, cached_rate_card, load_rate_card,
 };
+pub(crate) use log::Answer;
+pub use log::{RequestLog, RequestUnits, UnitLine};
+pub use rows::endpoint_rows;
 
 /// Target of the event a rate card cache that cannot be written emits.
 pub const PRICING_TARGET: &str = "xdk::pricing";

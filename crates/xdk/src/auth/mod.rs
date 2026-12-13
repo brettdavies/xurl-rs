@@ -22,6 +22,7 @@ pub(crate) use credentials::DirectCredentials;
 use credentials::REDACTED;
 pub use credentials::{BoxError, OAuth1Credential, OAuth2Credential, OnTokenRefreshed};
 
+use crate::api::pricing::{Answer, RequestLog};
 use crate::config::Config;
 use crate::error::{Error, Result};
 use crate::store::{OAuth1Token, OAuth2Token, TokenStore};
@@ -68,6 +69,9 @@ pub struct Auth {
     redirect_uri_override: Option<String>,
     /// The `XURL_BEARER_TOKEN` value supplied at construction.
     bearer_token_override: Option<String>,
+    /// Where the `/2/users/me` lookups record what they bill; a `Client`
+    /// built on this `Auth` shares it.
+    request_log: Option<RequestLog>,
     /// The scopes a sign-in requests, when the caller narrowed them.
     oauth2_scopes: Option<Vec<&'static str>>,
 }
@@ -217,6 +221,7 @@ impl Auth {
             client_app,
             redirect_uri_override: overrides.redirect_uri.clone(),
             bearer_token_override: overrides.bearer_token.clone(),
+            request_log: None,
             oauth2_scopes: None,
         }
     }
@@ -610,10 +615,19 @@ impl Auth {
             .await
             .map_err(|e| Error::auth_with_cause("NetworkError", &e).with_source(e))?;
 
-        let body: serde_json::Value = resp
+        let succeeded = resp.status().is_success();
+        let body: Result<serde_json::Value> = resp
             .json()
             .await
-            .map_err(|e| Error::auth_with_cause("JSONDeserializationError", &e).with_source(e))?;
+            .map_err(|e| Error::auth_with_cause("JSONDeserializationError", &e).with_source(e));
+        if let Some(log) = &self.request_log {
+            let answer = Answer {
+                succeeded,
+                body: body.as_ref().ok(),
+            };
+            log.record_lookup(&self.config.info_url, &self.config.api_base_url, &answer);
+        }
+        let body = body?;
 
         let field = |name: &str| {
             body.get("data")
@@ -630,6 +644,23 @@ impl Auth {
             user_id: field("id"),
             name: field("name"),
         })
+    }
+
+    /// Records what the sign-in and refresh lookups bill into `log`. A
+    /// [`Client`](crate::api::Client) built on this `Auth` records its
+    /// requests there too.
+    #[must_use]
+    pub fn with_request_log(mut self, log: RequestLog) -> Self {
+        self.request_log = Some(log);
+        self
+    }
+
+    /// The log this `Auth` records into, which becomes `fallback`, or a new
+    /// one, when it had none.
+    pub(crate) fn share_request_log(&mut self, fallback: Option<RequestLog>) -> RequestLog {
+        self.request_log
+            .get_or_insert_with(|| fallback.unwrap_or_default())
+            .clone()
     }
 
     /// Replaces the token store (used in integration tests).

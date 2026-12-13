@@ -306,7 +306,7 @@ also generates the auth matrix from the vendored spec and fails the build if a d
 
 ### Adding a command family
 
-A family touches the surfaces below, about nine files across the two crates. Every surface a contributor could forget is
+A family touches the surfaces below, about ten files across the two crates. Every surface a contributor could forget is
 covered by a walk that reads the live declaration (clap's command tree, the schema registry, the alias table, or the
 declared endpoint list) and names what is missing, the likely cause, and the file to edit. Forget a surface, and a test
 says which one. No walk checks against a list written into the test, so adding a family means editing the surfaces,
@@ -315,6 +315,10 @@ never the tests.
 - **Endpoint declaration.** A `SHORTCUT_TEMPLATES` row in `crates/xdk/build.rs`: the constant name, the method, and the
   spec path. The build panics when the path is not in the vendored spec, and
   `crates/xdk/tests/all/auth_matrix_coverage.rs` fails when the generated auth matrix has no entry for it.
+- **Pricing row.** The endpoint, listed in `TABLE` in `crates/xdk/src/api/pricing/rows.rs` under the row X's pricing
+  page names for it, or under `Nothing` when the page lists none. `crates/xdk/tests/all/pricing_coverage.rs` fails for a
+  declared endpoint the table leaves out, for a row the fixture rate card does not hold, and for an Owned Reads endpoint
+  no declared read spells.
 - **Sign-in scopes.** Any OAuth2 scope the endpoint requires that `get_oauth2_scopes` in
   `crates/xdk/src/auth/oauth2.rs` does not request yet. `crates/xdk/tests/all/auth_tests.rs` fails for a shortcut whose
   endpoint needs a scope the sign-in leaves out, and for a requested scope the vendored spec does not declare.

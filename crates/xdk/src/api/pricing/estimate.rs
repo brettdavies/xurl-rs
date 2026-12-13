@@ -1,0 +1,140 @@
+//! Units priced with a rate card.
+
+use super::card::{RateCard, RateUnit};
+use super::log::{RequestUnits, UnitLine};
+
+/// The row an owned read takes.
+const OWNED_READS: &str = "Owned Reads";
+
+/// What a run's requests cost: an upper bound across runs, since X bills a
+/// resource once a day and only one run's repeats are known here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Estimate {
+    /// The sum of the priced requests in millionths of a dollar; `None`
+    /// without a rate card.
+    pub total_micros: Option<u64>,
+    /// One entry per request, in the order given.
+    pub requests: Vec<PricedRequest>,
+}
+
+/// One request's price.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct PricedRequest {
+    /// The request's method.
+    pub method: String,
+    /// The endpoint, as [`RequestUnits::endpoint`] names it.
+    pub endpoint: String,
+    /// One line per row billed; empty when the request bills nothing or
+    /// [`Self::unpriced`] says why it has no price.
+    pub lines: Vec<PricedLine>,
+    /// Why the request has no price.
+    pub unpriced: Option<Unpriced>,
+}
+
+/// One row's part of a request's price.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct PricedLine {
+    /// The row, spelled as X's pricing page spells it.
+    pub row: &'static str,
+    /// Whether the row prices a resource or a request.
+    pub unit: RateUnit,
+    /// How many of that unit.
+    pub count: u64,
+    /// `count` times the row's price, in millionths of a dollar; `None`
+    /// without a rate card.
+    pub amount_micros: Option<u64>,
+}
+
+/// Why a request has no price.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Unpriced {
+    /// No pricing row covers the endpoint.
+    NoRow,
+    /// The endpoint's row is not in the rate card.
+    RowNotInCard,
+}
+
+impl Unpriced {
+    /// The stable kebab-case word `xr`'s `cost` object carries.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::NoRow => "no-row",
+            Self::RowNotInCard => "row-not-in-card",
+        }
+    }
+}
+
+/// Prices `units` with `card`. Without a card every line keeps its row and
+/// count and carries no amount.
+#[must_use]
+pub fn price_units(units: &[RequestUnits], card: Option<&RateCard>) -> Estimate {
+    let requests: Vec<PricedRequest> = units.iter().map(|request| price(request, card)).collect();
+    let total_micros = card.map(|_| {
+        requests
+            .iter()
+            .flat_map(|request| &request.lines)
+            .filter_map(|line| line.amount_micros)
+            .fold(0, u64::saturating_add)
+    });
+    Estimate {
+        total_micros,
+        requests,
+    }
+}
+
+fn price(request: &RequestUnits, card: Option<&RateCard>) -> PricedRequest {
+    let priced = |lines, unpriced| PricedRequest {
+        method: request.method.clone(),
+        endpoint: request.endpoint.clone(),
+        lines,
+        unpriced,
+    };
+    let Some(billed) = &request.lines else {
+        return priced(Vec::new(), Some(Unpriced::NoRow));
+    };
+    let mut lines: Vec<PricedLine> = Vec::new();
+    for line in billed {
+        let Some(line) = price_line(line, &request.endpoint, card) else {
+            return priced(Vec::new(), Some(Unpriced::RowNotInCard));
+        };
+        match lines.iter_mut().find(|held| held.row == line.row) {
+            Some(held) => {
+                held.count += line.count;
+                held.amount_micros = held
+                    .amount_micros
+                    .zip(line.amount_micros)
+                    .map(|(a, b)| a.saturating_add(b));
+            }
+            None => lines.push(line),
+        }
+    }
+    priced(lines, None)
+}
+
+/// `None` when a card is loaded and lacks the line's row.
+fn price_line(line: &UnitLine, endpoint: &str, card: Option<&RateCard>) -> Option<PricedLine> {
+    let mut row = line.row;
+    let amount_micros = match card {
+        None => None,
+        Some(card) => {
+            let price = if line.own_data && card.is_owned_endpoint(endpoint) {
+                row = OWNED_READS;
+                card.owned_price_micros()
+            } else {
+                card.rate(row)?.price_micros
+            };
+            Some(price.saturating_mul(line.count))
+        }
+    };
+    Some(PricedLine {
+        row,
+        unit: line.unit,
+        count: line.count,
+        amount_micros,
+    })
+}

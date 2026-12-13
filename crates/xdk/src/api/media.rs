@@ -16,6 +16,9 @@ use super::request::{AuthPreflight, Client, MultipartOptions, RequestOptions, Re
 use super::response::types::{ApiResponse, MediaUploadResponse, deserialize_response};
 use crate::error::{Error, Result};
 
+/// The bytes one APPEND request carries at most.
+pub(super) const CHUNK_SIZE: usize = 4 * 1024 * 1024;
+
 /// Base path for the X API media upload endpoint family.
 pub const MEDIA_ENDPOINT: &str = MEDIA_UPLOAD.path;
 
@@ -89,7 +92,7 @@ impl MediaUploadOutcome {
 }
 
 /// The size of the file an upload sends, which has to be a regular file.
-fn upload_file_size(file_path: &str) -> Result<u64> {
+pub(super) fn upload_file_size(file_path: &str) -> Result<u64> {
     let metadata = std::fs::metadata(file_path)
         .map_err(|e| Error::io(format!("error accessing file: {e}")).with_source(e))?;
     if !metadata.is_file() {
@@ -300,7 +303,7 @@ async fn upload_chunks(
     tracing::info!(target: MEDIA_TARGET, "Uploading media in chunks...");
 
     let mut file = std::fs::File::open(file_path)?;
-    let chunk_size = 4 * 1024 * 1024;
+    let chunk_size = CHUNK_SIZE;
     let mut buffer = vec![0u8; chunk_size];
     let mut segment_index = 0;
     let mut bytes_uploaded: u64 = 0;

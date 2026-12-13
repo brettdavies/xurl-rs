@@ -171,33 +171,50 @@ pub fn supported_auth(method: &str, path: &str) -> Option<&'static [AuthScheme]>
 }
 
 /// The schemes a request to the concrete `path` accepts, in preference
-/// order: those of the matrix entry for `path` itself, else for the path
-/// template it fits, `{id}` standing for any one non-empty segment. The
-/// template with the most literal segments wins, so `/2/users/me` keeps its
-/// own entry over `/2/users/{id}`; templates that tie share only the schemes
-/// both accept. One trailing `/` is ignored. `None` when no entry fits, which
+/// order: those of the templates [`best_fitting`] gives, and templates that
+/// tie share only the schemes both accept. `None` when no entry fits, which
 /// the validator treats as permissive.
 // `xr` holds a raw request to these schemes when it builds the recovery step
 // for a credential refusal (`crates/xurl-cli/src/cli/accepted_auth.rs`).
 #[doc(hidden)]
 #[must_use]
 pub fn supported_auth_for_request(method: &str, path: &str) -> Option<Vec<WireScheme>> {
+    let fitting = best_fitting(method, path);
+    if fitting.is_empty() {
+        return None;
+    }
+    Some(
+        WireScheme::ALL_BY_PREFERENCE
+            .into_iter()
+            .filter(|scheme| {
+                fitting
+                    .iter()
+                    .all(|(_, listed)| listed.iter().any(|entry| entry.wire() == *scheme))
+            })
+            .collect(),
+    )
+}
+
+/// The matrix entries the concrete `path` fits best: that of `path` itself,
+/// else those of the path templates it fits, `{id}` standing for any one
+/// non-empty segment. The template with the most literal segments wins, so
+/// `/2/users/me` keeps its own entry over `/2/users/{id}`; more than one is
+/// returned only when they tie. One trailing `/` is ignored. Auth selection
+/// and pricing both resolve a path through this.
+pub(crate) fn best_fitting(method: &str, path: &str) -> Vec<(&'static str, &'static [AuthScheme])> {
     let path = path
         .strip_suffix('/')
         .filter(|p| !p.is_empty())
         .unwrap_or(path);
-    let wire_schemes = |listed: &[AuthScheme]| -> Vec<WireScheme> {
-        WireScheme::ALL_BY_PREFERENCE
-            .into_iter()
-            .filter(|scheme| listed.iter().any(|entry| entry.wire() == *scheme))
-            .collect()
-    };
-    if let Some(listed) = supported_auth(method, path) {
-        return Some(wire_schemes(listed));
-    }
     let method = method.to_ascii_uppercase();
+    if let Some((key, listed)) = AUTH_MATRIX.get_entry(format!("{method}\0{path}").as_str())
+        && let Some((_, template)) = key.split_once('\0')
+    {
+        return vec![(template, *listed)];
+    }
     let given: Vec<&str> = path.split('/').collect();
-    let mut best: Option<(usize, Vec<WireScheme>)> = None;
+    let mut most = 0;
+    let mut fitting = Vec::new();
     for (key, listed) in AUTH_MATRIX.entries() {
         let Some((entry_method, template)) = key.split_once('\0') else {
             continue;
@@ -208,20 +225,15 @@ pub fn supported_auth_for_request(method: &str, path: &str) -> Option<Vec<WireSc
         let Some(literals) = literal_segments_fitting(template, &given) else {
             continue;
         };
-        let schemes = wire_schemes(listed);
-        best = match best {
-            Some((held, _)) if held > literals => best,
-            Some((held, shared)) if held == literals => Some((
-                held,
-                shared
-                    .into_iter()
-                    .filter(|scheme| schemes.contains(scheme))
-                    .collect(),
-            )),
-            _ => Some((literals, schemes)),
-        };
+        if literals > most {
+            most = literals;
+            fitting.clear();
+        }
+        if literals == most {
+            fitting.push((template, *listed));
+        }
     }
-    best.map(|(_, schemes)| schemes)
+    fitting
 }
 
 /// How many segments of `template` are literal, when the path `given` by its
