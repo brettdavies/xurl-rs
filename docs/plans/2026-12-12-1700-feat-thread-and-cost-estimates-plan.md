@@ -19,7 +19,7 @@ spec 2.175, and X's pricing page as fetched on 2026-12-12.
 - **Objective:** a person or an agent running `xr` can read a whole X conversation as a reply tree with one command, and
   sees what each request is estimated to cost under X's pay-per-use pricing, before it is sent and after it returns.
 - **Means:** an `xr thread` command over recent search (KTD2), and per-request estimates priced from a rate card that a
-  daily job assembles from X's pricing page and `xr` fetches from the repository's `dev` branch (KTD7).
+  daily job assembles from X's pricing page and lands on the repository's `main` branch, where `xr` fetches it (KTD7).
 - **Authority:** the Requirements below win on behavior, the KTDs on mechanism, and a unit overrides neither.
   `AGENTS.md` § "Where a change goes", § "Command grammar", § "Output formats", and § "Adding a command family" bind
   every unit. Brett decides any change to scope.
@@ -28,8 +28,8 @@ spec 2.175, and X's pricing page as fetched on 2026-12-12.
   would need a live X request.
 - **Execution profile:** five PRs on `dev` (PR1 to PR5 under Implementation Units) in three lanes, built by agent slots:
   PR1 alone; PR2, PR3, and PR5 as one stack; PR4 alone, which PR5 waits on (eng review: Worktree parallelization).
-- **Who finishes:** slots build and review each PR. xurl-rs-prime merges reviewed green `dev` PRs and applies the `dev`
-  ruleset change once Brett approves it. Brett decides when a release ships.
+- **Who finishes:** slots build and review each PR. xurl-rs-prime merges reviewed green `dev` PRs and applies the two
+  ruleset changes once Brett creates the rate card App (KTD7). Brett decides when a release ships.
 
 ---
 
@@ -57,10 +57,12 @@ already paid for. `docs/brainstorms/2026-12-11-thread-reconstruction-and-cost-es
 
 ### Key Decisions
 
-- **Rate card on `dev` only, fetched at runtime.** The daily job commits the rate card straight to `dev`, the release
-  guard keeps it off `main`, and `xr` reads the `dev` copy through an 8-hour cache. (session-settled: user-directed —
-  chosen over committing the rate card to `main`: a release overlays `dev`'s tree onto `main`, so an older `dev` copy
-  carried in a release would overwrite a newer one committed to `main`.) Governs R12, R13.
+- **Rate card on `main` through a narrow gate, fetched at runtime.** The daily job lands the rate card on `main` by a
+  pull request from one fixed branch that changes only the rate card file, which must pass the rate card's schema, then
+  brings `dev` to the same card; `xr` reads the `main` copy through an 8-hour cache. (session-settled: user-directed —
+  chosen over the `dev`-only card, with the hole into `main` held to one branch name and one file that matches a schema.
+  The backport risk, an older `dev` copy carried in a release overwriting a newer one on `main`, is met by the `dev`
+  pull request and the release drift gate, KTD7.) Governs R12, R13.
 - **No author objects by default.** A thread asks X for no author objects unless `--authors` is given. (session-settled:
   user-approved — chosen over author names by default: a page of 100 posts stays near the $0.50 the posts cost.) Governs
   R3.
@@ -103,9 +105,10 @@ already paid for. `docs/brainstorms/2026-12-11-thread-reconstruction-and-cost-es
 
 **Rate card**
 
-- R12. A daily job assembles the rate card from X's pricing page, commits it to `dev` when it changes, and the release
-  guard keeps it off `main`.
-- R13. `xr` fetches the `dev` copy of the rate card, caches it for 8 hours, never fails a command over pricing, and
+- R12. A daily job assembles the rate card from X's pricing page and, when it changes, lands it on `main` by a pull
+  request from one fixed branch that changes only the rate card and passes its schema, then brings `dev` to the same
+  card.
+- R13. `xr` fetches the `main` copy of the rate card, caches it for 8 hours, never fails a command over pricing, and
   reads only the cache under `--dry-run`.
 
 ### Acceptance Examples
@@ -139,6 +142,8 @@ already paid for. `docs/brainstorms/2026-12-11-thread-reconstruction-and-cost-es
   event, and neither run ends with a closing document to carry a total.
 - Considered and not built: walking up a missing ancestor chain by post lookups, to reconnect orphans. Orphans are
   listed instead (R5); evidence that orphans are common in real threads would change the call.
+- Considered and not built: a bypass on `main` for the GitHub Actions integration, which would let every workflow with
+  `contents: write` merge into `main`; the dedicated App holds the hole to the one job (KTD7).
 - Considered and not built: tracking X's 24-hour deduplication across runs. Estimates count each distinct resource once
   per run and are an upper bound across runs (KTD10); only X's own usage figures know what was already billed that day.
 
@@ -146,6 +151,8 @@ already paid for. `docs/brainstorms/2026-12-11-thread-reconstruction-and-cost-es
 
 - Pricing rows X lists that no `xr` command reaches today (for example `Counts: All` and `Trends`) stay unmapped until a
   command reaches them; raw mode reports their requests as unpriced.
+- The skill bundle in `brettdavies/xurl-rs-skill` gains `xr thread` and the `cost` object in a PR to that repository
+  once PR5 merges (Brett), outside this plan's five PRs.
 
 ### Sources
 
@@ -202,28 +209,48 @@ already paid for. `docs/brainstorms/2026-12-11-thread-reconstruction-and-cost-es
   `includes` when `--authors` asked for them, any partial `errors`, and a `meta` with the conversation id, the root id,
   the given post's id, the post count, the pages fetched, whether paging completed, the next page token, and whether the
   root is older than the search window.
-- KTD5. **The rate card is a JSON file at `pricing/x-api-rates.json` on `dev`.** It records its source URL, a format
-  version, `as_of` (the UTC date its rows last changed), every read and write row as X names it with its unit and its
-  price as a decimal string, and the Owned Reads price with its endpoint list. The assembler keeps `as_of` when the rows
-  match the previous card, so the same page always yields the same bytes and the daily job commits only when a row
-  changes. The library parses prices into integer micro-dollars and refuses an unknown format version, an oversized
-  file, or a malformed row, reporting the rate card unavailable.
+- KTD5. **The rate card is a JSON file at `pricing/x-api-rates.json` on `main` and `dev`, with its schema beside it.**
+  It records its source URL, a format version, `as_of` (the UTC date its rows last changed), every read and write row as
+  X names it with its unit and its price as a decimal string, and the Owned Reads price with its endpoint list. The
+  assembler keeps `as_of` when the rows match the previous card, so the same page always yields the same bytes and the
+  daily job opens pull requests only when a row changes. `pricing/x-api-rates.schema.json`, a JSON Schema of format
+  version 1 that allows no other key, is what the gate (KTD7) and the assembler's tests validate a card against, with
+  `check-jsonschema` at the version `.github/tool-versions` pins. The library parses prices into integer micro-dollars
+  and refuses an unknown format version, an oversized file, or a malformed row, reporting the rate card unavailable.
 - KTD6. **Assembly is a script the daily job runs.** `scripts/assemble-x-rates.sh` reads the pricing page's markdown
   tables under "Read operations", "Write operations", and "Owned Reads" and writes the rate card. It exits non-zero,
   writing nothing, when a table is missing or a price does not parse, so a page redesign leaves the last good card in
   place and fails the job visibly.
-- KTD7. **The daily job commits to `dev` and the release guard keeps the file off `main`.** A new workflow,
-  `.github/workflows/x-rates-drift.yml`, runs daily, fetches the page, runs the assembler, and commits the card to `dev`
-  when it changed, naming rows added, removed, or repriced in the job summary. It commits through GitHub's contents API
-  under the workflow token, so GitHub signs the commit and `dev`'s `required_signatures` rule holds with no signing key
-  in the job. The commit still needs a bypass entry for GitHub Actions in `.github/rulesets/protect-dev.json`, since
-  `dev` otherwise takes changes only by pull request. A run that removes or renames a row commits the card and then
-  fails, so the red run names the rows the endpoint table (KTD9) must follow. `pricing/` joins `extra_paths` in
-  `.github/workflows/guard-main-docs.yml`, which `scripts/release/guarded-paths.sh` reads, so
-  `scripts/release/cut-release-branch.sh` leaves it out of every release. Governs the rate card Key Decision.
+- KTD7. **The daily job lands the card on `main` through a narrow gate, then on `dev`.** A new workflow,
+  `.github/workflows/x-rates-drift.yml`, runs daily from `main`, the default branch, and on `workflow_dispatch`. It
+  fetches the page, runs the assembler against `main`'s card, names rows added, removed, or repriced in the job summary,
+  and when a row changed acts as a GitHub App made for this job alone: installed on xurl-rs only, with contents and
+  pull-request write, its token minted per run by `actions/create-github-app-token` (SHA-pinned) from a key held as a
+  secret of a `rates` environment that only `main` may deploy to.
+  1. The job resets branch `rates/x-api-rates` to `main`'s head and commits the card there through the GraphQL
+     `createCommitOnBranch` mutation, which GitHub signs, so `main`'s `required_signatures` rule holds with no key in
+     the job. A new ruleset, `.github/rulesets/protect-rates.json`, restricts creating, updating, and deleting
+     `rates/x-api-rates` and `rates/x-api-rates-dev` to the App, with RepositoryRole 5 kept for recovery.
+  2. It opens or updates the pull request from that branch to `main` and runs `scripts/x-rates-gate.sh` on it. The gate
+     passes only when the head branch is `rates/x-api-rates` in this repository, the author is the App, the pull request
+     changes exactly `pricing/x-api-rates.json`, the file is under 256 KiB, and it validates against
+     `pricing/x-api-rates.schema.json` as `main` holds it, so the pull request cannot change the schema it is held to.
+  3. On a pass the App squash-merges with `gh pr merge --squash --admin --match-head-commit <sha>`, the sha the gate
+     read, so a push after the gate cannot ride the merge. `.github/rulesets/protect-main.json` lists the App as a
+     bypass actor with `bypass_mode: pull_request`: it merges past the review and the required checks, and cannot push
+     to `main`. On a refusal the job fails, leaves the pull request open, and names the condition that failed.
+  4. The same card goes to `dev` from `rates/x-api-rates-dev`, by a pull request the App opens with auto-merge on. `dev`
+     asks no approval, so the merge waits on `dev`'s required checks and needs no bypass. Its body fills the
+     repository's PR template as a `chore` with an empty Changelog.
+  5. While a pull request from `release/*` to `main` is open, the job opens nothing and says so in its summary, since a
+     merge to `main` would put that release branch behind under the strict checks policy; the next daily run retries.
+  6. Between the two merges `main` holds a card `dev` lacks, and `scripts/release/drift.sh` refuses to cut a release
+     until `dev` carries it, so a release never carries an older card onto `main`. A run that removes or renames a row
+     lands the card and then fails, so the red run names the rows the endpoint table (KTD9) must follow. Governs the
+     rate card Key Decision.
 - KTD8. **Fetch and cache belong to the library.** A loader in `xdk` fetches
-  `https://raw.githubusercontent.com/brettdavies/xurl-rs/dev/pricing/x-api-rates.json`, writes it with its fetch time to
-  a cache path its caller names, and refreshes it once it is 8 hours old. `xr` names `x-api-rates.json` in the token
+  `https://raw.githubusercontent.com/brettdavies/xurl-rs/main/pricing/x-api-rates.json`, writes it with its fetch time
+  to a cache path its caller names, and refreshes it once it is 8 hours old. `xr` names `x-api-rates.json` in the token
   store's directory, since `XURL_TOKEN_STORE` is the binary's alone. The cache is written through `write_atomically`
   (`crates/xdk/src/store/atomic.rs`), the store's own temp-file-and-rename writer, and a failed write leaves the fetched
   card in use for the run. Nothing in the library fetches on its own: `xr` calls the loader once per run, so an embedder
@@ -340,8 +367,8 @@ How a price reaches a run:
 
 ```mermaid
 flowchart TB
-  P[X pricing page .md] -->|daily job, assembler| R[pricing/x-api-rates.json on dev]
-  R -->|guard-main-docs| M[never on main]
+  P[X pricing page .md] -->|daily job, assembler, gate, App merge| R[pricing/x-api-rates.json on main]
+  R -->|same card, auto-merged pull request| D[dev copy, which the release drift gate checks]
   R -->|HTTPS fetch by xr, 8 h cache| C[cache in the token store's directory]
   C --> L[xdk rate card]
   T[endpoint to row table in xdk] --> U[client log of billable units]
@@ -378,19 +405,22 @@ flowchart TB
 
 ### Risks
 
-| Risk                                                                                                                                                 | Mitigation                                                                                                                                                                |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The stderr closing document now appears on every run that sends a request, and a caller that treated an empty stderr as success may read it as noise | The document is the format's existing one (`AGENTS.md` § "Output formats"); `/devex-review` on PR3 checks the change; the README and `AGENTS.md` state when it is written |
-| X redesigns the pricing page                                                                                                                         | The assembler fails without writing (KTD6) and the job goes red; the last good card stays in use                                                                          |
-| The ruleset bypass lets any workflow with `contents: write` push to `dev`                                                                            | `/cso` on PR1 lists every workflow whose token gains the bypass: today `release.yml`, `release-lib.yml`, and `finalize-release.yml` request `contents: write`             |
-| X renames or removes a pricing row                                                                                                                   | The card commits and the job fails naming the row; estimates report the endpoint unpriced until the table follows (KTD7, KTD9)                                            |
-| The fetched card is untrusted input                                                                                                                  | Size cap, strict format, version check (KTD5); prices only change displayed numbers                                                                                       |
-| URL detection differs from X's                                                                                                                       | The with-URL rate is over 13 times the plain one and 20 times the summoned one, so the detector errs toward the URL row (Open Questions)                                  |
+| Risk                                                                                                                                                 | Mitigation                                                                                                                                                                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The stderr closing document now appears on every run that sends a request, and a caller that treated an empty stderr as success may read it as noise | The document is the format's existing one (`AGENTS.md` § "Output formats"); `/devex-review` on PR3 checks the change; the README and `AGENTS.md` state when it is written                                                                                       |
+| X redesigns the pricing page                                                                                                                         | The assembler fails without writing (KTD6) and the job goes red; the last good card stays in use                                                                                                                                                                |
+| The App's bypass lets its token merge any pull request into `main`                                                                                   | Its key is a secret of the `rates` environment, which only `main` deploys to; the bypass works only through a pull request; the gate and `--match-head-commit` hold each merge to the one file; `/cso` on PR1 reviews the App's permissions and the gate (KTD7) |
+| The `dev` pull request fails a required check and never merges                                                                                       | `scripts/release/drift.sh` refuses the next release cut while `main`'s card is missing from `dev`, and the job summary links the open pull request (KTD7)                                                                                                       |
+| X renames or removes a pricing row                                                                                                                   | The card commits and the job fails naming the row; estimates report the endpoint unpriced until the table follows (KTD7, KTD9)                                                                                                                                  |
+| The fetched card is untrusted input                                                                                                                  | Size cap, strict format, version check (KTD5); prices only change displayed numbers                                                                                                                                                                             |
+| URL detection differs from X's                                                                                                                       | The with-URL rate is over 13 times the plain one and 20 times the summoned one, so the detector errs toward the URL row (Open Questions)                                                                                                                        |
 
 ### System-Wide Impact
 
 - **New network egress from `xr`:** one HTTPS GET to `raw.githubusercontent.com` at most every 8 hours. The README
   states it, and `XURL_RATES_URL=off` turns it off.
+- **`main` between releases:** rate card merges land on `main` outside the release flow, each a GitHub-signed squash
+  commit from the App, and `RELEASES.md` says so beside the drift gate that holds a cut until `dev` has the card.
 - **Test isolation:** from PR3 on, the CLI's spawn helpers (`common::xr()` and its siblings) set `XURL_RATES_URL=off`,
   in-process runs default to off through `RunHooks` (KTD8), and `crates/xurl-cli/tests/all/offline_guard.rs` treats the
   variable as an endpoint variable that may be `off` or a loopback address. Off rather than the closed port keeps every
@@ -414,26 +444,28 @@ command a separate change from the library work it exposes. The groups below fol
 
 ### PR1: Rate card pipeline
 
-Waits on: nothing, and nothing waits on it: it is its own branch off `dev`, so Brett's approval of the `dev` ruleset
-bypass (Open Questions), which its merge waits on, stalls no other PR. A release that carries PR3 waits until PR1's card
-is on `dev`, since before then every fetch answers 404 and reports `fetch-failed`. (eng review.)
+Waits on: nothing in code, and nothing waits on it: it is its own branch off `dev`. Its merge waits on Brett creating
+the rate card App, whose id goes in `protect-main.json` and `protect-rates.json` (KTD7), which stalls no other PR. The
+workflow runs from `main`, so its first run follows the release that carries it. A release that carries PR3 also carries
+PR1, whose first card reaches `main` with it; before then every fetch answers 404 and reports `fetch-failed`.
 
-### U1. Rate card assembler, first card, and release guard
+### U1. Rate card assembler, first card, and schema
 
-- **Goal:** turn X's pricing page into the rate card and keep it off `main`.
+- **Goal:** turn X's pricing page into the rate card, and give the card the schema the gate holds it to.
 - **Requirements:** R12. KTD5, KTD6, KTD7.
 - **Dependencies:** none.
 - **Files:** `scripts/assemble-x-rates.sh`, `scripts/tests/assemble-x-rates.bats`,
-  `scripts/tests/fixtures/x-pricing.md`, `pricing/x-api-rates.json`, `.github/workflows/guard-main-docs.yml`,
-  `.github/workflows/ci.yml` and `scripts/hooks/pre-push` (the `Release scripts` job and its pre-push mirror run
-  `bats scripts/tests` beside `bats scripts/release/tests`, the mirror only when a push changes
-  `scripts/assemble-x-rates.sh` or `scripts/tests/`, as step 18 does for `scripts/release/`).
+  `scripts/tests/fixtures/x-pricing.md`, `pricing/x-api-rates.json`, `pricing/x-api-rates.schema.json`,
+  `.github/tool-versions` (`check-jsonschema`), `.github/workflows/ci.yml` and `scripts/hooks/pre-push` (the
+  `Release scripts` job and its pre-push mirror run `bats scripts/tests` beside `bats scripts/release/tests`, the mirror
+  only when a push changes `scripts/assemble-x-rates.sh` or `scripts/tests/`, as step 18 does for `scripts/release/`).
 - **Approach:**
   1. Parse the three tables by their headings; read each price as a decimal string and each unit as `resource` or
      `request`.
   2. Write the card with the source URL, format version 1, and `as_of`, kept from the previous card when the rows match.
   3. Commit the first card, assembled from the live page.
-  4. Add `pricing/` to `extra_paths`.
+  4. Write `pricing/x-api-rates.schema.json` for format version 1, and pin `check-jsonschema` in
+     `.github/tool-versions`.
   5. The script takes `<pricing-page.md> <card.json>`, reads the card already at the output path for `as_of`, and prints
      its usage under `--help`, so a maintainer runs the job's step by hand against a saved page. Each failure is one
      line on stderr that names the heading or row and the fix, such as `assemble-x-rates: no "Write operations" table in
@@ -449,39 +481,56 @@ is on `dev`, since before then every fetch answers 404 and reports `fetch-failed
   - Two runs over the same page produce byte-identical cards.
   - A page with one price changed writes that price and sets `as_of` to the date `--as-of` gives.
   - The Owned Reads endpoints are written as spec path templates (`/2/users/{id}/bookmarks`).
-  - `scripts/release/guarded-paths.sh` lists `pricing/`.
+  - The card the fixture page yields validates against the schema; a card with an unknown key, or a price that is not a
+    decimal string, does not.
 - **Verification:** the bats suite passes in CI, and the committed card matches the live page.
 
-### U2. Daily job and the `dev` push
+### U2. Daily job, the gate, and the two pull requests
 
-- **Goal:** keep the card current without a person.
-- **Requirements:** R12. KTD7.
+- **Goal:** keep the card current on `main` and `dev` without a person, through the narrow gate KTD7 sets.
+- **Requirements:** R12. KTD5, KTD7.
 - **Dependencies:** U1.
-- **Files:** `.github/workflows/x-rates-drift.yml`, `.github/rulesets/protect-dev.json`, `AGENTS.md`, `CONCEPTS.md`.
+- **Files:** `.github/workflows/x-rates-drift.yml`, `scripts/x-rates-gate.sh`, `scripts/tests/x-rates-gate.bats`,
+  `scripts/tests/fixtures/` (saved pull request JSON), `.github/rulesets/protect-main.json`,
+  `.github/rulesets/protect-rates.json`, `RELEASES.md`, `AGENTS.md`, `CONCEPTS.md`.
 - **Approach:**
-  1. Schedule daily and on `workflow_dispatch`; fetch `https://docs.x.com/x-api/getting-started/pricing.md` with retry.
-  2. Run the assembler; when the card differs, commit it to `dev` through the contents API with the workflow token.
-  3. Write the row diff to the job summary; fail the job when the fetch or the assembler fails, and after the commit
-     when a row was removed or renamed.
-  4. Add the GitHub Actions bypass to the ruleset file; xurl-rs-prime applies it with `gh api -X PUT` after Brett
-     approves.
-  5. Add a `### Rate card job` runbook to `AGENTS.md` beside § "Spec-refresh PRs": what each red run means (the fetch
-     failed; the assembler refused the page and left the last card in place; a row was removed or renamed and the card
-     committed), the assembler command that reproduces a run from a saved page, and, for a renamed row, the endpoint
-     table in `crates/xdk/src/api/pricing/rows.rs` that the coverage walk names and the fixture card
-     `crates/xdk/tests/fixtures/x-api-rates.json` that the walk reads, which follow the renamed row together. Add
-     `Rate card` to `CONCEPTS.md` under § "Spec automation". (devex review: a scheduled job's red run reaches a person
-     only through its summary, so the summary names the runbook.)
+  1. Schedule daily and on `workflow_dispatch`; fetch `https://docs.x.com/x-api/getting-started/pricing.md` with retry;
+     mint the App's token in a job bound to the `rates` environment.
+  2. Run the assembler against `main`'s card; when it differs and no `release/*` pull request to `main` is open, commit
+     the card and open the two pull requests KTD7 lists, gating and merging the one to `main` first.
+  3. `scripts/x-rates-gate.sh <pr.json> <card> <schema>` reads the output of
+     `gh pr view --json headRefName,headRepositoryOwner,headRepository,author,files,headRefOid` from a file, so the bats
+     suite drives it from fixtures; it prints the `headRefOid` it checked on a pass, which the merge passes to
+     `--match-head-commit`, and each refusal is one line naming the condition, with exit 1.
+  4. Write the row diff and both pull request links to the job summary; fail the job when the fetch, the assembler, or
+     the gate fails, and after the merge when a row was removed or renamed.
+  5. Add the App to `protect-main.json` as a bypass actor (`actor_type: Integration`, the App's id,
+     `bypass_mode: pull_request`), and write `protect-rates.json`; xurl-rs-prime applies both with `gh api -X PUT` once
+     Brett has created the App.
+  6. Add to `RELEASES.md` that `main` takes rate card merges between releases and that the drift gate holds a cut until
+     `dev` has the card.
+  7. Add a `### Rate card job` runbook to `AGENTS.md` beside § "Spec-refresh PRs": what each red run means (the fetch
+     failed; the assembler refused the page and left the last card in place; the gate refused the pull request and named
+     the condition; a row was removed or renamed and the card landed), the assembler command that reproduces a run from
+     a saved page, and, for a renamed row, the endpoint table in `crates/xdk/src/api/pricing/rows.rs` that the coverage
+     walk names and the fixture card `crates/xdk/tests/fixtures/x-api-rates.json` that the walk reads, which follow the
+     renamed row together. Add `Rate card` to `CONCEPTS.md` under § "Spec automation". (devex review: a scheduled job's
+     red run reaches a person only through its summary, so the summary names the runbook.)
 - **Patterns to follow:** `.github/workflows/spec-drift.yml` (retry fetch, concurrency key, SHA-pinned actions, report
   steps).
-- **Test expectation:** none -- workflow and ruleset config; `actionlint` and a `workflow_dispatch` run after the
-  ruleset applies are the proof.
-- **Verification:** a dispatched run with the card unchanged commits nothing; a run against a changed page adds one
-  commit to `dev`, which GitHub shows as verified.
+- **Test scenarios** (`scripts/tests/x-rates-gate.bats`, from saved pull request JSON):
+  - A pull request from `rates/x-api-rates` in this repository, by the App, changing only a valid card passes and prints
+    its `headRefOid`.
+  - Each of these is refused, naming its condition: another head branch name; a head in a fork; another author; a second
+    changed file; the card renamed or deleted; a card over 256 KiB; a card the schema refuses.
+  - The gate validates against the schema path it is given, which the job reads from `main`, not from the head.
+- **Verification:** `actionlint` and the bats suite pass. After the release that carries PR1, with both rulesets
+  applied, a dispatched run with the card unchanged opens nothing, and the first run that finds a changed row shows in
+  its summary one verified squash commit on `main` and the auto-merged pull request on `dev`.
 
 ### PR2: Pricing in the library
 
-Waits on: nothing; the base of the PR2, PR3, PR5 stack. Until PR1's card is on `dev`, the loader reports the card
+Waits on: nothing; the base of the PR2, PR3, PR5 stack. Until PR1's card is on `main`, the loader reports the card
 unavailable. (eng review: PR1 left the stack.)
 
 ### U3. Rate card types, loader, and cache
@@ -576,7 +625,8 @@ separate change from the library work.
   `crates/xurl-cli/tests/common/`, `crates/xurl-cli/tests/all/offline_guard.rs`,
   `crates/xurl-cli/tests/all/cost_output_tests.rs`, the dry-run and success golden fixtures,
   `crates/xurl-cli/README.md`, `AGENTS.md`, `CONCEPTS.md`, and a guide under `docs/migrating/` for the release that
-  ships it (README § "Stability"; Open Questions).
+  ships it (README § "Stability"). The release is a minor (Brett): PR3's changelog entry for the closing document goes
+  under `### Added`, and the guide restates when stderr carries a document.
 - **Approach:**
   1. Make one log per run in the runner and hand it to `make_client`; `OutputConfig` drains it into the one text line,
      or into `cost` on the closing document, error envelope, or dry-run envelope (KTD12).
@@ -723,7 +773,7 @@ Waits on: PR3, stacked on it, and PR4 merged. A separate PR per `AGENTS.md` § "
 | Unit and integration tests | `cargo nextest run --workspace --no-fail-fast`                                               | PR2 to PR5 |
 | Doc tests                  | `cargo test --doc --workspace`                                                               | PR2, PR4   |
 | Local CI mirror            | `scripts/hooks/pre-push`                                                                     | every PR   |
-| Assembler                  | `bats scripts/tests/assemble-x-rates.bats`                                                   | PR1        |
+| Assembler and gate         | `bats scripts/tests`                                                                         | PR1        |
 | Workflows                  | `actionlint`                                                                                 | PR1        |
 | Schemas and completions    | `scripts/generate-response-schemas.sh`, `scripts/generate-completions.sh`, then a clean tree | PR3, PR5   |
 | Public API                 | the semver gate shows additions only in `xdk-rs`                                             | PR2, PR4   |
@@ -735,14 +785,14 @@ No unit sends a request to X. A manual run of a development `xr` sets `XURL_TOKE
 ## Definition of Done
 
 - Every requirement R1 to R13 has a passing test or a named check above.
-- PR1's job has run once from `workflow_dispatch` after the ruleset applied, and `pricing/x-api-rates.json` on `dev`
-  matches X's page.
+- After the release that carries PR1, its job has run once from `workflow_dispatch` with both rulesets applied, and
+  `pricing/x-api-rates.json` on `main` and on `dev` matches X's page.
 - Every family walk and guard passes on PR5, and no golden fixture moved for a reason other than `cost` or the new
   command.
 - `AGENTS.md`, `crates/xurl-cli/README.md`, and `CONCEPTS.md` describe the `cost` key, the rate card, `XURL_RATES_URL`,
   and `xr thread` as they ship.
 - Each PR carries its review verdicts as PR comments: `ce-code-review` on all five, `/devex-review` on PR3 and PR5,
-  `/cso` on PR1 (ruleset bypass, push credential) and PR2 (network fetch of untrusted data).
+  `/cso` on PR1 (the App, its bypass on `main`, and the gate) and PR2 (network fetch of untrusted data).
 - No abandoned-attempt code, scratch files, or unused helpers remain in any PR's diff.
 
 ---
@@ -1191,29 +1241,11 @@ moot with helpers at `off`); `raw.githubusercontent.com` caches a file for minut
 
 ## Open Questions
 
-- **Gate on merging PR1 (Brett):** approve the bypass on the `dev` ruleset that lets the daily job push the card.
-  Options: (A) the GitHub Actions integration, as KTD7 has it, which also lets `release.yml`, `release-lib.yml`, and
-  `finalize-release.yml`, the workflows that ask for `contents: write` today, push to `dev` without a PR; (B) a GitHub
-  App only the rate card job holds a token for, whose commits through the contents API GitHub also signs, at the cost of
-  an app and a secret to keep. Recommendation: A, since those three already write tags and releases on the repository,
-  and `/cso` on PR1 reviews each one (eng review).
 - **Deferred to implementation:** whether X accepts `post.fields=author_id` although the vendored spec omits it. If it
   does, the default thread could carry author ids without user objects; settling it takes one live request, which this
   plan does not send.
 - **Deferred to implementation:** how closely the URL detector follows X's link shortening. It starts with schemes,
   `www.`, and a bare domain ending in a top-level domain, and errs toward the with-URL row.
-- **Release type for the closing document (Brett, version call; devex review).** README § "Stability" makes a change to
-  the documented meaning of structured output a major, unless the maintainer judges its blast radius small, and either
-  way the release carries a guide under `docs/migrating/`. KTD12 changes the documented "Stderr stays empty when no
-  warning fired": every run that sends a request writes `{"status":"ok","cost":{...}}` on stderr. Options: (A) a minor
-  with a `docs/migrating/` guide, as v4.5.0, v4.8.0, and v4.9.0 shipped; (B) a major. Recommendation: A, since the
-  document is one the format already writes when a warning fires, so a caller that parses stderr already handles it, and
-  `cost` is a new key. U5 lists the guide either way. The choice also sets PR3's changelog heading: `### Added` for A,
-  `### Breaking changes` for B, which `scripts/check-surface-bump.sh` reads (eng review).
-- **The skill bundle (Brett, scope; devex review).** Agents learn `xr` from the bundle in `brettdavies/xurl-rs-skill`,
-  which no unit touches, so an installed bundle names neither `xr thread` nor `cost`. Options: (A) a follow-up PR in
-  that repository once PR5 merges; (B) leave the bundle to its own cadence. Recommendation: A, outside this plan's five
-  PRs.
 
 ## Review log
 
@@ -1258,6 +1290,12 @@ moot with helpers at `off`); `raw.githubusercontent.com` caches a file for minut
   an orphan subtree (KTD4); a failed fetch holds for an hour, under a 5 s timeout, a 256 KiB cap, and no redirects,
   settling the question this review owned (KTD8); PR1 and PR4 leave the stack, which runs in three lanes. Open for
   Brett: the `dev` ruleset bypass, the release type, and the skill bundle.
+- 2026-12-12: Brett settled the three: the rate card lands on `main` through a narrow gate, one fixed branch name and
+  one file that passes the card's schema, merged by a dedicated App whose bypass on `main` works only through a pull
+  request, with the same card brought to `dev` by an auto-merged pull request; this takes the place of the `dev`-only
+  card and its `dev` bypass (Key Decisions, R12, R13, KTD5, KTD7, KTD8, U1, U2). The release is a minor with a
+  `docs/migrating/` guide, so PR3's changelog heading is `### Added` (U5). The skill bundle gets a PR to its repository
+  once PR5 merges (Deferred to Follow-Up Work). Brett chose `ce-work`, built by agent slots in the three lanes.
 
 ## GSTACK REVIEW REPORT
 
@@ -1276,10 +1314,9 @@ moot with helpers at `off`); `raw.githubusercontent.com` caches a file for minut
 
 **UNRESOLVED DECISIONS:**
 
-- The `dev` ruleset bypass for the daily job: the GitHub Actions integration or a dedicated app (Brett; gates PR1).
-- Release type for the closing document on every run (minor with a `docs/migrating/` guide, or major), which also sets
-  PR3's changelog heading (Brett).
-- Whether the skill bundle in `brettdavies/xurl-rs-skill` gains `xr thread` and `cost` after PR5 (Brett).
+- None open. Brett settled the three this review left: the rate card lands on `main` through a dedicated App's
+  pull-request-only bypass and a one-file gate (KTD7), the release is a minor with a guide, and the skill bundle gets a
+  follow-up PR after PR5.
 - Prior reviews add 5 unresolved, as the devex review logged them: three are settled in this plan (the off value and the
-  renamed row by the author, the failed-fetch hold by this review) and two are the release type and the skill bundle
-  above.
+  renamed row by the author, the failed-fetch hold by this review) and two are the release type and the skill bundle,
+  which Brett settled.
