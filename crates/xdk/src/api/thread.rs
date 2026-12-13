@@ -7,6 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::de::DeserializeOwned;
 
 use crate::api::auth_matrix::WireScheme;
+use crate::api::pricing::RequestUnits;
 use crate::error::{Error, Result};
 
 use super::request::{AuthPreflight, Call, Client};
@@ -21,6 +22,10 @@ mod tree;
 /// How many search pages a [`ThreadRead`] reads unless
 /// [`ThreadRead::max_pages`] sets it.
 pub const DEFAULT_THREAD_PAGES: u32 = 5;
+
+/// The most search pages one read takes, far past any conversation's replies,
+/// so that a quote's list of requests stays small under any cap.
+const PAGE_LIMIT: u32 = 65_535;
 
 impl Client {
     /// Starts a read of the conversation that `post`, an id or a post URL,
@@ -84,11 +89,11 @@ impl std::fmt::Debug for ThreadRead {
 
 impl ThreadRead {
     /// The most search pages to read; [`DEFAULT_THREAD_PAGES`] unless set,
-    /// and at least one. A thread the cap stops carries
+    /// and held between 1 and 65,535. A thread the cap stops carries
     /// [`next_token`](super::response::types::ThreadMeta::next_token), and
     /// lacks its oldest replies, since search pages run newest first.
     pub fn max_pages(mut self, pages: u32) -> Self {
-        self.max_pages = pages.max(1);
+        self.max_pages = pages.clamp(1, PAGE_LIMIT);
         self
     }
 
@@ -153,6 +158,23 @@ impl ThreadRead {
         self.post_call(&self.post).auth_preflight().await
     }
 
+    /// What [`ThreadRead::send`] could bill at most, one entry for each
+    /// request it could send: the post, its conversation's root, and every
+    /// search page up to the cap. Sends nothing.
+    ///
+    /// # Errors
+    ///
+    /// What [`Call::quote`] returns.
+    pub async fn quote(&self) -> Result<Vec<RequestUnits>> {
+        let lookup = self.post_call(&self.post).quote().await?;
+        // A page is priced by its size and expansions, so the post id stands
+        // in for the root's, which only the first read would name.
+        let page = self.replies_call(&self.post).quote().await?;
+        let mut requests = vec![lookup.clone(), lookup];
+        requests.extend((0..self.max_pages).map(|_| page.clone()));
+        Ok(requests)
+    }
+
     /// Reads the conversation and builds its reply tree.
     ///
     /// # Errors
@@ -195,7 +217,7 @@ impl ThreadRead {
         let mut pages_fetched = 0;
         while stopped.is_none() {
             let page = self
-                .with_options(self.client.thread_replies(&root_id, self.authors))
+                .replies_call(&root_id)
                 .pagination_token(cursor.clone())
                 .send()
                 .await;
@@ -260,6 +282,10 @@ impl ThreadRead {
 
     fn post_call(&self, post_id: &str) -> Call<ApiResponse<Post>> {
         self.with_options(self.client.thread_post(post_id, self.authors))
+    }
+
+    fn replies_call(&self, conversation_id: &str) -> Call<ApiResponse<Vec<Post>>> {
+        self.with_options(self.client.thread_replies(conversation_id, self.authors))
     }
 
     /// `call` with this read's options.

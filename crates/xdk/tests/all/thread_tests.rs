@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path, query_param, query_param_is_missing};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 use xdk::api::auth_matrix::WireScheme;
+use xdk::api::pricing::RequestUnits;
 use xdk::api::{Client, Thread, ThreadPost};
 
 const SEARCH: &str = "/2/tweets/search/recent";
@@ -35,6 +36,18 @@ fn post(id: &str, minute: u32, parent: Option<&str>) -> Value {
 
 fn refusal(id: &str) -> Value {
     json!({"errors": [{"type": NOT_FOUND, "title": "Not Found Error", "resource_id": id}]})
+}
+
+/// Each request's endpoint and the pricing rows it bills, with their counts.
+fn billed(requests: &[RequestUnits]) -> Vec<(&str, Vec<(&str, u64)>)> {
+    requests
+        .iter()
+        .map(|request| {
+            let lines = request.lines.iter().flatten();
+            let rows = lines.map(|line| (line.row, line.count)).collect();
+            (request.endpoint.as_str(), rows)
+        })
+        .collect()
 }
 
 async fn mount_failing_post(server: &MockServer, id: &str, status: u16) {
@@ -498,6 +511,50 @@ async fn a_threads_preflight_names_the_credential_and_sends_nothing() {
 
     assert_eq!(preflight.scheme, WireScheme::App);
     assert!(requests(&server).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_quote_counts_two_lookups_and_each_search_page_at_its_most_and_sends_nothing() {
+    let server = MockServer::start().await;
+    let thread = || client(&server).thread("101");
+
+    let quoted = thread().max_pages(2).quote().await.expect("a quote");
+
+    let lookup = ("/2/tweets/{id}", vec![("Posts: Read", 3)]);
+    let page = (SEARCH, vec![("Posts: Read", 300)]);
+    assert_eq!(
+        billed(&quoted),
+        [lookup.clone(), lookup, page.clone(), page]
+    );
+
+    let quoted = thread()
+        .max_pages(1)
+        .authors(true)
+        .quote()
+        .await
+        .expect("a quote");
+
+    let lookup = (
+        "/2/tweets/{id}",
+        vec![("Posts: Read", 3), ("User: Read", 1)],
+    );
+    let page = (SEARCH, vec![("Posts: Read", 300), ("User: Read", 100)]);
+    assert_eq!(billed(&quoted), [lookup.clone(), lookup, page]);
+    assert!(requests(&server).await.is_empty(), "a quote sends nothing");
+}
+
+#[tokio::test]
+async fn a_cap_no_conversation_reaches_is_held_to_65535_pages() {
+    let server = MockServer::start().await;
+
+    let quoted = client(&server)
+        .thread("101")
+        .max_pages(100_000)
+        .quote()
+        .await
+        .expect("a quote");
+
+    assert_eq!(quoted.len(), 2 + 65_535);
 }
 
 #[cfg(feature = "testing")]
