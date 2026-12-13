@@ -155,6 +155,44 @@ async fn a_given_reply_comes_back_in_its_whole_conversation_beside_the_orphans()
 }
 
 #[tokio::test]
+async fn a_thread_serializes_each_post_flat_beside_its_depth_and_omits_what_it_lacks() {
+    let server = MockServer::start().await;
+    mount_post(&server, "101", json!({"data": post("101", 1, Some("100"))})).await;
+    mount_post(&server, "100", json!({"data": post("100", 0, None)})).await;
+    mount_page(&server, None, json!({"data": [post("103", 3, Some("50"))]})).await;
+
+    let thread = client(&server)
+        .thread("101")
+        .send()
+        .await
+        .expect("the thread is read");
+
+    let at = |depth: u32, mut post: Value| {
+        post["depth"] = json!(depth);
+        post
+    };
+    assert_eq!(
+        serde_json::to_value(&thread).expect("a thread serializes"),
+        json!({
+            "data": [
+                at(0, post("100", 0, None)),
+                at(1, post("101", 1, Some("100"))),
+            ],
+            "orphans": [{"parent_id": "50", "data": [at(0, post("103", 3, Some("50")))]}],
+            "meta": {
+                "conversation_id": "100",
+                "root_id": "100",
+                "given_post_id": "101",
+                "total_posts": 3,
+                "pages_fetched": 1,
+                "complete": true,
+                "root_older_than_window": true,
+            },
+        })
+    );
+}
+
+#[tokio::test]
 async fn a_root_post_takes_one_lookup_and_one_search() {
     let server = MockServer::start().await;
     mount_post(&server, "100", json!({"data": post("100", 0, None)})).await;
