@@ -1329,6 +1329,11 @@ moot with helpers at `off`); `raw.githubusercontent.com` caches a file for minut
   that no release carries PR3 without PR1.
 - 2026-12-13: PR5 (#751), `ce-code-review` and `/devex-review` round 1 started, on Opus, effort high, each as its own
   process from a clone of the commit that adds this line.
+- 2026-12-13: PR5 (#751), `ce-code-review` round 1 ended on `a307509`: ready to merge, 0 P0, 0 P1, 0 P2, 1 P3, fixed
+  in `896187a`.
+- 2026-12-13: PR5 (#751), `/devex-review` round 1 ended on `a307509`: 7/10, one important finding and three nits, all
+  fixed in `896187a`. The important one: `thread`'s help and dry run name `xr schema thread --full`, since the default
+  view shows one post of `data`.
 
 ## GSTACK REVIEW REPORT
 
