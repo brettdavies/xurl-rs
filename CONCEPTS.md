@@ -91,6 +91,13 @@ fails it in either direction. A bound the spec lowered is a change in behavior, 
 refused. The gate is also a walk over the library's declared limits: each one records where the spec states it or
 carries the reason it mirrors none, so a limit added later cannot sit outside the gate.
 
+### Rate card
+
+X's pay-per-use prices as the repository holds them, in `pricing/x-api-rates.json`: each read and write row under the
+name X's pricing page gives it, with its unit and price, and the Owned Reads price with the endpoints it covers. `as_of`
+is the date the rows last changed. A daily job lands a changed card on `main` through one narrow gate (one branch, one
+file, one schema) and brings `dev` to the same card.
+
 ## Credential store and test isolation
 
 ### Token store

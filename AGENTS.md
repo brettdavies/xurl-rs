@@ -543,7 +543,8 @@ scripts/hooks/pre-push                      # local CI mirror (fmt, clippy, next
                                             # private items, examples, the offline example run, TLS feature cells,
                                             # the docs.rs feature set, deny, shellcheck, Windows cross-clippy,
                                             # markdownlint, actionlint, the release scripts' bats suite when
-                                            # scripts/release/ changes; cargo-hack powerset when installed)
+                                            # scripts/release/ changes, the rate card scripts' bats suite when
+                                            # they or pricing/ change; cargo-hack powerset when installed)
 ```
 
 Each crate's integration tests build as two binaries, `tests/all/` and `tests/isolated/`. A new test file goes in
@@ -742,6 +743,39 @@ surface it touches. A refresh with none of those, as when X edits only prose, ad
 `xdk-rs` release already records the spec moving. Otherwise its `xdk-rs` block takes one `### Changed` bullet, since the
 public `API_SPEC_*` constants move with nothing else to explain them; its `xurl-rs` block stays empty, because `xr`
 reports none of them.
+
+### Rate card job
+
+`.github/workflows/x-rates-drift.yml` runs daily from `main`. It assembles `pricing/x-api-rates.json` from X's pricing
+page with `scripts/assemble-x-rates.sh`, and when the card differs it lands it on `main` through a GitHub App made for
+this job, then brings `dev` to the same card by an auto-merged pull request from `rates/x-api-rates-dev`. The pull
+request to `main` comes from `rates/x-api-rates` and merges only when `scripts/x-rates-gate.sh` passes it.
+`guard-release` and `guard-provenance` go red on that pull request, since it is not a release, and the App's bypass
+merges past them. While a `release/*` pull request to `main` is open the job opens nothing.
+
+The job needs the `rates` environment, which only `main` deploys to, holding the App's key in the
+`RATES_APP_PRIVATE_KEY` secret and its client id in the `RATES_APP_CLIENT_ID` variable. The App has Contents and Pull
+requests write and is installed on this repository alone.
+
+A red run's summary says which of these happened:
+
+- The pricing page could not be fetched. `main` keeps its card, and the next daily run tries again.
+- The assembler refused the page, naming the table or row it could not read, and `main` keeps its card. Reproduce it on
+  a saved copy of <https://docs.x.com/x-api/getting-started/pricing.md> with
+  `scripts/assemble-x-rates.sh page.md pricing/x-api-rates.json`, then fix the parser and
+  `scripts/tests/fixtures/x-pricing.md`.
+- The card failed the schema check in the `assemble` job, so the assembler and `pricing/x-api-rates.schema.json`
+  disagree. `main` keeps its card.
+- The gate refused the pull request to `main`, naming the condition, and left it open. The next run that finds the card
+  differs resets the branch and tries again.
+- A row was removed or renamed. The card landed on both branches, and the run names the rows, since anything that looks
+  a row up by name has to follow. A renamed row is followed, together, by the endpoint table in
+  `crates/xdk/src/api/pricing/rows.rs` that the coverage walk names and the fixture card
+  `crates/xdk/tests/fixtures/x-api-rates.json` that the walk reads.
+
+If the pull request to `dev` never opened or never merged, bring `main`'s card to `dev` in a pull request of your own.
+The job opens it only while `main`'s card differs from the page, and `scripts/release/drift.sh` refuses to cut a release
+while `dev` lacks `main`'s card.
 
 ## Known differences from the Go original
 
