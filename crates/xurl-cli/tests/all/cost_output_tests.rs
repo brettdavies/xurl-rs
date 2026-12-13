@@ -646,3 +646,81 @@ async fn an_unavailable_card_says_what_to_do_about_it() {
         sent.stderr
     );
 }
+
+/// The conversation of one post nothing replies to, read as a reply's: the
+/// given post, its root, and an empty search page.
+async fn answer_thread(world: &World) {
+    let given = json!({"data": {"id": "101", "text": "reply", "conversation_id": "100"}});
+    world.answer("GET", "/2/tweets/101", 200, given).await;
+    let root = json!({"data": {"id": "100", "text": "root", "conversation_id": "100"}});
+    world.answer("GET", "/2/tweets/100", 200, root).await;
+    let page = json!({"data": [], "meta": {}});
+    world
+        .answer("GET", "/2/tweets/search/recent", 200, page)
+        .await;
+}
+
+#[tokio::test]
+async fn a_thread_dry_run_quotes_both_lookups_and_every_page_under_the_cap() {
+    let world = World::priced().await;
+    world.cache_card(0);
+
+    let assert = world
+        .xr()
+        .args([
+            "--output",
+            "json",
+            "--dry-run",
+            "thread",
+            "101",
+            "--max-pages",
+            "2",
+        ])
+        .assert()
+        .success();
+
+    let out = String::from_utf8_lossy(&assert.get_output().stdout).into_owned();
+    let envelope: Value = serde_json::from_str(&out).expect("one document");
+    let requests = envelope["cost"]["requests"].as_array().expect("requests");
+    assert_eq!(requests.len(), 4, "{out}");
+    let billed: u64 = requests
+        .iter()
+        .flat_map(|request| request["lines"].as_array().into_iter().flatten())
+        .filter_map(|line| line["count"].as_u64())
+        .sum();
+    assert_eq!(billed, 606, "{out}");
+    assert_eq!(envelope["cost"]["total"], "3.030", "{out}");
+    assert_eq!(received(&world.api).await, 0, "a dry run sends nothing");
+    assert_eq!(world.rate_fetches().await, 0, "the cached card answers it");
+}
+
+#[tokio::test]
+async fn a_thread_reports_one_cost_entry_for_each_request_it_sent() {
+    let world = World::priced().await;
+    answer_thread(&world).await;
+
+    let assert = world
+        .xr()
+        .args(["--output", "json", "thread", "101"])
+        .assert()
+        .success();
+
+    let err = String::from_utf8_lossy(&assert.get_output().stderr).into_owned();
+    let closing: Value = serde_json::from_str(&err).expect("one closing document");
+    let sent: Vec<&str> = closing["cost"]["requests"]
+        .as_array()
+        .expect("requests")
+        .iter()
+        .filter_map(|request| request["endpoint"].as_str())
+        .collect();
+    assert_eq!(
+        sent,
+        [
+            "/2/tweets/{id}",
+            "/2/tweets/{id}",
+            "/2/tweets/search/recent"
+        ],
+        "{err}"
+    );
+    assert_eq!(received(&world.api).await, 3);
+}

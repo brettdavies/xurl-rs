@@ -749,8 +749,10 @@ Waits on: PR3, stacked on it, and PR4 merged. A separate PR per `AGENTS.md` § "
   3. The run reports through `OutputConfig::warning`, a `warning:` line in text and an entry in `warnings` in a
      structured format, when the cap stopped paging (naming both ways on: rerun with a larger `--max-pages`, up to 25,
      for the whole tree; or `--cursor <token>` to continue with the older replies, which leaves out the newer ones this
-     run printed, KTD2), when the root is older than the search window (R6), and once per entry in `errors` (R7), so a
-     person reading the tree sees what it lacks. The `meta` fields (KTD4) stay the keys an agent branches on.
+     run printed, KTD2), when a failed request stopped the read (naming `meta.stopped_by`, the reset time when
+     `reset_at` is set, and `--cursor <token>` when `next_token` is set), when the root is older than the search window
+     (R6), and once per entry in `errors` (R7), so a person reading the tree sees what it lacks. The `meta` fields
+     (KTD4) stay the keys an agent branches on.
   4. Fill each family surface the recipe in `AGENTS.md` names, each walk confirming it. Add `xr thread <post-url>` to §
      "Reading" of `crates/xurl-cli/README.md` and `Thread` to `CONCEPTS.md` under § "Command surface".
   5. A dry run names the credential through the same preflight the real run uses, as `dry_run_guard.rs` demands, and
@@ -765,7 +767,8 @@ Waits on: PR3, stacked on it, and PR4 merged. A separate PR per `AGENTS.md` § "
   - Text output indents each reply by its depth and marks the given post.
   - A post whose text holds `\x1b[31m` and a newline prints both escaped on one line.
   - Three pages with `--max-pages 2` print the cap warning naming `--max-pages` and `--cursor`.
-  - `--output json thread` validates against `xr schema thread`.
+  - A 429 on the second search page exits 0, prints the partial tree, and warns once naming the cursor.
+  - `--output json thread` validates against `xr schema thread --full`.
   - The thread's `cost` reports one entry per request.
 - **Verification:** every family walk passes, `help-thread.golden` exists, completions and schemas are fresh, and
   `/devex-review` runs on the PR and times the journey the DX review below sets: from a store holding a credential to
@@ -1324,6 +1327,13 @@ moot with helpers at `off`); `raw.githubusercontent.com` caches a file for minut
 - 2026-12-13: PR3 (#750), `/devex-review` round 1 ended on `740876b`: 7/10, eight findings. `dcd41fc` fixes the unpriced
   total's text, the `--dry-run` help, and the unavailable messages; xurl-rs-prime agreed to leave the rest, on the rule
   that no release carries PR3 without PR1.
+- 2026-12-13: PR5 (#751), `ce-code-review` and `/devex-review` round 1 started, on Opus, effort high, each as its own
+  process from a clone of the commit that adds this line.
+- 2026-12-13: PR5 (#751), `ce-code-review` round 1 ended on `a307509`: ready to merge, 0 P0, 0 P1, 0 P2, 1 P3, fixed
+  in `896187a`.
+- 2026-12-13: PR5 (#751), `/devex-review` round 1 ended on `a307509`: 7/10, one important finding and three nits, all
+  fixed in `896187a`. The important one: `thread`'s help and dry run name `xr schema thread --full`, since the default
+  view shows one post of `data`.
 
 ## GSTACK REVIEW REPORT
 

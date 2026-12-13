@@ -14,7 +14,7 @@
 # https://github.com/brettdavies/agentnative-cli#configuration-anctoml
 [p6]
 domain_verbs = [
-  "post", "reply", "quote", "delete", "read", "search",
+  "post", "reply", "quote", "delete", "read", "thread", "search",
   "whoami", "user", "timeline", "mentions",
   "like", "unlike", "repost", "unrepost",
   "bookmark", "unbookmark", "bookmarks", "likes",

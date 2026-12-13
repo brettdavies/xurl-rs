@@ -232,6 +232,23 @@ Examples:
     xr read 1585341984679469056 --output json | jaq '.data.text'
 ";
 
+/// The most search pages `xr thread` reads in one run.
+pub(crate) const MAX_THREAD_PAGES: u32 = 25;
+
+/// `xr thread` examples: a post URL as a browser shows it.
+const THREAD_HELP: &str = "\
+Examples:
+  The conversation a post belongs to, from its URL:
+    xr thread https://x.com/XDevelopers/status/1346889436626259968
+  With each author's handle:
+    xr thread 1346889436626259968 --authors
+  What it could cost, before reading it:
+    xr thread 1346889436626259968 --dry-run
+  The ids of the posts in the tree, one per line:
+    xr thread 1346889436626259968 --output json | jaq -r '.data[].id'
+  Replies come from the last 7 days.
+";
+
 /// `xr search` examples — text + JSON, env-var override, JSONL pipeline.
 const SEARCH_HELP: &str = "\
 Examples:
@@ -1141,6 +1158,26 @@ pub enum Commands {
     Read {
         /// Post ID or URL to read
         post_id: String,
+        /// Shortcut flags shared with every other shortcut command.
+        #[command(flatten)]
+        common: CommonFlags,
+    },
+    /// Read the conversation a post belongs to, as a reply tree
+    #[command(after_help = THREAD_HELP)]
+    Thread {
+        /// Post ID or URL
+        post: String,
+        /// Search pages to fetch, 100 posts each, each post billed [1..25]
+        #[arg(
+            long,
+            value_name = "N",
+            default_value_t = xdk::api::DEFAULT_THREAD_PAGES,
+            value_parser = clap::value_parser!(u32).range(1..=i64::from(MAX_THREAD_PAGES))
+        )]
+        max_pages: u32,
+        /// Add each author's id, username, and name; X bills each distinct author once
+        #[arg(long)]
+        authors: bool,
         /// Shortcut flags shared with every other shortcut command.
         #[command(flatten)]
         common: CommonFlags,

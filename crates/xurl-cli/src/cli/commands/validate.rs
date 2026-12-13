@@ -26,8 +26,9 @@ use xdk::api::{
     Post, PostAnalytics, PostCount, PostDraft, PostDraftCreated, ProvisionedResult, RepostedResult,
     ScheduledBroadcast, ScheduledCall, ScheduledCallCancelled, ScheduledCallRsvp,
     ScheduledCallUpdated, Space, StreamRule, StreamRuleCounts, StreamSource, StreamSourceCreated,
-    StreamSourceDeleted, StreamSourceKey, SubscribedResult, Trend, TrendLocation, UsageCreditsData,
-    UsageData, User, Webhook, WebhookReplayJob, WebhookStreamLink, WebhookValidation, XCall,
+    StreamSourceDeleted, StreamSourceKey, SubscribedResult, Thread, Trend, TrendLocation,
+    UsageCreditsData, UsageData, User, Webhook, WebhookReplayJob, WebhookStreamLink,
+    WebhookValidation, XCall,
 };
 use xdk::error::{EXIT_GENERAL_ERROR, EXIT_SUCCESS};
 
@@ -94,6 +95,7 @@ pub const UNVALIDATED_TYPES: &[(&str, &str)] = &[
 /// lists them.
 const SCHEMA_ALIASES: &[SchemaAlias] = &[
     typed_alias::<Post>("post"),
+    bare_alias::<Thread>("thread"),
     typed_alias::<Vec<Post>>("posts"),
     typed_alias::<User>("user"),
     typed_alias::<Vec<User>>("users"),
@@ -228,6 +230,10 @@ pub fn schema_arg_help() -> String {
 /// (an agent calling `validate` on the `data` value directly) we fall back
 /// to the same key/value heuristics.
 fn detect_schema(value: &serde_json::Value) -> &'static str {
+    // A thread's `data` is a list of posts; `orphans` is what tells it apart.
+    if value.get("orphans").is_some() {
+        return "thread";
+    }
     let data = value.get("data").unwrap_or(value);
     match data {
         serde_json::Value::Array(arr) => {
@@ -496,6 +502,21 @@ mod tests {
         let (code, stdout, _) = run(&event, None, OutputFormat::Json);
         assert_eq!(code, 0);
         assert!(stdout.contains("\"schema\": \"dm-event\""), "got: {stdout}");
+    }
+
+    #[test]
+    fn auto_detects_a_thread_document_by_its_orphans() {
+        let thread = serde_json::json!({
+            "data": [{"id": "1", "text": "root", "depth": 0}],
+            "orphans": [],
+            "meta": {
+                "conversation_id": "1", "root_id": "1", "given_post_id": "1",
+                "total_posts": 1, "pages_fetched": 1, "complete": true,
+            },
+        });
+        let (code, stdout, _) = run(&thread, None, OutputFormat::Json);
+        assert_eq!(code, 0, "got: {stdout}");
+        assert!(stdout.contains("\"schema\": \"thread\""), "got: {stdout}");
     }
 
     #[test]

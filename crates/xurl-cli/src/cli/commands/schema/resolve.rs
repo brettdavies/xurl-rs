@@ -79,7 +79,15 @@ pub fn data_view(full: &Value, inlined: &Value, labels: &Labels<'_>) -> Value {
     if let Some(name) = data_type {
         body.insert("data_type".into(), name.into());
     }
-    if wrapped {
+    // A wrapper with keys of its own, as a thread's has `orphans`, is not the
+    // one `xr schema --common` describes.
+    let common = wrapped
+        && full["properties"].as_object().is_some_and(|properties| {
+            properties
+                .keys()
+                .all(|key| ["data", "includes", "meta", "errors"].contains(&key.as_str()))
+        });
+    if common {
         body.insert("common_schema".into(), labels.common.into());
     }
     if nullable {
@@ -237,6 +245,16 @@ mod tests {
         assert_eq!(view["properties"]["id"]["type"], "string");
         assert!(view.get("data_nullable").is_none());
         assert!(view.get("$defs").is_none());
+    }
+
+    #[test]
+    fn a_wrapper_with_keys_of_its_own_takes_no_common_label() {
+        let (mut full, inlined) = wrapper(json!({"$ref": "#/$defs/Thing"}), json!({}));
+        full["properties"]["orphans"] = json!({});
+
+        let view = data_view(&full, &inlined, &LABELS);
+
+        assert!(view.get("common_schema").is_none());
     }
 
     #[test]

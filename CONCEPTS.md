@@ -177,6 +177,13 @@ The curl-style path `xr [OPTIONS] <URL>`: the root command's positional is an ab
 as given. Any other bare positional is either a mistyped shortcut, reported as an unknown command, or a URL validation
 error.
 
+### Thread
+
+The conversation a post belongs to, as a reply tree: the root, then its replies depth first, each with its depth, and
+beside the tree the orphans, the replies whose parent X did not return. `xr thread` builds one from post lookups and
+pages of recent search, so it reaches back 7 days, and the page cap or a failed request can cut it short; its `meta`
+says which.
+
 ### Command family
 
 A noun that owns several operations and groups them as subcommands, such as `xr bookmark-folders`, `xr calls`, or
