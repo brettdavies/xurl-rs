@@ -127,6 +127,7 @@ AI and paid-partnership disclosures a draft also keeps are set through raw mode.
 
 ```bash
 xr read 1585341984679469056                    # Read a post
+xr thread 1346889436626259968                  # The conversation a post belongs to, as a reply tree
 xr posts 20 1585341984679469056                # Up to 100 posts in one request
 xr search "golang" -n 20                       # Search (10-100 results)
 xr search-users "rust lang"                    # Find accounts by keyword
@@ -143,6 +144,16 @@ xr user-posts @XDevelopers                     # A user's posts, newest first
 xr timeline                                    # Home timeline
 xr mentions                                    # Your mentions
 ```
+
+`xr thread` takes a post id or URL and reads that post, the conversation's first post when it is a reply, and recent
+search for the replies, 100 to a page and newest first. Recent search reaches back 7 days. `--max-pages` sets how many
+pages it reads (1 to 25, default 5), `--authors` adds each author's id, username, and name, `--cursor` starts from the
+page an earlier run named, and `--dry-run` quotes what it could cost.
+
+Text output is an indented tree, one post to a line, with `>` on the post you gave. A structured format prints the
+document `xr schema thread --full` describes: `data` holds the tree with each post's `depth`, `orphans` the replies
+whose parent X did not return, and `meta` whether the read is complete and where to continue. Without `--full`,
+`xr schema thread` describes one post of `data`.
 
 ### Lists
 

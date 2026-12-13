@@ -317,6 +317,7 @@ async fn run_subcommand(cmd: Commands, run: Run<'_>) -> CommandResult<()> {
         | Commands::SearchCounts { .. }
         | Commands::Analytics { .. }
         | Commands::Search { .. }
+        | Commands::Thread { .. }
         | Commands::Whoami { .. }
         | Commands::User { .. }
         | Commands::Timeline { .. }

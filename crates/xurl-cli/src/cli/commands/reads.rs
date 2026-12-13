@@ -11,9 +11,10 @@ use super::{
     list_for_post, list_for_user, list_paged, make_client, print_typed, send_or_report,
     send_validated, sent, valid_post_id, valid_window, with_flags,
 };
-use crate::cli::Commands;
 use crate::cli::failure::CommandResult;
-use xdk::api::{AuthPreflight, Client, shortcuts};
+use crate::cli::output::thread_warnings;
+use crate::cli::{Commands, CommonFlags, MAX_THREAD_PAGES};
+use xdk::api::{AuthPreflight, Client, ThreadRead, shortcuts};
 
 pub(super) async fn run(cmd: Commands, run: Run<'_>) -> CommandResult<()> {
     match cmd {
@@ -88,6 +89,47 @@ pub(super) async fn run(cmd: Commands, run: Run<'_>) -> CommandResult<()> {
                 flags.cursor.as_deref(),
             );
             send_or_report(out, stdout, dry_run, call).await?;
+        }
+        Commands::Thread {
+            post,
+            max_pages,
+            authors,
+            common,
+        } => {
+            let Run {
+                cfg,
+                auth,
+                flags,
+                out,
+                stdout,
+                stderr,
+                ..
+            } = run;
+            let ctx = json!({
+                "command": "thread",
+                "post": post,
+                "max_pages": max_pages,
+                "authors": authors,
+            });
+            let dry_run = dry_run_or_validate(flags.dry_run, ctx, || valid_post_id(&post))?;
+            let client = make_client(cfg, auth)?;
+            let read = client.thread(&post).max_pages(max_pages).authors(authors);
+            let read = thread_flags(read, &common, flags.cursor.as_deref());
+            if let Some(dry_run) = dry_run {
+                let credential = read.auth_preflight().await;
+                let quote = read.quote().await.unwrap_or_default();
+                let planned = Planned::new(credential, quote);
+                dry_run.answer(out, stdout, [planned]).await?;
+            } else {
+                // The thread's first request reads the given post, so it goes
+                // out under the credential this lookup would.
+                let first = with_flags(client.read_post(&post), &common, None);
+                let thread = sent::send_thread(read, first).await?;
+                out.print_thread(stdout, &thread)?;
+                for warning in thread_warnings(&thread, max_pages, MAX_THREAD_PAGES) {
+                    out.warning(stderr, &warning);
+                }
+            }
         }
         Commands::SearchUsers {
             query,
@@ -295,4 +337,19 @@ fn stored_identity(found: &AuthPreflight) -> Option<serde_json::Value> {
         "data": {"id": id, "name": name, "username": username},
         "source": "cache",
     }))
+}
+
+/// The shared per-command flags and the resolved cursor, on a thread's read.
+fn thread_flags(read: ThreadRead, common: &CommonFlags, cursor: Option<&str>) -> ThreadRead {
+    let mut read = read.trace(common.trace);
+    if let Some(auth_type) = &common.auth_type {
+        read = read.auth_wire_unchecked(auth_type.clone());
+    }
+    if let Some(username) = &common.username {
+        read = read.username(username.clone());
+    }
+    if let Some(cursor) = cursor {
+        read = read.pagination_token(cursor);
+    }
+    read
 }

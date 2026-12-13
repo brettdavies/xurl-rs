@@ -797,3 +797,298 @@ mod rate_limit_and_body_handling {
         assert_eq!(searches(&ts).await, 1);
     }
 }
+
+/// `xr thread`: the tree a person reads, and what the read left out.
+mod thread {
+    use serde_json::{Value, json};
+    use wiremock::matchers::{method, path, query_param, query_param_is_missing};
+    use wiremock::{Mock, ResponseTemplate};
+
+    use tempfile::TempDir;
+
+    use super::{CliMockServer, api_env, populate_oauth2_login, run, run_at_with};
+    use crate::envelope_schema_tests::violation;
+
+    const SEARCH: &str = "/2/tweets/search/recent";
+
+    /// A post of conversation 100, created `minute` minutes into an hour long
+    /// before the search window, replying to `parent`.
+    fn post(id: &str, minute: u32, parent: Option<&str>) -> Value {
+        let mut post = json!({
+            "id": id,
+            "text": format!("post {id}"),
+            "conversation_id": "100",
+            "created_at": format!("2021-01-06T10:{minute:02}:00.000Z"),
+        });
+        if let Some(parent) = parent {
+            post["referenced_posts"] = json!([{"type": "replied_to", "id": parent}]);
+        }
+        post
+    }
+
+    async fn mount_post(ts: &CliMockServer, id: &str, body: Value) {
+        ts.mount(
+            Mock::given(method("GET"))
+                .and(path(format!("/2/tweets/{id}")))
+                .respond_with(ResponseTemplate::new(200).set_body_json(body)),
+        )
+        .await;
+    }
+
+    /// The search page a request carrying `token` as its cursor gets.
+    async fn mount_page(ts: &CliMockServer, token: Option<&str>, answer: ResponseTemplate) {
+        let page = Mock::given(method("GET")).and(path(SEARCH));
+        let page = match token {
+            Some(token) => page.and(query_param("pagination_token", token)),
+            None => page.and(query_param_is_missing("pagination_token")),
+        };
+        ts.mount(page.respond_with(answer)).await;
+    }
+
+    fn page(posts: &[Value], next_token: Option<&str>) -> ResponseTemplate {
+        let mut body = json!({"data": posts, "meta": {}});
+        if let Some(token) = next_token {
+            body["meta"]["next_token"] = json!(token);
+        }
+        ResponseTemplate::new(200).set_body_json(body)
+    }
+
+    /// The root, a reply to it (101, the post asked for), a reply to that, a
+    /// second reply to the root, and a reply whose parent was not returned.
+    async fn conversation() -> CliMockServer {
+        let ts = CliMockServer::new().await;
+        let given = post("101", 1, Some("100"));
+        mount_post(&ts, "101", json!({"data": given.clone()})).await;
+        mount_post(&ts, "100", json!({"data": post("100", 0, None)})).await;
+        let replies = [
+            post("105", 5, Some("999")),
+            post("103", 3, Some("100")),
+            post("102", 2, Some("101")),
+            given,
+        ];
+        mount_page(&ts, None, page(&replies, None)).await;
+        ts
+    }
+
+    async fn requests_sent(ts: &CliMockServer) -> usize {
+        let received = ts.server.received_requests().await;
+        received.expect("requests recorded").len()
+    }
+
+    #[tokio::test]
+    async fn the_text_tree_indents_by_depth_and_marks_the_given_post() {
+        let ts = conversation().await;
+
+        let (code, stdout, stderr) = run(&ts, &["thread", "101"]).await;
+
+        assert_eq!(code, 0, "stderr: {stderr}");
+        assert_eq!(
+            stdout,
+            "  100 2021-01-06T10:00:00.000Z post 100\n\
+             >   101 2021-01-06T10:01:00.000Z post 101\n      \
+             102 2021-01-06T10:02:00.000Z post 102\n    \
+             103 2021-01-06T10:03:00.000Z post 103\n\
+             Orphans (parent not returned):\n\
+             parent 999\n  \
+             105 2021-01-06T10:05:00.000Z post 105\n\
+             5 posts, 1 search page. Replies come from the last 7 days.\n"
+        );
+        assert!(
+            stderr.contains("started more than 7 days ago"),
+            "an old conversation is said to be old: {stderr}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_post_url_is_read_as_its_id_and_authors_are_named() {
+        let ts = CliMockServer::new().await;
+        let mut root = post("100", 0, None);
+        root["author_id"] = json!("7");
+        let users = json!({"users": [{"id": "7", "username": "jack", "name": "Jack"}]});
+        mount_post(&ts, "100", json!({"data": root, "includes": users})).await;
+        mount_page(&ts, None, page(&[], None)).await;
+
+        let url = "https://x.com/jack/status/100";
+        let (code, stdout, stderr) = run(&ts, &["thread", url, "--authors"]).await;
+
+        assert_eq!(code, 0, "stderr: {stderr}");
+        assert!(
+            stdout.starts_with("> 100 2021-01-06T10:00:00.000Z @jack post 100\n"),
+            "the tree was: {stdout}"
+        );
+    }
+
+    #[tokio::test]
+    async fn what_x_sent_stays_on_one_line_with_its_control_characters_escaped() {
+        let ts = CliMockServer::new().await;
+        let mut root = post("100", 0, None);
+        root["text"] = json!("red \u{1b}[31m\nsecond line\u{9b}");
+        mount_post(&ts, "100", json!({"data": root})).await;
+        mount_page(&ts, None, page(&[], None)).await;
+
+        let (code, stdout, stderr) = run(&ts, &["thread", "100"]).await;
+
+        assert_eq!(code, 0, "stderr: {stderr}");
+        assert_eq!(
+            stdout,
+            "> 100 2021-01-06T10:00:00.000Z red \\u001b[31m\\nsecond line\\u009b\n\
+             1 post, 1 search page. Replies come from the last 7 days.\n"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_post_that_is_no_id_or_url_is_refused_before_any_request() {
+        let ts = CliMockServer::new().await;
+
+        let (code, _stdout, stderr) = run(&ts, &["--output", "json", "thread", "abc"]).await;
+
+        assert_ne!(code, 0, "stderr: {stderr}");
+        let envelope: Value = serde_json::from_str(&stderr).expect("one error document");
+        assert_eq!(envelope["rule"], "invalid-post-id", "{stderr}");
+        assert_eq!(requests_sent(&ts).await, 0);
+    }
+
+    #[tokio::test]
+    async fn a_page_cap_outside_1_to_25_is_refused_before_any_request() {
+        let ts = CliMockServer::new().await;
+
+        for pages in ["0", "26"] {
+            let args = ["--output", "json", "thread", "100", "--max-pages", pages];
+            let (code, _stdout, stderr) = run(&ts, &args).await;
+
+            assert_eq!(code, 2, "--max-pages {pages}: {stderr}");
+            let envelope: Value = serde_json::from_str(&stderr).expect("one error document");
+            assert_eq!(envelope["reason"], "invalid-args", "{stderr}");
+        }
+        assert_eq!(requests_sent(&ts).await, 0);
+    }
+
+    #[tokio::test]
+    async fn the_page_cap_warns_with_both_ways_on() {
+        let ts = CliMockServer::new().await;
+        mount_post(&ts, "100", json!({"data": post("100", 0, None)})).await;
+        let newest = [post("103", 3, Some("100"))];
+        mount_page(&ts, None, page(&newest, Some("p2"))).await;
+        let older = [post("102", 2, Some("100"))];
+        mount_page(&ts, Some("p2"), page(&older, Some("p3"))).await;
+
+        let (code, stdout, stderr) = run(&ts, &["thread", "100", "--max-pages", "2"]).await;
+
+        assert_eq!(code, 0, "stderr: {stderr}");
+        assert!(
+            stdout.ends_with("3 posts, 2 search pages. Replies come from the last 7 days.\n"),
+            "the tree was: {stdout}"
+        );
+        assert!(
+            stderr.contains("stopped at the page cap after 2 search pages")
+                && stderr.contains("a larger --max-pages (up to 25)")
+                && stderr.contains("--cursor p3"),
+            "the warning was: {stderr}"
+        );
+        assert_eq!(requests_sent(&ts).await, 3, "the post and two pages");
+    }
+
+    #[tokio::test]
+    async fn a_read_a_429_stopped_prints_what_it_has_and_warns_once() {
+        let ts = CliMockServer::new().await;
+        mount_post(&ts, "100", json!({"data": post("100", 0, None)})).await;
+        let newest = [post("103", 3, Some("100"))];
+        mount_page(&ts, None, page(&newest, Some("p2"))).await;
+        let limited = ResponseTemplate::new(429)
+            .insert_header("x-rate-limit-reset", "4102444800")
+            .set_body_json(json!({"title": "Too Many Requests"}));
+        mount_page(&ts, Some("p2"), limited).await;
+
+        let (code, stdout, stderr) = run(&ts, &["thread", "100"]).await;
+
+        assert_eq!(code, 0, "stderr: {stderr}");
+        assert!(
+            stdout.contains("103 2021-01-06T10:03:00.000Z post 103"),
+            "the tree was: {stdout}"
+        );
+        let stopped: Vec<&str> = stderr
+            .lines()
+            .filter(|line| line.contains("stopped early"))
+            .collect();
+        assert_eq!(stopped.len(), 1, "stderr: {stderr}");
+        assert!(
+            stopped[0].contains("(rate-limited)")
+                && stopped[0].contains("resets at 2100-01-01T00:00:00Z")
+                && stopped[0].contains("--cursor p2"),
+            "the warning was: {}",
+            stopped[0]
+        );
+        assert!(!stderr.contains("page cap"), "stderr: {stderr}");
+    }
+
+    #[tokio::test]
+    async fn a_401_on_the_first_request_names_the_credential_and_its_step() {
+        let ts = CliMockServer::new().await;
+        ts.mount(
+            Mock::given(method("GET"))
+                .and(path("/2/tweets/100"))
+                .respond_with(ResponseTemplate::new(401).set_body_json(json!({"status": 401}))),
+        )
+        .await;
+        let tmp = TempDir::new().expect("tempdir");
+        let store = tmp.path().join(".xurl");
+        populate_oauth2_login(&store, Some("alice"), None);
+
+        let args = ["xr", "--output", "json", "thread", "100"];
+        let (code, _stdout, stderr) = run_at_with(&store, &api_env(ts.uri()), &args).await;
+
+        assert_eq!(code, 77, "stderr: {stderr}");
+        let envelope: Value = serde_json::from_str(&stderr).expect("one error document");
+        assert_eq!(envelope["auth"]["username"], "alice", "{stderr}");
+        assert_eq!(envelope["next_step"]["action"], "sign-in", "{stderr}");
+    }
+
+    #[tokio::test]
+    async fn a_refused_root_warns_with_what_x_said() {
+        let ts = CliMockServer::new().await;
+        mount_post(&ts, "101", json!({"data": post("101", 1, Some("100"))})).await;
+        let refusal = json!({"errors": [{
+            "title": "Not Found Error",
+            "detail": "Could not find tweet with id: [100].",
+            "resource_id": "100",
+        }]});
+        mount_post(&ts, "100", refusal).await;
+        mount_page(&ts, None, page(&[post("101", 1, Some("100"))], None)).await;
+
+        let (code, stdout, stderr) = run(&ts, &["thread", "101"]).await;
+
+        assert_eq!(code, 0, "stderr: {stderr}");
+        assert!(
+            stdout.contains("parent 100\n> 101 "),
+            "the tree was: {stdout}"
+        );
+        assert!(
+            stderr.contains(
+                "X returned an error for part of the thread: Could not find tweet with id: [100]."
+            ),
+            "stderr: {stderr}"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_json_document_matches_its_published_schema_and_carries_the_warnings() {
+        let ts = conversation().await;
+        let (code, printed, stderr) = run(&ts, &["schema", "thread", "--full"]).await;
+        assert_eq!(code, 0, "stderr: {stderr}");
+        let schema: Value = serde_json::from_str(&printed).expect("a schema");
+
+        let (code, stdout, stderr) = run(&ts, &["--output", "json", "thread", "101"]).await;
+
+        assert_eq!(code, 0, "stderr: {stderr}");
+        let thread: Value = serde_json::from_str(&stdout).expect("one document");
+        assert_eq!(violation(&thread, &schema, &schema), None);
+        assert_eq!(thread["meta"]["given_post_id"], "101");
+        let closing: Value = serde_json::from_str(&stderr).expect("one closing document");
+        assert!(
+            closing["warnings"][0]["message"]
+                .as_str()
+                .is_some_and(|message| message.contains("more than 7 days ago")),
+            "stderr: {stderr}"
+        );
+    }
+}

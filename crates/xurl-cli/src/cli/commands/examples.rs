@@ -63,6 +63,10 @@ POST AND READ:
   Read a single post and pipe to jaq:
     xr read 1585341984679469056 --output json | jaq '.data.text'
 
+  The whole conversation a post belongs to, as a reply tree:
+    xr thread https://x.com/XDevelopers/status/1346889436626259968 --authors
+    xr thread 1346889436626259968 --output json | jaq -r '.data[].text'
+
   Who liked or reposted a post, and the posts that quote it:
     xr likers 1585341984679469056 --output json | jaq -r '.data[]?.username'
     xr reposters 1585341984679469056 -n 100

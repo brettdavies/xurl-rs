@@ -17,12 +17,14 @@ mod diagnostics;
 mod dry_run;
 mod format;
 mod message;
+mod thread;
 mod validation;
 mod warnings;
 pub(crate) use validation::{account_rule, host_account_rule};
 
 pub use cost::Ledger;
 pub(crate) use diagnostics::Diagnostics;
+pub(crate) use thread::thread_warnings;
 pub(crate) use validation::user_search_rule;
 pub use warnings::WarningLog;
 

@@ -23,6 +23,7 @@ xr '/2/tweets/search/recent?query=from:jack'
 xr whoami
 xr post "hello"
 xr search "from:jack"
+xr thread 1234567890    # the conversation a post belongs to, as a reply tree
 xr like 1234567890
 xr follow @jack
 
@@ -205,7 +206,8 @@ when it is absent. A refresh replaces the token where it is stored: the key is t
 
 `OutputConfig` (`crates/xurl-cli/src/cli/output/mod.rs`) drives seven formats, selected with `--output`:
 
-- `text` (default): human-readable tables / formatted responses
+- `text` (default): human-readable tables / formatted responses. `xr thread` prints an indented tree instead
+  (`crates/xurl-cli/src/cli/output/thread.rs`), with the control characters in what X sent escaped.
 - `json`: pretty-printed JSON envelope
 - `jsonl` (alias `ndjson`): one JSON record per line; ideal for streaming + pipeline composition with `jaq`
 - `yaml` (alias `yml`), `csv`, `tsv`: tabular and config-friendly renderings of the same envelope

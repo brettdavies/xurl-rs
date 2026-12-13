@@ -12,9 +12,8 @@ use super::{ApiError, Includes, Post};
 
 /// A conversation as a reply tree, rooted at the conversation's first post.
 ///
-/// Every post the reads returned appears exactly once: in [`Thread::data`],
-/// or in one of [`Thread::orphans`]. Replies come from recent search, which
-/// reaches back 7 days.
+/// Every post the reads returned appears exactly once: in `data`, or in one of
+/// `orphans`. Replies come from recent search, which reaches back 7 days.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, JsonSchema)]
 #[non_exhaustive]
 pub struct Thread {
@@ -62,7 +61,7 @@ pub struct ThreadOrphan {
     pub data: Vec<ThreadPost>,
 }
 
-/// Which conversation a [`Thread`] holds and how much of it was read.
+/// Which conversation a thread holds and how much of it was read.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, JsonSchema)]
 #[non_exhaustive]
 pub struct ThreadMeta {
@@ -85,7 +84,7 @@ pub struct ThreadMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_token: Option<String>,
     /// Why the read stopped early, when a request after the given post's
-    /// failed, as [`Error::kind`](crate::error::Error::kind) names it.
+    /// failed: the failure's kebab-case kind, such as `rate-limited`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stopped_by: Option<String>,
     /// When the rate-limit window resets, in seconds since the Unix epoch,

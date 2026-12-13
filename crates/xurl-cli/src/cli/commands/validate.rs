@@ -26,8 +26,9 @@ use xdk::api::{
     Post, PostAnalytics, PostCount, PostDraft, PostDraftCreated, ProvisionedResult, RepostedResult,
     ScheduledBroadcast, ScheduledCall, ScheduledCallCancelled, ScheduledCallRsvp,
     ScheduledCallUpdated, Space, StreamRule, StreamRuleCounts, StreamSource, StreamSourceCreated,
-    StreamSourceDeleted, StreamSourceKey, SubscribedResult, Trend, TrendLocation, UsageCreditsData,
-    UsageData, User, Webhook, WebhookReplayJob, WebhookStreamLink, WebhookValidation, XCall,
+    StreamSourceDeleted, StreamSourceKey, SubscribedResult, Thread, Trend, TrendLocation,
+    UsageCreditsData, UsageData, User, Webhook, WebhookReplayJob, WebhookStreamLink,
+    WebhookValidation, XCall,
 };
 use xdk::error::{EXIT_GENERAL_ERROR, EXIT_SUCCESS};
 
@@ -94,6 +95,7 @@ pub const UNVALIDATED_TYPES: &[(&str, &str)] = &[
 /// lists them.
 const SCHEMA_ALIASES: &[SchemaAlias] = &[
     typed_alias::<Post>("post"),
+    bare_alias::<Thread>("thread"),
     typed_alias::<Vec<Post>>("posts"),
     typed_alias::<User>("user"),
     typed_alias::<Vec<User>>("users"),
