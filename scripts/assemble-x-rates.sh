@@ -117,7 +117,9 @@ while IFS= read -r line || [ -n "$line" ]; do
   if [ "$section" = owned ]; then
     endpoint=${first//\`/}
     [[ $endpoint =~ $endpoint_re ]] || die "Owned Reads row \"$endpoint\" in $page is not a GET spec path: $LAYOUT"
-    endpoints+="${BASH_REMATCH[1]}"$'\n'
+    path=${BASH_REMATCH[1]}
+    [[ $'\n'"$endpoints" != *$'\n'"$path"$'\n'* ]] || die "Owned Reads endpoint \"$path\" appears twice in $page: $LAYOUT"
+    endpoints+="$path"$'\n'
     continue
   fi
 
@@ -166,8 +168,13 @@ if [ -n "$previous" ]; then
       (select($old_owned.price != $new_owned.price) | "owned-price: $\($old_owned.price) -> $\($new_owned.price)"),
       (($new_owned.endpoints - $old_owned.endpoints)[] | "owned-endpoint-added: \(.)"),
       (($old_owned.endpoints - $new_owned.endpoints)[] | "owned-endpoint-removed: \(.)")')
-  if jq -e --argjson rows "$rows" '.rows == $rows' <<<"$previous" >/dev/null; then
+  # A page that only reorders its tables prices nothing differently, so the card
+  # keeps its own order and date.
+  if jq -e --argjson rows "$rows" '
+    def unordered: .reads |= sort_by(.row) | .writes |= sort_by(.row) | .owned_reads.endpoints |= sort;
+    (.rows | unordered) == ($rows | unordered)' <<<"$previous" >/dev/null; then
     as_of=$(jq -r .as_of <<<"$previous")
+    rows=$(jq -c .rows <<<"$previous")
   fi
 fi
 [ -n "$as_of" ] || as_of=$(date -u +%F)

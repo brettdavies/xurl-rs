@@ -55,6 +55,16 @@ https://docs.x.com/x-api/getting-started/pricing
   cmp "$T/first.json" "$CARD"
 }
 
+@test "reordered rows and endpoints keep the card's bytes and as_of" {
+  assemble 2026-12-12 "$PAGE"
+  cp "$CARD" "$T/first.json"
+  page_with '/^| \*\*Posts: Read\*\*/{h;d};/^| \*\*User: Read\*\*/G;/users\/{id}\/tweets`/{h;d};/users\/{id}\/mentions`/G'
+  run assemble 2027-03-03 "$T/page.md"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  cmp "$T/first.json" "$CARD"
+}
+
 @test "a changed price is written, dated, and reported" {
   assemble 2026-12-12 "$PAGE"
   page_with 's/\(\*\*Posts: Read\*\* | \\\$\)0\.005/\10.006/'
@@ -115,6 +125,14 @@ owned-endpoint-removed: /2/users/{id}/pinned_lists' ]
   run assemble 2026-12-12 "$T/page.md"
   [ "$status" -eq 1 ]
   [[ $output == *'"Posts: Read" appears twice'* ]]
+}
+
+@test "an owned endpoint that appears twice is refused" {
+  page_with '/users\/{id}\/bookmarks`/p'
+  run assemble 2026-12-12 "$T/page.md"
+  [ "$status" -eq 1 ]
+  [[ $output == *'"/2/users/{id}/bookmarks" appears twice'* ]]
+  [ ! -e "$CARD" ]
 }
 
 @test "an owned endpoint that is not a GET path is refused" {
