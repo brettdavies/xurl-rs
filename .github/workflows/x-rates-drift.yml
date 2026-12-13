@@ -1,0 +1,300 @@
+# Keeps pricing/x-api-rates.json, on main and on dev, current with X's pricing
+# page. Daily, the job assembles the card from the page against main's copy. When
+# the card differs it acts as the rate card GitHub App, which is installed on
+# this repository alone and whose key is a secret of the `rates` environment,
+# which only main deploys to:
+#
+#   - commits the card to rates/x-api-rates, opens or updates the pull request to
+#     main, and squash-merges it past main's review and checks once
+#     scripts/x-rates-gate.sh passes it, held to the commit the gate read;
+#   - commits the same card to rates/x-api-rates-dev and opens the pull request
+#     to dev with auto-merge on, which waits for dev's required checks.
+#
+# While a release/* pull request to main is open it opens nothing, since a merge
+# to main would leave that release branch behind main's strict checks.
+name: X Rates Drift
+
+on:
+  schedule:
+    - cron: '17 10 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: x-rates-drift
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Refresh the rate card
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: rates
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      PAGE_URL: https://docs.x.com/x-api/getting-started/pricing.md
+      CARD: pricing/x-api-rates.json
+      SCHEMA: pricing/x-api-rates.schema.json
+      TITLE: 'chore(rates): update the X API rate card'
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # main's card, schema, and scripts, so the pull request cannot change what
+      # it is held to.
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Fetch X's pricing page
+        run: |
+          set -euo pipefail
+          if ! curl --fail --silent --show-error --location --proto '=https' --max-time 60 \
+              --max-filesize 1048576 --retry 3 --retry-all-errors --retry-delay 5 \
+              --output "$RUNNER_TEMP/pricing.md" "$PAGE_URL"; then
+            echo "::error title=Rate card::could not fetch $PAGE_URL"
+            printf '## Rate card: the pricing page could not be fetched\n\nmain keeps its card.\n' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - name: Assemble the card against main's
+        id: assemble
+        run: |
+          set -euo pipefail
+          cp "$CARD" "$RUNNER_TEMP/card.json"
+          if ! scripts/assemble-x-rates.sh "$RUNNER_TEMP/pricing.md" "$RUNNER_TEMP/card.json" \
+              >"$RUNNER_TEMP/changes.txt" 2>"$RUNNER_TEMP/refusal.txt"; then
+            cat "$RUNNER_TEMP/refusal.txt" >&2
+            {
+              printf '## Rate card: the page was refused\n\n```text\n'
+              cat "$RUNNER_TEMP/refusal.txt"
+              printf '```\n\nmain keeps its card.\n'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if cmp -s "$CARD" "$RUNNER_TEMP/card.json"; then
+            echo 'changed=false' >> "$GITHUB_OUTPUT"
+            echo '## Rate card: unchanged' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+            {
+              printf '## Rate card: changed\n\n```text\n'
+              cat "$RUNNER_TEMP/changes.txt"
+              printf '```\n'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Hold while a release is open
+        id: release
+        if: steps.assemble.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # A fork's branch name is anyone's to choose, so only this repository's count.
+          open="$(gh pr list --base main --state open --limit 100 --json url,headRefName,isCrossRepository \
+            --jq '[.[] | select((.isCrossRepository | not) and (.headRefName | startswith("release/"))) | .url] | join(" ")')"
+          if [ -n "$open" ]; then
+            echo 'held=true' >> "$GITHUB_OUTPUT"
+            printf 'A release pull request to main is open (%s), so this run opens nothing. The next daily run retries.\n' \
+              "$open" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'held=false' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Mint the rate card App's token
+        id: app
+        if: steps.release.outputs.held == 'false'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RATES_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RATES_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Install check-jsonschema
+        if: steps.app.conclusion == 'success'
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          version="$(bash scripts/tool-version.sh check-jsonschema)"
+          pipx install "check-jsonschema==${version}"
+
+      - name: Write the pull request body
+        if: steps.app.conclusion == 'success'
+        run: |
+          set -euo pipefail
+          cat >"$RUNNER_TEMP/body.md" <<EOF
+          ## Summary
+
+          The X API rate card follows X's pricing page. The rate card job opened this pull
+          request ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID); AGENTS.md § "Rate card job" covers it.
+
+          ## Changelog (xurl-rs)
+
+          ## Changelog (xdk-rs)
+
+          ## Type of Change
+
+          - [x] \`chore\`: Maintenance tasks (dependencies, config, etc.)
+
+          ## Related Issues/Stories
+
+          - Story: n/a
+          - Issue: n/a
+          - Architecture: AGENTS.md § "Rate card job"
+          - Related PRs: n/a
+
+          ## Testing
+
+          **Test Summary:**
+
+          - The card is checked against $SCHEMA before it merges.
+
+          ## Files Modified
+
+          **Modified:**
+
+          - \`$CARD\`
+
+          **Created:**
+
+          - None.
+
+          **Renamed:**
+
+          - None.
+
+          **Deleted:**
+
+          - None.
+
+          ## Breaking Changes
+
+          - [x] No breaking changes
+
+          ## Deployment Notes
+
+          - [x] No special deployment steps required
+          EOF
+
+      - name: Commit the card and open the pull request to main
+        id: main
+        if: steps.app.conclusion == 'success'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          BASE_BRANCH: main
+          HEAD_BRANCH: rates/x-api-rates
+        run: &open-card-pr |
+          set -euo pipefail
+          base="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BASE_BRANCH" --jq .object.sha)"
+          gh api "repos/$GITHUB_REPOSITORY/contents/$CARD?ref=$base" \
+            -H 'Accept: application/vnd.github.raw+json' >"$RUNNER_TEMP/base-card.json"
+          if cmp -s "$RUNNER_TEMP/base-card.json" "$RUNNER_TEMP/card.json"; then
+            echo "$BASE_BRANCH already carries this card." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$HEAD_BRANCH" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/$HEAD_BRANCH" \
+              -f sha="$base" -F force=true >/dev/null
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/heads/$HEAD_BRANCH" -f sha="$base" >/dev/null
+          fi
+          # GitHub signs a commit this mutation makes, which both rulesets require.
+          commit="$(jq -n --arg repo "$GITHUB_REPOSITORY" --arg branch "$HEAD_BRANCH" \
+            --arg base "$base" --arg path "$CARD" --arg title "$TITLE" \
+            --rawfile card "$RUNNER_TEMP/card.json" \
+            '{query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
+              variables: {input: {branch: {repositoryNameWithOwner: $repo, branchName: $branch},
+                expectedHeadOid: $base, message: {headline: $title},
+                fileChanges: {additions: [{path: $path, contents: ($card | @base64)}]}}}}' \
+            | gh api graphql --input - --jq .data.createCommitOnBranch.commit.oid)"
+          url="$(gh pr list --head "$HEAD_BRANCH" --base "$BASE_BRANCH" --state open --limit 100 \
+            --json url,isCrossRepository --jq '[.[] | select(.isCrossRepository | not) | .url][0] // ""')"
+          if [ -z "$url" ]; then
+            url="$(gh pr create --head "$HEAD_BRANCH" --base "$BASE_BRANCH" \
+              --title "$TITLE" --body-file "$RUNNER_TEMP/body.md")"
+          else
+            gh pr edit "$url" --body-file "$RUNNER_TEMP/body.md" >/dev/null
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "Pull request to $BASE_BRANCH: $url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Gate the pull request to main and merge it
+        if: steps.main.outputs.url != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          PR_URL: ${{ steps.main.outputs.url }}
+          COMMIT: ${{ steps.main.outputs.commit }}
+        run: |
+          set -euo pipefail
+          # The pull request shows the new commit and its mergeability a moment
+          # after the push.
+          for _ in 1 2 3 4 5 6; do
+            gh pr view "$PR_URL" --json author,files,headRefName,headRefOid,headRepository,mergeable >"$RUNNER_TEMP/pr.json"
+            jq -e --arg commit "$COMMIT" '.headRefOid == $commit and .mergeable != "UNKNOWN"' "$RUNNER_TEMP/pr.json" >/dev/null && break
+            sleep 5
+          done
+          head="$(jq -r .headRefOid "$RUNNER_TEMP/pr.json")"
+          gh api "repos/$GITHUB_REPOSITORY/contents/$CARD?ref=$head" \
+            -H 'Accept: application/vnd.github.raw+json' >"$RUNNER_TEMP/head-card.json"
+          if ! checked="$(scripts/x-rates-gate.sh "$RUNNER_TEMP/pr.json" "$RUNNER_TEMP/head-card.json" \
+              "$SCHEMA" "$APP_SLUG" 2>"$RUNNER_TEMP/gate.txt")"; then
+            cat "$RUNNER_TEMP/gate.txt" >&2
+            {
+              printf '## Rate card: the gate refused the pull request\n\n```text\n'
+              cat "$RUNNER_TEMP/gate.txt"
+              printf '```\n\n%s stays open.\n' "$PR_URL"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          gh pr merge "$PR_URL" --squash --admin --match-head-commit "$checked" \
+            --body "Assembled from $PAGE_URL by the rate card job."
+
+      - name: Commit the card and open the pull request to dev
+        id: dev
+        if: steps.app.conclusion == 'success'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          BASE_BRANCH: dev
+          HEAD_BRANCH: rates/x-api-rates-dev
+        run: *open-card-pr
+
+      - name: Turn on auto-merge for the pull request to dev
+        if: steps.dev.outputs.url != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR_URL: ${{ steps.dev.outputs.url }}
+        run: |
+          set -euo pipefail
+          if [ "$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest == null')" = true ]; then
+            gh pr merge "$PR_URL" --squash --auto \
+              --body "Assembled from $PAGE_URL by the rate card job."
+          fi
+
+      # The card lands either way; the endpoint table in the library names rows,
+      # so a row that left has to be followed by a person.
+      - name: Fail when a row was removed or renamed
+        if: steps.app.conclusion == 'success'
+        run: |
+          set -euo pipefail
+          if grep '^removed: ' "$RUNNER_TEMP/changes.txt" >"$RUNNER_TEMP/removed.txt"; then
+            {
+              printf '## Rate card: rows were removed or renamed\n\n```text\n'
+              cat "$RUNNER_TEMP/removed.txt"
+              printf '```\n\nThe card landed; the pricing rows in the library must follow.\n'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=Rate card::a pricing row was removed or renamed"
+            exit 1
+          fi
+
+      - name: Point a failed run at the runbook
+        if: failure()
+        run: echo 'This run failed. AGENTS.md § "Rate card job" says what each failure means.' >> "$GITHUB_STEP_SUMMARY"
