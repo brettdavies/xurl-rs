@@ -16,6 +16,7 @@ pub mod oauth2;
 #[doc(hidden)]
 pub mod pending;
 mod token_endpoint;
+pub(crate) use token_endpoint::cause_chain;
 
 pub(crate) use credentials::DirectCredentials;
 use credentials::REDACTED;

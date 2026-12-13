@@ -36,6 +36,7 @@ mod oauth1_tests;
 mod path_literal_guard;
 mod post_clip_tests;
 mod post_drafts_tests;
+mod pricing_loader_tests;
 mod property_tests;
 mod readme_landing_tests;
 mod readme_stability_tests;

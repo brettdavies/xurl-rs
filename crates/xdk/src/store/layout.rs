@@ -430,7 +430,7 @@ pub(crate) fn outermost_store_dir_to_create(path: &Path) -> Option<&Path> {
 }
 
 /// Creates the store's directory, readable by its owner alone.
-fn create_store_dir(dir: &Path) -> io::Result<()> {
+pub(crate) fn create_store_dir(dir: &Path) -> io::Result<()> {
     let mut builder = fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]
