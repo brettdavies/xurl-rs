@@ -1327,6 +1327,8 @@ moot with helpers at `off`); `raw.githubusercontent.com` caches a file for minut
 - 2026-12-13: PR3 (#750), `/devex-review` round 1 ended on `740876b`: 7/10, eight findings. `dcd41fc` fixes the unpriced
   total's text, the `--dry-run` help, and the unavailable messages; xurl-rs-prime agreed to leave the rest, on the rule
   that no release carries PR3 without PR1.
+- 2026-12-13: PR5 (#751), `ce-code-review` and `/devex-review` round 1 started, on Opus, effort high, each as its own
+  process from a clone of the commit that adds this line.
 
 ## GSTACK REVIEW REPORT
 
