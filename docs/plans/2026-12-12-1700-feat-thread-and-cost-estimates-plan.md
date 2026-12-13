@@ -235,8 +235,10 @@ already paid for. `docs/brainstorms/2026-12-11-thread-reconstruction-and-cost-es
      `rates/x-api-rates` and `rates/x-api-rates-dev` to the App, with RepositoryRole 5 kept for recovery.
   2. It opens or updates the pull request from that branch to `main` and runs `scripts/x-rates-gate.sh` on it. The gate
      passes only when the head branch is `rates/x-api-rates` in this repository, the author is the App, the pull request
-     changes exactly `pricing/x-api-rates.json`, the file is under 256 KiB, and it validates against
+     changes exactly `pricing/x-api-rates.json`, the file is under 256 KiB, and it is byte for byte the card that passed
      `pricing/x-api-rates.schema.json` as `main` holds it, so the pull request cannot change the schema it is held to.
+     The schema check runs in a job of its own with no `rates` environment, key, or write token, since
+     `check-jsonschema` brings dependencies nobody pins; the job that holds the App's token installs nothing.
   3. On a pass the App squash-merges with `gh pr merge --squash --admin --match-head-commit <sha>`, the sha the gate
      read, so a push after the gate cannot ride the merge. `.github/rulesets/protect-main.json` lists the App as a
      bypass actor with `bypass_mode: pull_request`: it merges past the review and the required checks, and cannot push
@@ -501,13 +503,14 @@ PR1, whose first card reaches `main` with it; before then every fetch answers 40
   `.github/rulesets/protect-rates.json`, `RELEASES.md`, `AGENTS.md`, `CONCEPTS.md`.
 - **Approach:**
   1. Schedule daily and on `workflow_dispatch`; fetch `https://docs.x.com/x-api/getting-started/pricing.md` with retry;
-     mint the App's token in a job bound to the `rates` environment.
+     mint the App's token in a job bound to the `rates` environment, after a job with no environment has assembled the
+     card and checked it against the schema.
   2. Run the assembler against `main`'s card; when it differs and no `release/*` pull request to `main` is open, commit
      the card and open the two pull requests KTD7 lists, gating and merging the one to `main` first.
-  3. `scripts/x-rates-gate.sh <pr.json> <card> <schema> <app-slug>` reads the output of
-     `gh pr view --json author,files,headRefName,headRefOid,headRepository` from a file, so the bats suite drives it from
-     fixtures, and takes the App's slug from the token step, the one author it passes; it prints the `headRefOid` it
-     checked on a pass, which the merge passes to `--match-head-commit`, and each refusal is one line naming the
+  3. `scripts/x-rates-gate.sh <pr.json> <card> <validated-card> <app-slug>` reads the output of
+     `gh pr view --json author,files,headRefName,headRefOid,headRepository` from a file, so the bats suite drives it
+     from fixtures, and takes the App's slug from the token step, the one author it passes; it prints the `headRefOid`
+     it checked on a pass, which the merge passes to `--match-head-commit`, and each refusal is one line naming the
      condition, with exit 1.
   4. Write the row diff and both pull request links to the job summary; fail the job when the fetch, the assembler, or
      the gate fails, and after the merge when a row was removed or renamed.
@@ -527,8 +530,8 @@ PR1, whose first card reaches `main` with it; before then every fetch answers 40
   - A pull request from `rates/x-api-rates` in this repository, by the App, changing only a valid card passes and prints
     its `headRefOid`.
   - Each of these is refused, naming its condition: another head branch name; a head in a fork; another author; a second
-    changed file; the card renamed or deleted; a card over 256 KiB; a card the schema refuses.
-  - The gate validates against the schema path it is given, which the job reads from `main`, not from the head.
+    changed file; the card renamed or deleted; a card over 256 KiB; a head card that differs from the validated one.
+  - The card the gate compares with is the one the workflow checked against `main`'s schema, not one read from the head.
 - **Verification:** `actionlint` and the bats suite pass. After the release that carries PR1, with both rulesets
   applied, a dispatched run with the card unchanged opens nothing, and the first run that finds a changed row shows in
   its summary one verified squash commit on `main` and the auto-merged pull request on `dev`.
@@ -588,8 +591,8 @@ unavailable. (eng review: PR1 left the stack.)
      read's quote is its page size, or one resource for a single lookup, plus each expansion at its most, KTD10); give
      `Call` and `MediaUpload` a quote method that sends nothing.
   4. Record each request's units in the client's log; expose the log, and a function that prices units with a card.
-  5. Add the pricing-row bullet to `AGENTS.md` § "Adding a command family", and to the `### Rate card job` runbook
-     that a renamed row is followed, together, by the endpoint table in `crates/xdk/src/api/pricing/rows.rs` that the
+  5. Add the pricing-row bullet to `AGENTS.md` § "Adding a command family", and to the `### Rate card job` runbook that
+     a renamed row is followed, together, by the endpoint table in `crates/xdk/src/api/pricing/rows.rs` that the
      coverage walk names and the fixture card `crates/xdk/tests/fixtures/x-api-rates.json` that the walk reads.
 - **Execution note:** write the coverage walk first and let it list every unclassified endpoint.
 - **Test scenarios:**
@@ -1310,14 +1313,19 @@ moot with helpers at `off`); `raw.githubusercontent.com` caches a file for minut
 - 2026-12-12: PR1 (#748) reviews picked, one round each: `/compound-engineering:ce-code-review` for the scripts and the
   workflow, and `/cso` for the App, its bypass on `main`, the gate, and the page fetch. `/devex-review` skipped: no `xr`
   command, flag, or output changes.
-- 2026-12-12: `/compound-engineering:ce-code-review` and `/cso` round 1 on PR1 started, on Opus, effort high, each as its
-  own process from a clone of the commit that adds this line, one after the other.
+- 2026-12-12: `/compound-engineering:ce-code-review` and `/cso` round 1 on PR1 started, on Opus, effort high, each as
+  its own process from a clone of the commit that adds this line, one after the other.
 - 2026-12-13: `/compound-engineering:ce-code-review` round 1 on PR1 ended, having reviewed `11a7defe` (`claude-opus-5-5`
   only, lite path in one context; cut once by the usage limit and resumed in the same session): ready with fixes, no P0
   or P1. P2: the App id is still the placeholder in both rulesets, so the PR stays a draft until the id is in. Three P3,
   all fixed: the assembler keeps the card's order and `as_of` when a page only reorders rows, and refuses an Owned Reads
   endpoint that appears twice; the runbook sentence about a renamed row moves from U2 to U4, which creates the files it
   names.
+- 2026-12-13: `/cso` round 1 on PR1 ended, having reviewed `f13c87ab` (`claude-opus-5-5` only, `--diff`, lite path in one
+  context): a partial run, with OWASP and STRIDE not run, no scanner run, and `AGENTS.md` left out by the helper's
+  redaction. One medium finding, fixed: `check-jsonschema`, whose dependencies nobody pins, ran in the step that held the
+  App's token. The schema check runs in the workflow's `assemble` job, which has no environment, key, or write token, and
+  the gate in `land` compares the head's card byte for byte with the card that passed (KTD7, U2).
 - 2026-12-13: PR2 (#749), `ce-code-review` and `/cso` round 1 started on `54e500a0`, on Opus, effort high, each as its
   own process from a clone of the commit that adds this line.
 - 2026-12-13: PR2 (#749), `ce-code-review` round 1 ended on `188b576`: ready with fixes, 0 P0, 0 P1, 1 P2, 1 P3. On
