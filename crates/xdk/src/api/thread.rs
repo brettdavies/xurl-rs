@@ -2,20 +2,20 @@
 //! many search pages to fetch, and the per-call options, read and assembled
 //! into a reply tree by [`ThreadRead::send`].
 
-use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::de::DeserializeOwned;
-use serde_json::Value;
 
 use crate::api::auth_matrix::WireScheme;
 use crate::error::{Error, Result};
 
 use super::request::{AuthPreflight, Call, Client};
-use super::response::types::{ApiError, ApiResponse, Includes, Post, Thread, ThreadMeta, User};
+use super::response::types::{ApiResponse, Includes, Post, Thread, ThreadMeta};
 use super::shortcuts::is_numeric_id;
+use found::{Found, refusal};
 use tree::{assemble, older_than_window};
 
+mod found;
 mod tree;
 
 /// How many search pages a [`ThreadRead`] reads unless
@@ -157,10 +157,15 @@ impl ThreadRead {
     ///
     /// # Errors
     ///
-    /// Everything [`Call::send`] returns, for the read of the given post and
-    /// for each search page. When X answers that the given post cannot be
-    /// read, no search is sent. A refusal of the conversation's root is not
-    /// an error: the thread carries it in
+    /// Everything [`Call::send`] returns, for the read of the given post
+    /// alone: when that fails, nothing more is sent.
+    ///
+    /// A later request that fails ends the read and is not an error, so what
+    /// was already read is kept:
+    /// [`complete`](super::response::types::ThreadMeta::complete) is false and
+    /// [`stopped_by`](super::response::types::ThreadMeta::stopped_by) names
+    /// the failure. X's refusal of the conversation's root does not end the
+    /// read; the thread carries it in
     /// [`errors`](super::response::types::Thread::errors).
     pub async fn send(self) -> Result<Thread> {
         let mut found = Found::default();
@@ -173,31 +178,46 @@ impl ThreadRead {
             .filter(|id| is_numeric_id(id))
             .unwrap_or_else(|| given_post_id.clone());
         found.keep([given.data], given.includes, given.errors);
+        let mut stopped = None;
         if root_id != given_post_id {
             match self.post_call(&root_id).send().await {
                 Ok(root) => found.keep([root.data], root.includes, root.errors),
                 Err(error) => match refusal(&error) {
                     Some(errors) => found.errors.extend(errors),
-                    None => return Err(error),
+                    None => stopped = Some(error),
                 },
             }
         }
 
+        // Where the search continues from: a failed request leaves it naming
+        // the page that was not read.
         let mut cursor = self.pagination_token.clone();
         let mut pages_fetched = 0;
-        let next_token = loop {
+        while stopped.is_none() {
             let page = self
                 .with_options(self.client.thread_replies(&root_id, self.authors))
-                .pagination_token(cursor)
+                .pagination_token(cursor.clone())
                 .send()
-                .await?;
-            pages_fetched += 1;
-            found.keep(page.data, page.includes, page.errors);
-            match page.meta.and_then(|meta| meta.next_token) {
-                Some(token) if pages_fetched < self.max_pages => cursor = token,
-                next => break next,
+                .await;
+            match page {
+                Ok(page) => {
+                    pages_fetched += 1;
+                    found.keep(page.data, page.includes, page.errors);
+                    cursor = page
+                        .meta
+                        .and_then(|meta| meta.next_token)
+                        .unwrap_or_default();
+                    if cursor.is_empty() || pages_fetched >= self.max_pages {
+                        break;
+                    }
+                }
+                Err(error) => {
+                    found.errors.extend(refusal(&error).into_iter().flatten());
+                    stopped = Some(error);
+                }
             }
-        };
+        }
+        let next_token = (!cursor.is_empty()).then_some(cursor);
 
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -226,8 +246,13 @@ impl ThreadRead {
                 given_post_id,
                 total_posts,
                 pages_fetched,
-                complete: next_token.is_none(),
+                complete: stopped.is_none() && next_token.is_none(),
                 next_token,
+                stopped_by: stopped.as_ref().map(|error| error.kind().to_string()),
+                reset_at: match stopped {
+                    Some(Error::Api { reset_at, .. }) => reset_at,
+                    _ => None,
+                },
                 root_older_than_window,
             },
         })
@@ -247,54 +272,4 @@ impl ThreadRead {
             .iter()
             .fold(call, |call, (name, value)| call.header(name, value))
     }
-}
-
-/// What the reads returned, each post and each author once.
-#[derive(Default)]
-struct Found {
-    posts: Vec<Post>,
-    /// The posts X sent only because another referenced them.
-    included: HashMap<String, Post>,
-    users: Vec<User>,
-    errors: Vec<ApiError>,
-    seen_posts: HashSet<String>,
-    seen_users: HashSet<String>,
-}
-
-impl Found {
-    fn keep(
-        &mut self,
-        posts: impl IntoIterator<Item = Post>,
-        includes: Option<Includes>,
-        errors: Option<Vec<ApiError>>,
-    ) {
-        for post in posts {
-            if self.seen_posts.insert(post.id.clone()) {
-                self.posts.push(post);
-            }
-        }
-        let includes = includes.unwrap_or_default();
-        for post in includes.posts.into_iter().flatten() {
-            self.included.entry(post.id.clone()).or_insert(post);
-        }
-        for user in includes.users.into_iter().flatten() {
-            if self.seen_users.insert(user.id.clone()) {
-                self.users.push(user);
-            }
-        }
-        self.errors.extend(errors.into_iter().flatten());
-    }
-}
-
-/// X's refusal of a post it was asked for, a 200 that carries `errors` and no
-/// `data`; `None` for any other failure.
-fn refusal(error: &Error) -> Option<Vec<ApiError>> {
-    let Error::Api {
-        status: 200, body, ..
-    } = error
-    else {
-        return None;
-    };
-    let mut body: Value = serde_json::from_str(body).ok()?;
-    serde_json::from_value(body.get_mut("errors")?.take()).ok()
 }

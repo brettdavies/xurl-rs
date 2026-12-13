@@ -189,7 +189,9 @@ already paid for. `docs/brainstorms/2026-12-11-thread-reconstruction-and-cost-es
   pages run newest first and a reply is always newer than its parent, so a run the cap stops lacks the oldest replies,
   those nearest the root, and lists as orphans the replies whose parents are older than its last page; a run resumed
   with `--cursor` fetches those older replies, which attach to the root, and lacks the newer ones the earlier run
-  printed. No `-n`: a page is always 100 posts, the size that costs the fewest requests per post.
+  printed. A request after the given post's that fails ends the reading, not the run (R7): `meta` then has `complete`
+  false, `stopped_by` naming the failure, `reset_at` when a 429 names its reset, and as `next_token` the page left
+  unread. No `-n`: a page is always 100 posts, the size that costs the fewest requests per post.
 - KTD3. **Thread fields.** Every thread request asks for `post.fields=conversation_id,created_at` and
   `expansions=referenced_posts`, the only route to a reply's parent link (Sources: the probe). `--authors` adds
   `author_id` to `expansions` and `user.fields=username,name`. Conflict with the no-author-objects decision: the

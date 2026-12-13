@@ -26,7 +26,8 @@ pub struct Thread {
     /// The authors, when the thread asked for them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub includes: Option<Includes>,
-    /// Partial errors X sent beside the posts, and its refusal of the root.
+    /// Partial errors X sent beside the posts, its refusal of the root, and
+    /// its refusal of a search page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub errors: Option<Vec<ApiError>>,
     /// Which conversation this is and how much of it was read.
@@ -75,12 +76,22 @@ pub struct ThreadMeta {
     pub total_posts: u64,
     /// How many search pages were read.
     pub pages_fetched: u32,
-    /// Whether the search ran out of pages, rather than stopping at the page
-    /// cap.
+    /// Whether the search ran out of pages: `false` when the page cap or a
+    /// failed request stopped the read.
     pub complete: bool,
-    /// Where to continue from when the page cap stopped the search.
+    /// Where to continue from: the page after the last one the cap allowed, or
+    /// the page a failed request left unread. Absent when the search ran out
+    /// of pages, and when the unread page is the first and takes no token.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_token: Option<String>,
+    /// Why the read stopped early, when a request after the given post's
+    /// failed, as [`Error::kind`](crate::error::Error::kind) names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stopped_by: Option<String>,
+    /// When the rate-limit window resets, in seconds since the Unix epoch,
+    /// when the request that failed was a 429 that named it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reset_at: Option<u64>,
     /// Whether the root is older than the 7 days recent search reaches, so
     /// that older replies are missing. Absent when the root's creation time
     /// is not known.

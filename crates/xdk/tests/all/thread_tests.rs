@@ -37,6 +37,14 @@ fn refusal(id: &str) -> Value {
     json!({"errors": [{"type": NOT_FOUND, "title": "Not Found Error", "resource_id": id}]})
 }
 
+async fn mount_failing_post(server: &MockServer, id: &str, status: u16) {
+    Mock::given(method("GET"))
+        .and(path(format!("/2/tweets/{id}")))
+        .respond_with(ResponseTemplate::new(status))
+        .mount(server)
+        .await;
+}
+
 async fn mount_post(server: &MockServer, id: &str, body: Value) {
     Mock::given(method("GET"))
         .and(path(format!("/2/tweets/{id}")))
@@ -129,6 +137,7 @@ async fn a_given_reply_comes_back_in_its_whole_conversation_beside_the_orphans()
     assert_eq!(thread.meta.pages_fetched, 1);
     assert!(thread.meta.complete);
     assert_eq!(thread.meta.next_token, None);
+    assert_eq!(thread.meta.stopped_by, None);
     assert_eq!(thread.meta.root_older_than_window, Some(true));
 }
 
@@ -189,6 +198,7 @@ async fn a_page_cap_stops_the_search_and_says_where_to_continue() {
     assert_eq!(capped.meta.pages_fetched, 2);
     assert!(!capped.meta.complete);
     assert_eq!(capped.meta.next_token.as_deref(), Some("p3"));
+    assert_eq!(capped.meta.stopped_by, None);
     assert_eq!(ids(&capped), ["100", "102", "103"]);
     assert_eq!(requests(&server).await.len(), 3);
 
@@ -310,6 +320,80 @@ async fn a_search_page_that_carries_errors_keeps_its_posts_and_passes_them_on() 
     let errors = thread.errors.expect("the page's errors");
     assert_eq!(errors.len(), 1);
     assert_eq!(errors[0].extra["resource_id"], "77");
+}
+
+#[tokio::test]
+async fn a_search_page_that_fails_keeps_the_pages_read_and_says_why() {
+    let server = MockServer::start().await;
+    mount_post(&server, "100", json!({"data": post("100", 0, None)})).await;
+    mount_page(
+        &server,
+        None,
+        json!({"data": [post("103", 3, Some("100"))], "meta": {"next_token": "p2"}}),
+    )
+    .await;
+    Mock::given(method("GET"))
+        .and(path(SEARCH))
+        .and(query_param("pagination_token", "p2"))
+        .respond_with(ResponseTemplate::new(429).insert_header("x-rate-limit-reset", "1900000000"))
+        .mount(&server)
+        .await;
+
+    let thread = client(&server)
+        .thread("100")
+        .send()
+        .await
+        .expect("the posts already read are kept");
+
+    assert_eq!(ids(&thread), ["100", "103"]);
+    assert_eq!(thread.meta.pages_fetched, 1);
+    assert!(!thread.meta.complete);
+    assert_eq!(thread.meta.next_token.as_deref(), Some("p2"));
+    assert_eq!(thread.meta.stopped_by.as_deref(), Some("rate-limited"));
+    assert_eq!(thread.meta.reset_at, Some(1_900_000_000));
+    assert_eq!(requests(&server).await.len(), 3);
+}
+
+#[tokio::test]
+async fn a_root_read_that_fails_ends_the_read_before_any_search() {
+    let server = MockServer::start().await;
+    mount_post(&server, "102", json!({"data": post("102", 2, Some("101"))})).await;
+    mount_failing_post(&server, "100", 503).await;
+
+    let thread = client(&server)
+        .thread("102")
+        .pagination_token("p3")
+        .send()
+        .await
+        .expect("the given post is kept");
+
+    assert_eq!(ids(&thread), ["102"]);
+    assert_eq!(thread.meta.pages_fetched, 0);
+    assert!(!thread.meta.complete);
+    assert_eq!(thread.meta.next_token.as_deref(), Some("p3"));
+    assert_eq!(thread.meta.stopped_by.as_deref(), Some("server-error"));
+    assert_eq!(thread.meta.reset_at, None);
+    assert_eq!(requests(&server).await.len(), 2);
+}
+
+#[tokio::test]
+async fn a_search_page_x_refuses_passes_its_errors_on() {
+    let server = MockServer::start().await;
+    mount_post(&server, "100", json!({"data": post("100", 0, None)})).await;
+    mount_page(&server, None, refusal("77")).await;
+
+    let thread = client(&server)
+        .thread("100")
+        .send()
+        .await
+        .expect("the given post is kept");
+
+    assert_eq!(ids(&thread), ["100"]);
+    let errors = thread.errors.expect("the page's errors");
+    assert_eq!(errors[0].extra["resource_id"], "77");
+    assert!(!thread.meta.complete);
+    assert_eq!(thread.meta.next_token, None);
+    assert_eq!(thread.meta.stopped_by.as_deref(), Some("not-found"));
 }
 
 #[tokio::test]
