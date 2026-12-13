@@ -1314,6 +1314,9 @@ moot with helpers at `off`); `raw.githubusercontent.com` caches a file for minut
   answered on the PR.
 - 2026-12-13: PR4 (#747), `ce-code-review` round 1 started on Opus, effort high, as its own process from a clone of
   the commit that adds this line.
+- 2026-12-13: PR4 (#747), `ce-code-review` round 1 ended on `bb09c2e`: ready to merge, 0 P0, 0 P1, 0 P2, 1 P3. The P3,
+  `max_pages` raising 0 to 1 rather than refusing it, stands as xurl-rs-prime decided it. The testing gap the review
+  named, the serialized shape of `Thread`, has a test.
 
 ## GSTACK REVIEW REPORT
 
