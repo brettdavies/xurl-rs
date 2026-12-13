@@ -2,15 +2,17 @@
 #
 # Decides whether the rate card pull request may merge into main past main's
 # review and required checks. It passes only the one file, changed from the one
-# branch by the one GitHub App, that is under the size cap and validates against
-# the schema. A pass prints the head commit it checked, which the merge is held
-# to with `gh pr merge --match-head-commit`.
+# branch by the one GitHub App, that is under the size cap and is byte for byte
+# the card the workflow validated against main's schema. A pass prints the head
+# commit it checked, which the merge is held to with
+# `gh pr merge --match-head-commit`. It runs where the App's token is, so it
+# needs nothing but jq.
 #
-# Usage: scripts/x-rates-gate.sh <pr.json> <card.json> <schema.json> <app-slug>
-#   <pr.json>      gh pr view --json author,files,headRefName,headRefOid,headRepository
-#   <card.json>    the card as that head commit holds it
-#   <schema.json>  the schema as main holds it
-#   <app-slug>     the GitHub App whose pull request may merge
+# Usage: scripts/x-rates-gate.sh <pr.json> <card.json> <validated.json> <app-slug>
+#   <pr.json>         gh pr view --json author,files,headRefName,headRefOid,headRepository
+#   <card.json>       the card as that head commit holds it
+#   <validated.json>  the card that passed main's schema
+#   <app-slug>        the GitHub App whose pull request may merge
 # Environment: GITHUB_REPOSITORY, the owner/name the head must be in.
 #
 # Exit codes: 0 = pass, 1 = refused, 2 = the gate could not decide.
@@ -30,18 +32,16 @@ fail() {
   exit 2
 }
 
-[ "$#" -eq 4 ] || fail 'usage: x-rates-gate.sh <pr.json> <card.json> <schema.json> <app-slug>'
+[ "$#" -eq 4 ] || fail 'usage: x-rates-gate.sh <pr.json> <card.json> <validated.json> <app-slug>'
 pr=$1
 card=$2
-schema=$3
+validated=$3
 app=$4
 [ -n "${GITHUB_REPOSITORY:-}" ] || fail 'GITHUB_REPOSITORY is not set'
-for file in "$pr" "$card" "$schema"; do
+for file in "$pr" "$card" "$validated"; do
   [ -r "$file" ] || fail "cannot read $file"
 done
-for tool in jq check-jsonschema; do
-  command -v "$tool" >/dev/null || fail "$tool is not installed"
-done
+command -v jq >/dev/null || fail 'jq is not installed'
 
 field() { jq -r "$1" "$pr" 2>/dev/null || fail "$pr is not the JSON of a pull request"; }
 
@@ -59,9 +59,6 @@ head=$(field '.headRefOid // ""')
 
 size=$(wc -c <"$card")
 [ "$size" -lt "$MAX_BYTES" ] || refuse "the card is $((size)) bytes, not under $MAX_BYTES"
-if ! report=$(check-jsonschema --schemafile "$schema" "$card" 2>&1); then
-  detail=$(grep -m1 -F '::' <<<"$report" || tail -n 1 <<<"$report")
-  refuse "the card does not validate against $schema: ${detail#"${detail%%[![:space:]]*}"}"
-fi
+cmp -s "$card" "$validated" || refuse 'the card at the head is not the card the job validated'
 
 printf '%s\n' "$head"

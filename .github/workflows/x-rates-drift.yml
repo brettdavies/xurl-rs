@@ -1,14 +1,18 @@
 # Keeps pricing/x-api-rates.json, on main and on dev, current with X's pricing
-# page. Daily, the job assembles the card from the page against main's copy. When
-# the card differs it acts as the rate card GitHub App, which is installed on
-# this repository alone and whose key is a secret of the `rates` environment,
-# which only main deploys to:
+# page, daily. `assemble` builds the card from the page against main's copy and,
+# when it differs, checks it against main's schema. `land` then acts as the rate
+# card GitHub App, which is installed on this repository alone and whose key is
+# a secret of the `rates` environment, which only main deploys to:
 #
 #   - commits the card to rates/x-api-rates, opens or updates the pull request to
 #     main, and squash-merges it past main's review and checks once
 #     scripts/x-rates-gate.sh passes it, held to the commit the gate read;
 #   - commits the same card to rates/x-api-rates-dev and opens the pull request
 #     to dev with auto-merge on, which waits for dev's required checks.
+#
+# The schema check's tool brings dependencies nobody pins, so it runs in
+# `assemble`, which holds no key and no write token. `land` runs on a runner of
+# its own and installs nothing.
 #
 # While a release/* pull request to main is open it opens nothing, since a merge
 # to main would leave that release branch behind main's strict checks.
@@ -26,21 +30,24 @@ concurrency:
   group: x-rates-drift
   cancel-in-progress: false
 
+env:
+  PAGE_URL: https://docs.x.com/x-api/getting-started/pricing.md
+  CARD: pricing/x-api-rates.json
+  SCHEMA: pricing/x-api-rates.schema.json
+
 jobs:
-  refresh:
-    name: Refresh the rate card
+  assemble:
+    name: Assemble the rate card
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: rates
+    timeout-minutes: 10
     permissions:
       contents: read
       pull-requests: read
-    env:
-      PAGE_URL: https://docs.x.com/x-api/getting-started/pricing.md
-      CARD: pricing/x-api-rates.json
-      SCHEMA: pricing/x-api-rates.schema.json
-      TITLE: 'chore(rates): update the X API rate card'
-      GH_REPO: ${{ github.repository }}
+    outputs:
+      changed: ${{ steps.assemble.outputs.changed }}
+      changes: ${{ steps.assemble.outputs.changes }}
+      held: ${{ steps.release.outputs.held }}
+      card: ${{ steps.validate.outputs.card }}
     steps:
       # main's card, schema, and scripts, so the pull request cannot change what
       # it is held to.
@@ -80,7 +87,12 @@ jobs:
             echo 'changed=false' >> "$GITHUB_OUTPUT"
             echo '## Rate card: unchanged' >> "$GITHUB_STEP_SUMMARY"
           else
-            echo 'changed=true' >> "$GITHUB_OUTPUT"
+            {
+              echo 'changed=true'
+              echo 'changes<<END_OF_CHANGES'
+              cat "$RUNNER_TEMP/changes.txt"
+              echo 'END_OF_CHANGES'
+            } >> "$GITHUB_OUTPUT"
             {
               printf '## Rate card: changed\n\n```text\n'
               cat "$RUNNER_TEMP/changes.txt"
@@ -93,6 +105,7 @@ jobs:
         if: steps.assemble.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           # A fork's branch name is anyone's to choose, so only this repository's count.
@@ -106,9 +119,55 @@ jobs:
             echo 'held=false' >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Install check-jsonschema
+        if: steps.release.outputs.held == 'false'
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          version="$(bash scripts/tool-version.sh check-jsonschema)"
+          pipx install "check-jsonschema==${version}"
+
+      - name: Check the card against main's schema
+        id: validate
+        if: steps.release.outputs.held == 'false'
+        run: |
+          set -euo pipefail
+          check-jsonschema --schemafile "$SCHEMA" "$RUNNER_TEMP/card.json"
+          echo "card=$(base64 -w0 "$RUNNER_TEMP/card.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Point a failed run at the runbook
+        if: failure()
+        run: echo 'This run failed. AGENTS.md § "Rate card job" says what each failure means.' >> "$GITHUB_STEP_SUMMARY"
+
+  land:
+    name: Land the rate card
+    needs: assemble
+    if: needs.assemble.outputs.changed == 'true' && needs.assemble.outputs.held == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: rates
+    permissions:
+      contents: read
+    env:
+      TITLE: 'chore(rates): update the X API rate card'
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Take the card the schema passed
+        env:
+          CARD_BASE64: ${{ needs.assemble.outputs.card }}
+        run: |
+          set -euo pipefail
+          base64 -d <<<"$CARD_BASE64" >"$RUNNER_TEMP/card.json"
+          test -s "$RUNNER_TEMP/card.json"
+
       - name: Mint the rate card App's token
         id: app
-        if: steps.release.outputs.held == 'false'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.RATES_APP_CLIENT_ID }}
@@ -116,16 +175,7 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
 
-      - name: Install check-jsonschema
-        if: steps.app.conclusion == 'success'
-        timeout-minutes: 2
-        run: |
-          set -euo pipefail
-          version="$(bash scripts/tool-version.sh check-jsonschema)"
-          pipx install "check-jsonschema==${version}"
-
       - name: Write the pull request body
-        if: steps.app.conclusion == 'success'
         run: |
           set -euo pipefail
           cat >"$RUNNER_TEMP/body.md" <<EOF
@@ -184,7 +234,6 @@ jobs:
 
       - name: Commit the card and open the pull request to main
         id: main
-        if: steps.app.conclusion == 'success'
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           BASE_BRANCH: main
@@ -246,7 +295,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/contents/$CARD?ref=$head" \
             -H 'Accept: application/vnd.github.raw+json' >"$RUNNER_TEMP/head-card.json"
           if ! checked="$(scripts/x-rates-gate.sh "$RUNNER_TEMP/pr.json" "$RUNNER_TEMP/head-card.json" \
-              "$SCHEMA" "$APP_SLUG" 2>"$RUNNER_TEMP/gate.txt")"; then
+              "$RUNNER_TEMP/card.json" "$APP_SLUG" 2>"$RUNNER_TEMP/gate.txt")"; then
             cat "$RUNNER_TEMP/gate.txt" >&2
             {
               printf '## Rate card: the gate refused the pull request\n\n```text\n'
@@ -260,7 +309,6 @@ jobs:
 
       - name: Commit the card and open the pull request to dev
         id: dev
-        if: steps.app.conclusion == 'success'
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           BASE_BRANCH: dev
@@ -282,13 +330,14 @@ jobs:
       # The card lands either way; the endpoint table in the library names rows,
       # so a row that left has to be followed by a person.
       - name: Fail when a row was removed or renamed
-        if: steps.app.conclusion == 'success'
+        env:
+          CHANGES: ${{ needs.assemble.outputs.changes }}
         run: |
           set -euo pipefail
-          if grep '^removed: ' "$RUNNER_TEMP/changes.txt" >"$RUNNER_TEMP/removed.txt"; then
+          if removed="$(grep '^removed: ' <<<"$CHANGES")"; then
             {
               printf '## Rate card: rows were removed or renamed\n\n```text\n'
-              cat "$RUNNER_TEMP/removed.txt"
+              printf '%s\n' "$removed"
               printf '```\n\nThe card landed; the pricing rows in the library must follow.\n'
             } >> "$GITHUB_STEP_SUMMARY"
             echo "::error title=Rate card::a pricing row was removed or renamed"

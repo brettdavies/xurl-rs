@@ -1,21 +1,22 @@
 #!/usr/bin/env bats
 #
 # scripts/x-rates-gate.sh over a saved `gh pr view` answer for the rate card
-# pull request, the card its head holds, and the schema.
+# pull request, the card its head holds, and the card the job validated.
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   GATE="$REPO_ROOT/scripts/x-rates-gate.sh"
-  SCHEMA="$REPO_ROOT/pricing/x-api-rates.schema.json"
   T="$BATS_TEST_TMPDIR"
   PR="$T/pr.json"
   CARD="$T/card.json"
+  VALIDATED="$T/validated.json"
   cp "$BATS_TEST_DIRNAME/fixtures/rates-pr.json" "$PR"
   cp "$REPO_ROOT/pricing/x-api-rates.json" "$CARD"
+  cp "$CARD" "$VALIDATED"
   export GITHUB_REPOSITORY=brettdavies/xurl-rs
 }
 
-gate() { run "$GATE" "$PR" "$CARD" "$SCHEMA" xurl-rs-rates; }
+gate() { run "$GATE" "$PR" "$CARD" "$VALIDATED" xurl-rs-rates; }
 
 edit_pr() { jq "$1" "$BATS_TEST_DIRNAME/fixtures/rates-pr.json" >"$PR"; }
 
@@ -84,39 +85,27 @@ refused() {
 @test "a card of 256 KiB is refused and one byte less is not" {
   size=$(wc -c <"$CARD")
   printf '%*s' $((262144 - size)) '' >>"$CARD"
+  cp "$CARD" "$VALIDATED"
   gate
   refused '262144 bytes'
   truncate -s 262143 "$CARD"
+  cp "$CARD" "$VALIDATED"
   gate
   [ "$status" -eq 0 ]
 }
 
-@test "a card the schema refuses is refused, naming what it refused" {
-  jq '.reads[0].price = "free"' "$REPO_ROOT/pricing/x-api-rates.json" >"$CARD"
+@test "a head card that differs from the validated card is refused" {
+  jq '.reads[0].price = "9.000"' "$VALIDATED" >"$CARD"
   gate
-  refused "does not validate"
-  [[ $output == *'reads[0].price'* ]]
-}
-
-@test "a card that is not JSON is refused" {
-  echo 'not a card' >"$CARD"
-  gate
-  refused "does not validate"
-}
-
-@test "the card is held to the schema the caller names" {
-  jq '.extra = 1' "$REPO_ROOT/pricing/x-api-rates.json" >"$CARD"
-  gate
-  refused "does not validate"
-  echo '{"type": "object"}' >"$T/loose.json"
-  run "$GATE" "$PR" "$CARD" "$T/loose.json" xurl-rs-rates
-  [ "$status" -eq 0 ]
+  refused "not the card the job validated"
 }
 
 @test "a missing argument, repository name, or file is a setup error" {
-  run "$GATE" "$PR" "$CARD" "$SCHEMA"
+  run "$GATE" "$PR" "$CARD" "$VALIDATED"
   [ "$status" -eq 2 ]
-  run "$GATE" "$PR" "$T/absent.json" "$SCHEMA" xurl-rs-rates
+  run "$GATE" "$PR" "$T/absent.json" "$VALIDATED" xurl-rs-rates
+  [ "$status" -eq 2 ]
+  run "$GATE" "$PR" "$CARD" "$T/absent.json" xurl-rs-rates
   [ "$status" -eq 2 ]
   echo 'not json' >"$PR"
   gate

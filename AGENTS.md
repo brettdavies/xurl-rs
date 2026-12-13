@@ -764,6 +764,8 @@ A red run's summary says which of these happened:
   a saved copy of <https://docs.x.com/x-api/getting-started/pricing.md> with
   `scripts/assemble-x-rates.sh page.md pricing/x-api-rates.json`, then fix the parser and
   `scripts/tests/fixtures/x-pricing.md`.
+- The card failed the schema check in the `assemble` job, so the assembler and `pricing/x-api-rates.schema.json`
+  disagree. `main` keeps its card.
 - The gate refused the pull request to `main`, naming the condition, and left it open. The next run that finds the card
   differs resets the branch and tries again.
 - A row was removed or renamed. The card landed on both branches, and the run names the rows, since anything that looks
