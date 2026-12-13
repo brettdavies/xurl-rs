@@ -224,7 +224,13 @@ fn fetch_failed(cause: impl Into<String>) -> RateCardUnavailable {
 /// The cause chain of a transport error without the URL, which may hold a
 /// credential.
 fn unsent(error: reqwest::Error) -> RateCardUnavailable {
-    fetch_failed(cause_chain(&error.without_url()))
+    let unusable = error.is_builder();
+    let cause = cause_chain(&error.without_url());
+    if unusable {
+        fetch_failed(format!("the rate card URL cannot be requested: {cause}"))
+    } else {
+        fetch_failed(cause)
+    }
 }
 
 async fn fetch(url: &str, user_agent: &str) -> Result<(RateCard, Value), RateCardUnavailable> {
@@ -239,10 +245,16 @@ async fn fetch(url: &str, user_agent: &str) -> Result<(RateCard, Value), RateCar
         .send()
         .await
         .map_err(unsent)?;
-    if !response.status().is_success() {
+    let status = response.status();
+    if !status.is_success() {
+        let unfollowed = if status.is_redirection() {
+            ", and redirects are not followed"
+        } else {
+            ""
+        };
         return Err(fetch_failed(format!(
-            "the rate card URL answered HTTP {}",
-            response.status().as_u16()
+            "the rate card URL answered HTTP {}{unfollowed}",
+            status.as_u16()
         )));
     }
     let mut body = Vec::new();

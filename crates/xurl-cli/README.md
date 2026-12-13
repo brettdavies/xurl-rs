@@ -852,9 +852,10 @@ Text output prints one line on stderr, silent under `--quiet`:
 cost: ~$0.025 for 2 requests (est., X rates as of 2026-12-12)
 ```
 
-A request with no price adds `, 1 unpriced`, and a card that a refresh could not replace adds `, rates 2 days old`. With
-no rate card the line reads `cost: not priced, 2 requests (rate card unavailable: <message>)`, and when fetching is
-turned off there is no line.
+A request with no price adds `, 1 unpriced`, and a card that a refresh could not replace adds `, rates 2 days old`.
+When none of the requests has a price the line reads `cost: not priced, 1 request (no price in X rates as of
+2026-12-12)`. With no rate card it reads `cost: not priced, 2 requests (rate card unavailable: <message>)`, and when
+fetching is turned off there is no line.
 
 A structured format carries the estimate as a `cost` object: on the document that closes stderr after a run that sent a
 request, on the error envelope when X billed a request before the failure, and on a dry run's envelope. Stdout stays X's
@@ -897,7 +898,8 @@ xr --output json post "see example.com"
 - `unavailable`: present in place of `total` and `rates`, with `reason` (`fetching-off`, `fetch-failed`, `card-invalid`,
   or `not-cached`; a newer release can add to the set), `message`, and `docs`.
 
-A stream (`-s` and the streaming endpoints) reports no cost, and neither does a sign-in's dry run.
+A stream (`-s` and the streaming endpoints) reports no cost. A sign-in's dry run quotes the account lookup the
+real sign-in sends: one request for an interactive or `--step 2` sign-in with no username, and none otherwise.
 
 #### The rate card
 

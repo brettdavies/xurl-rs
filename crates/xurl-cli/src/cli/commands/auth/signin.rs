@@ -94,20 +94,27 @@ pub(super) async fn oauth2(
         None
     };
     if dry_run {
+        // The sign-in asks X whose the new token is once it has exchanged a
+        // code, unless the caller named the login.
+        let exchanges_a_code = !effective_no_browser || step == Some(2);
+        let named = username.as_deref().is_some_and(|name| !name.is_empty());
         return dry_run_answer(
             DryRun {
-                auth: &auth,
+                cfg,
+                auth,
                 app_explicit,
                 headless: effective_no_browser,
                 step,
                 auth_url: auth_url.as_deref(),
+                looks_up: exchanges_a_code && !named,
                 refused,
                 ctx: dry_run_ctx(),
                 invocation,
             },
             out,
             stdout,
-        );
+        )
+        .await;
     }
     if let Some(message) = refused {
         return Err(refused_argument(&message, out, stderr));
@@ -287,11 +294,14 @@ fn runs_no_browser_flow(no_browser: bool, step: Option<u8>, stdout_is_terminal: 
 
 /// What a dry run of `xr auth oauth2` knows of the run it stands for.
 struct DryRun<'a> {
-    auth: &'a Auth,
+    cfg: &'a Config,
+    auth: Auth,
     app_explicit: bool,
     headless: bool,
     step: Option<u8>,
     auth_url: Option<&'a str>,
+    /// Whether the real sign-in would send the account lookup X bills.
+    looks_up: bool,
     /// What the headless flow refuses about `--auth-url` itself.
     refused: Option<String>,
     ctx: serde_json::Value,
@@ -306,17 +316,19 @@ struct DryRun<'a> {
 /// On a terminal a person pastes the URL when the real run asks for it, so
 /// there is nothing to read yet and the checks of its contents are left out;
 /// piped stdin is read as the real run reads it.
-fn dry_run_answer(
+async fn dry_run_answer(
     plan: DryRun<'_>,
     out: &OutputConfig,
     stdout: &mut dyn Write,
 ) -> CommandResult<()> {
     let DryRun {
+        cfg,
         auth,
         app_explicit,
         headless,
         step,
         auth_url,
+        looks_up,
         refused,
         ctx,
         invocation,
@@ -333,7 +345,7 @@ fn dry_run_answer(
         Err(error) if !step2 => return Err(Failure::DryRunRefusal { ctx, error }),
         Err(_) => {}
         Ok(()) => {
-            if let Some(body) = client_credentials_missing(auth, app_explicit, invocation, out) {
+            if let Some(body) = client_credentials_missing(&auth, app_explicit, invocation, out) {
                 out.print_dry_run_error_body(stdout, &ctx, body);
                 return Ok(());
             }
@@ -359,6 +371,12 @@ fn dry_run_answer(
         let pending_path = xdk::auth::pending::pending_path_for_store(&auth.token_store.file_path);
         if let Err(error) = auth.check_remote_oauth2_step1(&pending_path) {
             return Err(Failure::DryRunRefusal { ctx, error });
+        }
+    }
+    if looks_up {
+        let client = crate::cli::commands::make_client(cfg, auth)?;
+        if let Ok(lookup) = client.get_me().quote().await {
+            out.cost.quote(&[lookup]).await;
         }
     }
     out.print_dry_run(stdout, true, 0, &ctx);

@@ -403,10 +403,9 @@ async fn a_card_lacking_the_requests_row_leaves_it_unpriced() {
     assert_eq!(cost["total"], "0.000");
     assert_eq!(cost["requests"][0]["unpriced"], "row-not-in-card");
     assert_eq!(cost["requests"][0].get("lines"), None);
-    assert!(
-        spoken.stderr.ends_with(", 1 unpriced\n"),
-        "{}",
-        spoken.stderr
+    assert_eq!(
+        spoken.stderr,
+        "cost: not priced, 1 request (no price in X rates as of 2026-12-12)\n"
     );
 }
 
@@ -499,4 +498,151 @@ async fn an_in_process_run_given_no_rates_url_fetches_nothing() {
     let closing: Value = serde_json::from_slice(&stderr).expect("one document");
     assert_eq!(closing["cost"]["unavailable"]["reason"], "fetching-off");
     assert_eq!(world.rate_fetches().await, 0);
+}
+
+/// A store with the flow `--step 1` would have saved for the app, and the
+/// redirect URL that completes it.
+fn saved_sign_in(world: &World) -> &'static str {
+    let flow = xdk::auth::pending::PendingOAuth2State {
+        code_verifier: "test-code-verifier-01234567890123456789012345678901234567".to_string(),
+        state: "STATE".to_string(),
+        client_id: "CLIENT-ID".to_string(),
+        app_name: APP.to_string(),
+        created_at: now(),
+        scopes: Vec::new(),
+    };
+    let path = xdk::auth::pending::pending_path_for_store(&world.store());
+    xdk::auth::pending::save(&flow, &path).expect("seed the saved flow");
+    "http://localhost:8080/callback?code=abc&state=STATE"
+}
+
+/// The envelope a dry run of `xr auth oauth2` with `args` answers with.
+fn dry_sign_in(world: &World, args: &[&str]) -> Value {
+    let assert = world
+        .xr()
+        .args(["--output", "json", "--dry-run", "auth", "oauth2"])
+        .args(args)
+        .assert()
+        .success();
+    let out = String::from_utf8_lossy(&assert.get_output().stdout).into_owned();
+    let envelope: Value = serde_json::from_str(&out).expect("one document");
+    assert_eq!(envelope["would_succeed"], true, "{out}");
+    envelope
+}
+
+#[tokio::test]
+async fn a_sign_in_dry_run_quotes_the_lookup_only_when_the_sign_in_would_send_it() {
+    let world = World::priced().await;
+    world.cache_card(0);
+    let redirect = saved_sign_in(&world);
+    let step2 = ["--no-browser", "--step", "2", "--auth-url", redirect];
+
+    let quoted = dry_sign_in(&world, &step2);
+    let requests = quoted["cost"]["requests"].as_array().expect("requests");
+    assert_eq!(requests.len(), 1, "{quoted}");
+    assert_eq!(requests[0]["endpoint"], "/2/users/me", "{quoted}");
+
+    let named = dry_sign_in(&world, &[&["alice"][..], &step2[..]].concat());
+    assert!(
+        named.get("cost").is_none(),
+        "a named login asks nothing: {named}"
+    );
+    let step1 = dry_sign_in(&world, &["--no-browser", "--step", "1"]);
+    assert!(step1.get("cost").is_none(), "step 1 sends nothing: {step1}");
+    assert_eq!(received(&world.api).await, 0, "a dry run sends nothing");
+}
+
+#[tokio::test]
+async fn a_failed_run_reports_answered_requests_that_have_no_price() {
+    let world = World::priced().await;
+    let init = json!({"data": {"id": "710"}});
+    world
+        .answer("POST", "/2/media/upload/initialize", 200, init)
+        .await;
+    let refused = json!({"title": "Forbidden", "status": 403, "detail": "no"});
+    world
+        .answer("POST", "/2/media/upload/710/append", 403, refused)
+        .await;
+    let file = world.dir.path().join("a.png");
+    std::fs::write(&file, b"png bytes").expect("write the media file");
+
+    let assert = world
+        .xr()
+        .args(["--output", "json", "media", "upload"])
+        .arg(&file)
+        .assert()
+        .failure();
+
+    let err = String::from_utf8_lossy(&assert.get_output().stderr).into_owned();
+    let envelope: Value = serde_json::from_str(&err).expect("one document");
+    let requests = envelope["cost"]["requests"].as_array().expect("requests");
+    assert_eq!(requests[0]["unpriced"], "no-row", "{err}");
+    assert_eq!(
+        requests[0]["endpoint"], "/2/media/upload/initialize",
+        "{err}"
+    );
+}
+
+#[tokio::test]
+async fn a_refused_request_with_no_price_row_reports_no_cost() {
+    let world = World::priced().await;
+    let refused = json!({"title": "Forbidden", "status": 403, "detail": "no"});
+    world
+        .answer("POST", "/2/media/upload/initialize", 403, refused)
+        .await;
+    let file = world.dir.path().join("a.png");
+    std::fs::write(&file, b"png bytes").expect("write the media file");
+
+    let assert = world
+        .xr()
+        .args(["--output", "json", "media", "upload"])
+        .arg(&file)
+        .assert()
+        .failure();
+
+    let err = String::from_utf8_lossy(&assert.get_output().stderr).into_owned();
+    let envelope: Value = serde_json::from_str(&err).expect("one document");
+    assert!(envelope.get("cost").is_none(), "{err}");
+}
+
+#[tokio::test]
+async fn a_run_with_no_listed_price_is_not_said_to_be_free() {
+    let world = World::priced().await;
+    let status = json!({"data": {"id": "710", "processing_info": {"state": "succeeded"}}});
+    world.answer("GET", "/2/media/upload", 200, status).await;
+
+    let ran = run(world.xr(), &["media", "status", "710"]);
+
+    assert_eq!(ran.code, Some(0), "{}", ran.stderr);
+    assert_eq!(
+        ran.stderr,
+        "cost: not priced, 1 request (no price in X rates as of 2026-12-12)\n"
+    );
+}
+
+#[tokio::test]
+async fn an_unavailable_card_says_what_to_do_about_it() {
+    let world = World::serving(ResponseTemplate::new(404)).await;
+    world.answer_new_post().await;
+
+    let dry = run(
+        world.xr(),
+        &["--output", "json", "--dry-run", "post", "hello"],
+    );
+    let sent = run(world.xr(), &["--output", "json", "post", "hello"]);
+
+    let quoted: Value = serde_json::from_str(&dry.stdout).expect("one document");
+    let said = |document: &Value| {
+        let message = document["cost"]["unavailable"]["message"].as_str();
+        message.unwrap_or_default().to_string()
+    };
+    assert!(
+        said(&quoted).ends_with("; a run that sends a request fetches it"),
+        "{quoted}"
+    );
+    assert!(
+        said(&sent.closing()).ends_with("; XURL_RATES_URL names where it comes from"),
+        "{}",
+        sent.stderr
+    );
 }

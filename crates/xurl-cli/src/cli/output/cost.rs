@@ -96,9 +96,10 @@ impl Ledger {
     }
 }
 
-/// Whether X bills something for the request, as far as the pricing table says.
+/// Whether X may bill something for the request: every request the pricing
+/// table does not say bills nothing, one with no price row included.
 fn billed(units: &RequestUnits) -> bool {
-    units.lines.as_ref().is_some_and(|lines| !lines.is_empty())
+    units.lines.as_ref().is_none_or(|lines| !lines.is_empty())
 }
 
 fn priced(
@@ -121,7 +122,7 @@ fn priced(
         }),
         unavailable: card.err().map(|unavailable| CostUnavailable {
             reason: unavailable.reason.as_str().to_string(),
-            message: unavailable.message,
+            message: explained(&unavailable),
             docs: COST_DOCS.to_string(),
         }),
     }
@@ -163,12 +164,17 @@ fn dollars(micros: u64) -> String {
 pub(super) fn estimate_line(cost: &Cost) -> Option<String> {
     let requests = counted(cost.requests.len() as u64, "request");
     match (&cost.total, &cost.rates) {
+        (Some(_), Some(rates)) if none_priced(cost) => Some(format!(
+            "cost: not priced, {requests} (no price in X rates as of {})",
+            printable(&rates.as_of)
+        )),
         (Some(total), Some(rates)) => Some(format!(
             "cost: ~${total} for {requests} (est., X rates as of {}){}",
             printable(&rates.as_of),
             caveats(cost)
         )),
-        _ => not_priced(cost, &requests),
+        _ => unavailable_cause(cost)
+            .map(|cause| format!("cost: not priced, {requests} (rate card unavailable: {cause})")),
     }
 }
 
@@ -176,22 +182,40 @@ pub(super) fn estimate_line(cost: &Cost) -> Option<String> {
 pub(super) fn quote_sentence(cost: &Cost) -> Option<String> {
     let requests = counted(cost.requests.len() as u64, "request");
     match &cost.total {
+        Some(_) if none_priced(cost) => Some(format!(
+            "The cost is unknown for {requests}: the rate card has no price."
+        )),
         Some(total) => Some(format!(
             "Would cost at most ~${total} for {requests}{}.",
             caveats(cost)
         )),
-        None => not_priced(cost, &requests),
+        None => unavailable_cause(cost).map(|cause| {
+            format!("The cost is unknown for {requests} (rate card unavailable: {cause}).")
+        }),
     }
 }
 
-fn not_priced(cost: &Cost, requests: &str) -> Option<String> {
+/// Why no card priced the run, as text says it; none when the caller turned
+/// pricing off.
+fn unavailable_cause(cost: &Cost) -> Option<String> {
     let unavailable = cost.unavailable.as_ref()?;
-    (unavailable.reason != UnavailableReason::FetchingOff.as_str()).then(|| {
-        format!(
-            "cost: not priced, {requests} (rate card unavailable: {})",
-            printable(&unavailable.message)
-        )
-    })
+    (unavailable.reason != UnavailableReason::FetchingOff.as_str())
+        .then(|| printable(&unavailable.message))
+}
+
+/// Whether no request has a price, so that a total of zero would read as free.
+fn none_priced(cost: &Cost) -> bool {
+    cost.requests.iter().all(|r| r.unpriced.is_some())
+}
+
+/// The loader's cause, with what a caller of `xr` can do about it.
+fn explained(unavailable: &RateCardUnavailable) -> String {
+    let hint = match unavailable.reason {
+        UnavailableReason::FetchingOff => return unavailable.message.clone(),
+        UnavailableReason::NotCached => "a run that sends a request fetches it",
+        _ => "XURL_RATES_URL names where it comes from",
+    };
+    format!("{}; {hint}", unavailable.message)
 }
 
 /// What qualifies a total: requests it leaves out, and a card past its age.

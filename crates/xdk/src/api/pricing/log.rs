@@ -106,8 +106,8 @@ impl RequestLog {
             return;
         }
         let lines = match target.bills {
-            Bills::Nothing => None,
             _ if !answer.succeeded => Some(Vec::new()),
+            Bills::Nothing => None,
             Bills::Request(row) => Some(vec![one_request(row)]),
             Bills::Post => Some(vec![one_request(post_row_of(sent))]),
             Bills::Lookup(row) | Bills::List(row) => {
