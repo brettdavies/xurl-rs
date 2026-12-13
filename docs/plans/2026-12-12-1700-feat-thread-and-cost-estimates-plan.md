@@ -504,10 +504,11 @@ PR1, whose first card reaches `main` with it; before then every fetch answers 40
      mint the App's token in a job bound to the `rates` environment.
   2. Run the assembler against `main`'s card; when it differs and no `release/*` pull request to `main` is open, commit
      the card and open the two pull requests KTD7 lists, gating and merging the one to `main` first.
-  3. `scripts/x-rates-gate.sh <pr.json> <card> <schema>` reads the output of
-     `gh pr view --json headRefName,headRepositoryOwner,headRepository,author,files,headRefOid` from a file, so the bats
-     suite drives it from fixtures; it prints the `headRefOid` it checked on a pass, which the merge passes to
-     `--match-head-commit`, and each refusal is one line naming the condition, with exit 1.
+  3. `scripts/x-rates-gate.sh <pr.json> <card> <schema> <app-slug>` reads the output of
+     `gh pr view --json author,files,headRefName,headRefOid,headRepository` from a file, so the bats suite drives it from
+     fixtures, and takes the App's slug from the token step, the one author it passes; it prints the `headRefOid` it
+     checked on a pass, which the merge passes to `--match-head-commit`, and each refusal is one line naming the
+     condition, with exit 1.
   4. Write the row diff and both pull request links to the job summary; fail the job when the fetch, the assembler, or
      the gate fails, and after the merge when a row was removed or renamed.
   5. Add the App to `protect-main.json` as a bypass actor (`actor_type: Integration`, the App's id,
@@ -1306,6 +1307,11 @@ moot with helpers at `off`); `raw.githubusercontent.com` caches a file for minut
   card and its `dev` bypass (Key Decisions, R12, R13, KTD5, KTD7, KTD8, U1, U2). The release is a minor with a
   `docs/migrating/` guide, so PR3's changelog heading is `### Added` (U5). The skill bundle gets a PR to its repository
   once PR5 merges (Deferred to Follow-Up Work). Brett chose `ce-work`, built by agent slots in the three lanes.
+- 2026-12-12: PR1 (#748) reviews picked, one round each: `/compound-engineering:ce-code-review` for the scripts and the
+  workflow, and `/cso` for the App, its bypass on `main`, the gate, and the page fetch. `/devex-review` skipped: no `xr`
+  command, flag, or output changes.
+- 2026-12-12: `/compound-engineering:ce-code-review` and `/cso` round 1 on PR1 started, on Opus, effort high, each as its
+  own process from a clone of the commit that adds this line, one after the other.
 - 2026-12-13: PR2 (#749), `ce-code-review` and `/cso` round 1 started on `54e500a0`, on Opus, effort high, each as its
   own process from a clone of the commit that adds this line.
 - 2026-12-13: PR2 (#749), `ce-code-review` round 1 ended on `188b576`: ready with fixes, 0 P0, 0 P1, 1 P2, 1 P3. On
