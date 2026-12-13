@@ -6,7 +6,7 @@
       "bypass_mode": "always"
     },
     {
-      "actor_id": 0,
+      "actor_id": 6200897,
       "actor_type": "Integration",
       "bypass_mode": "pull_request"
     }
