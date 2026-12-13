@@ -65,7 +65,7 @@ POST AND READ:
 
   The whole conversation a post belongs to, as a reply tree:
     xr thread https://x.com/XDevelopers/status/1346889436626259968 --authors
-    xr thread 1346889436626259968 --output json | jaq -r '.data[].text'
+    xr thread 1346889436626259968 --output json | jaq -c '.data[] | {depth, text}'
 
   Who liked or reposted a post, and the posts that quote it:
     xr likers 1585341984679469056 --output json | jaq -r '.data[]?.username'

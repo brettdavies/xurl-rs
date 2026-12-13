@@ -230,6 +230,10 @@ pub fn schema_arg_help() -> String {
 /// (an agent calling `validate` on the `data` value directly) we fall back
 /// to the same key/value heuristics.
 fn detect_schema(value: &serde_json::Value) -> &'static str {
+    // A thread's `data` is a list of posts; `orphans` is what tells it apart.
+    if value.get("orphans").is_some() {
+        return "thread";
+    }
     let data = value.get("data").unwrap_or(value);
     match data {
         serde_json::Value::Array(arr) => {
@@ -498,6 +502,21 @@ mod tests {
         let (code, stdout, _) = run(&event, None, OutputFormat::Json);
         assert_eq!(code, 0);
         assert!(stdout.contains("\"schema\": \"dm-event\""), "got: {stdout}");
+    }
+
+    #[test]
+    fn auto_detects_a_thread_document_by_its_orphans() {
+        let thread = serde_json::json!({
+            "data": [{"id": "1", "text": "root", "depth": 0}],
+            "orphans": [],
+            "meta": {
+                "conversation_id": "1", "root_id": "1", "given_post_id": "1",
+                "total_posts": 1, "pages_fetched": 1, "complete": true,
+            },
+        });
+        let (code, stdout, _) = run(&thread, None, OutputFormat::Json);
+        assert_eq!(code, 0, "got: {stdout}");
+        assert!(stdout.contains("\"schema\": \"thread\""), "got: {stdout}");
     }
 
     #[test]

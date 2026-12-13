@@ -986,6 +986,15 @@ mod thread {
             "the warning was: {stderr}"
         );
         assert_eq!(requests_sent(&ts).await, 3, "the post and two pages");
+
+        let resumed = ["thread", "100", "--cursor", "p2", "--max-pages", "1"];
+        let (code, _stdout, stderr) = run(&ts, &resumed).await;
+
+        assert_eq!(code, 0, "stderr: {stderr}");
+        assert!(
+            stderr.contains("a larger --max-pages (up to 25) and no --cursor for the whole tree"),
+            "the warning was: {stderr}"
+        );
     }
 
     #[tokio::test]
@@ -1068,6 +1077,17 @@ mod thread {
             ),
             "stderr: {stderr}"
         );
+        assert!(
+            stderr.contains("did not return the conversation's first post (100)"),
+            "stderr: {stderr}"
+        );
+
+        let (code, printed, stderr) =
+            run(&ts, &["--dry-run", "--output", "json", "thread", "101"]).await;
+
+        assert_eq!(code, 0, "stderr: {stderr}");
+        let quote: Value = serde_json::from_str(&printed).expect("a dry run");
+        assert_eq!(quote["response_schema"], "xr schema thread --full");
     }
 
     #[tokio::test]

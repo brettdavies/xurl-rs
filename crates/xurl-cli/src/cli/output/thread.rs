@@ -24,7 +24,12 @@ impl OutputConfig {
 }
 
 /// What a person reading the tree is missing, one sentence for each.
-pub(crate) fn thread_warnings(thread: &Thread, max_pages: u32, page_limit: u32) -> Vec<String> {
+pub(crate) fn thread_warnings(
+    thread: &Thread,
+    max_pages: u32,
+    page_limit: u32,
+    resumed: bool,
+) -> Vec<String> {
     let meta = &thread.meta;
     let token = meta.next_token.as_deref().map(one_line);
     let mut warnings = Vec::new();
@@ -44,8 +49,9 @@ pub(crate) fn thread_warnings(thread: &Thread, max_pages: u32, page_limit: u32) 
             "--cursor {token} for the older replies, which leaves out the newer ones printed here"
         );
         let ways = if max_pages < page_limit {
+            let from_the_top = if resumed { " and no --cursor" } else { "" };
             format!(
-                "a larger --max-pages (up to {page_limit}) for the whole tree, or with {resume}"
+                "a larger --max-pages (up to {page_limit}){from_the_top} for the whole tree, or with {resume}"
             )
         } else {
             resume
@@ -61,6 +67,13 @@ pub(crate) fn thread_warnings(thread: &Thread, max_pages: u32, page_limit: u32) 
              days, so older replies are missing."
                 .to_string(),
         );
+    }
+    if thread.data.is_empty() {
+        warnings.push(format!(
+            "X did not return the conversation's first post ({}), so the posts read are listed as \
+             orphans.",
+            one_line(&meta.root_id)
+        ));
     }
     for error in thread.errors.iter().flatten() {
         let said = [&error.detail, &error.title, &error.message, &error.r#type]

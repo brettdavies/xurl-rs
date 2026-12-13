@@ -126,7 +126,8 @@ pub(super) async fn run(cmd: Commands, run: Run<'_>) -> CommandResult<()> {
                 let first = with_flags(client.read_post(&post), &common, None);
                 let thread = sent::send_thread(read, first).await?;
                 out.print_thread(stdout, &thread)?;
-                for warning in thread_warnings(&thread, max_pages, MAX_THREAD_PAGES) {
+                let resumed = flags.cursor.is_some();
+                for warning in thread_warnings(&thread, max_pages, MAX_THREAD_PAGES, resumed) {
                     out.warning(stderr, &warning);
                 }
             }

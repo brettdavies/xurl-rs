@@ -26,7 +26,7 @@ use serde_json::Value;
 use wiremock::MockServer;
 use xdk::api::is_streaming_endpoint;
 use xdk::testing::{MockX, Received};
-use xurl::cli::commands::schema::{invocation, registered_commands};
+use xurl::cli::commands::schema::pointer_for;
 
 use common::invoke::{
     OVERRIDES, Ran, SAMPLE, Seed, answering_mock, arguments_for, bearer_only,
@@ -55,9 +55,7 @@ fn pointer_fault(path: &str, document: &Value) -> Option<String> {
     if document["status"] != "dry_run" {
         return None;
     }
-    let expected = registered_commands()
-        .find(|command| *command == path)
-        .map(invocation);
+    let expected = pointer_for(path);
     let carried = document["response_schema"].as_str().map(str::to_string);
     (carried != expected).then(|| {
         format!("carries response_schema {carried:?}, where its schema is {expected:?}: {document}")

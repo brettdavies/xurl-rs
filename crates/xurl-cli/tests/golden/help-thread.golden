@@ -1,7 +1,7 @@
 args: ["thread", "--help"]
 store: empty
 exit_code: 0
-stdout_len: 8178
+stdout_len: 8185
 stderr_len: 0
 --- stdout ---
 Read the conversation a post belongs to, as a reply tree
@@ -189,7 +189,7 @@ Examples:
   Replies come from the last 7 days.
 
 Response schema:
-  xr schema thread
+  xr schema thread --full
 
 --- stderr ---
 
