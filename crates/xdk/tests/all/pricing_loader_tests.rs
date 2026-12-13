@@ -62,8 +62,9 @@ fn card_dated(as_of: &str) -> Value {
     card
 }
 
-fn write_cache(cache: &Path, age_secs: u64, card: &Value) {
-    let file = json!({"fetched_at": now() - age_secs, "card": card});
+/// A cache filled from `url` `age_secs` ago.
+fn write_cache(cache: &Path, url: &str, age_secs: u64, card: &Value) {
+    let file = json!({"url": url, "fetched_at": now() - age_secs, "card": card});
     std::fs::write(cache, file.to_string()).expect("write cache");
 }
 
@@ -85,7 +86,12 @@ async fn a_card_fetched_seven_hours_ago_serves_without_a_request() {
     serve(&server, serving_card()).await;
     let dir = TempDir::new().expect("tempdir");
     let cache = cache_in(&dir);
-    write_cache(&cache, 7 * 3600, &card_dated("2026-01-01"));
+    write_cache(
+        &cache,
+        &card_url(&server),
+        7 * 3600,
+        &card_dated("2026-01-01"),
+    );
 
     let loaded = load(Some(&card_url(&server)), &cache).await.expect("loads");
 
@@ -101,7 +107,12 @@ async fn a_card_fetched_nine_hours_ago_is_fetched_again_and_rewritten() {
     serve(&server, serving_card()).await;
     let dir = TempDir::new().expect("tempdir");
     let cache = cache_in(&dir);
-    write_cache(&cache, 9 * 3600, &card_dated("2026-01-01"));
+    write_cache(
+        &cache,
+        &card_url(&server),
+        9 * 3600,
+        &card_dated("2026-01-01"),
+    );
 
     let loaded = load(Some(&card_url(&server)), &cache).await.expect("loads");
 
@@ -122,7 +133,12 @@ async fn a_failed_refresh_serves_the_older_card_as_stale() {
     serve(&server, ResponseTemplate::new(500)).await;
     let dir = TempDir::new().expect("tempdir");
     let cache = cache_in(&dir);
-    write_cache(&cache, 9 * 3600, &card_dated("2026-01-01"));
+    write_cache(
+        &cache,
+        &card_url(&server),
+        9 * 3600,
+        &card_dated("2026-01-01"),
+    );
 
     let loaded = load(Some(&card_url(&server)), &cache).await.expect("loads");
 
@@ -152,7 +168,7 @@ async fn an_unreachable_url_with_no_cache_names_the_fetch_failure() {
 async fn no_url_sends_nothing_and_says_fetching_is_off() {
     let dir = TempDir::new().expect("tempdir");
     let cache = cache_in(&dir);
-    write_cache(&cache, 60, &card_dated("2026-01-01"));
+    write_cache(&cache, "http://127.0.0.1:1", 60, &card_dated("2026-01-01"));
 
     let unavailable = load(None, &cache).await.expect_err("turned off");
 
@@ -280,7 +296,12 @@ async fn the_cache_alone_serves_an_old_card_and_reports_an_empty_cache() {
     let empty = cached_rate_card(&cache).expect_err("nothing cached");
     assert_eq!(empty.reason, UnavailableReason::NotCached);
 
-    write_cache(&cache, 48 * 3600, &card_dated("2026-01-01"));
+    write_cache(
+        &cache,
+        "http://127.0.0.1:1",
+        48 * 3600,
+        &card_dated("2026-01-01"),
+    );
     let loaded = cached_rate_card(&cache).expect("cached");
     assert_eq!(loaded.card.as_of, "2026-01-01");
     assert!(loaded.stale);
@@ -321,5 +342,32 @@ async fn a_cache_that_cannot_be_written_still_yields_the_card_and_warns_once() {
         warned[0].contains(&cache.display().to_string()),
         "{}",
         warned[0]
+    );
+}
+
+#[tokio::test]
+async fn a_card_or_a_failure_cached_from_another_url_is_not_reused() {
+    let broken = MockServer::start().await;
+    serve(&broken, ResponseTemplate::new(500)).await;
+    let first = MockServer::start().await;
+    serve(&first, serving_card()).await;
+    let second = MockServer::start().await;
+    serve(&second, serving_card()).await;
+    let dir = TempDir::new().expect("tempdir");
+    let cache = cache_in(&dir);
+
+    load(Some(&card_url(&broken)), &cache)
+        .await
+        .expect_err("no card from a broken URL");
+    load(Some(&card_url(&first)), &cache)
+        .await
+        .expect("the other URL's failure holds nothing off");
+    load(Some(&card_url(&second)), &cache).await.expect("loads");
+
+    assert_eq!(requests(&first).await, 1);
+    assert_eq!(
+        requests(&second).await,
+        1,
+        "the first URL's card is not the second's"
     );
 }

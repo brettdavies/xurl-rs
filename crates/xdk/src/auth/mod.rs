@@ -69,8 +69,8 @@ pub struct Auth {
     redirect_uri_override: Option<String>,
     /// The `XURL_BEARER_TOKEN` value supplied at construction.
     bearer_token_override: Option<String>,
-    /// Where the `/2/users/me` lookups record what they bill; a `Client`
-    /// built on this `Auth` shares it.
+    /// Where the `/2/users/me` lookups record what they bill, when the caller
+    /// handed one in; a `Client` built on this `Auth` records there too.
     request_log: Option<RequestLog>,
     /// The scopes a sign-in requests, when the caller narrowed them.
     oauth2_scopes: Option<Vec<&'static str>>,
@@ -655,12 +655,9 @@ impl Auth {
         self
     }
 
-    /// The log this `Auth` records into, which becomes `fallback`, or a new
-    /// one, when it had none.
-    pub(crate) fn share_request_log(&mut self, fallback: Option<RequestLog>) -> RequestLog {
-        self.request_log
-            .get_or_insert_with(|| fallback.unwrap_or_default())
-            .clone()
+    /// The log this `Auth` was handed.
+    pub(crate) const fn request_log(&self) -> Option<&RequestLog> {
+        self.request_log.as_ref()
     }
 
     /// Replaces the token store (used in integration tests).

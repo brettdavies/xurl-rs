@@ -41,7 +41,8 @@ impl Client {
         quote_units(endpoint.method, target, "", false)
     }
 
-    /// Records what an answered request billed.
+    /// Records what an answered request billed, when the client was handed a
+    /// log.
     pub(crate) async fn record_units(
         &self,
         method: &str,
@@ -49,9 +50,12 @@ impl Client {
         succeeded: bool,
         body: Option<&Value>,
     ) {
+        let Some(log) = self.request_log() else {
+            return;
+        };
         let target = Target::of(method, &options.target, self.base_url());
         let own_data = succeeded && self.reads_own_data(options, target.user.as_deref()).await;
-        self.request_log().record(
+        log.record(
             method,
             target,
             &options.data,

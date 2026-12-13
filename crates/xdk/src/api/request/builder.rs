@@ -137,8 +137,8 @@ impl ClientBuilder {
     }
 
     /// Records what the client's requests bill into `log`, which clients
-    /// built with the same handle share; without this call the client has a
-    /// log of its own.
+    /// built with the same handle share; without this call the client records
+    /// nothing.
     pub fn request_log(mut self, log: RequestLog) -> Self {
         self.request_log = Some(log);
         self

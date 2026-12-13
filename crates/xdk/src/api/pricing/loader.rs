@@ -1,8 +1,8 @@
 //! Fetching the rate card and keeping it in a cache file.
 //!
-//! The cache holds the card with the time it was fetched, and the last failed
+//! The cache holds the card with the time it was fetched, the last failed
 //! fetch with its time and cause, so a host that drops packets costs one
-//! timeout an hour and not one per load.
+//! timeout an hour and not one per load, and the URL both came from.
 
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -46,6 +46,8 @@ pub struct LoadedRateCard {
 #[derive(Default, Serialize, Deserialize)]
 struct CacheFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     fetched_at: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     card: Option<Value>,
@@ -69,8 +71,8 @@ struct Held {
 
 /// Returns the rate card at `url`, keeping it in `cache_path`.
 ///
-/// A cached card fetched within [`RATE_CARD_MAX_AGE`] serves without a
-/// request. Otherwise the card is fetched, with no redirect followed, and
+/// A card fetched from `url` within [`RATE_CARD_MAX_AGE`] serves without a
+/// request, and what was cached from another URL is dropped. Otherwise the card is fetched, with no redirect followed, and
 /// cached. A fetch that fails leaves an older cached card serving as stale,
 /// and no load sends a request for an hour after it. `url` of `None` turns
 /// fetching off. A cache that cannot be written is a warning on
@@ -92,7 +94,10 @@ pub async fn load_rate_card(
         });
     };
     let now = epoch_secs();
-    let cache = read_cache(cache_path);
+    let mut cache = read_cache(cache_path);
+    if cache.url.as_deref() != Some(url) {
+        cache = CacheFile::default();
+    }
     let held = held_card(&cache, now);
     if let Some(held) = &held
         && !held.loaded.stale
@@ -114,6 +119,7 @@ pub async fn load_rate_card(
             write_cache(
                 cache_path,
                 &CacheFile {
+                    url: Some(url.to_string()),
                     fetched_at: Some(now),
                     card: Some(raw),
                     failure: None,
@@ -129,6 +135,7 @@ pub async fn load_rate_card(
             write_cache(
                 cache_path,
                 &CacheFile {
+                    url: Some(url.to_string()),
                     fetched_at: held.as_ref().map(|held| held.fetched_at),
                     card: held.as_ref().map(|held| held.raw.clone()),
                     failure: Some(Failure {

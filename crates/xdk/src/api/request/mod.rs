@@ -228,7 +228,7 @@ struct Inner {
     /// The longest a rate limit is waited out before one retry; `None`
     /// never waits.
     rate_limit_max_wait: Option<Duration>,
-    request_log: RequestLog,
+    request_log: Option<RequestLog>,
 }
 
 crate::assert_send_sync!(Client);
@@ -318,10 +318,9 @@ impl Client {
         rate_limit_max_wait: Option<Duration>,
         request_log: Option<RequestLog>,
     ) -> Result<Self> {
-        let mut credentials = credentials;
-        let request_log = match &mut credentials {
-            CredentialSource::Store(auth) => auth.share_request_log(request_log),
-            CredentialSource::Direct(_) => request_log.unwrap_or_default(),
+        let request_log = match &credentials {
+            CredentialSource::Store(auth) => auth.request_log().cloned(),
+            CredentialSource::Direct(_) => request_log,
         };
         let http = reqwest::Client::builder().build().map_err(|e| {
             Error::http(format!("cannot build the HTTP client: {e}")).with_source(e)
@@ -366,11 +365,9 @@ impl Client {
         }
     }
 
-    /// The log of what this client's requests bill; see
-    /// [`RequestLog`].
-    #[must_use]
-    pub fn request_log(&self) -> RequestLog {
-        self.inner.request_log.clone()
+    /// The log this client was handed, which its requests record into.
+    pub(crate) fn request_log(&self) -> Option<&RequestLog> {
+        self.inner.request_log.as_ref()
     }
 
     pub(crate) fn base_url(&self) -> &str {

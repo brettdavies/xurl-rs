@@ -2,8 +2,8 @@
 //! pay-per-use pricing.
 //!
 //! X bills a read per resource it returns and a write per request. A
-//! [`crate::api::Client`] records what each request it sends bills into its
-//! [`RequestLog`], which needs no prices and sends nothing. A [`RateCard`]
+//! [`crate::api::Client`] handed a [`RequestLog`] records into it what each
+//! request it sends bills, which needs no prices and sends nothing. A [`RateCard`]
 //! holds the price of each row X's pricing page names, [`load_rate_card`]
 //! fetches the copy the repository publishes and keeps it in a cache file
 //! the caller names, and [`price_units`] turns recorded or quoted units into

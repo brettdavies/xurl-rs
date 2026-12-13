@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use tempfile::TempDir;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 use xdk::api::pricing::{
@@ -35,16 +36,21 @@ async fn mount(server: &MockServer, verb: &str, route: &str, status: u16, body: 
         .await;
 }
 
-fn app_client(server: &MockServer) -> Client {
-    Client::builder()
+/// An app-only client and the log it records into.
+fn app_client(server: &MockServer) -> (Client, RequestLog) {
+    let log = RequestLog::new();
+    let client = Client::builder()
         .bearer("app-token")
         .base_url(server.uri())
+        .request_log(log.clone())
         .build()
-        .expect("client builds")
+        .expect("client builds");
+    (client, log)
 }
 
-fn user_client(server: &MockServer) -> Client {
-    Client::builder()
+fn user_client(server: &MockServer) -> (Client, RequestLog) {
+    let log = RequestLog::new();
+    let client = Client::builder()
         .oauth2(OAuth2Credential {
             client_id: "client-id".into(),
             client_secret: "client-secret".into(),
@@ -54,13 +60,15 @@ fn user_client(server: &MockServer) -> Client {
         })
         .base_url(server.uri())
         .token_url(format!("{}/token", server.uri()))
+        .request_log(log.clone())
         .build()
-        .expect("client builds")
+        .expect("client builds");
+    (client, log)
 }
 
 /// A client over a store at `dir` whose one `OAuth2` login, `alice`, holds no
 /// account id and expires at `expires_at`.
-fn stored_client(dir: &Path, server: &MockServer, expires_at: u64) -> Client {
+fn stored_client(dir: &Path, server: &MockServer, expires_at: u64) -> (Client, RequestLog) {
     let file = dir.join(".xurl");
     let mut store = TokenStore::new_with_path(&file.to_string_lossy());
     store
@@ -75,9 +83,11 @@ fn stored_client(dir: &Path, server: &MockServer, expires_at: u64) -> Client {
         ..crate::common::offline()
     };
     let cfg = Config::from_overrides(&overrides);
-    let mut auth = Auth::new_with_store_path_and_overrides(&cfg, &file, &overrides);
+    let log = RequestLog::new();
+    let mut auth = Auth::new_with_store_path_and_overrides(&cfg, &file, &overrides)
+        .with_request_log(log.clone());
     auth.with_app_name(APP);
-    Client::new(&cfg, auth).expect("client builds")
+    (Client::new(&cfg, auth).expect("client builds"), log)
 }
 
 const YEAR_2100: u64 = 4_102_444_800;
@@ -146,14 +156,14 @@ async fn a_search_page_is_priced_by_its_posts_and_the_distinct_users_it_includes
         serde_json::json!({"data": data, "includes": {"users": users}}),
     )
     .await;
-    let client = app_client(&server);
+    let (client, log) = app_client(&server);
 
     client
         .search_posts("rust", 100)
         .send()
         .await
         .expect("search");
-    let estimate = priced(&client.request_log());
+    let estimate = priced(&log);
 
     assert_eq!(estimate.total_micros, Some(900_000));
     assert_eq!(estimate.requests[0].endpoint, "/2/tweets/search/recent");
@@ -176,7 +186,7 @@ async fn a_resource_is_counted_once_between_two_drains() {
         serde_json::json!({"data": posts(&["1"]), "includes": {"tweets": posts(&["1", "2"])}}),
     )
     .await;
-    let client = app_client(&server);
+    let (client, log) = app_client(&server);
     let search = || async {
         client
             .search_posts("rust", 10)
@@ -187,9 +197,9 @@ async fn a_resource_is_counted_once_between_two_drains() {
 
     search().await;
     search().await;
-    let first = client.request_log().take();
+    let first = log.take();
     search().await;
-    let second = client.request_log().take();
+    let second = log.take();
 
     assert_eq!(rows(&first[0]), [("Posts: Read", 2)]);
     assert_eq!(rows(&first[1]), []);
@@ -218,8 +228,7 @@ async fn the_signed_in_users_own_reads_take_the_owned_price_once_their_id_is_kno
         .await;
     }
     let tmp = TempDir::new().expect("tempdir");
-    let client = stored_client(tmp.path(), &server, YEAR_2100);
-    let log = client.request_log();
+    let (client, log) = stored_client(tmp.path(), &server, YEAR_2100);
     let bookmarks = |user: &'static str| {
         let client = client.clone();
         async move {
@@ -276,8 +285,7 @@ async fn a_new_post_is_priced_by_what_it_holds_both_quoted_and_sent() {
         serde_json::json!({"data": {"id": "1", "text": "hello"}}),
     )
     .await;
-    let client = user_client(&server);
-    let log = client.request_log();
+    let (client, log) = user_client(&server);
     let cases = [
         (
             client.create_post("see https://a.example", &[]),
@@ -327,7 +335,7 @@ async fn a_raw_request_is_priced_by_the_template_it_fits_on_the_clients_own_host
         )
         .await;
     }
-    let client = user_client(&server);
+    let (client, log) = user_client(&server);
     for options in [
         raw("DELETE", format!("{}/2/users/1/likes/2", server.uri())),
         raw("GET", format!("{}/2/not/an/endpoint?x=1", server.uri())),
@@ -336,7 +344,7 @@ async fn a_raw_request_is_priced_by_the_template_it_fits_on_the_clients_own_host
         client.send_request(&options).await.expect("sent");
     }
 
-    let estimate = priced(&client.request_log());
+    let estimate = priced(&log);
 
     let [delete, unfitted, foreign] = &estimate.requests[..] else {
         panic!("three requests: {estimate:?}");
@@ -363,7 +371,7 @@ async fn a_refused_request_is_recorded_and_bills_nothing() {
         )
         .await;
     }
-    let client = user_client(&server);
+    let (client, log) = user_client(&server);
 
     client
         .search_posts("rust", 10)
@@ -375,7 +383,7 @@ async fn a_refused_request_is_recorded_and_bills_nothing() {
         .send()
         .await
         .expect_err("refused");
-    let estimate = priced(&client.request_log());
+    let estimate = priced(&log);
 
     assert_eq!(estimate.total_micros, Some(0));
     assert_eq!(estimate.requests.len(), 2);
@@ -394,7 +402,7 @@ async fn a_stream_records_nothing() {
         serde_json::json!({"data": {"id": "1", "text": "hello"}}),
     )
     .await;
-    let client = app_client(&server);
+    let (client, log) = app_client(&server);
 
     let stream = client
         .stream_request(&raw(
@@ -405,7 +413,7 @@ async fn a_stream_records_nothing() {
         .expect("stream opens");
     drop(stream);
 
-    assert_eq!(client.request_log().take(), []);
+    assert_eq!(log.take(), []);
 }
 
 #[tokio::test]
@@ -438,7 +446,7 @@ async fn clients_built_with_one_log_record_into_it() {
 #[tokio::test]
 async fn a_search_quote_counts_the_most_its_expansions_could_add_and_sends_nothing() {
     let server = MockServer::start().await;
-    let client = app_client(&server);
+    let (client, _) = app_client(&server);
     let with_references = raw(
         "GET",
         format!(
@@ -491,14 +499,14 @@ async fn a_refresh_records_the_identity_lookup_it_sends() {
     )
     .await;
     let tmp = TempDir::new().expect("tempdir");
-    let client = stored_client(tmp.path(), &server, 1);
+    let (client, log) = stored_client(tmp.path(), &server, 1);
 
     client
         .search_posts("rust", 10)
         .send()
         .await
         .expect("search");
-    let units = client.request_log().take();
+    let units = log.take();
 
     let endpoints: Vec<&str> = units.iter().map(|unit| unit.endpoint.as_str()).collect();
     assert_eq!(endpoints, ["/2/users/me", "/2/tweets/search/recent"]);
@@ -534,7 +542,7 @@ async fn a_media_upload_quotes_and_records_each_request_it_makes() {
         serde_json::json!({"data": {"id": "5", "processing_info": {"state": "succeeded"}}}),
     )
     .await;
-    let client = user_client(&server);
+    let (client, log) = user_client(&server);
     let tmp = TempDir::new().expect("tempdir");
     let video = tmp.path().join("clip.mp4");
     // One byte past a chunk, so the upload appends twice.
@@ -550,7 +558,7 @@ async fn a_media_upload_quotes_and_records_each_request_it_makes() {
     let quoted = client.upload_media(&video).quote().await.expect("quote");
     assert_eq!(received(&server).await, 0, "a quote sends nothing");
     client.upload_media(&video).send().await.expect("upload");
-    let sent = client.request_log().take();
+    let sent = log.take();
 
     for units in [quoted, sent] {
         let endpoints: Vec<&str> = units.iter().map(|unit| unit.endpoint.as_str()).collect();
@@ -567,13 +575,13 @@ async fn a_row_the_card_lacks_leaves_the_request_unpriced_and_no_card_prices_not
         serde_json::json!({"data": posts(&["1"])}),
     )
     .await;
-    let client = app_client(&server);
+    let (client, log) = app_client(&server);
     client
         .search_posts("rust", 10)
         .send()
         .await
         .expect("search");
-    let units = client.request_log().take();
+    let units = log.take();
     let mut card: serde_json::Value = serde_json::from_slice(FIXTURE).expect("the fixture is JSON");
     card["reads"]
         .as_array_mut()
@@ -589,4 +597,67 @@ async fn a_row_the_card_lacks_leaves_the_request_unpriced_and_no_card_prices_not
     assert_eq!(unpriced.total_micros, Some(0));
     assert_eq!(lines(&no_card.requests[0]), [("Posts: Read", 1, None)]);
     assert_eq!(no_card.total_micros, None);
+}
+
+/// An origin that answers 200 and hangs up before the body it declared.
+async fn answering_without_its_body() -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let address = listener.local_addr().expect("address");
+    tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.expect("accept");
+        let mut request = [0u8; 4096];
+        let _ = socket.read(&mut request).await;
+        let answer = b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{";
+        let _ = socket.write_all(answer).await;
+    });
+    format!("http://{address}")
+}
+
+#[tokio::test]
+async fn a_read_whose_body_never_arrives_bills_the_most_it_could_return() {
+    let log = RequestLog::new();
+    let client = Client::builder()
+        .bearer("app-token")
+        .base_url(answering_without_its_body().await)
+        .request_log(log.clone())
+        .build()
+        .expect("client builds");
+
+    let search = client.search_posts("rust", 10).send();
+    crate::common::bounded::within("the search", search)
+        .await
+        .expect_err("the body never arrives");
+
+    assert_eq!(
+        rows(&log.take()[0]),
+        [("Posts: Read", 10), ("User: Read", 10)]
+    );
+}
+
+#[tokio::test]
+async fn a_post_and_a_user_with_the_same_id_are_two_resources() {
+    let server = answering(
+        "GET",
+        "/2/tweets/search/recent",
+        200,
+        serde_json::json!({
+            "data": posts(&["20"]),
+            "includes": {"users": [{"id": "20", "name": "n", "username": "u"}]},
+        }),
+    )
+    .await;
+    let (client, log) = app_client(&server);
+
+    client
+        .search_posts("rust", 10)
+        .send()
+        .await
+        .expect("search");
+
+    assert_eq!(
+        rows(&log.take()[0]),
+        [("Posts: Read", 1), ("User: Read", 1)]
+    );
 }

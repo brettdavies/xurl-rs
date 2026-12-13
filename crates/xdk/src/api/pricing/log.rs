@@ -9,6 +9,7 @@ use crate::api::request::RequestTarget;
 
 use super::card::RateUnit;
 use super::links::holds_link;
+use super::quote::quote_units;
 use super::rows::{Bills, INCLUDED_POSTS, INCLUDED_USERS, post_row};
 use super::target::Target;
 
@@ -46,8 +47,8 @@ pub struct UnitLine {
 /// The units of the requests sent through a [`crate::api::Client`], in the
 /// order they were answered.
 ///
-/// Clones share one log, so clients built with one handle record together. A
-/// client built without one has its own, which holds every request until
+/// A client records only into a log it was handed, and clones share one log,
+/// so clients handed one handle record together. It holds every request until
 /// [`Self::take`] drains it.
 #[derive(Debug, Clone, Default)]
 pub struct RequestLog(Arc<Mutex<Entries>>);
@@ -55,9 +56,10 @@ pub struct RequestLog(Arc<Mutex<Entries>>);
 #[derive(Debug, Default)]
 struct Entries {
     requests: Vec<RequestUnits>,
-    /// The ids already counted since the last drain: X bills a resource once
-    /// a day, however often it comes back.
-    counted: HashSet<String>,
+    /// The resources already counted since the last drain, each under its
+    /// row: X bills a resource once a day, however often it comes back, and a
+    /// post and a user can share an id.
+    counted: HashSet<(&'static str, String)>,
 }
 
 /// What X answered a request with.
@@ -95,6 +97,14 @@ impl RequestLog {
         answer: &Answer<'_>,
     ) {
         let mut entries = self.lock();
+        // X answered a read and its body never arrived, so the run is billed
+        // for the most the request could have returned.
+        let lost = answer.succeeded && answer.body.is_none();
+        if lost && matches!(target.bills, Bills::Lookup(_) | Bills::List(_)) {
+            let quoted = quote_units(method, target, sent, own_data);
+            entries.requests.push(quoted);
+            return;
+        }
         let lines = match target.bills {
             Bills::Nothing => None,
             _ if !answer.succeeded => Some(Vec::new()),
@@ -131,12 +141,17 @@ impl Entries {
         let Some(body) = body else {
             return lines;
         };
-        add_resources(&mut lines, row, self.unseen(body.get("data")), own_data);
+        add_resources(
+            &mut lines,
+            row,
+            self.unseen(row, body.get("data")),
+            own_data,
+        );
         let included = |name: &str| body.get("includes").and_then(|all| all.get(name));
         add_resources(
             &mut lines,
             INCLUDED_USERS,
-            self.unseen(included("users")),
+            self.unseen(INCLUDED_USERS, included("users")),
             false,
         );
         // Raw answers keep X's `tweets`; typed ones are read as `posts`.
@@ -144,15 +159,15 @@ impl Entries {
             add_resources(
                 &mut lines,
                 INCLUDED_POSTS,
-                self.unseen(included(name)),
+                self.unseen(INCLUDED_POSTS, included(name)),
                 false,
             );
         }
         lines
     }
 
-    /// How many of `resources`, one or an array of them, are new to the log.
-    fn unseen(&mut self, resources: Option<&Value>) -> u64 {
+    /// How many of `resources`, one or an array of them, are new under `row`.
+    fn unseen(&mut self, row: &'static str, resources: Option<&Value>) -> u64 {
         let items: &[Value] = match resources {
             Some(Value::Array(items)) => items,
             Some(item @ Value::Object(_)) => std::slice::from_ref(item),
@@ -161,7 +176,7 @@ impl Entries {
         let new = items
             .iter()
             .filter(|item| match item.get("id").and_then(Value::as_str) {
-                Some(id) => self.counted.insert(id.to_string()),
+                Some(id) => self.counted.insert((row, id.to_string())),
                 None => true,
             })
             .count();

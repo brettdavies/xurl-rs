@@ -192,9 +192,9 @@ Every published module is one an embedder has a reason to call:
   reported. A `tracing` subscriber on `api::VOCABULARY_TARGET` receives one `DEBUG` event for each key a typed response
   carried in X's legacy post vocabulary and the library read under its current name, with the fields `legacy`,
   `normalized`, `value_type`, `value_len`, and `collision`, and no values. `api::pricing` estimates what requests cost
-  under X's pay-per-use pricing: each client records what its requests bill in a `RequestLog`, a call can be quoted
-  before it is sent, and `price_units` prices either with the rate card `load_rate_card` fetches and caches. Nothing
-  fetches the card until a caller asks.
+  under X's pay-per-use pricing: a client handed a `RequestLog` records what its requests bill into it, a call can be
+  quoted before it is sent, and `price_units` prices either with the rate card `load_rate_card` fetches and caches.
+  Nothing records until a log is handed in, and nothing fetches the card until a caller asks.
 - `auth`: credentials held in code, the refresh hook that receives a rotated token pair, the store-backed `Auth`, and
   the OAuth2 sign-in flows.
 - `config`: base URL, timeouts, and the environment overrides a client built from the environment reads.
