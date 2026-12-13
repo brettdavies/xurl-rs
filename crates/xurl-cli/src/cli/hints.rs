@@ -75,6 +75,10 @@ pub(crate) const NO_SIGNING_SECRET: &str = "No signing secret: X signs webhook r
 /// resolve.
 pub(crate) const PRECEDENCE_DOCS: &str = "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#flag-and-variable-precedence";
 
+/// The README section on the `cost` of a run.
+pub(crate) const COST_DOCS: &str =
+    "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#cost-estimates";
+
 /// The README section on a token store that could not be loaded.
 pub(crate) const STORE_DOCS: &str = "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#token-store-could-not-be-read";
 

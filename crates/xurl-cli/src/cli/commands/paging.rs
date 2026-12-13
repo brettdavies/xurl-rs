@@ -5,9 +5,9 @@ use serde::de::DeserializeOwned;
 use serde_json::json;
 
 use super::{
-    Checked, Run, UNRESOLVED_ID, account_lookup_call, dry_run_or_validate, make_client, my_id_call,
-    no_checks, print_typed, resolve_account_id, resolve_my_user_id, send_or_report, sent,
-    valid_post_id, validate_account, with_flags,
+    Checked, Planned, Run, UNRESOLVED_ID, account_lookup_call, dry_run_or_validate, make_client,
+    no_checks, planned_my_id, print_typed, resolve_account_id, resolve_my_user_id, send_or_report,
+    sent, valid_post_id, validate_account, with_flags,
 };
 use crate::cli::CommonFlags;
 use crate::cli::failure::CommandResult;
@@ -146,22 +146,29 @@ where
     let n = effective_limit(max_results, flags.global_limit);
     let client = make_client(cfg, auth)?;
     if let Some(dry_run) = dry_run {
-        let mut credentials = Vec::new();
+        let mut planned = Vec::new();
+        // The caller's own list is priced by whose it is, so its quote takes
+        // the stored id.
+        let mut owner = UNRESOLVED_ID.to_string();
         match of {
             Some(target) => {
                 if let Some(lookup) = account_lookup_call(&client, target, common) {
-                    credentials.push(lookup.auth_preflight().await);
+                    planned.push(Planned::of(&lookup).await);
                 }
             }
-            None => credentials.push(my_id_call(&client, common).auth_preflight().await),
+            None => {
+                let (lookup, stored) = planned_my_id(&client, common).await;
+                planned.push(lookup);
+                owner = stored.unwrap_or(owner);
+            }
         }
         let list = with_flags(
-            shortcut(&client, UNRESOLVED_ID, n),
+            shortcut(&client, &owner, n),
             common,
             flags.cursor.as_deref(),
         );
-        credentials.push(list.auth_preflight().await);
-        return dry_run.sending(&list).answer(out, stdout, credentials);
+        planned.push(Planned::of(&list).await);
+        return dry_run.sending(&list).answer(out, stdout, planned).await;
     }
     let user_id = match of {
         Some(target) => resolve_account_id(&client, target, common).await?,

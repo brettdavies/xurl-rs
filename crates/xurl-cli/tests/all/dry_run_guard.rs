@@ -16,13 +16,16 @@
 //! and whether the token has expired. The second test holds that report to
 //! the real run, against a server that answers every endpoint: over each
 //! kind of stored credential, the dry run fails for the reason the real run
-//! fails for, or names the scheme the real run sent.
+//! fails for, or names the scheme the real run sent. The same pair holds the
+//! `cost` to the requests: the real run counts each one it sent, and the dry
+//! run quotes them.
 
 use crate::common;
 
 use serde_json::Value;
 use wiremock::MockServer;
-use xdk::testing::MockX;
+use xdk::api::is_streaming_endpoint;
+use xdk::testing::{MockX, Received};
 use xurl::cli::commands::schema::{invocation, registered_commands};
 
 use common::invoke::{
@@ -262,7 +265,42 @@ struct CredentialCase<'a> {
     args: &'a [String],
 }
 
-/// Where the dry run of `case` disagrees with its real run on the credential.
+/// Where the two runs' `cost` misses a request: the real run counts each one
+/// it sent and the dry run quotes them, and a stream reports none. A run that
+/// failed before X billed anything reports none either.
+fn cost_faults(
+    case: &str,
+    sent: &[Received],
+    failed: bool,
+    real: &Value,
+    dry: &Value,
+) -> Vec<String> {
+    let counted = |document: &Value| document["cost"]["requests"].as_array().map_or(0, Vec::len);
+    let mut found = Vec::new();
+    if sent
+        .iter()
+        .any(|request| is_streaming_endpoint(&request.path))
+    {
+        if counted(real) + counted(dry) != 0 {
+            found.push(format!("{case}: a stream reports a cost: {real} {dry}"));
+        }
+        return found;
+    }
+    if counted(real) != sent.len() && !(failed && real.get("cost").is_none()) {
+        found.push(format!(
+            "{case}: the real run sent {} request(s) and its cost counts {}: {real}",
+            sent.len(),
+            counted(real)
+        ));
+    }
+    if counted(dry) == 0 {
+        found.push(format!("{case}: the dry run quotes no request: {dry}"));
+    }
+    found
+}
+
+/// Where the dry run of `case` disagrees with its real run on the credential,
+/// or either leaves a request out of its `cost`.
 async fn credential_disagreements(mock: &MockX, case: &CredentialCase<'_>) -> Vec<String> {
     let CredentialCase {
         label,
@@ -323,6 +361,13 @@ async fn credential_disagreements(mock: &MockX, case: &CredentialCase<'_>) -> Ve
              {document}"
         ));
     }
+    found.extend(cost_faults(
+        &case,
+        &sent,
+        real_code != 0,
+        &refusal,
+        &document,
+    ));
     found
 }
 
@@ -368,7 +413,7 @@ fn a_dry_run_reports_the_credential_the_real_run_uses() {
         .collect();
     assert!(
         found.is_empty(),
-        "a dry run and the real run disagree on the credential:\n{}",
+        "a dry run and the real run disagree on the credential or the cost:\n{}",
         found.join("\n")
     );
 }

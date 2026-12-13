@@ -7,9 +7,9 @@
 use serde_json::json;
 
 use super::{
-    DryRun, Run, checked, checked_each, dry_run_or_validate, effective_limit, list_for_post,
-    list_for_user, list_paged, make_client, print_typed, send_or_report, send_validated, sent,
-    valid_post_id, valid_window, with_flags,
+    DryRun, Planned, Run, checked, checked_each, dry_run_or_validate, effective_limit,
+    list_for_post, list_for_user, list_paged, make_client, print_typed, send_or_report,
+    send_validated, sent, valid_post_id, valid_window, with_flags,
 };
 use crate::cli::Commands;
 use crate::cli::failure::CommandResult;
@@ -173,6 +173,8 @@ pub(super) async fn run(cmd: Commands, run: Run<'_>) -> CommandResult<()> {
             let call = with_flags(client.get_me(), &common, None);
             if flags.dry_run {
                 let mut ctx = json!({"command": "whoami"});
+                // A stored identity answers `--cached` with no request.
+                let mut sends = true;
                 let credential = if cached {
                     let held = call.stored_credential().await;
                     let stored = matches!(
@@ -182,6 +184,7 @@ pub(super) async fn run(cmd: Commands, run: Run<'_>) -> CommandResult<()> {
                     ctx["cached"] = json!(true);
                     ctx["source"] = json!(if stored { "cache" } else { "api" });
                     if stored {
+                        sends = false;
                         held
                     } else {
                         call.auth_preflight().await
@@ -189,7 +192,13 @@ pub(super) async fn run(cmd: Commands, run: Run<'_>) -> CommandResult<()> {
                 } else {
                     call.auth_preflight().await
                 };
-                return DryRun::new(ctx).answer(out, stdout, [credential]);
+                let quote = if sends {
+                    call.quote().await.ok().into_iter().collect()
+                } else {
+                    Vec::new()
+                };
+                let planned = Planned::new(credential, quote);
+                return DryRun::new(ctx).answer(out, stdout, [planned]).await;
             }
             if cached
                 && let Ok(Some(found)) = call.stored_credential().await

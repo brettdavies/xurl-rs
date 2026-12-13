@@ -28,6 +28,7 @@ mod communities_tests;
 mod completion_tests;
 mod confirmation_context_guard;
 mod confirmation_order_tests;
+mod cost_output_tests;
 mod credential_step_walk;
 mod declined_prompt_tests;
 mod dev_setup_tests;

@@ -2,7 +2,7 @@ args: ["--output", "json", "whoami"]
 store: oauth2
 exit_code: 0
 stdout_len: 226
-stderr_len: 0
+stderr_len: 550
 --- stdout ---
 {
   "data": {
@@ -19,4 +19,29 @@ stderr_len: 0
 }
 
 --- stderr ---
+{
+  "cost": {
+    "basis": "estimate",
+    "currency": "USD",
+    "requests": [
+      {
+        "endpoint": "/2/users/me",
+        "lines": [
+          {
+            "count": 1,
+            "row": "User: Read",
+            "unit": "resource"
+          }
+        ],
+        "method": "GET"
+      }
+    ],
+    "unavailable": {
+      "docs": "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#cost-estimates",
+      "message": "fetching the rate card is turned off",
+      "reason": "fetching-off"
+    }
+  },
+  "status": "ok"
+}
 

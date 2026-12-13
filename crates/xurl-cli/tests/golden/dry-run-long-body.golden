@@ -1,7 +1,7 @@
 args: ["--output", "json", "--dry-run", "post", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]
 store: oauth2
 exit_code: 0
-stdout_len: 556
+stdout_len: 1082
 stderr_len: 0
 --- stdout ---
 {
@@ -13,6 +13,28 @@ stderr_len: 0
   },
   "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
   "command": "post",
+  "cost": {
+    "basis": "quote",
+    "currency": "USD",
+    "requests": [
+      {
+        "endpoint": "/2/tweets",
+        "lines": [
+          {
+            "count": 1,
+            "row": "Post: Create",
+            "unit": "request"
+          }
+        ],
+        "method": "POST"
+      }
+    ],
+    "unavailable": {
+      "docs": "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#cost-estimates",
+      "message": "fetching the rate card is turned off",
+      "reason": "fetching-off"
+    }
+  },
   "exit_code": 0,
   "media_ids": [],
   "response_schema": "xr schema post",

@@ -123,6 +123,7 @@ ENVIRONMENT VARIABLES:
   XURL_NO_BROWSER        Skip browser-open on `auth oauth2` (same as --no-browser)
   XURL_TOKEN_STORE       Token-store file to use instead of ~/.xurl/auth.yml (OAuth2 pending state sits beside it)
   XURL_SKILL_HOME        Directory ~ means in skill install destinations; wins over HOME
+  XURL_RATES_URL         Where the X API rate card is fetched from; off fetches nothing
 ",
     include_str!(concat!(env!("OUT_DIR"), "/skill_env_help.txt")),
     "  XURL_BEARER_TOKEN      App-only bearer token; wins over the bearer stored for the active app

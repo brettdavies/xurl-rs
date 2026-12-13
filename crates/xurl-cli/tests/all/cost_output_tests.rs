@@ -1,0 +1,502 @@
+//! The `cost` a run reports: on the documents that close stderr, on a dry
+//! run's envelope, and as text output's one line. Every request and every rate
+//! card fetch goes to a local mock.
+
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use assert_cmd::Command;
+use serde_json::{Value, json};
+use tempfile::TempDir;
+use wiremock::matchers::{method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+use xdk::store::TokenStore;
+use xurl::cli::envelope::envelope_schema;
+
+use crate::common;
+use crate::envelope_schema_tests::{variant, violation};
+
+const CARD: &str = include_str!("../../../xdk/tests/fixtures/x-api-rates.json");
+const APP: &str = "cost-app";
+const DOCS: &str =
+    "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#cost-estimates";
+
+/// A mock X API, a mock rates origin, and a store holding one live `OAuth2`
+/// login whose account id is not yet known.
+struct World {
+    api: MockServer,
+    rates: MockServer,
+    dir: TempDir,
+}
+
+impl World {
+    async fn serving(card: ResponseTemplate) -> Self {
+        let world = Self {
+            api: MockServer::start().await,
+            rates: MockServer::start().await,
+            dir: TempDir::new().expect("tempdir"),
+        };
+        Mock::given(method("GET"))
+            .and(path("/card.json"))
+            .respond_with(card)
+            .mount(&world.rates)
+            .await;
+        let mut store = TokenStore::new_with_path(&world.store().to_string_lossy());
+        store
+            .add_app(APP, "CLIENT-ID", "CLIENT-SECRET")
+            .expect("add app");
+        store
+            .save_oauth2_token_for_app(APP, "alice", "ACCESS", "REFRESH", now() + 3600)
+            .expect("save the login");
+        world
+    }
+
+    async fn priced() -> Self {
+        Self::serving(ResponseTemplate::new(200).set_body_string(CARD)).await
+    }
+
+    fn store(&self) -> PathBuf {
+        self.dir.path().join("auth.yml")
+    }
+
+    fn card_url(&self) -> String {
+        format!("{}/card.json", self.rates.uri())
+    }
+
+    /// The card cached as a fetch from [`Self::card_url`] `age` seconds ago
+    /// left it.
+    fn cache_card(&self, age: u64) {
+        let card: Value = serde_json::from_str(CARD).expect("the fixture card");
+        let file = json!({"url": self.card_url(), "fetched_at": now() - age, "card": card});
+        std::fs::write(self.dir.path().join("x-api-rates.json"), file.to_string())
+            .expect("write the cache");
+    }
+
+    async fn answer(&self, verb: &str, route: &str, status: u16, body: Value) {
+        Mock::given(method(verb))
+            .and(path(route))
+            .respond_with(ResponseTemplate::new(status).set_body_json(body))
+            .mount(&self.api)
+            .await;
+    }
+
+    async fn answer_new_post(&self) {
+        let body = json!({"data": {"id": "1", "text": "hello"}});
+        self.answer("POST", "/2/tweets", 201, body).await;
+    }
+
+    async fn answer_me(&self) {
+        let body = json!({"data": {"id": "42", "name": "Alice", "username": "alice"}});
+        self.answer("GET", "/2/users/me", 200, body).await;
+    }
+
+    /// `xr` against the mock API, fetching the card from `rates_url`.
+    fn xr_fetching(&self, rates_url: &str) -> Command {
+        let mut cmd = common::xr_with_store(&self.store());
+        cmd.env("API_BASE_URL", self.api.uri())
+            .env("XURL_RATES_URL", rates_url);
+        cmd
+    }
+
+    fn xr(&self) -> Command {
+        self.xr_fetching(&self.card_url())
+    }
+
+    async fn rate_fetches(&self) -> usize {
+        received(&self.rates).await
+    }
+}
+
+async fn received(server: &MockServer) -> usize {
+    server
+        .received_requests()
+        .await
+        .expect("requests recorded")
+        .len()
+}
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("after the epoch")
+        .as_secs()
+}
+
+struct Ran {
+    code: Option<i32>,
+    stdout: String,
+    stderr: String,
+}
+
+impl Ran {
+    /// The one document on stderr.
+    fn closing(&self) -> Value {
+        declared(
+            serde_json::from_str(&self.stderr)
+                .unwrap_or_else(|e| panic!("stderr is one document: {e}: {:?}", self.stderr)),
+        )
+    }
+
+    /// The one document on stdout.
+    fn document(&self) -> Value {
+        declared(
+            serde_json::from_str(&self.stdout)
+                .unwrap_or_else(|e| panic!("stdout is one document: {e}: {:?}", self.stdout)),
+        )
+    }
+}
+
+/// `document`, held to the variant of the envelope schema its `status` names.
+/// X's own response has no `status` and passes through.
+fn declared(document: Value) -> Value {
+    if let Some(status) = document["status"].as_str() {
+        let schema = envelope_schema();
+        let problem = violation(&document, variant(&schema, status), &schema);
+        assert_eq!(problem, None, "{document}");
+    }
+    document
+}
+
+fn run(mut cmd: Command, args: &[&str]) -> Ran {
+    let output = cmd.args(args).output().expect("xr runs");
+    Ran {
+        code: output.status.code(),
+        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+    }
+}
+
+/// Each billed line of `cost` as `(row, count, amount)`, request by request.
+fn lines(cost: &Value) -> Vec<Vec<(String, u64, Option<String>)>> {
+    cost["requests"]
+        .as_array()
+        .expect("requests")
+        .iter()
+        .map(|request| {
+            request["lines"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|line| {
+                    (
+                        line["row"].as_str().expect("row").to_string(),
+                        line["count"].as_u64().expect("count"),
+                        line["amount"].as_str().map(str::to_string),
+                    )
+                })
+                .collect()
+        })
+        .collect()
+}
+
+fn line(row: &str, count: u64, amount: &str) -> (String, u64, Option<String>) {
+    (row.to_string(), count, Some(amount.to_string()))
+}
+
+#[tokio::test]
+async fn a_post_with_a_link_closes_stderr_with_its_cost_and_leaves_stdout_alone() {
+    let world = World::priced().await;
+    world.answer_new_post().await;
+
+    let ran = run(world.xr(), &["--output", "json", "post", "see example.com"]);
+
+    assert_eq!(ran.code, Some(0), "{}", ran.stderr);
+    assert_eq!(ran.document()["data"]["id"], "1");
+    assert_eq!(ran.document().get("cost"), None, "stdout is X's response");
+    let closing = ran.closing();
+    assert_eq!(closing["status"], "ok");
+    let cost = &closing["cost"];
+    assert_eq!(cost["basis"], "estimate");
+    assert_eq!(cost["currency"], "USD");
+    assert_eq!(cost["total"], "0.200");
+    assert_eq!(cost["requests"][0]["method"], "POST");
+    assert_eq!(cost["requests"][0]["endpoint"], "/2/tweets");
+    assert_eq!(cost["requests"][0]["lines"][0]["unit"], "request");
+    assert_eq!(lines(cost), [[line("Post: Create (with URL)", 1, "0.200")]]);
+    assert_eq!(cost["rates"]["as_of"], "2026-12-12");
+    assert!(cost["rates"]["age_secs"].as_u64().is_some(), "{cost}");
+    assert_eq!(cost["rates"].get("stale"), None);
+    assert_eq!(cost.get("unavailable"), None);
+}
+
+#[tokio::test]
+async fn a_run_with_no_reachable_card_succeeds_and_says_why() {
+    let world = World::priced().await;
+    world.answer_me().await;
+
+    let ran = run(
+        world.xr_fetching("http://127.0.0.1:1/card.json"),
+        &["--output", "json", "whoami"],
+    );
+
+    assert_eq!(ran.code, Some(0), "{}", ran.stderr);
+    let cost = &ran.closing()["cost"];
+    assert_eq!(cost.get("total"), None);
+    assert_eq!(cost.get("rates"), None);
+    assert_eq!(cost["unavailable"]["reason"], "fetch-failed");
+    assert_eq!(cost["unavailable"]["docs"], DOCS);
+    assert!(
+        cost["unavailable"]["message"]
+            .as_str()
+            .is_some_and(|m| !m.is_empty())
+    );
+    assert_eq!(cost["requests"][0]["lines"][0]["row"], "User: Read");
+    assert_eq!(cost["requests"][0]["lines"][0].get("amount"), None);
+}
+
+#[tokio::test]
+async fn each_way_of_having_no_card_names_its_reason() {
+    let world =
+        World::serving(ResponseTemplate::new(200).set_body_json(json!({"format_version": 99})))
+            .await;
+    world.answer_me().await;
+
+    let off = run(world.xr_fetching("off"), &["--output", "json", "whoami"]);
+    assert_eq!(
+        off.closing()["cost"]["unavailable"]["reason"],
+        "fetching-off"
+    );
+    assert_eq!(world.rate_fetches().await, 0);
+
+    let invalid = run(world.xr(), &["--output", "json", "whoami"]);
+    assert_eq!(
+        invalid.closing()["cost"]["unavailable"]["reason"],
+        "card-invalid"
+    );
+
+    let uncached = run(
+        world.xr_fetching("http://127.0.0.1:1/card.json"),
+        &["--dry-run", "--output", "json", "whoami"],
+    );
+    assert_eq!(
+        uncached.document()["cost"]["unavailable"]["reason"],
+        "not-cached"
+    );
+}
+
+#[tokio::test]
+async fn a_command_that_looks_up_a_handle_first_reports_both_requests() {
+    let world = World::priced().await;
+    world.answer_me().await;
+    let bob = json!({"data": [{"id": "7", "name": "Bob", "username": "bob"}]});
+    world.answer("GET", "/2/users/by", 200, bob).await;
+    let following = json!({"data": {"following": true, "pending_follow": false}});
+    world
+        .answer("POST", "/2/users/42/following", 200, following)
+        .await;
+    // Stores the caller's id, so the follow sends no lookup of its own.
+    assert_eq!(run(world.xr(), &["whoami"]).code, Some(0));
+
+    let ran = run(world.xr(), &["--output", "json", "follow", "@bob"]);
+
+    assert_eq!(ran.code, Some(0), "{}", ran.stderr);
+    let cost = &ran.closing()["cost"];
+    assert_eq!(
+        lines(cost),
+        [
+            [line("User: Read", 1, "0.010")],
+            [line("User Interaction: Create", 1, "0.015")],
+        ]
+    );
+    assert_eq!(cost["total"], "0.025");
+}
+
+#[tokio::test]
+async fn a_run_failing_on_its_second_request_carries_the_cost_of_the_first() {
+    let world = World::priced().await;
+    world.answer_me().await;
+    let bob = json!({"data": [{"id": "7", "name": "Bob", "username": "bob"}]});
+    world.answer("GET", "/2/users/by", 200, bob).await;
+    let refused = json!({"title": "Forbidden", "detail": "no", "type": "about:blank"});
+    world
+        .answer("POST", "/2/users/42/following", 403, refused)
+        .await;
+    assert_eq!(run(world.xr(), &["whoami"]).code, Some(0));
+
+    let ran = run(world.xr(), &["--output", "json", "follow", "@bob"]);
+
+    assert_eq!(ran.code, Some(1), "{}", ran.stderr);
+    let envelope = ran.closing();
+    assert_eq!(envelope["reason"], "forbidden");
+    let cost = &envelope["cost"];
+    assert_eq!(cost["total"], "0.010");
+    assert_eq!(cost["requests"].as_array().map(Vec::len), Some(2));
+    assert_eq!(cost["requests"][1]["lines"], json!([]));
+}
+
+#[tokio::test]
+async fn a_run_whose_only_request_was_refused_carries_no_cost() {
+    let world = World::priced().await;
+    let refused = json!({"title": "Forbidden", "detail": "no", "type": "about:blank"});
+    world.answer("POST", "/2/tweets", 403, refused).await;
+
+    let ran = run(world.xr(), &["--output", "json", "post", "hello"]);
+
+    assert_eq!(ran.code, Some(1), "{}", ran.stderr);
+    assert_eq!(ran.closing().get("cost"), None, "nothing was billed");
+    assert_eq!(world.rate_fetches().await, 0);
+}
+
+#[tokio::test]
+async fn text_output_prints_one_cost_line_and_quiet_prints_none() {
+    let world = World::priced().await;
+    world.answer_new_post().await;
+
+    let spoken = run(world.xr(), &["post", "hello"]);
+    let quiet = run(world.xr(), &["--quiet", "post", "hello"]);
+    let off = run(world.xr_fetching("off"), &["post", "hello"]);
+    // The cache records its URL, so the card the first run fetched is not
+    // reused for this one.
+    let unpriced = run(
+        world.xr_fetching("http://127.0.0.1:1/card.json"),
+        &["post", "hello"],
+    );
+
+    assert_eq!(
+        spoken.stderr,
+        "cost: ~$0.015 for 1 request (est., X rates as of 2026-12-12)\n"
+    );
+    assert_eq!(quiet.stderr, "");
+    assert_eq!(off.stderr, "");
+    assert!(
+        unpriced
+            .stderr
+            .starts_with("cost: not priced, 1 request (rate card unavailable: "),
+        "{}",
+        unpriced.stderr
+    );
+}
+
+#[tokio::test]
+async fn a_card_past_its_age_serves_as_stale_and_the_line_says_how_old() {
+    let world = World::serving(ResponseTemplate::new(500)).await;
+    world.cache_card(2 * 86_400 + 60);
+    world.answer_new_post().await;
+
+    let structured = run(world.xr(), &["--output", "json", "post", "hello"]);
+    let spoken = run(world.xr(), &["post", "hello"]);
+
+    let rates = &structured.closing()["cost"]["rates"];
+    assert_eq!(rates["stale"], true);
+    assert!(rates["age_secs"].as_u64() >= Some(2 * 86_400), "{rates}");
+    assert!(
+        spoken.stderr.ends_with(", rates 2 days old\n"),
+        "{}",
+        spoken.stderr
+    );
+}
+
+#[tokio::test]
+async fn a_card_lacking_the_requests_row_leaves_it_unpriced() {
+    let mut card: Value = serde_json::from_str(CARD).expect("the fixture card");
+    card["writes"]
+        .as_array_mut()
+        .expect("writes")
+        .retain(|row| row["row"] != "Post: Create");
+    let world = World::serving(ResponseTemplate::new(200).set_body_json(card)).await;
+    world.answer_new_post().await;
+
+    let structured = run(world.xr(), &["--output", "json", "post", "hello"]);
+    let spoken = run(world.xr(), &["post", "hello"]);
+
+    let cost = &structured.closing()["cost"];
+    assert_eq!(cost["total"], "0.000");
+    assert_eq!(cost["requests"][0]["unpriced"], "row-not-in-card");
+    assert_eq!(cost["requests"][0].get("lines"), None);
+    assert!(
+        spoken.stderr.ends_with(", 1 unpriced\n"),
+        "{}",
+        spoken.stderr
+    );
+}
+
+#[tokio::test]
+async fn a_dry_run_quotes_from_the_cached_card_and_sends_nothing() {
+    let world = World::priced().await;
+    world.cache_card(60);
+
+    let structured = run(
+        world.xr(),
+        &["--dry-run", "--output", "json", "post", "hello"],
+    );
+    let spoken = run(world.xr(), &["--dry-run", "post", "hello"]);
+
+    let cost = &structured.document()["cost"];
+    assert_eq!(cost["basis"], "quote");
+    assert_eq!(cost["total"], "0.015");
+    assert_eq!(lines(cost), [[line("Post: Create", 1, "0.015")]]);
+    assert!(
+        spoken
+            .stdout
+            .contains("Would cost at most ~$0.015 for 1 request."),
+        "{}",
+        spoken.stdout
+    );
+    assert_eq!(received(&world.api).await, 0);
+    assert_eq!(world.rate_fetches().await, 0);
+}
+
+#[tokio::test]
+async fn a_dry_run_with_no_cached_card_quotes_nothing_and_fetches_nothing() {
+    let world = World::priced().await;
+
+    let ran = run(
+        world.xr(),
+        &["--dry-run", "--output", "json", "post", "hello"],
+    );
+
+    let cost = &ran.document()["cost"];
+    assert_eq!(cost.get("total"), None);
+    assert_eq!(cost["unavailable"]["reason"], "not-cached");
+    assert_eq!(cost["requests"].as_array().map(Vec::len), Some(1));
+    assert_eq!(world.rate_fetches().await, 0);
+}
+
+#[tokio::test]
+async fn a_stream_and_a_command_that_stays_local_report_no_cost() {
+    let world = World::priced().await;
+    let event = "{\"data\":{\"id\":\"1\",\"text\":\"x\"}}\r\n";
+    Mock::given(method("GET"))
+        .and(path("/2/tweets/search/stream"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(event))
+        .mount(&world.api)
+        .await;
+
+    let stream = run(
+        world.xr(),
+        &["--output", "jsonl", "-s", "/2/tweets/search/stream"],
+    );
+    let listing = run(world.xr(), &["--output", "json", "schema", "--list"]);
+    let status = run(world.xr(), &["--output", "json", "auth", "status"]);
+
+    for ran in [stream, listing, status] {
+        assert_eq!(ran.code, Some(0), "{}", ran.stderr);
+        assert_eq!(ran.stderr, "");
+    }
+    assert_eq!(world.rate_fetches().await, 0);
+}
+
+#[tokio::test]
+async fn an_in_process_run_given_no_rates_url_fetches_nothing() {
+    let world = World::priced().await;
+    world.answer_me().await;
+    let overrides = xdk::config::EnvOverrides {
+        api_base_url: Some(world.api.uri()),
+        ..common::offline()
+    };
+    let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+
+    let code = xurl::cli::runner::run_with_overrides(
+        ["xr", "--output", "json", "whoami"],
+        &mut stdout,
+        &mut stderr,
+        Path::new(&world.store()),
+        &overrides,
+    )
+    .await;
+
+    assert_eq!(code, 0, "{}", String::from_utf8_lossy(&stderr));
+    let closing: Value = serde_json::from_slice(&stderr).expect("one document");
+    assert_eq!(closing["cost"]["unavailable"]["reason"], "fetching-off");
+    assert_eq!(world.rate_fetches().await, 0);
+}
