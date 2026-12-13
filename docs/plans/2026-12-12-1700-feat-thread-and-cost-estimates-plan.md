@@ -1307,6 +1307,9 @@ moot with helpers at `off`); `raw.githubusercontent.com` caches a file for minut
   the P2, a request log that grows until drained, xurl-rs-prime chose recording only into a log the caller hands in.
 - 2026-12-13: PR2 (#749), `/cso` round 1 stopped partway on its helper's 10-minute budget with no findings. Its
   completion started on `1c5e8e3f`, over the changed files it did not read, on Opus, effort high.
+- 2026-12-13: PR2 (#749), `/cso` round 1 completed on `2656925d`: no security findings, partial only on
+  `pricing/rows.rs` and `quote.rs`, which map endpoints to rows and add. Every `ce-code-review` finding is fixed or
+  answered on the PR.
 
 ## GSTACK REVIEW REPORT
 
