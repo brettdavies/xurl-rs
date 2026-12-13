@@ -1,7 +1,7 @@
 args: ["--output", "json", "--dry-run", "delete", "1234567890"]
 store: oauth2
 exit_code: 0
-stdout_len: 306
+stdout_len: 842
 stderr_len: 0
 --- stdout ---
 {
@@ -13,6 +13,28 @@ stderr_len: 0
   },
   "command": "delete",
   "confirmation_required": true,
+  "cost": {
+    "basis": "quote",
+    "currency": "USD",
+    "requests": [
+      {
+        "endpoint": "/2/tweets/{id}",
+        "lines": [
+          {
+            "count": 1,
+            "row": "Content: Manage",
+            "unit": "request"
+          }
+        ],
+        "method": "DELETE"
+      }
+    ],
+    "unavailable": {
+      "docs": "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#cost-estimates",
+      "message": "fetching the rate card is turned off",
+      "reason": "fetching-off"
+    }
+  },
   "exit_code": 0,
   "post_id": "1234567890",
   "response_schema": "xr schema delete",

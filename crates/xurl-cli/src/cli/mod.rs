@@ -123,6 +123,7 @@ ENVIRONMENT VARIABLES:
   XURL_NO_BROWSER        Skip browser-open on `auth oauth2` (same as --no-browser)
   XURL_TOKEN_STORE       Token-store file to use instead of ~/.xurl/auth.yml (OAuth2 pending state sits beside it)
   XURL_SKILL_HOME        Directory ~ means in skill install destinations; wins over HOME
+  XURL_RATES_URL         Where the X API rate card is fetched from; off fetches nothing
 ",
     include_str!(concat!(env!("OUT_DIR"), "/skill_env_help.txt")),
     "  XURL_BEARER_TOKEN      App-only bearer token; wins over the bearer stored for the active app
@@ -956,8 +957,9 @@ pub struct Cli {
     /// `OAuth2` login the user and whether the token has expired. Whether X
     /// still accepts that credential is not checked. The flag outranks
     /// `--force` and the confirmation a destructive command asks for, and
-    /// `confirmation_required` marks a run that would stop to ask. A
-    /// structured `--output` prints the dry-run envelope on stdout; text
+    /// `confirmation_required` marks a run that would stop to ask. `cost`
+    /// quotes the most the requests could bill, from the cached rate card.
+    /// A structured `--output` prints the dry-run envelope on stdout; text
     /// output prints the same context without the envelope's own keys.
     #[arg(
         long = "dry-run",

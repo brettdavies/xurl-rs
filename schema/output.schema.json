@@ -1,5 +1,182 @@
 {
   "$defs": {
+    "Cost": {
+      "description": "What a run's requests bill under X's pay-per-use pricing, as the document\nthat closes stderr, the error envelope, and a dry run's envelope carry it.",
+      "properties": {
+        "basis": {
+          "description": "`estimate`, counted from what X returned for the requests sent, and an\nupper bound across runs; or `quote`, the most a dry run's requests\ncould cost.",
+          "type": "string"
+        },
+        "currency": {
+          "description": "`USD`. Every amount is a decimal string with the fewest decimals that\nare exact, and at least three, such as `\"0.200\"`.",
+          "type": "string"
+        },
+        "rates": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CostRates"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The rate card the amounts come from. Present when one is loaded."
+        },
+        "requests": {
+          "description": "One entry per request, in the order sent.",
+          "items": {
+            "$ref": "#/$defs/CostRequest"
+          },
+          "type": "array"
+        },
+        "total": {
+          "description": "The sum of the priced requests. Absent when no rate card is loaded.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unavailable": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CostUnavailable"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why no amount is given. Present when no rate card is loaded."
+        }
+      },
+      "required": [
+        "basis",
+        "currency",
+        "requests"
+      ],
+      "type": "object"
+    },
+    "CostLine": {
+      "description": "One pricing row a request bills.",
+      "properties": {
+        "amount": {
+          "description": "`count` times the row's price. Absent when no rate card is loaded.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "count": {
+          "description": "How many resources or requests the line bills.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "row": {
+          "description": "The row's name on X's pricing page.",
+          "type": "string"
+        },
+        "unit": {
+          "description": "What the row is billed by: `resource` or `request`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "row",
+        "unit",
+        "count"
+      ],
+      "type": "object"
+    },
+    "CostRates": {
+      "description": "The rate card the amounts of a `cost` object come from.",
+      "properties": {
+        "age_secs": {
+          "description": "Seconds since the card was fetched.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "as_of": {
+          "description": "The day the card's prices were read.",
+          "type": "string"
+        },
+        "source": {
+          "description": "The page they were read from.",
+          "type": "string"
+        },
+        "stale": {
+          "description": "`true` when a refresh failed and an older card served.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "as_of",
+        "source",
+        "age_secs"
+      ],
+      "type": "object"
+    },
+    "CostRequest": {
+      "description": "One request a `cost` object counts.",
+      "properties": {
+        "endpoint": {
+          "description": "The path template as X's spec writes it, or the request's own path,\nwithout its query, when no template fits.",
+          "type": "string"
+        },
+        "lines": {
+          "description": "One line per pricing row the request bills. Empty when X bills nothing\nfor it: it answered outside 2xx, or a read returned no resource the run\nhad not already been billed for. Absent when `unpriced` is present.",
+          "items": {
+            "$ref": "#/$defs/CostLine"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "method": {
+          "description": "Uppercase HTTP method.",
+          "type": "string"
+        },
+        "unpriced": {
+          "description": "Why no row prices the request: `no-row` or `row-not-in-card`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "method",
+        "endpoint"
+      ],
+      "type": "object"
+    },
+    "CostUnavailable": {
+      "description": "Why a `cost` object has no amounts.",
+      "properties": {
+        "docs": {
+          "description": "The README section on cost estimates.",
+          "type": "string"
+        },
+        "message": {
+          "description": "The underlying cause, in words.",
+          "type": "string"
+        },
+        "reason": {
+          "description": "`fetching-off`, `fetch-failed`, `card-invalid`, or `not-cached`. A\nnewer release can add to the set.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason",
+        "message",
+        "docs"
+      ],
+      "type": "object"
+    },
     "DryRunAuth": {
       "description": "The `auth` object of a dry-run envelope, the credential a request would go\nout under, and of the error envelope of a request X refused over its\ncredential, the credential it went out under.",
       "properties": {
@@ -166,6 +343,17 @@
       "additionalProperties": true,
       "description": "Success envelope. The command's own keys sit at the top level, beside\n`status`.",
       "properties": {
+        "cost": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cost"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the run's requests bill, on the document a successful run\nwrites on stderr when it sent one. Stdout's document never\ncarries it."
+        },
         "status": {
           "const": "ok",
           "type": "string"
@@ -231,6 +419,17 @@
             "boolean",
             "null"
           ]
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cost"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The most the run's requests could cost. Absent from a refusal and\nfrom a command that would send nothing to X."
         },
         "endpoint": {
           "description": "Endpoint template the request would target, when no stored scheme\nserves it.",
@@ -440,6 +639,17 @@
             "string",
             "null"
           ]
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cost"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the run's requests bill, present when X billed one of them\nbefore the failure."
         },
         "destination_status": {
           "description": "What a skill verb found at `install_dir` before it cloned: `absent`,\n`empty-dir`, `non-empty-dir`, or `file`.",

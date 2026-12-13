@@ -1,7 +1,7 @@
 args: ["--output", "json", "--dry-run", "-X", "POST", "/2/tweets", "-d", "{\"text\":\"hi\"}"]
 store: oauth2
 exit_code: 0
-stdout_len: 224
+stdout_len: 750
 stderr_len: 0
 --- stdout ---
 {
@@ -10,6 +10,28 @@ stderr_len: 0
     "scheme": "oauth2",
     "token_expired": false,
     "username": "alice"
+  },
+  "cost": {
+    "basis": "quote",
+    "currency": "USD",
+    "requests": [
+      {
+        "endpoint": "/2/tweets",
+        "lines": [
+          {
+            "count": 1,
+            "row": "Post: Create",
+            "unit": "request"
+          }
+        ],
+        "method": "POST"
+      }
+    ],
+    "unavailable": {
+      "docs": "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#cost-estimates",
+      "message": "fetching the rate card is turned off",
+      "reason": "fetching-off"
+    }
   },
   "exit_code": 0,
   "method": "POST",

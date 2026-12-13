@@ -68,8 +68,8 @@ pub async fn run_argv() -> i32 {
 /// Runs the `xr` CLI with caller-supplied args + writers.
 ///
 /// Resolves the token-store path from `XURL_TOKEN_STORE`, falling back to
-/// [`Config::default_store_path`] (`~/.xurl/auth.yml`), and delegates to
-/// [`run_with_overrides`].
+/// [`Config::default_store_path`] (`~/.xurl/auth.yml`), and runs on what the
+/// process reads, the rate card URL `XURL_RATES_URL` names included.
 pub async fn run<I, S>(args: I, stdout: &mut dyn Write, stderr: &mut dyn Write) -> i32
 where
     I: IntoIterator<Item = S>,
@@ -83,14 +83,21 @@ where
         .map_or_else(Config::default_store_path, PathBuf::from);
     let skill_env = crate::cli::env::skill_from_process(&overrides);
     let flag_env = crate::cli::env::flags_from_process();
-    run_with_env(
-        args,
+    let hooks = RunHooks {
+        rates_url: crate::cli::env::rates_url_from_process(),
+        ..RunHooks::default()
+    };
+    run_inner(
+        args.into_iter().map(Into::into).collect(),
         stdout,
         stderr,
         &store_path,
-        &overrides,
-        &skill_env,
-        &flag_env,
+        Environment {
+            overrides: &overrides,
+            skill: &skill_env,
+            flags: &flag_env,
+        },
+        &hooks,
     )
     .await
 }
@@ -99,7 +106,8 @@ where
 /// and an explicit token-store path.
 ///
 /// Library tests use this entrypoint with a `TempDir`-rooted store path to
-/// stay parallel-safe (no env-var mutation, no `#[serial]`).
+/// stay parallel-safe (no env-var mutation, no `#[serial]`). It fetches no
+/// rate card, whatever `XURL_RATES_URL` holds.
 ///
 /// Clap parse errors map to exit codes as follows:
 /// - `DisplayHelp` / `DisplayVersion` → write to `stdout`, return 0.
@@ -178,6 +186,10 @@ pub struct RunHooks {
     /// The retry rule `webhooks listen` forwards under, in place of the one
     /// `--forward-timeout` and the library's defaults make.
     pub retry_budget: Option<xdk::webhooks::RetryBudget>,
+    /// Where the X API rate card that prices a run's requests is fetched
+    /// from. `None`, the default every in-process run takes, fetches nothing;
+    /// [`run`], the binary's own path, takes what `XURL_RATES_URL` names.
+    pub rates_url: Option<String>,
 }
 
 /// [`run_with_overrides`] with `hooks` in place of what a process uses.
@@ -298,6 +310,7 @@ async fn run_inner(
         &matches,
     )))
     .with_app_from_env(app_from_env(&cli, &matches))
+    .with_rates_url(hooks.rates_url.clone())
     .with_format_spelling(crate::cli::rerun::FormatSpelling::of(output.decision));
     crate::cli::panic_hook::publish(&out);
     let page_token = match settings::resolve_page_token(&matches, &args_vec, variables) {
@@ -441,8 +454,10 @@ async fn run_inner(
     // command that opens it, and the renderer prints the move.
     let auth = tracing::subscriber::with_default(Diagnostics::new(out.clone()), || {
         let store_path = xdk::store::adopt_directory_layout(store_path);
+        out.cost.keep_beside(&store_path);
         Auth::new_with_store_path_and_overrides(&cfg, &store_path, overrides)
-    });
+    })
+    .with_request_log(out.cost.log());
 
     // Taken before `Auth` moves into dispatch: the recovery hint is chosen at
     // the error site, which is after the store is gone. The snapshot carries
@@ -487,6 +502,12 @@ async fn run_inner(
     )
     .with_subscriber(diagnostics)
     .await;
+    // The card is loaded once the run's requests are known and before any
+    // document below is written, since loading it can raise a warning.
+    out.cost
+        .settle(dispatched.is_err())
+        .with_subscriber(Diagnostics::new(out.clone()))
+        .await;
     let code = match dispatched {
         Ok(()) => EXIT_SUCCESS,
         Err(Failure::Emitted { exit_code }) => exit_code,
@@ -554,8 +575,9 @@ async fn run_inner(
             e.exit_code()
         }
     };
-    // Every failure above wrote its envelope, which took the warnings with it.
-    out.write_kept_warnings(stderr);
+    // Every failure above wrote its envelope, which took the warnings and the
+    // `cost` with it.
+    out.write_closing(stderr);
     code
 }
 

@@ -37,6 +37,11 @@ pub enum Envelope {
         /// carries it.
         #[serde(skip_serializing_if = "Option::is_none")]
         warnings: Option<Vec<Warning>>,
+        /// What the run's requests bill, on the document a successful run
+        /// writes on stderr when it sent one. Stdout's document never
+        /// carries it.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        cost: Option<Box<Cost>>,
         /// Verb-specific payload fields. Encoded as additional top-level
         /// keys via `#[serde(flatten)]` at the call site.
         #[serde(flatten)]
@@ -189,6 +194,10 @@ pub struct DryRunBody {
     /// Other apps holding credentials, when the active one holds none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub other_apps_with_creds: Option<Vec<String>>,
+    /// The most the run's requests could cost. Absent from a refusal and
+    /// from a command that would send nothing to X.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cost: Option<Box<Cost>>,
     /// The command's inputs, flattened at the top level.
     #[serde(flatten)]
     pub payload: Value,
@@ -355,6 +364,93 @@ pub struct Warning {
     pub target: String,
 }
 
+/// What a run's requests bill under X's pay-per-use pricing, as the document
+/// that closes stderr, the error envelope, and a dry run's envelope carry it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[non_exhaustive]
+pub struct Cost {
+    /// `estimate`, counted from what X returned for the requests sent, and an
+    /// upper bound across runs; or `quote`, the most a dry run's requests
+    /// could cost.
+    pub basis: String,
+    /// `USD`. Every amount is a decimal string with the fewest decimals that
+    /// are exact, and at least three, such as `"0.200"`.
+    pub currency: String,
+    /// The sum of the priced requests. Absent when no rate card is loaded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total: Option<String>,
+    /// One entry per request, in the order sent.
+    pub requests: Vec<CostRequest>,
+    /// The rate card the amounts come from. Present when one is loaded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rates: Option<CostRates>,
+    /// Why no amount is given. Present when no rate card is loaded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unavailable: Option<CostUnavailable>,
+}
+
+/// One request a `cost` object counts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[non_exhaustive]
+pub struct CostRequest {
+    /// Uppercase HTTP method.
+    pub method: String,
+    /// The path template as X's spec writes it, or the request's own path,
+    /// without its query, when no template fits.
+    pub endpoint: String,
+    /// One line per pricing row the request bills. Empty when X bills nothing
+    /// for it: it answered outside 2xx, or a read returned no resource the run
+    /// had not already been billed for. Absent when `unpriced` is present.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lines: Option<Vec<CostLine>>,
+    /// Why no row prices the request: `no-row` or `row-not-in-card`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unpriced: Option<String>,
+}
+
+/// One pricing row a request bills.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[non_exhaustive]
+pub struct CostLine {
+    /// The row's name on X's pricing page.
+    pub row: String,
+    /// What the row is billed by: `resource` or `request`.
+    pub unit: String,
+    /// How many resources or requests the line bills.
+    pub count: u64,
+    /// `count` times the row's price. Absent when no rate card is loaded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub amount: Option<String>,
+}
+
+/// The rate card the amounts of a `cost` object come from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[non_exhaustive]
+pub struct CostRates {
+    /// The day the card's prices were read.
+    pub as_of: String,
+    /// The page they were read from.
+    pub source: String,
+    /// Seconds since the card was fetched.
+    pub age_secs: u64,
+    /// `true` when a refresh failed and an older card served.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stale: Option<bool>,
+}
+
+/// Why a `cost` object has no amounts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[non_exhaustive]
+pub struct CostUnavailable {
+    /// `fetching-off`, `fetch-failed`, `card-invalid`, or `not-cached`. A
+    /// newer release can add to the set.
+    pub reason: String,
+    /// The underlying cause, in words.
+    pub message: String,
+    /// The README section on cost estimates.
+    pub docs: String,
+}
+
 /// Every field an error envelope can carry, beside the `status` tag.
 ///
 /// The emitter in [`crate::cli::output`] constructs this value and serializes it,
@@ -466,6 +562,10 @@ pub struct ErrorBody {
     /// once. Omitted when none fired.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub warnings: Option<Vec<Warning>>,
+    /// What the run's requests bill, present when X billed one of them
+    /// before the failure.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cost: Option<Box<Cost>>,
     /// The offending value, echoed verbatim.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub command: Option<String>,

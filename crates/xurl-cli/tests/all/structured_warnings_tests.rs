@@ -118,6 +118,17 @@ fn found_posts() -> Value {
     json!({"data": [{"id": "1", "text": "hi"}]})
 }
 
+/// The closing document of a run that sent a request, without the `cost` it
+/// carries beside its warnings.
+fn closing_without_cost(stderr: &str) -> Value {
+    let mut closing = one_document("stderr", stderr);
+    let cost = closing
+        .as_object_mut()
+        .and_then(|document| document.remove("cost"));
+    assert!(cost.is_some(), "the run sent a request: {stderr}");
+    closing
+}
+
 /// A `warning:` line is itself a YAML mapping key, so a YAML reader would not
 /// catch it as a parse failure: it would hand back a key no envelope declares.
 #[tokio::test(flavor = "multi_thread")]
@@ -157,7 +168,7 @@ async fn a_run_that_warns_and_succeeds_leaves_stdout_as_it_was() {
     let response = one_document("stdout", &stdout);
     assert!(response.get("warnings").is_none(), "stdout: {stdout}");
     assert_eq!(
-        one_document("stderr", &stderr),
+        closing_without_cost(&stderr),
         json!({"status": "ok", "warnings": the_warning()})
     );
 }
@@ -180,7 +191,7 @@ async fn a_raw_response_stays_the_body_x_sent() {
     assert_eq!(code, 0, "stderr: {stderr}");
     assert_eq!(one_document("stdout", &stdout), body);
     assert_eq!(
-        one_document("stderr", &stderr),
+        closing_without_cost(&stderr),
         json!({"status": "ok", "warnings": the_warning()})
     );
 }

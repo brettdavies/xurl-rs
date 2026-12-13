@@ -281,7 +281,8 @@ async fn a_redirect_from_the_rates_url_is_not_followed() {
 
     assert_eq!(unavailable.reason, UnavailableReason::FetchFailed);
     assert!(
-        unavailable.message.contains("302"),
+        unavailable.message.contains("302")
+            && unavailable.message.contains("redirects are not followed"),
         "{}",
         unavailable.message
     );

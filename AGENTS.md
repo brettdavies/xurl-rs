@@ -218,8 +218,17 @@ streams write more: `-s` prints one record per line on stdout, and `webhooks lis
 `tracing` event at WARN or ERROR never prints as a line of its own: `OutputConfig::keeps_warning`, the one place that
 decides how a warning renders, keeps it as `{message, target}`, each distinct pair once. A failed run's error envelope
 carries them as `warnings`. A run that exits 0, a dry run included, leaves stdout as it would be without the warning and
-closes stderr with `{"status":"ok","warnings":[...]}`, and writes nothing there when none fired. Text output prints a
-`warning:` line as each one fires, and `--quiet` changes neither form.
+closes stderr with one `{"status":"ok"}` document that carries `warnings` when any fired and `cost` when the run sent a
+request to X, and writes nothing there when it has neither. Text output prints a `warning:` line as each one fires, and
+`--quiet` changes neither form.
+
+`cost` is what a run's requests bill (`xdk::pricing`; README § "Cost Estimates"). `OutputConfig::cost`, a `Ledger` in
+`crates/xurl-cli/src/cli/output/cost.rs`, holds the run's `RequestLog`, which the runner sets on `Auth` so every client
+built from it records there. After dispatch the runner settles the ledger, loading the rate card only when the log holds
+a request, and then the closing document, the error envelope, or the text line takes the result. A dry run quotes
+instead: `DryRun::answer` takes one `Planned` per request, its credential and what it could bill. The card comes from
+`XURL_RATES_URL`, which only the binary's own path reads; an in-process run takes `RunHooks::rates_url`, which fetches
+nothing unless set.
 
 Text output is written for humans and the structured formats for agents, and the two need not match word for word: text
 carries prose and a help pointer, structured output carries stable fields to branch on. Every structured error carries a
@@ -342,31 +351,31 @@ never the tests.
   engagement, the social graph, DMs, or the family's own), and the variant on that group's line in `run_subcommand` in
   that file. The helpers an arm calls sit beside it too: input checks in `checks.rs`, single requests, dry runs, and
   confirmations in `sending.rs`, paged lists in `paging.rs`, and accounts in `accounts.rs`. A verb that acts on one
-  account or on a post from the caller's account goes through `act_from_me_on_user`,
-  `act_on_user` (`act_on_user_with` when other inputs ride along, as `lists members add` takes a list), or
-  `act_from_me_on_post`, and any other write from the caller's account through `act_from_me`. A paged list that belongs
-  to one user goes through `list_for_user`, or `list_owned_by` when the command's own inputs pick the list out, the
-  caller's own list from a path that names no user (`followers` without `--of`, `dms`) through `list_mine`, a list a
-  post owns (`likers`) through `list_for_post`, and any other list one request reads through `list_paged`. A verb that
-  sends one request hands its call to `send_or_report`, through `send_validated` when its inputs are checked first, or
-  `send_confirmed` when it destroys something, and `send_confirmed_to_account` puts the same confirmation in front of a
-  request that names one account. Both stop through `Confirm::gate`, which names in the refusal the app the request's
-  credential belongs to. One whose request names accounts goes through `send_to_accounts`, or `send_to_account` for one,
-  which every helper above that takes an account shares: an all-digit account is a numeric id and goes out as it is, and
-  every handle is looked up in one request. Each of those answers `--dry-run` with the credential its requests would go
-  out under. `crates/xurl-cli/tests/all/dispatch_guard.rs` fails when a group's arms and its routing line disagree,
+  account or on a post from the caller's account goes through `act_from_me_on_user`, `act_on_user` (`act_on_user_with`
+  when other inputs ride along, as `lists members add` takes a list), or `act_from_me_on_post`, and any other write from
+  the caller's account through `act_from_me`. A paged list that belongs to one user goes through `list_for_user`, or
+  `list_owned_by` when the command's own inputs pick the list out, the caller's own list from a path that names no user
+  (`followers` without `--of`, `dms`) through `list_mine`, a list a post owns (`likers`) through `list_for_post`, and
+  any other list one request reads through `list_paged`. A verb that sends one request hands its call to
+  `send_or_report`, through `send_validated` when its inputs are checked first, or `send_confirmed` when it destroys
+  something, and `send_confirmed_to_account` puts the same confirmation in front of a request that names one account.
+  Both stop through `Confirm::gate`, which names in the refusal the app the request's credential belongs to. One whose
+  request names accounts goes through `send_to_accounts`, or `send_to_account` for one, which every helper above that
+  takes an account shares: an all-digit account is a numeric id and goes out as it is, and every handle is looked up in
+  one request. Each of those answers `--dry-run` with the credential its requests would go out under and what they could
+  cost. `crates/xurl-cli/tests/all/dispatch_guard.rs` fails when a group's arms and its routing line disagree,
   `crates/xurl-cli/tests/all/dry_run_guard.rs` fails for a command that sends a request or changes stored state under
-  `--dry-run`, or whose dry run and real run disagree on the credential, and the dry-run golden fixtures pin the
-  envelope. `crates/xurl-cli/tests/all/confirmation_context_guard.rs` fails for a destructive command whose
-  `confirmation-required` refusal leaves out a key its dry run carries, or leaves the app of the dry run's `auth` out of
-  its `app` key or its `confirm` template. `crates/xurl-cli/tests/all/help_claims_guard.rs` fails for a command with
-  `--max-results` that ignores the global `--limit`, for one whose endpoint declares a page token in the vendored spec
-  but whose request drops `--cursor`, for one whose `-n` help states a larger page size than its request sends, and for
-  one whose dry run reports a page size its request does not send; a paged list through the list helpers passes all
-  four. A command with a post id argument checks it with `valid_post_id` before any other input, so a value that is
-  neither digits nor a post URL is refused as `invalid-post-id` before a request goes out (`post --clip` has its own
-  rule, `invalid-clip-post-id`); `crates/xurl-cli/tests/all/post_id_guard.rs` fails for a command that accepts one or
-  sends first. Every input a command validates is named in the refusal:
+  `--dry-run`, or whose dry run and real run disagree on the credential, or whose `cost` leaves out a request, and the
+  dry-run golden fixtures pin the envelope. `crates/xurl-cli/tests/all/confirmation_context_guard.rs` fails for a
+  destructive command whose `confirmation-required` refusal leaves out a key its dry run carries, or leaves the app of
+  the dry run's `auth` out of its `app` key or its `confirm` template. `crates/xurl-cli/tests/all/help_claims_guard.rs`
+  fails for a command with `--max-results` that ignores the global `--limit`, for one whose endpoint declares a page
+  token in the vendored spec but whose request drops `--cursor`, for one whose `-n` help states a larger page size than
+  its request sends, and for one whose dry run reports a page size its request does not send; a paged list through the
+  list helpers passes all four. A command with a post id argument checks it with `valid_post_id` before any other input,
+  so a value that is neither digits nor a post URL is refused as `invalid-post-id` before a request goes out (`post
+  --clip` has its own rule, `invalid-clip-post-id`); `crates/xurl-cli/tests/all/post_id_guard.rs` fails for a command
+  that accepts one or sends first. Every input a command validates is named in the refusal:
   `crates/xurl-cli/tests/all/validation_value_guard.rs` runs each command once per argument with a malformed value, for
   real and under `--dry-run`, and fails for a validation refusal that leaves that value out of `value`.
 - **Accepted auth.** A row in `crates/xurl-cli/src/cli/accepted_auth.rs` naming the endpoints the command's requests
@@ -472,10 +481,11 @@ The line between the crates holds on four rules; a change that crosses one belon
    never opens a browser. It reads the process environment in one place, `EnvOverrides::from_env`, which takes the
    client variables (`CLIENT_ID`, `CLIENT_SECRET`, `REDIRECT_URI`, `AUTH_URL`, `TOKEN_URL`, `API_BASE_URL`, `INFO_URL`,
    `XURL_BEARER_TOKEN`); `HOME`, `XURL_OUTPUT`, `XURL_JSON`, `XURL_JSONL`, `XURL_CURSOR`, `XURL_AFTER`,
-   `XURL_TOKEN_STORE`, `NO_COLOR`, `XURL_SKILL_HOME`, the skill hosts' config- and base-directory variables (named in
-   `crates/xurl-cli/src/cli/skill_install/skill.json`), and the `PATH` and `PATHEXT` that find a `webhooks listen`
-   program are read once, in `crates/xurl-cli/src/cli/env.rs`. Binding the loopback OAuth2 callback listener, binding
-   the webhook receiver, and reading or writing `~/.xurl/auth.yml` are network and file I/O, and belong to the library.
+   `XURL_TOKEN_STORE`, `NO_COLOR`, `XURL_SKILL_HOME`, `XURL_RATES_URL`, the skill hosts' config- and base-directory
+   variables (named in `crates/xurl-cli/src/cli/skill_install/skill.json`), and the `PATH` and `PATHEXT` that find a
+   `webhooks listen` program are read once, in `crates/xurl-cli/src/cli/env.rs`. Binding the loopback OAuth2 callback
+   listener, binding the webhook receiver, and reading or writing `~/.xurl/auth.yml` are network and file I/O, and
+   belong to the library.
 3. **Surface.** Every published module is one an embedder calls (`api`, `auth`, `config`, `error`, `store`, `webhooks`,
    and `testing` behind its feature). Machinery only `xr` reaches is `pub` and `#[doc(hidden)]`, with a comment naming
    the `xr` path that uses it. The CLI crate's `xurl` library target is doc-hidden and exists so its integration tests
@@ -593,14 +603,15 @@ that prove the process read.
 Tests send nothing to X either. A config that names no endpoint falls back to `DEFAULT_API_BASE_URL` and
 `DEFAULT_TOKEN_URL`, so `common::offline()` (`crates/xdk/tests/support/offline.rs`, which both crates' tests include
 with `#[path]`) points the API, the token endpoint, and the authorize URL at `http://127.0.0.1:1`, where nothing
-listens, and a test names its mock's URL on top of it. `common::xr()` and its siblings set the same three variables on
-a spawn, which a test overrides with its own after them. `crates/xurl-cli/tests/all/offline_guard.rs` fails the suite,
-naming file and line, for an `EnvOverrides` built on a `default()` call, a `Client::builder()` with no `.base_url(` or
-with an OAuth2 credential and no `.token_url(`, `run_with_store_path` and a config built from the process, which read
-it, a spawn that removes an endpoint variable or sets one outside the loopback, and a production host or default
-constant named as an endpoint. Its `ALLOWLIST` names the tests that check a default and send nothing, and its `LIVE`
-list names the `#[ignore]`d probes that reach X on purpose (the TLS handshake and `live_smoke`); the guard fails when a
-`LIVE` test is not ignored.
+listens, and a test names its mock's URL on top of it. `common::xr()` and its siblings set the same three variables on a
+spawn, and `XURL_RATES_URL` to `off`, which a test overrides with its own after them.
+`crates/xurl-cli/tests/all/offline_guard.rs` fails the suite, naming file and line, for an `EnvOverrides` built on a
+`default()` call, a `Client::builder()` with no `.base_url(` or with an OAuth2 credential and no `.token_url(`, `run`,
+`run_with_store_path`, and a config built from the process, which read it, a spawn that removes an endpoint variable or
+`XURL_RATES_URL` or sets one outside the loopback (the rates URL may be `off`), and a production host or default
+constant, `DEFAULT_RATES_URL` included, named as an endpoint. Its `ALLOWLIST` names the tests that check a default and
+send nothing, and its `LIVE` list names the `#[ignore]`d probes that reach X on purpose (the TLS handshake and
+`live_smoke`); the guard fails when a `LIVE` test is not ignored.
 
 A test that awaits through a long loop and sends no request, such as a walk over every command or endpoint, can end with
 tokio's coop budget spent, and a `MockServer` dropped then never returns: its drop blocks on a tokio lock, whose wake

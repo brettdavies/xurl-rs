@@ -1317,6 +1317,13 @@ moot with helpers at `off`); `raw.githubusercontent.com` caches a file for minut
 - 2026-12-13: PR4 (#747), `ce-code-review` round 1 ended on `bb09c2e`: ready to merge, 0 P0, 0 P1, 0 P2, 1 P3. The P3,
   `max_pages` raising 0 to 1 rather than refusing it, stands as xurl-rs-prime decided it. The testing gap the review
   named, the serialized shape of `Thread`, has a test.
+- 2026-12-13: PR3 (#750), `ce-code-review` and `/devex-review` round 1 started, on Opus, effort high, each as its own
+  process from a clone of the commit that adds this line.
+- 2026-12-13: PR3 (#750), `ce-code-review` round 1 ended on `740876b`: ready with fixes, 0 P0, 0 P1, 1 P2, 1 P3, both
+  fixed in `dcd41fc`.
+- 2026-12-13: PR3 (#750), `/devex-review` round 1 ended on `740876b`: 7/10, eight findings. `dcd41fc` fixes the unpriced
+  total's text, the `--dry-run` help, and the unavailable messages; xurl-rs-prime agreed to leave the rest, on the rule
+  that no release carries PR3 without PR1.
 
 ## GSTACK REVIEW REPORT
 

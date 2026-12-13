@@ -11,6 +11,7 @@
 //! `Diagnostics` subscriber renders, and every printed line goes through one
 //! of [`OutputConfig`]'s methods. `scripts/lint-stdio.sh` enforces both.
 
+mod cost;
 mod delimited;
 mod diagnostics;
 mod dry_run;
@@ -20,6 +21,7 @@ mod validation;
 mod warnings;
 pub(crate) use validation::{account_rule, host_account_rule};
 
+pub use cost::Ledger;
 pub(crate) use diagnostics::Diagnostics;
 pub(crate) use validation::user_search_rule;
 pub use warnings::WarningLog;
@@ -152,6 +154,9 @@ pub struct OutputConfig {
     /// The warnings a structured run has kept for its one document on
     /// stderr, shared by every clone of this config.
     pub warnings: WarningLog,
+    /// The requests the run sends and the `cost` it has yet to write, shared
+    /// by every clone of this config. The runner sets where it prices from.
+    pub cost: Ledger,
 }
 
 impl OutputConfig {
@@ -170,6 +175,13 @@ impl OutputConfig {
     #[must_use]
     pub fn new(format: OutputFormat, quiet: bool, verbose: bool, color: ColorChoice) -> Self {
         Self::new_with_no_color(format, quiet, verbose, color, false, false)
+    }
+
+    /// Prices the run's requests from the rate card at `url`, `None` for
+    /// nowhere, which is where a new config leaves them.
+    pub(crate) fn with_rates_url(mut self, url: Option<String>) -> Self {
+        self.cost = Ledger::fetching_from(url);
+        self
     }
 
     /// The full constructor, with the `raw` flag and the `NO_COLOR` decision
@@ -211,6 +223,7 @@ impl OutputConfig {
             app_from_env: None,
             format_spelling: FormatSpelling::default(),
             warnings: WarningLog::default(),
+            cost: Default::default(),
         }
     }
 
@@ -400,7 +413,7 @@ impl OutputConfig {
                 advice,
             };
             let ctx = &self.with_pointer(ctx);
-            for line in dry_run::summary(false, exit_code, ctx, Some(&refusal)) {
+            for line in dry_run::summary(false, exit_code, ctx, None, Some(&refusal)) {
                 let _ = writeln!(out, "{line}");
             }
             return;
@@ -575,17 +588,39 @@ impl OutputConfig {
     /// the body's `message`, for an error whose text names what its
     /// structured form carries in a key of its own.
     fn emit_error_envelope_as(&self, err: &mut dyn Write, mut body: ErrorBody, display: &str) {
+        let cost = self.cost.take();
         body.warnings = self.warnings.take();
+        if self.format.is_structured() {
+            body.cost = cost.map(Box::new);
+        } else if let Some(line) = cost.as_ref().and_then(cost::estimate_line) {
+            self.info(err, &line);
+        }
         let envelope = body.into_value();
         self.write_envelope_or_text_error(err, &envelope, display);
     }
 
-    /// Writes the warnings no error envelope carried: the status-ok document
-    /// on stderr that closes a run that succeeded. Writes nothing when none
-    /// is kept, as in every text-mode run.
-    pub(crate) fn write_kept_warnings(&self, err: &mut dyn Write) {
-        if let Some(warnings) = self.warnings.take() {
-            self.print_success(err, &serde_json::json!({"warnings": warnings}));
+    /// Closes a run that succeeded on stderr with the warnings and the `cost`
+    /// no error envelope carried: one status-ok document under a structured
+    /// format, and the estimate's line in text. Writes nothing when the run
+    /// kept no warning and sent no request.
+    pub(crate) fn write_closing(&self, err: &mut dyn Write) {
+        let cost = self.cost.take();
+        let warnings = self.warnings.take();
+        if !self.format.is_structured() {
+            if let Some(line) = cost.as_ref().and_then(cost::estimate_line) {
+                self.info(err, &line);
+            }
+            return;
+        }
+        let mut closing = serde_json::Map::new();
+        if let Some(warnings) = warnings {
+            closing.insert("warnings".into(), serde_json::json!(warnings));
+        }
+        if let Some(cost) = cost {
+            closing.insert("cost".into(), serde_json::json!(cost));
+        }
+        if !closing.is_empty() {
+            self.print_success(err, &Value::Object(closing));
         }
     }
 
@@ -718,8 +753,10 @@ impl OutputConfig {
         ctx: &Value,
     ) {
         let ctx = &self.with_pointer(ctx);
+        let cost = self.cost.take();
         if !self.format.is_structured() {
-            for line in dry_run::summary(would_succeed, exit_code, ctx, None) {
+            let quote = cost.as_ref().and_then(cost::quote_sentence);
+            for line in dry_run::summary(would_succeed, exit_code, ctx, quote, None) {
                 let _ = writeln!(out, "{line}");
             }
             return;
@@ -732,6 +769,9 @@ impl OutputConfig {
             for (k, v) in map {
                 obj.insert(k.clone(), v.clone());
             }
+        }
+        if let Some(cost) = cost {
+            obj.insert("cost".into(), serde_json::json!(cost));
         }
         let envelope = Value::Object(obj);
         self.write_structured(out, &envelope);
@@ -1140,6 +1180,7 @@ impl Default for OutputConfig {
             app_from_env: None,
             format_spelling: FormatSpelling::default(),
             warnings: WarningLog::default(),
+            cost: Ledger::default(),
         }
     }
 }
@@ -1188,6 +1229,7 @@ mod tests {
             app_from_env: None,
             format_spelling: FormatSpelling::default(),
             warnings: WarningLog::default(),
+            cost: Default::default(),
         };
         assert!(!cfg.quiet);
     }
@@ -1306,7 +1348,7 @@ mod tests {
         let cfg = OutputConfig::new(OutputFormat::Json, false, false, ColorChoice::Never);
         let mut buf = Vec::new();
         cfg.warning(&mut buf, "rate limited");
-        cfg.write_kept_warnings(&mut buf);
+        cfg.write_closing(&mut buf);
         let document: Value = serde_json::from_slice(&buf).expect("one JSON document");
         assert_eq!(
             document,
@@ -1317,7 +1359,7 @@ mod tests {
         );
 
         let mut buf = Vec::new();
-        cfg.write_kept_warnings(&mut buf);
+        cfg.write_closing(&mut buf);
         assert!(buf.is_empty(), "the log was emptied: {buf:?}");
     }
 

@@ -2,11 +2,27 @@ args: ["--output", "json", "media", "status", "4242", "--wait=1"]
 store: oauth2
 exit_code: 1
 stdout_len: 0
-stderr_len: 287
+stderr_len: 708
 --- stdout ---
 
 --- stderr ---
 {
+  "cost": {
+    "basis": "estimate",
+    "currency": "USD",
+    "requests": [
+      {
+        "endpoint": "/2/media/upload",
+        "method": "GET",
+        "unpriced": "no-row"
+      }
+    ],
+    "unavailable": {
+      "docs": "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#cost-estimates",
+      "message": "fetching the rate card is turned off",
+      "reason": "fetching-off"
+    }
+  },
   "exit_code": 1,
   "media_id": "4242",
   "message": "media 4242 was still processing when the 1-second wait ended",

@@ -233,6 +233,13 @@ both binaries rather than by reading either one's documentation. Each is written
 `xr` does, and why. A command or flag the original spells differently is a known difference too, so a reader migrating a
 Go invocation finds its `xr` form among them.
 
+### Cost estimate
+
+What a run's requests bill under X's pay-per-use pricing, as `xr` reports it: each request's pricing rows and amounts,
+and their total. After requests are sent it is counted from what X returned; on a dry run it is a quote, the most they
+could cost. It is an upper bound across runs, since X bills a resource once a day and a run knows only its own requests.
+The amounts come from the **rate card**, a JSON file of X's published rates on `main`.
+
 ## Skill install
 
 ### Skill host
