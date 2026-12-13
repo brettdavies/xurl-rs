@@ -799,16 +799,18 @@ each key it renamed. A raw `xr <URL>` request prints X's body unchanged.
 Under a structured format, each stream carries at most one document, and a warning rides inside it rather than printing
 as a line of its own. `warnings` is an array of `{message, target}`, where `target` names the part of `xr` that raised
 it, such as `xdk::config`, and each distinct warning appears once. A run that fails carries the array in its error
-envelope. A run that succeeds, a dry run included, leaves stdout as it would be without the warning and closes stderr
-with one document:
+envelope. A run that succeeds leaves stdout as X's response and closes stderr with one document when a warning fired or
+the run sent a request to X, carrying `warnings` and the run's [`cost`](#cost-estimates). A dry run sends nothing: its
+warnings close stderr the same way, and its `cost` is a key of its envelope. A warning's document reads:
 
 ```json
 {"status": "ok", "warnings": [{"message": "REDIRECT_URI env value rejected by validation; falling through to next precedence level", "target": "xdk::config"}]}
 ```
 
-Stderr stays empty when no warning fired. Branch on `target`: the wording of `message` is not contract. Text output
-prints a `warning:` line as each one fires, and `--quiet` changes neither form. The record streams write more than one
-document: `-s` prints one record per line on stdout, and `xr webhooks listen` prints one JSON record per line.
+Stderr stays empty when no warning fired and no request was sent. Branch on `target`: the wording of `message` is not
+contract. Text output prints a `warning:` line as each one fires, and `--quiet` changes neither form. The record streams
+write more than one document: `-s` prints one record per line on stdout, and `xr webhooks listen` prints one JSON record
+per line.
 
 `xr --output json auth status` and `xr --output json auth apps list` emit `{"status": "ok", "apps": [...]}`, carrying
 one object per registered app under `apps`. An empty store emits `"apps": []`, so the array is iterable without a
@@ -837,6 +839,76 @@ zero-app special case. Per-app fields:
 ```bash
 xr --output json auth status | jq '.apps[] | select(.default) | .name'
 ```
+
+### Cost Estimates
+
+X bills its API by use. Every request `xr` sends to it gets an estimate from X's published rates, and a run that sends
+several reports each one and their total. An estimate is an upper bound across runs: X bills a resource once a day
+however many runs read it, and `xr` knows only about its own run.
+
+Text output prints one line on stderr, silent under `--quiet`:
+
+```text
+cost: ~$0.025 for 2 requests (est., X rates as of 2026-12-12)
+```
+
+A request with no price adds `, 1 unpriced`, and a card that a refresh could not replace adds `, rates 2 days old`. With
+no rate card the line reads `cost: not priced, 2 requests (rate card unavailable: <message>)`, and when fetching is
+turned off there is no line.
+
+A structured format carries the estimate as a `cost` object: on the document that closes stderr after a run that sent a
+request, on the error envelope when X billed a request before the failure, and on a dry run's envelope. Stdout stays X's
+response.
+
+```bash
+xr --output json post "see example.com"
+```
+
+```json
+{
+  "cost": {
+    "basis": "estimate",
+    "currency": "USD",
+    "total": "0.200",
+    "requests": [
+      {
+        "method": "POST",
+        "endpoint": "/2/tweets",
+        "lines": [{"row": "Post: Create (with URL)", "unit": "request", "count": 1, "amount": "0.200"}]
+      }
+    ],
+    "rates": {"as_of": "2026-12-12", "source": "https://docs.x.com/x-api/getting-started/pricing", "age_secs": 1200}
+  },
+  "status": "ok"
+}
+```
+
+- `basis`: `estimate` after requests were sent, counted from what X returned; `quote` on a dry run, the most the
+  requests could cost.
+- `currency`: `USD`. Every amount is a decimal string with at least three decimals.
+- `total`: the sum of the priced requests, absent when no rate card is loaded.
+- `requests`: one entry per request in the order sent, with its `method`, its `endpoint`, and `lines`, one for each
+  pricing row it bills. `lines` is empty when X bills nothing for the request: X answered outside 2xx, or a read
+  returned nothing the run had not already been billed for. A request with no price carries `unpriced` instead: `no-row`
+  when no pricing row covers its endpoint, or `row-not-in-card` when the loaded card lacks the row, which a newer `xr`
+  resolves.
+- `rates`: the card's `as_of` and `source`, its `age_secs`, and `stale: true` when a refresh failed and an older card
+  served.
+- `unavailable`: present in place of `total` and `rates`, with `reason` (`fetching-off`, `fetch-failed`, `card-invalid`,
+  or `not-cached`; a newer release can add to the set), `message`, and `docs`.
+
+A stream (`-s` and the streaming endpoints) reports no cost, and neither does a sign-in's dry run.
+
+#### The rate card
+
+`xr` prices requests from a rate card this repository keeps on `main`, at
+`https://raw.githubusercontent.com/brettdavies/xurl-rs/main/pricing/x-api-rates.json`. A run that sent a request to X
+fetches it over HTTPS when the cached copy is more than 8 hours old, with the `User-Agent` `xr
+(+https://github.com/brettdavies/xurl-rs)`. The copy is cached as `x-api-rates.json` beside the token store (`~/.xurl/`
+unless `XURL_TOKEN_STORE` names another file). A fetch never fails a command: it gives up after 5 seconds, an older copy
+serves as stale, and the next fetch waits an hour. A dry run reads only the cache.
+
+`XURL_RATES_URL` names another place to fetch the card from, and `XURL_RATES_URL=off` fetches nothing.
 
 ### Flag and variable precedence
 
@@ -941,6 +1013,9 @@ xr --output json --dry-run post "Hello"
   stderr. A structured format prints one document on stderr, `status` `cancelled`, with `exit_code` 1, `message`
   `cancelled at the prompt`, and the command's context keys beside them: `xr auth clear --all` names `app` and `all`, as
   its dry run does. Any answer but `y` or `yes` declines, an end of input included.
+- `cost` is the most the requests could cost, priced from the cached [rate card](#the-rate-card): a dry run fetches
+  nothing. A refusal carries none. Text output says it as `Would cost at most ~$7.530 for 7 requests.` See [Cost
+  Estimates](#cost-estimates).
 - `response_schema` names the `xr schema` invocation that describes the command's response, on every command with a
   typed response, whether the real run would succeed or not. A raw request carries none. The same command's `--help`
   ends with a `Response schema:` block naming it.
