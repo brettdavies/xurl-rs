@@ -1312,6 +1312,8 @@ moot with helpers at `off`); `raw.githubusercontent.com` caches a file for minut
 - 2026-12-13: PR2 (#749), `/cso` round 1 completed on `2656925d`: no security findings, partial only on
   `pricing/rows.rs` and `quote.rs`, which map endpoints to rows and add. Every `ce-code-review` finding is fixed or
   answered on the PR.
+- 2026-12-13: PR4 (#747), `ce-code-review` round 1 started on Opus, effort high, as its own process from a clone of
+  the commit that adds this line.
 
 ## GSTACK REVIEW REPORT
 
