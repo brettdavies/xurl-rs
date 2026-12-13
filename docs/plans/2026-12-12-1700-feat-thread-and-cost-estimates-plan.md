@@ -1296,6 +1296,8 @@ moot with helpers at `off`); `raw.githubusercontent.com` caches a file for minut
   card and its `dev` bypass (Key Decisions, R12, R13, KTD5, KTD7, KTD8, U1, U2). The release is a minor with a
   `docs/migrating/` guide, so PR3's changelog heading is `### Added` (U5). The skill bundle gets a PR to its repository
   once PR5 merges (Deferred to Follow-Up Work). Brett chose `ce-work`, built by agent slots in the three lanes.
+- 2026-12-13: PR2 (#749), `ce-code-review` and `/cso` round 1 started on `54e500a0`, on Opus, effort high, each as its
+  own process from a clone of the commit that adds this line.
 
 ## GSTACK REVIEW REPORT
 
