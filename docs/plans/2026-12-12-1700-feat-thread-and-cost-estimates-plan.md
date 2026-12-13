@@ -1305,6 +1305,8 @@ moot with helpers at `off`); `raw.githubusercontent.com` caches a file for minut
   own process from a clone of the commit that adds this line.
 - 2026-12-13: PR2 (#749), `ce-code-review` round 1 ended on `188b576`: ready with fixes, 0 P0, 0 P1, 1 P2, 1 P3. On
   the P2, a request log that grows until drained, xurl-rs-prime chose recording only into a log the caller hands in.
+- 2026-12-13: PR2 (#749), `/cso` round 1 stopped partway on its helper's 10-minute budget with no findings. Its
+  completion started on `1c5e8e3f`, over the changed files it did not read, on Opus, effort high.
 
 ## GSTACK REVIEW REPORT
 
