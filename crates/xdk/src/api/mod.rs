@@ -4,6 +4,7 @@ pub mod auth_matrix;
 mod endpoints;
 mod media;
 mod media_upload;
+pub mod pricing;
 mod request;
 pub mod response;
 pub mod shortcuts;

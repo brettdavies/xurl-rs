@@ -1,0 +1,54 @@
+{
+  "format_version": 1,
+  "source": "https://docs.x.com/x-api/getting-started/pricing",
+  "as_of": "2026-12-12",
+  "reads": [
+    { "row": "Posts: Read", "unit": "resource", "price": "0.005" },
+    { "row": "User: Read", "unit": "resource", "price": "0.010" },
+    { "row": "DM Event: Read", "unit": "resource", "price": "0.010" },
+    { "row": "Following/Followers: Read", "unit": "resource", "price": "0.010" },
+    { "row": "List: Read", "unit": "resource", "price": "0.005" },
+    { "row": "Space: Read", "unit": "resource", "price": "0.005" },
+    { "row": "Community: Read", "unit": "resource", "price": "0.005" },
+    { "row": "Note: Read", "unit": "resource", "price": "0.005" },
+    { "row": "Like: Read", "unit": "resource", "price": "0.001" },
+    { "row": "Mute: Read", "unit": "resource", "price": "0.001" },
+    { "row": "Block: Read", "unit": "resource", "price": "0.001" },
+    { "row": "Profile Update: Read", "unit": "resource", "price": "0.005" }
+  ],
+  "writes": [
+    { "row": "Post: Create", "unit": "request", "price": "0.015" },
+    { "row": "Post: Create (with URL)", "unit": "request", "price": "0.200" },
+    { "row": "Post: Create (summoned)", "unit": "request", "price": "0.010" },
+    { "row": "DM Interaction: Create", "unit": "request", "price": "0.015" },
+    { "row": "User Interaction: Create", "unit": "request", "price": "0.015" },
+    { "row": "Interaction: Delete", "unit": "request", "price": "0.010" },
+    { "row": "Content: Manage", "unit": "request", "price": "0.005" },
+    { "row": "List: Create", "unit": "request", "price": "0.010" },
+    { "row": "List: Manage", "unit": "request", "price": "0.005" },
+    { "row": "Bookmark", "unit": "request", "price": "0.005" },
+    { "row": "Media Metadata", "unit": "request", "price": "0.005" },
+    { "row": "Privacy: Update", "unit": "request", "price": "0.010" },
+    { "row": "Mute: Delete", "unit": "request", "price": "0.005" },
+    { "row": "Counts: Recent", "unit": "request", "price": "0.005" },
+    { "row": "Counts: All", "unit": "request", "price": "0.010" },
+    { "row": "Trends", "unit": "request", "price": "0.010" }
+  ],
+  "owned_reads": {
+    "price": "0.001",
+    "endpoints": [
+      "/2/users/{id}/tweets",
+      "/2/users/{id}/mentions",
+      "/2/users/{id}/liked_tweets",
+      "/2/users/{id}/bookmarks",
+      "/2/users/{id}/followers",
+      "/2/users/{id}/following",
+      "/2/users/{id}/blocking",
+      "/2/users/{id}/muting",
+      "/2/users/{id}/owned_lists",
+      "/2/users/{id}/followed_lists",
+      "/2/users/{id}/list_memberships",
+      "/2/users/{id}/pinned_lists"
+    ]
+  }
+}

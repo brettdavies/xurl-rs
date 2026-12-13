@@ -306,7 +306,7 @@ also generates the auth matrix from the vendored spec and fails the build if a d
 
 ### Adding a command family
 
-A family touches the surfaces below, about nine files across the two crates. Every surface a contributor could forget is
+A family touches the surfaces below, about ten files across the two crates. Every surface a contributor could forget is
 covered by a walk that reads the live declaration (clap's command tree, the schema registry, the alias table, or the
 declared endpoint list) and names what is missing, the likely cause, and the file to edit. Forget a surface, and a test
 says which one. No walk checks against a list written into the test, so adding a family means editing the surfaces,
@@ -315,6 +315,10 @@ never the tests.
 - **Endpoint declaration.** A `SHORTCUT_TEMPLATES` row in `crates/xdk/build.rs`: the constant name, the method, and the
   spec path. The build panics when the path is not in the vendored spec, and
   `crates/xdk/tests/all/auth_matrix_coverage.rs` fails when the generated auth matrix has no entry for it.
+- **Pricing row.** The endpoint, listed in `TABLE` in `crates/xdk/src/api/pricing/rows.rs` under the row X's pricing
+  page names for it, or under `Nothing` when the page lists none. `crates/xdk/tests/all/pricing_coverage.rs` fails for a
+  declared endpoint the table leaves out, for a row the fixture rate card does not hold, and for an Owned Reads endpoint
+  no declared read spells.
 - **Sign-in scopes.** Any OAuth2 scope the endpoint requires that `get_oauth2_scopes` in
   `crates/xdk/src/auth/oauth2.rs` does not request yet. `crates/xdk/tests/all/auth_tests.rs` fails for a shortcut whose
   endpoint needs a scope the sign-in leaves out, and for a requested scope the vendored spec does not declare.
@@ -464,9 +468,9 @@ The line between the crates holds on four rules; a change that crosses one belon
    combination: `cargo tree -p xdk-rs --all-features -i <crate>` is empty for each, and CI's `Consumer check` compiles
    an out-of-package embedder against the documented surface.
 2. **I/O.** The library returns data, URLs, and `tracing` events (targets `xdk::wire`, `xdk::media`, `xdk::vocabulary`,
-   `xdk::auth`, `xdk::store`, `xdk::config`, `xdk::webhooks`); it never writes to stdout or stderr and never opens a
-   browser. It reads the process environment in one place, `EnvOverrides::from_env`, which takes the client variables
-   (`CLIENT_ID`, `CLIENT_SECRET`, `REDIRECT_URI`, `AUTH_URL`, `TOKEN_URL`, `API_BASE_URL`, `INFO_URL`,
+   `xdk::auth`, `xdk::store`, `xdk::config`, `xdk::webhooks`, `xdk::pricing`); it never writes to stdout or stderr and
+   never opens a browser. It reads the process environment in one place, `EnvOverrides::from_env`, which takes the
+   client variables (`CLIENT_ID`, `CLIENT_SECRET`, `REDIRECT_URI`, `AUTH_URL`, `TOKEN_URL`, `API_BASE_URL`, `INFO_URL`,
    `XURL_BEARER_TOKEN`); `HOME`, `XURL_OUTPUT`, `XURL_JSON`, `XURL_JSONL`, `XURL_CURSOR`, `XURL_AFTER`,
    `XURL_TOKEN_STORE`, `NO_COLOR`, `XURL_SKILL_HOME`, the skill hosts' config- and base-directory variables (named in
    `crates/xurl-cli/src/cli/skill_install/skill.json`), and the `PATH` and `PATHEXT` that find a `webhooks listen`

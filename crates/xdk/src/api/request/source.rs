@@ -6,6 +6,9 @@ use crate::api::auth_matrix::WireScheme;
 use crate::auth::{Auth, DirectCredentials, oauth2};
 use crate::error::Result;
 
+// One per client, held behind its `Arc`, so the gap between the variants'
+// sizes, which differs by target, costs nothing.
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum CredentialSource {
     Store(Auth),
     Direct(DirectCredentials),

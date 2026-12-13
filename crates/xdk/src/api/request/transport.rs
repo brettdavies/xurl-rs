@@ -100,7 +100,11 @@ impl Client {
         let resp = builder.send().await?;
         self.record_rate_limit(resp.headers());
         trace_response(resp.status(), resp.headers());
-        Ok((read_response(resp).await?, authorization))
+        let succeeded = resp.status().is_success();
+        let read = read_response(resp).await;
+        self.record_units(method, options, succeeded, read.as_ref().ok())
+            .await;
+        Ok((read?, authorization))
     }
 
     /// Sends a multipart request (used for media upload chunks).
@@ -166,7 +170,11 @@ impl Client {
 
         let resp = builder.send().await?;
         self.record_rate_limit(resp.headers());
-        read_response(resp).await
+        let succeeded = resp.status().is_success();
+        let read = read_response(resp).await;
+        self.record_units(method, &options.request, succeeded, read.as_ref().ok())
+            .await;
+        read
     }
 
     /// Opens a streaming request and returns its lines as they arrive.

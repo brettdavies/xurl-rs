@@ -1,0 +1,226 @@
+//! The billable units of the requests a client has sent.
+
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use serde_json::Value;
+
+use crate::api::request::RequestTarget;
+
+use super::card::RateUnit;
+use super::links::holds_link;
+use super::quote::quote_units;
+use super::rows::{Bills, INCLUDED_POSTS, INCLUDED_USERS, post_row};
+use super::target::Target;
+
+/// What one request bills, before any price is applied.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct RequestUnits {
+    /// The request's method, upper case.
+    pub method: String,
+    /// The spec's path template, or the request's path without its query
+    /// when no one template fits it.
+    pub endpoint: String,
+    /// One line per pricing row the request bills, none when it bills
+    /// nothing, as a request X answered outside 2xx does; `None` when no row
+    /// prices the endpoint.
+    pub lines: Option<Vec<UnitLine>>,
+}
+
+/// The units one request bills under one pricing row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct UnitLine {
+    /// The row, spelled as X's pricing page spells it.
+    pub row: &'static str,
+    /// Whether the row prices a resource or a request.
+    pub unit: RateUnit,
+    /// How many of that unit.
+    pub count: u64,
+    /// Whether these are the signed-in user's own resources, read under
+    /// their `/2/users/{id}/`, which take the Owned Reads price when the
+    /// rate card lists the endpoint.
+    pub own_data: bool,
+}
+
+/// The units of the requests sent through a [`crate::api::Client`], in the
+/// order they were answered.
+///
+/// A client records only into a log it was handed, and clones share one log,
+/// so clients handed one handle record together. It holds every request until
+/// [`Self::take`] drains it.
+#[derive(Debug, Clone, Default)]
+pub struct RequestLog(Arc<Mutex<Entries>>);
+
+#[derive(Debug, Default)]
+struct Entries {
+    requests: Vec<RequestUnits>,
+    /// The resources already counted since the last drain, each under its
+    /// row: X bills a resource once a day, however often it comes back, and a
+    /// post and a user can share an id.
+    counted: HashSet<(&'static str, String)>,
+}
+
+/// What X answered a request with.
+pub(crate) struct Answer<'a> {
+    /// Whether the status was 2xx.
+    pub(crate) succeeded: bool,
+    /// The body, when it could be read.
+    pub(crate) body: Option<&'a Value>,
+}
+
+impl RequestLog {
+    /// An empty log.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Drains the requests recorded since the last call. A resource is counted
+    /// once between two calls.
+    #[must_use]
+    pub fn take(&self) -> Vec<RequestUnits> {
+        let mut entries = self.lock();
+        entries.counted.clear();
+        std::mem::take(&mut entries.requests)
+    }
+
+    /// Records one answered request. `sent` is the body that went out, and
+    /// `own_data` whether the request read the signed-in user's own `{id}`.
+    pub(super) fn record(
+        &self,
+        method: &str,
+        target: Target,
+        sent: &str,
+        own_data: bool,
+        answer: &Answer<'_>,
+    ) {
+        let mut entries = self.lock();
+        // X answered a read and its body never arrived, so the run is billed
+        // for the most the request could have returned.
+        let lost = answer.succeeded && answer.body.is_none();
+        if lost && matches!(target.bills, Bills::Lookup(_) | Bills::List(_)) {
+            let quoted = quote_units(method, target, sent, own_data);
+            entries.requests.push(quoted);
+            return;
+        }
+        let lines = match target.bills {
+            Bills::Nothing => None,
+            _ if !answer.succeeded => Some(Vec::new()),
+            Bills::Request(row) => Some(vec![one_request(row)]),
+            Bills::Post => Some(vec![one_request(post_row_of(sent))]),
+            Bills::Lookup(row) | Bills::List(row) => {
+                Some(entries.count(row, own_data, answer.body))
+            }
+        };
+        entries.requests.push(RequestUnits {
+            method: method.to_string(),
+            endpoint: target.endpoint,
+            lines,
+        });
+    }
+
+    /// Records a `GET` that the sign-in and refresh paths send with an HTTP
+    /// client of their own.
+    pub(crate) fn record_lookup(&self, url: &str, base_url: &str, answer: &Answer<'_>) {
+        let target = Target::of("GET", &RequestTarget::RawUrl(url.to_string()), base_url);
+        self.record("GET", target, "", false, answer);
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Entries> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Entries {
+    /// The lines a read's answer bills: its `data` under `row`, and the users
+    /// and posts it included under theirs.
+    fn count(&mut self, row: &'static str, own_data: bool, body: Option<&Value>) -> Vec<UnitLine> {
+        let mut lines = Vec::new();
+        let Some(body) = body else {
+            return lines;
+        };
+        add_resources(
+            &mut lines,
+            row,
+            self.unseen(row, body.get("data")),
+            own_data,
+        );
+        let included = |name: &str| body.get("includes").and_then(|all| all.get(name));
+        add_resources(
+            &mut lines,
+            INCLUDED_USERS,
+            self.unseen(INCLUDED_USERS, included("users")),
+            false,
+        );
+        // Raw answers keep X's `tweets`; typed ones are read as `posts`.
+        for name in ["posts", "tweets"] {
+            add_resources(
+                &mut lines,
+                INCLUDED_POSTS,
+                self.unseen(INCLUDED_POSTS, included(name)),
+                false,
+            );
+        }
+        lines
+    }
+
+    /// How many of `resources`, one or an array of them, are new under `row`.
+    fn unseen(&mut self, row: &'static str, resources: Option<&Value>) -> u64 {
+        let items: &[Value] = match resources {
+            Some(Value::Array(items)) => items,
+            Some(item @ Value::Object(_)) => std::slice::from_ref(item),
+            _ => return 0,
+        };
+        let new = items
+            .iter()
+            .filter(|item| match item.get("id").and_then(Value::as_str) {
+                Some(id) => self.counted.insert((row, id.to_string())),
+                None => true,
+            })
+            .count();
+        new as u64
+    }
+}
+
+pub(super) fn one_request(row: &'static str) -> UnitLine {
+    UnitLine {
+        row,
+        unit: RateUnit::Request,
+        count: 1,
+        own_data: false,
+    }
+}
+
+/// Adds `count` resources to the line for `row`, leaving out a row that
+/// bills none.
+pub(super) fn add_resources(
+    lines: &mut Vec<UnitLine>,
+    row: &'static str,
+    count: u64,
+    own_data: bool,
+) {
+    if count == 0 {
+        return;
+    }
+    let same = lines
+        .iter_mut()
+        .find(|line| line.row == row && line.own_data == own_data);
+    match same {
+        Some(line) => line.count += count,
+        None => lines.push(UnitLine {
+            row,
+            unit: RateUnit::Resource,
+            count,
+            own_data,
+        }),
+    }
+}
+
+/// The row the post in `body` takes.
+pub(super) fn post_row_of(body: &str) -> &'static str {
+    let post: Value = serde_json::from_str(body).unwrap_or_default();
+    let text = post.get("text").and_then(Value::as_str).unwrap_or_default();
+    post_row(holds_link(text), post.get("reply").is_some())
+}

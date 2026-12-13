@@ -20,6 +20,7 @@ mod tokens;
 pub mod types;
 
 pub(crate) use atomic::write_atomically;
+pub(crate) use layout::create_store_dir;
 pub(crate) use layout::ensure_store_dir;
 use layout::store_path_under;
 pub use layout::{

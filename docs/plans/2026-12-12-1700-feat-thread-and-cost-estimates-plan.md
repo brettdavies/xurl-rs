@@ -258,7 +258,8 @@ already paid for. `docs/brainstorms/2026-12-11-thread-reconstruction-and-cost-es
   recorded in the cache file with its time and cause, and the loader sends no fetch for an hour after one: in that hour
   a stale card serves with `rates.stale`, or `cost.unavailable` reports `fetch-failed` naming the recorded cause, so a
   network that drops packets to the rates host costs one timeout an hour, not one per command. (eng review: settles the
-  failed-fetch Open Question with its option A, kept in the one cache file.) The loader takes the URL as an argument:
+  failed-fetch Open Question with its option A, kept in the one cache file.) The cache also records the URL it was
+  filled from, and a card or a failure from another URL is not reused. The loader takes the URL as an argument:
   `xr` reads `XURL_RATES_URL` in `crates/xurl-cli/src/cli/env.rs`, beside `XURL_TOKEN_STORE`, and passes it on.
   `XURL_RATES_URL=off` turns fetching off, and an empty value is unset, as README § "Flag and variable precedence" holds
   for every variable. Only the process path (`run_with_store_path`) applies the default URL to an unset variable; an
@@ -292,7 +293,8 @@ already paid for. `docs/brainstorms/2026-12-11-thread-reconstruction-and-cost-es
   request's billable units: the pricing row and how many resources or requests it bills. Prices apply afterwards, when
   the caller multiplies the units by a loaded rate card, so recording units sends nothing and needs no card. A read
   counts the distinct resources the response returns: `data` at the endpoint's row, `includes.users` at `User: Read`,
-  and `includes.posts` at `Posts: Read`, each id once per run, since X bills a resource once per UTC day. A read of an
+  and `includes.posts` at `Posts: Read`, each id once per row per run, since X bills a resource once per UTC day and a
+  post and a user can share an id. A read X answered whose body never arrives bills what its quote would. A read of an
   Owned Reads endpoint whose `{id}` is the credential's stored `user_id` takes the owned row. A write records one unit
   of the row its request names: `POST /2/tweets` takes the with-URL row when its text holds a URL X would shorten, else
   the summoned row when its body has a `reply` key, else the plain row. A request X answers outside 2xx records no
@@ -301,22 +303,24 @@ already paid for. `docs/brainstorms/2026-12-11-thread-reconstruction-and-cost-es
   post returned (a reply that also quotes) and `author_id` adds 1 user per post returned, so a thread page of 100 quotes
   at 300 posts, plus 100 users under `--authors` (Assumptions about X billing). (eng review: a quote must be
   deterministic to test, R10.)
-- KTD11. **The client keeps the run's billable units.** Every request a `Client` sends records its units in a log an
-  embedder can read, so commands that send several requests (lookups before an action, media upload, a thread) report
-  each request without per-command code. A `take` method drains the log and returns the entries since the last drain,
-  and the count of each distinct resource once per run (KTD10) holds within one drain: `xr` drains once at the end of a
-  run, and a long-lived embedder that drains per job counts per job, so its log never grows without bound. The public
-  types the library builds for this work (the rate card, a request's units, the estimate, the reason a card is
-  unavailable, and `Thread`) carry `#[non_exhaustive]`, as the types in `crates/xdk/src/webhooks/` and
-  `crates/xdk/src/error.rs` do, so a later field or reason is a minor change (the `EnvOverrides` lesson in KTD8). (devex
-  review: embedder surface.) The log is a cloneable handle a client takes when it is built, as clones of one `Client`
-  already share its state through `Arc<Inner>` (`crates/xdk/src/api/request/mod.rs`); `xr` builds a new client at each
-  of its 37 `make_client` calls (`crates/xurl-cli/src/cli/commands/mod.rs`) and its runner holds none, so the runner
-  makes one log per run and `make_client` hands it to every client. The transport records each request it answers
-  through `send_request` and `send_multipart_request`, and records nothing for `stream_request`, which the estimate
-  leaves out (Scope Boundaries). The `/2/users/me` lookups `crates/xdk/src/auth/oauth2.rs` sends with its own HTTP
-  client, at sign-in and at a refresh of a login that lacks its id, record into the same log, so R8 holds for them. (eng
-  review.)
+- KTD11. **The client records the run's billable units.** A `Client` handed a log records into it the units of every
+  request it sends, so commands that send several requests (lookups before an action, media upload, a thread) report
+  each request without per-command code. A client handed none records nothing: an embedder that wants estimates hands
+  one in (`ClientBuilder::request_log`, or `Auth::with_request_log` for a store-backed client), so only a caller that
+  asked for a log keeps one. (code review: decided by xurl-rs-prime.) A `take` method drains the log and returns the
+  entries since the last drain, and the count of each distinct resource once per run (KTD10) holds within one drain:
+  `xr` drains once at the end of a run, and a long-lived embedder that drains per job counts per job, so its log never
+  grows without bound. The public types the library builds for this work (the rate card, a request's units, the
+  estimate, the reason a card is unavailable, and `Thread`) carry `#[non_exhaustive]`, as the types in
+  `crates/xdk/src/webhooks/` and `crates/xdk/src/error.rs` do, so a later field or reason is a minor change (the
+  `EnvOverrides` lesson in KTD8). (devex review: embedder surface.) The log is a cloneable handle a client takes when it
+  is built, as clones of one `Client` already share its state through `Arc<Inner>`
+  (`crates/xdk/src/api/request/mod.rs`); `xr` builds a new client at each of its 37 `make_client` calls
+  (`crates/xurl-cli/src/cli/commands/mod.rs`) and its runner holds none, so the runner makes one log per run and
+  `make_client` hands it to every client. The transport records each request it answers through `send_request` and
+  `send_multipart_request`, and records nothing for `stream_request`, which the estimate leaves out (Scope Boundaries).
+  The `/2/users/me` lookups `crates/xdk/src/auth/oauth2.rs` sends with its own HTTP client, at sign-in and at a refresh
+  of a login that lacks its id, record into the same log, so R8 holds for them. (eng review.)
 - KTD12. **`xr` carries `cost` in the stderr closing document, not in stdout.** Stdout stays X's response, which raw
   mode, `--raw`, and `jaq` pipelines depend on, and X owns the response's `meta`. The closing document,
   `{"status":"ok",...}`, is written whenever a run sent a request to X, not only when a warning fired; the error
@@ -576,8 +580,9 @@ unavailable. (eng review: PR1 left the stack.)
 - **Approach:**
   1. Classify every declared endpoint; move the template choice out of `supported_auth_for_request` into one function
      that returns the template, and match raw paths through it (KTD9).
-  2. Make the log a handle a client takes when built; record in `send_request` and `send_multipart_request`, not in
-     `stream_request`; record the `/2/users/me` lookups in `crates/xdk/src/auth/oauth2.rs` (KTD11).
+  2. Make the log a handle a client takes when built, recording nothing without one; record in `send_request` and
+     `send_multipart_request`, not in `stream_request`; record the `/2/users/me` lookups in
+     `crates/xdk/src/auth/oauth2.rs` (KTD11).
   3. Count units for reads from the response, for writes from the request, and for quotes from the request alone (a
      read's quote is its page size, or one resource for a single lookup, plus each expansion at its most, KTD10); give
      `Call` and `MediaUpload` a quote method that sends nothing.
@@ -1296,6 +1301,15 @@ moot with helpers at `off`); `raw.githubusercontent.com` caches a file for minut
   card and its `dev` bypass (Key Decisions, R12, R13, KTD5, KTD7, KTD8, U1, U2). The release is a minor with a
   `docs/migrating/` guide, so PR3's changelog heading is `### Added` (U5). The skill bundle gets a PR to its repository
   once PR5 merges (Deferred to Follow-Up Work). Brett chose `ce-work`, built by agent slots in the three lanes.
+- 2026-12-13: PR2 (#749), `ce-code-review` and `/cso` round 1 started on `54e500a0`, on Opus, effort high, each as its
+  own process from a clone of the commit that adds this line.
+- 2026-12-13: PR2 (#749), `ce-code-review` round 1 ended on `188b576`: ready with fixes, 0 P0, 0 P1, 1 P2, 1 P3. On
+  the P2, a request log that grows until drained, xurl-rs-prime chose recording only into a log the caller hands in.
+- 2026-12-13: PR2 (#749), `/cso` round 1 stopped partway on its helper's 10-minute budget with no findings. Its
+  completion started on `1c5e8e3f`, over the changed files it did not read, on Opus, effort high.
+- 2026-12-13: PR2 (#749), `/cso` round 1 completed on `2656925d`: no security findings, partial only on
+  `pricing/rows.rs` and `quote.rs`, which map endpoints to rows and add. Every `ce-code-review` finding is fixed or
+  answered on the PR.
 
 ## GSTACK REVIEW REPORT
 
