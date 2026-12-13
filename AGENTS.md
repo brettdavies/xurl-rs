@@ -769,7 +769,9 @@ A red run's summary says which of these happened:
 - The gate refused the pull request to `main`, naming the condition, and left it open. The next run that finds the card
   differs resets the branch and tries again.
 - A row was removed or renamed. The card landed on both branches, and the run names the rows, since anything that looks
-  a row up by name has to follow.
+  a row up by name has to follow. A renamed row is followed, together, by the endpoint table in
+  `crates/xdk/src/api/pricing/rows.rs` that the coverage walk names and the fixture card
+  `crates/xdk/tests/fixtures/x-api-rates.json` that the walk reads.
 
 If the pull request to `dev` never opened or never merged, bring `main`'s card to `dev` in a pull request of your own.
 The job opens it only while `main`'s card differs from the page, and `scripts/release/drift.sh` refuses to cut a release

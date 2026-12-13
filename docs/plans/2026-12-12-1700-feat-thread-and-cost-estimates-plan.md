@@ -521,9 +521,11 @@ PR1, whose first card reaches `main` with it; before then every fetch answers 40
      `dev` has the card.
   7. Add a `### Rate card job` runbook to `AGENTS.md` beside § "Spec-refresh PRs": what each red run means (the fetch
      failed; the assembler refused the page and left the last card in place; the gate refused the pull request and named
-     the condition; a row was removed or renamed and the card landed), and the assembler command that reproduces a run
-     from a saved page. Add `Rate card` to `CONCEPTS.md` under § "Spec automation". (devex review: a scheduled job's red
-     run reaches a person only through its summary, so the summary names the runbook.)
+     the condition; a row was removed or renamed and the card landed), the assembler command that reproduces a run from
+     a saved page, and, for a renamed row, the endpoint table in `crates/xdk/src/api/pricing/rows.rs` that the coverage
+     walk names and the fixture card `crates/xdk/tests/fixtures/x-api-rates.json` that the walk reads, which follow the
+     renamed row together. Add `Rate card` to `CONCEPTS.md` under § "Spec automation". (devex review: a scheduled job's
+     red run reaches a person only through its summary, so the summary names the runbook.)
 - **Patterns to follow:** `.github/workflows/spec-drift.yml` (retry fetch, concurrency key, SHA-pinned actions, report
   steps).
 - **Test scenarios** (`scripts/tests/x-rates-gate.bats`, from saved pull request JSON):
@@ -591,9 +593,7 @@ unavailable. (eng review: PR1 left the stack.)
      read's quote is its page size, or one resource for a single lookup, plus each expansion at its most, KTD10); give
      `Call` and `MediaUpload` a quote method that sends nothing.
   4. Record each request's units in the client's log; expose the log, and a function that prices units with a card.
-  5. Add the pricing-row bullet to `AGENTS.md` § "Adding a command family", and to the `### Rate card job` runbook that
-     a renamed row is followed, together, by the endpoint table in `crates/xdk/src/api/pricing/rows.rs` that the
-     coverage walk names and the fixture card `crates/xdk/tests/fixtures/x-api-rates.json` that the walk reads.
+  5. Add the pricing-row bullet to `AGENTS.md` § "Adding a command family".
 - **Execution note:** write the coverage walk first and let it list every unclassified endpoint.
 - **Test scenarios:**
   - A search page of 100 posts with 100 `includes.users` (40 distinct), priced with the fixture card, estimates $0.50 +
@@ -1326,6 +1326,8 @@ moot with helpers at `off`); `raw.githubusercontent.com` caches a file for minut
   redaction. One medium finding, fixed: `check-jsonschema`, whose dependencies nobody pins, ran in the step that held the
   App's token. The schema check runs in the workflow's `assemble` job, which has no environment, key, or write token, and
   the gate in `land` compares the head's card byte for byte with the card that passed (KTD7, U2).
+- 2026-12-13: with the endpoint table and the fixture card on `dev` (#749), xurl-rs-prime moved the renamed-row sentence
+  of PR1's runbook back to U2 step 7, since PR1 (#748) carries it, with no new review round.
 - 2026-12-13: PR2 (#749), `ce-code-review` and `/cso` round 1 started on `54e500a0`, on Opus, effort high, each as its
   own process from a clone of the commit that adds this line.
 - 2026-12-13: PR2 (#749), `ce-code-review` round 1 ended on `188b576`: ready with fixes, 0 P0, 0 P1, 1 P2, 1 P3. On
