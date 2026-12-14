@@ -1,7 +1,7 @@
 args: ["auth", "oauth2", "--help"]
 store: empty
 exit_code: 0
-stdout_len: 10409
+stdout_len: 10459
 stderr_len: 0
 --- stdout ---
 Configure `OAuth2` authentication
@@ -33,7 +33,7 @@ Options:
       --scopes <SCOPES>
           Request only these comma-separated scopes, plus offline.access (default: every scope)
           
-          A sign-in asks for every scope `xr` can use unless this names a subset. `offline.access` is always added, because without a refresh token the login ends within hours. A name X does not define is rejected with the list of valid ones. Step 2 of the headless flow takes the scopes step 1 saved, so the flag belongs on step 1.
+          A sign-in asks for every scope `xr` can use unless this names a subset. `offline.access` is always added, because without a refresh token the login ends within hours. A name X does not define is rejected with the list of valid ones. `media.write` is deprecated and requests `media`. Step 2 of the headless flow takes the scopes step 1 saved, so the flag belongs on step 1.
 
       --owner <ACCOUNT>
           Record which account owns the app's developer app

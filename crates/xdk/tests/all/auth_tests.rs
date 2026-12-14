@@ -1025,7 +1025,7 @@ fn test_a_sign_in_requests_every_scope_by_default() {
         "tweet.read users.read bookmark.read follows.read list.read block.read mute.read \
          like.read users.email dm.read broadcast.read calls.read tweet.write \
          tweet.moderate.write follows.write bookmark.write block.write mute.write like.write \
-         list.write media.write dm.write broadcast.write calls.write offline.access space.read"
+         list.write media dm.write broadcast.write calls.write offline.access space.read"
     );
 }
 
@@ -1033,6 +1033,8 @@ fn test_a_sign_in_requests_every_scope_by_default() {
 #[case::a_subset(&["tweet.read", "users.read"], "tweet.read users.read offline.access")]
 #[case::offline_access_named(&["offline.access", "tweet.read"], "tweet.read offline.access")]
 #[case::a_scope_named_twice(&["dm.read", "dm.read"], "dm.read offline.access")]
+#[case::a_deprecated_spelling(&["media.write"], "media offline.access")]
+#[case::both_spellings_of_a_scope(&["media.write", "media"], "media offline.access")]
 fn test_a_narrowed_sign_in_requests_the_named_scopes_and_offline_access(
     #[case] requested: &[&str],
     #[case] scope: &str,

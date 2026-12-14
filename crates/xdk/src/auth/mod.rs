@@ -241,7 +241,8 @@ impl Auth {
 
     /// Narrows the scopes a sign-in requests to `requested`, plus
     /// [`oauth2::OFFLINE_ACCESS`]. Without this call a sign-in requests every
-    /// scope [`oauth2::get_oauth2_scopes`] lists.
+    /// scope [`oauth2::get_oauth2_scopes`] lists. `media.write` is a deprecated
+    /// spelling of `media`.
     ///
     /// # Errors
     ///

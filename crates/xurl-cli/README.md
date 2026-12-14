@@ -637,8 +637,8 @@ xr auth oauth2 --owner me                      # Record that the account owns th
 
 A sign-in requests every scope `xr` can use. `--scopes` narrows it to a comma-separated subset; `offline.access` is
 always added, because without a refresh token the login ends within hours. A name X does not define is rejected before
-any request, with the valid names listed. In the headless flow the flag goes on step 1, and step 2 takes the scopes step
-1 saved.
+any request, with the valid names listed. `media.write` is a deprecated spelling of `media` and requests `media`. In the
+headless flow the flag goes on step 1, and step 2 takes the scopes step 1 saved.
 
 `xr auth oauth2` accepts an optional `[USERNAME]` positional. If X's `/2/users/me` endpoint is unreliable, supplying the
 handle explicitly skips that lookup and stores the resulting token under the known username so shortcut commands resolve
