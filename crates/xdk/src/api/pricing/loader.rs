@@ -207,7 +207,11 @@ fn held_card(cache: &CacheFile, now: u64) -> Option<Held> {
         },
         fetched_at,
         raw,
-        etag: cache.etag.clone(),
+        // A value no header can carry would fail every fetch before it is sent.
+        etag: cache
+            .etag
+            .clone()
+            .filter(|tag| reqwest::header::HeaderValue::from_str(tag).is_ok()),
     })
 }
 

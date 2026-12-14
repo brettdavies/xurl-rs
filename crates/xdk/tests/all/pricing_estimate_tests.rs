@@ -593,7 +593,12 @@ async fn a_row_the_card_lacks_leaves_the_request_unpriced_and_no_card_prices_not
     let no_card = price_units(&units, None);
 
     assert_eq!(unpriced.requests[0].unpriced, Some(Unpriced::RowNotInCard));
-    assert_eq!(lines(&unpriced.requests[0]), []);
+    assert_eq!(lines(&unpriced.requests[0]), [("Posts: Read", 1, None)]);
+    let only = unpriced.requests[0].lines.first();
+    assert_eq!(
+        only.and_then(|line| line.unpriced),
+        Some(Unpriced::RowNotInCard)
+    );
     assert_eq!(unpriced.total_micros, Some(0));
     assert_eq!(lines(&no_card.requests[0]), [("Posts: Read", 1, None)]);
     assert_eq!(no_card.total_micros, None);

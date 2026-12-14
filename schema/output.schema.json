@@ -134,7 +134,7 @@
           "type": "string"
         },
         "lines": {
-          "description": "One line per pricing row the request bills. Empty when X bills nothing\nfor it: it answered outside 2xx, or a read returned no resource the run\nhad not already been billed for. Absent when `unpriced` is present.",
+          "description": "One line per pricing row the request bills. Empty when X bills nothing\nfor it: it answered outside 2xx, or a read returned no resource the run\nhad not already been billed for. Absent when `unpriced` is `no-row`; a\n`row-not-in-card` request keeps its lines, each unpriced.",
           "items": {
             "$ref": "#/$defs/CostLine"
           },
@@ -436,7 +436,7 @@
               "type": "null"
             }
           ],
-          "description": "The most the run's requests could cost. Absent from a refusal and\nfrom a command that would send nothing to X."
+          "description": "The most the run's priced lines could cost. Absent from a refusal and\nfrom a command that would send nothing to X."
         },
         "endpoint": {
           "description": "Endpoint template the request would target, when no stored scheme\nserves it.",

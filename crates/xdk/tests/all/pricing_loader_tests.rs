@@ -542,3 +542,22 @@ async fn an_etag_that_is_not_visible_ascii_is_not_kept() {
     assert!(!loaded.stale, "a fresh card, not a failed request");
     assert_eq!(if_none_match(&server).await, [None, None]);
 }
+
+#[tokio::test]
+async fn a_cached_etag_no_header_can_carry_is_dropped_and_the_card_refreshes() {
+    let server = MockServer::start().await;
+    serve(&server, serving_card()).await;
+    let dir = TempDir::new().expect("tempdir");
+    let cache = cache_in(&dir);
+    let held = card_dated("2026-01-01");
+    write_stale_cache(&cache, &card_url(&server), "\"v\u{1}\"", &held);
+
+    let loaded = load(Some(&card_url(&server)), &cache).await.expect("loads");
+
+    assert!(
+        !loaded.stale,
+        "a fresh card, not a request that fails to build"
+    );
+    assert_eq!(read_cache(&cache).get("etag"), None);
+    assert_eq!(if_none_match(&server).await, [None]);
+}

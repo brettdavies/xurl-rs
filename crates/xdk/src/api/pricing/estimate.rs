@@ -11,7 +11,7 @@ const OWNED_READS: &str = "Owned Reads";
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Estimate {
-    /// The sum of the priced requests in millionths of a dollar; `None`
+    /// The sum of the priced lines in millionths of a dollar; `None`
     /// without a rate card.
     pub total_micros: Option<u64>,
     /// One entry per request, in the order given.
@@ -26,8 +26,8 @@ pub struct PricedRequest {
     pub method: String,
     /// The endpoint, as [`RequestUnits::endpoint`] names it.
     pub endpoint: String,
-    /// One line per row billed; empty when the request bills nothing or
-    /// [`Self::unpriced`] says why it has no price.
+    /// One line per row billed; empty when the request bills nothing or no
+    /// pricing row covers it.
     pub lines: Vec<PricedLine>,
     /// Why the request has no price: no row covers it, or the card lacks
     /// every row it bills.
@@ -51,13 +51,13 @@ pub struct PricedLine {
     pub unpriced: Option<Unpriced>,
 }
 
-/// Why a request has no price.
+/// Why a request, or one line of it, has no price.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Unpriced {
     /// No pricing row covers the endpoint.
     NoRow,
-    /// The endpoint's row is not in the rate card.
+    /// A row the request bills is not in the rate card.
     RowNotInCard,
 }
 
@@ -105,7 +105,7 @@ fn price(request: &RequestUnits, card: Option<&RateCard>) -> PricedRequest {
         let line = price_line(line, &request.endpoint, card);
         match lines.iter_mut().find(|held| held.row == line.row) {
             Some(held) => {
-                held.count += line.count;
+                held.count = held.count.saturating_add(line.count);
                 held.amount_micros = held
                     .amount_micros
                     .zip(line.amount_micros)
@@ -115,7 +115,7 @@ fn price(request: &RequestUnits, card: Option<&RateCard>) -> PricedRequest {
         }
     }
     if !lines.is_empty() && lines.iter().all(|line| line.unpriced.is_some()) {
-        return priced(Vec::new(), Some(Unpriced::RowNotInCard));
+        return priced(lines, Some(Unpriced::RowNotInCard));
     }
     priced(lines, None)
 }

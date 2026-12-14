@@ -208,7 +208,7 @@ pub(super) fn add_resources(
         .iter_mut()
         .find(|line| line.row == row && line.own_data == own_data);
     match same {
-        Some(line) => line.count += count,
+        Some(line) => line.count = line.count.saturating_add(count),
         None => lines.push(UnitLine {
             row,
             unit: RateUnit::Resource,

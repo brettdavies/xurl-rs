@@ -194,7 +194,7 @@ pub struct DryRunBody {
     /// Other apps holding credentials, when the active one holds none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub other_apps_with_creds: Option<Vec<String>>,
-    /// The most the run's requests could cost. Absent from a refusal and
+    /// The most the run's priced lines could cost. Absent from a refusal and
     /// from a command that would send nothing to X.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cost: Option<Box<Cost>>,
@@ -400,7 +400,8 @@ pub struct CostRequest {
     pub endpoint: String,
     /// One line per pricing row the request bills. Empty when X bills nothing
     /// for it: it answered outside 2xx, or a read returned no resource the run
-    /// had not already been billed for. Absent when `unpriced` is present.
+    /// had not already been billed for. Absent when `unpriced` is `no-row`; a
+    /// `row-not-in-card` request keeps its lines, each unpriced.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lines: Option<Vec<CostLine>>,
     /// Why no line of the request has a price: `no-row` or `row-not-in-card`.

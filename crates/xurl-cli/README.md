@@ -855,9 +855,9 @@ xr --output json auth status | jq '.apps[] | select(.default) | .name'
 
 X bills its API by use. Every request `xr` sends to it gets an estimate from X's published rates, and a run that sends
 several reports each one and their total. A read is billed per resource it returns, the objects its `includes` carries
-among them: `xr` counts each user, post, poll, and place once per run, and each media object on its own. An estimate is
-an upper bound across runs: X bills a resource once a day however many runs read it, and `xr` knows only about its own
-run.
+among them, and media bill separately from the post that carries them. `xr` counts each user, post, media object (by its
+`media_key`), poll, and place once per run. An estimate is an upper bound across runs: X bills a resource once a day
+however many runs read it, and `xr` knows only about its own run.
 
 Text output prints one line on stderr, silent under `--quiet`:
 
@@ -865,8 +865,9 @@ Text output prints one line on stderr, silent under `--quiet`:
 cost: ~$0.025 for 2 requests (est., X rates as of 2026-12-12)
 ```
 
-A request with no price adds `, 1 unpriced`, resources whose own row has no price add `, 4 resources unpriced`, and a
-card that a refresh could not replace adds `, rates 2 days old`.
+A request with no price adds `, 1 request unpriced`. A line billed per resource whose row has no price, a line of such a
+request included, adds its count to `, 4 resources unpriced`; a write is billed per request and adds to the first only.
+A card that a refresh could not replace adds `, rates 2 days old`.
 When none of the requests has a price the line reads `cost: not priced, 1 request (no price in X rates as of
 2026-12-12)`. With no rate card it reads `cost: not priced, 2 requests (rate card unavailable: <message>)`, and when
 fetching is turned off there is no line.
@@ -899,14 +900,15 @@ xr --output json post "see example.com"
 ```
 
 - `basis`: `estimate` after requests were sent, counted from what X returned; `quote` on a dry run, the most the
-  requests could cost.
+  requests could cost, leaving out whatever is unpriced.
 - `currency`: `USD`. Every amount is a decimal string with at least three decimals.
 - `total`: the sum of the priced lines, absent when no rate card is loaded.
 - `requests`: one entry per request in the order sent, with its `method`, its `endpoint`, and `lines`, one for each
   pricing row it bills. `lines` is empty when X bills nothing for the request: X answered outside 2xx, or a read
-  returned nothing the run had not already been billed for. A request with no price carries `unpriced` instead: `no-row`
-  when no pricing row covers its endpoint, or `row-not-in-card` when the loaded card lacks every row it bills, which a
-  newer `xr` resolves. A line can be unpriced by itself: a line for media, polls, or places carries
+  returned nothing the run had not already been billed for. A request with no price carries `unpriced`: `no-row` when no
+  pricing row covers its endpoint, and then it has no `lines`; or `row-not-in-card` when the loaded card lacks every row
+  it bills, which a newer `xr` resolves, and then its `lines` stay, each unpriced with its `count`. A line can be
+  unpriced by itself: a line for media, polls, or places carries
   `unpriced: "row-not-in-card"` and no `amount` until X's pricing page lists its row, and the next card refresh prices it
   with no upgrade. The request's other lines keep their amounts.
 - `rates`: the card's `as_of` and `source`, its `age_secs`, and `stale: true` when a refresh failed and an older card
@@ -1033,8 +1035,8 @@ xr --output json --dry-run post "Hello"
   `cancelled at the prompt`, and the command's context keys beside them: `xr auth clear --all` names `app` and `all`, as
   its dry run does. Any answer but `y` or `yes` declines, an end of input included.
 - `cost` is the most the requests could cost, priced from the cached [rate card](#the-rate-card): a dry run fetches
-  nothing. A refusal carries none. Text output says it as `Would cost at most ~$7.530 for 7 requests.` See [Cost
-  Estimates](#cost-estimates).
+  nothing. A refusal carries none. Text output says it as `Would cost at most ~$7.530 for 7 requests.`, without
+  `at most` when part of the quote is unpriced and so left out of the amount. See [Cost Estimates](#cost-estimates).
 - `response_schema` names the `xr schema` invocation that describes the command's response, on every command with a
   typed response, whether the real run would succeed or not. A raw request carries none. The same command's `--help`
   ends with a `Response schema:` block naming it.
