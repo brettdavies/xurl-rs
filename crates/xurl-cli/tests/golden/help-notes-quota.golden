@@ -1,12 +1,12 @@
 args: ["notes", "quota", "--help"]
 store: empty
 exit_code: 0
-stdout_len: 7719
+stdout_len: 7753
 stderr_len: 0
 --- stdout ---
 Show your Community Note writing limit and what is left of it
 
-The limit counts the notes you wrote in the past 24 hours. `can_write_notes` says whether X takes a note outside test mode now.
+The limit is over a rolling 24 hours, and the notes you wrote in that time count against it. `can_write_notes` says whether X takes a note outside test mode now.
 
 Usage: xr notes quota [OPTIONS]
 

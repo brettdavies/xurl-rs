@@ -159,8 +159,9 @@ pub enum NotesCommands {
     },
     /// Show your Community Note writing limit and what is left of it
     ///
-    /// The limit counts the notes you wrote in the past 24 hours.
-    /// `can_write_notes` says whether X takes a note outside test mode now.
+    /// The limit is over a rolling 24 hours, and the notes you wrote in that
+    /// time count against it. `can_write_notes` says whether X takes a note
+    /// outside test mode now.
     #[command(after_help = FAMILY.verb_page(&QUOTA))]
     Quota {
         /// Shortcut flags shared with every other shortcut command.
