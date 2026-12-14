@@ -688,6 +688,46 @@ async fn step1_requests_only_the_named_scopes_and_offline_access() {
     );
 }
 
+/// `media.write` is still taken: the URL asks for `media`, and the run warns
+/// that the name is deprecated, however often it is named.
+#[tokio::test]
+async fn a_deprecated_scope_name_warns_and_asks_for_the_scope_it_names() {
+    let tmp = TempDir::new().unwrap();
+    let store = tmp.path().join(".xurl");
+    seed_store(&store);
+
+    let (code, stdout, stderr) = run_cli(
+        &store,
+        &step1_overrides(),
+        &[
+            "xr",
+            "--output",
+            "json",
+            "auth",
+            "oauth2",
+            "--no-browser",
+            "--step",
+            "1",
+            "--scopes",
+            "media.write,media.write",
+        ],
+    )
+    .await;
+
+    assert_eq!(code, 0, "stderr: {stderr}");
+    let closing: serde_json::Value = serde_json::from_str(stderr.trim()).expect("a JSON document");
+    assert_eq!(
+        closing["warnings"],
+        serde_json::json!([{
+            "message": "`media.write` is deprecated; X names this scope `media`",
+            "target": "xdk::auth",
+        }])
+    );
+    let v: serde_json::Value = serde_json::from_str(stdout.trim()).expect("a JSON object");
+    let url = Url::parse(v["auth_url"].as_str().expect("auth_url")).expect("the URL parses");
+    assert_eq!(query_param(&url, "scope"), "media offline.access");
+}
+
 #[tokio::test]
 async fn an_unknown_scope_is_rejected_before_anything_is_written() {
     let tmp = TempDir::new().unwrap();

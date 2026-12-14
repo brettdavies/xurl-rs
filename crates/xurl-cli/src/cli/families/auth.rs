@@ -275,8 +275,9 @@ pub enum AuthCommands {
         /// subset. `offline.access` is always added, because without a refresh
         /// token the login ends within hours. A name X does not define is
         /// rejected with the list of valid ones. `media.write` is deprecated
-        /// and requests `media`. Step 2 of the headless flow takes the scopes
-        /// step 1 saved, so the flag belongs on step 1.
+        /// and requests `media`, which covers access to media as well as
+        /// upload. Step 2 of the headless flow takes the scopes step 1 saved,
+        /// so the flag belongs on step 1.
         #[arg(long, value_name = "SCOPES", value_delimiter = ',')]
         scopes: Option<Vec<String>>,
         /// Username to label the saved token (bypasses `/2/users/me` lookup when supplied)
