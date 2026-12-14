@@ -372,3 +372,173 @@ async fn a_card_or_a_failure_cached_from_another_url_is_not_reused() {
         "the first URL's card is not the second's"
     );
 }
+
+const ETAG: &str = "\"v1\"";
+
+/// A cache filled from `url` nine hours ago with the card's `ETag`.
+fn write_stale_cache(cache: &Path, url: &str, etag: &str, card: &Value) {
+    let file = json!({
+        "url": url,
+        "fetched_at": now() - 9 * 3600,
+        "card": card,
+        "etag": etag,
+    });
+    std::fs::write(cache, file.to_string()).expect("write cache");
+}
+
+/// Makes the cached card nine hours old, so the next load fetches.
+fn age(cache: &Path) {
+    let mut file = read_cache(cache);
+    file["fetched_at"] = json!(now() - 9 * 3600);
+    std::fs::write(cache, file.to_string()).expect("write cache");
+}
+
+/// The `If-None-Match` of each request `server` was sent, in order.
+async fn if_none_match(server: &MockServer) -> Vec<Option<String>> {
+    server
+        .received_requests()
+        .await
+        .expect("requests recorded")
+        .iter()
+        .map(|request| {
+            request
+                .headers
+                .get("if-none-match")
+                .map(|value| value.to_str().expect("ascii").to_string())
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn an_unchanged_card_answers_304_and_serves_as_new() {
+    let server = MockServer::start().await;
+    serve(&server, ResponseTemplate::new(304)).await;
+    let dir = TempDir::new().expect("tempdir");
+    let cache = cache_in(&dir);
+    write_stale_cache(&cache, &card_url(&server), ETAG, &card_dated("2026-01-01"));
+
+    let loaded = load(Some(&card_url(&server)), &cache).await.expect("loads");
+
+    assert_eq!(if_none_match(&server).await, [Some(ETAG.to_string())]);
+    assert_eq!(loaded.card.as_of, "2026-01-01");
+    assert!(!loaded.stale);
+    assert!(loaded.age < Duration::from_secs(60));
+    let written = read_cache(&cache);
+    assert_eq!(written["card"]["as_of"], "2026-01-01");
+    assert_eq!(written["etag"], ETAG);
+    assert!(written["fetched_at"].as_u64().expect("fetch time") >= now() - 60);
+    assert_eq!(written.get("failure"), None);
+}
+
+#[tokio::test]
+async fn a_fetched_etag_is_sent_when_the_card_is_stale_again() {
+    let server = MockServer::start().await;
+    serve(&server, serving_card().insert_header("etag", ETAG)).await;
+    let dir = TempDir::new().expect("tempdir");
+    let cache = cache_in(&dir);
+
+    load(Some(&card_url(&server)), &cache).await.expect("loads");
+    assert_eq!(read_cache(&cache)["etag"], ETAG);
+    age(&cache);
+    load(Some(&card_url(&server)), &cache).await.expect("loads");
+
+    assert_eq!(if_none_match(&server).await, [None, Some(ETAG.to_string())]);
+}
+
+#[tokio::test]
+async fn a_card_served_without_an_etag_clears_the_stored_one() {
+    let server = MockServer::start().await;
+    serve(&server, serving_card()).await;
+    let dir = TempDir::new().expect("tempdir");
+    let cache = cache_in(&dir);
+    write_stale_cache(&cache, &card_url(&server), ETAG, &card_dated("2026-01-01"));
+
+    load(Some(&card_url(&server)), &cache).await.expect("loads");
+    assert_eq!(read_cache(&cache).get("etag"), None);
+    age(&cache);
+    load(Some(&card_url(&server)), &cache).await.expect("loads");
+
+    assert_eq!(if_none_match(&server).await, [Some(ETAG.to_string()), None]);
+}
+
+#[tokio::test]
+async fn an_etag_from_another_url_or_an_unreadable_card_is_not_sent() {
+    let server = MockServer::start().await;
+    serve(&server, serving_card()).await;
+    let dir = TempDir::new().expect("tempdir");
+    let cache = cache_in(&dir);
+
+    write_stale_cache(
+        &cache,
+        "http://127.0.0.1:1",
+        ETAG,
+        &card_dated("2026-01-01"),
+    );
+    load(Some(&card_url(&server)), &cache).await.expect("loads");
+    let mut unreadable = card_dated("2026-01-01");
+    unreadable["format_version"] = json!(99);
+    write_stale_cache(&cache, &card_url(&server), ETAG, &unreadable);
+    load(Some(&card_url(&server)), &cache).await.expect("loads");
+
+    assert_eq!(if_none_match(&server).await, [None, None]);
+}
+
+#[tokio::test]
+async fn a_304_to_a_request_without_an_etag_is_a_fetch_failure() {
+    let server = MockServer::start().await;
+    serve(&server, ResponseTemplate::new(304)).await;
+    let dir = TempDir::new().expect("tempdir");
+
+    let unavailable = load(Some(&card_url(&server)), &cache_in(&dir))
+        .await
+        .expect_err("no card");
+
+    assert_eq!(unavailable.reason, UnavailableReason::FetchFailed);
+    assert!(
+        unavailable.message.contains("304"),
+        "{}",
+        unavailable.message
+    );
+}
+
+#[tokio::test]
+async fn a_failed_refresh_keeps_the_etag_for_the_next_one() {
+    let server = MockServer::start().await;
+    serve(&server, ResponseTemplate::new(500)).await;
+    let dir = TempDir::new().expect("tempdir");
+    let cache = cache_in(&dir);
+    write_stale_cache(&cache, &card_url(&server), ETAG, &card_dated("2026-01-01"));
+
+    load(Some(&card_url(&server)), &cache)
+        .await
+        .expect("stale card");
+    assert_eq!(read_cache(&cache)["etag"], ETAG);
+    let mut file = read_cache(&cache);
+    file["failure"]["at"] = json!(now() - 61 * 60);
+    std::fs::write(&cache, file.to_string()).expect("write cache");
+    load(Some(&card_url(&server)), &cache)
+        .await
+        .expect("stale card");
+
+    assert_eq!(
+        if_none_match(&server).await,
+        [Some(ETAG.to_string()), Some(ETAG.to_string())]
+    );
+}
+
+#[tokio::test]
+async fn an_etag_that_is_not_visible_ascii_is_not_kept() {
+    let server = MockServer::start().await;
+    let opaque = reqwest::header::HeaderValue::from_bytes(b"\"v\xff\"").expect("obs-text");
+    serve(&server, serving_card().insert_header("etag", opaque)).await;
+    let dir = TempDir::new().expect("tempdir");
+    let cache = cache_in(&dir);
+
+    load(Some(&card_url(&server)), &cache).await.expect("loads");
+    assert_eq!(read_cache(&cache).get("etag"), None);
+    age(&cache);
+    let loaded = load(Some(&card_url(&server)), &cache).await.expect("loads");
+
+    assert!(!loaded.stale, "a fresh card, not a failed request");
+    assert_eq!(if_none_match(&server).await, [None, None]);
+}

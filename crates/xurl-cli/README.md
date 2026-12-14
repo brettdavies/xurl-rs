@@ -923,8 +923,9 @@ real sign-in sends: one request for an interactive or `--step 2` sign-in with no
 `https://raw.githubusercontent.com/brettdavies/xurl-rs/main/pricing/x-api-rates.json`. A run that sent a request to X
 fetches it over HTTPS when the cached copy is more than 8 hours old, with the `User-Agent` `xr
 (+https://github.com/brettdavies/xurl-rs)`. The copy is cached as `x-api-rates.json` beside the token store (`~/.xurl/`
-unless `XURL_TOKEN_STORE` names another file). A fetch never fails a command: it gives up after 5 seconds, an older copy
-serves as stale, and the next fetch waits an hour. A dry run reads only the cache.
+unless `XURL_TOKEN_STORE` names another file). A refresh sends the cached copy's `ETag`, so an unchanged card is not
+downloaded again. A fetch never fails a command: it gives up after 5 seconds, an older copy serves as stale, and the next
+fetch waits an hour. A dry run reads only the cache.
 
 `XURL_RATES_URL` names another place to fetch the card from, and `XURL_RATES_URL=off` fetches nothing.
 
