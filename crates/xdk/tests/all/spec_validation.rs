@@ -28,12 +28,12 @@ use xdk::api::response::types::{
     DmBlockResult, DmEvent, DmSentResult, FollowingResult, HiddenResult, IngestRegion, LikedResult,
     List, ListMemberResult, ListUpdatedResult, Media, MediaAnalytics, MediaMetadataResult,
     MediaSubtitlesResult, MediaUploadResponse, MutingResult, NewsStory, Note, NoteCreated,
-    NoteEvaluation, PersonalizedTrend, PinnedResult, Post, PostAnalytics, PostCount, PostDraft,
-    PostDraftCreated, ProvisionedResult, RepostedResult, ScheduledBroadcast, ScheduledCall,
-    ScheduledCallCancelled, ScheduledCallRsvp, ScheduledCallUpdated, Space, StreamRule,
-    StreamRuleCounts, StreamSource, StreamSourceCreated, StreamSourceDeleted, StreamSourceKey,
-    SubscribedResult, Trend, TrendLocation, UsageCreditsData, UsageData, User, Webhook,
-    WebhookReplayJob, WebhookStreamLink, WebhookValidation, XCall,
+    NoteEvaluation, NotesQuota, PersonalizedTrend, PinnedResult, Post, PostAnalytics, PostCount,
+    PostDraft, PostDraftCreated, ProvisionedResult, RepostedResult, ScheduledBroadcast,
+    ScheduledCall, ScheduledCallCancelled, ScheduledCallRsvp, ScheduledCallUpdated, Space,
+    StreamRule, StreamRuleCounts, StreamSource, StreamSourceCreated, StreamSourceDeleted,
+    StreamSourceKey, SubscribedResult, Trend, TrendLocation, UsageCreditsData, UsageData, User,
+    Webhook, WebhookReplayJob, WebhookStreamLink, WebhookValidation, XCall,
 };
 
 /// The directory of response types, read as source by the alias guards below.
@@ -330,6 +330,9 @@ fn spec_notes() {
         serde_json::from_value(examples["notes_written"].clone()).unwrap();
     let info = written.data[0].info.as_ref().expect("the note's info");
     assert_eq!(info.post_id.as_deref(), Some("1585341984679469056"));
+    let quota: ApiResponse<NotesQuota> =
+        serde_json::from_value(examples["notes_quota"].clone()).unwrap();
+    assert_eq!(quota.data.remaining_quota, 7);
 }
 
 #[test]
@@ -1076,6 +1079,11 @@ const FIXTURE_ENDPOINTS: &[(&str, Endpoint, ReplyKind)] = &[
     (
         "notes_written",
         endpoints::GET_NOTES_WRITTEN,
+        ReplyKind::Success,
+    ),
+    (
+        "notes_quota",
+        endpoints::GET_NOTES_QUOTA,
         ReplyKind::Success,
     ),
     (

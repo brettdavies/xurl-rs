@@ -457,6 +457,14 @@
       }
     ]
   },
+  "notes_quota": {
+    "data": {
+      "daily_writing_limit": 10,
+      "notes_written_in_past_24_hours": 3,
+      "remaining_quota": 7,
+      "can_write_notes": true
+    }
+  },
   "article_draft": {
     "data": {
       "id": "1850000000000000003",

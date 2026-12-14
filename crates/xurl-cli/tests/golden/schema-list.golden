@@ -1,7 +1,7 @@
 args: ["schema", "--list"]
 store: empty
 exit_code: 0
-stdout_len: 8620
+stdout_len: 8675
 stderr_len: 0
 --- stdout ---
 analytics                      ApiResponse<Vec<PostAnalytics>>
@@ -100,6 +100,7 @@ news get                       ApiResponse<NewsStory>
 news search                    ApiResponse<Vec<NewsStory>>
 notes eligible                 ApiResponse<Vec<Post>>
 notes evaluate                 ApiResponse<NoteEvaluation>
+notes quota                    ApiResponse<NotesQuota>
 notes remove                   ApiResponse<DeletedResult>
 notes write                    ApiResponse<NoteCreated>
 notes written                  ApiResponse<Vec<Note>>

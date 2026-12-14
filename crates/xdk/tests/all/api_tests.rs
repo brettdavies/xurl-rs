@@ -1979,7 +1979,7 @@ async fn redteam_api_error_429_gives_rate_limit_exit_code() {
 //
 // These exercise the fail-fast validator wired into `send_request` /
 // `send_multipart_request` / `stream_request`. The matrix says
-// `POST /2/media/upload` accepts OAuth2 (`media.write`) + OAuth1 but not
+// `POST /2/media/upload` accepts OAuth2 (`media`) + OAuth1 but not
 // Bearer — so `--auth app` against that endpoint must reject before any
 // network I/O. The wiremock server is set up to log all traffic so we can
 // assert "zero requests received" for the reject case.

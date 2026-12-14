@@ -58,6 +58,16 @@ fn a_state_without_scopes_loads_as_every_scope() {
     );
 }
 
+/// A flow saved with the deprecated `media.write` reads as `media`, which is
+/// what a step that names either spelling narrows to.
+#[test]
+fn a_saved_deprecated_scope_reads_as_the_scope_it_names() {
+    let mut state = sample_state();
+    state.scopes = vec!["media.write".into(), "offline.access".into()];
+
+    assert_eq!(state.requested_scopes(), ["media", "offline.access"]);
+}
+
 #[test]
 fn load_nonexistent_returns_error() {
     let tmp = TempDir::new().unwrap();

@@ -270,6 +270,7 @@ const TABLE: &[(Bills, &[Endpoint])] = &[
             e::GET_BOOKMARK_FOLDERS,
             e::GET_USAGE,
             e::GET_USAGE_CREDITS,
+            e::GET_NOTES_QUOTA,
             e::GET_CHAT_MODERATORS,
             e::ADD_CHAT_MODERATOR,
             e::REMOVE_CHAT_MODERATOR,

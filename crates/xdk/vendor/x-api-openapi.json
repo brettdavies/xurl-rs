@@ -1412,7 +1412,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/AddChatGroupAdminsActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -1459,13 +1459,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/AddChatGroupAdminsActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "AddChatGroupAdminsActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -1483,6 +1482,42 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "AddChatGroupAdminsActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
         "type": "object"
       },
       "AddChatGroupAdminsRequest": {
@@ -1546,7 +1581,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/AddChatGroupMembersActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -1593,13 +1628,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/AddChatGroupMembersActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "AddChatGroupMembersActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -1617,6 +1651,42 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "AddChatGroupMembersActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
         "type": "object"
       },
       "AddChatGroupMembersConversationParticipantKeys": {
@@ -1663,6 +1733,10 @@
           },
           "encrypted_avatar_url": {
             "description": "Re-encrypted group avatar URL with new conversation key.",
+            "type": "string"
+          },
+          "encrypted_description": {
+            "description": "Re-encrypted group description with new conversation key.",
             "type": "string"
           },
           "encrypted_title": {
@@ -1818,7 +1892,7 @@
           },
           "third_party_app_signature": {
             "$ref": "#/components/schemas/AddConversationKeysActionSignaturesMessageEventSignatureThirdPartyAppSignature",
-            "description": "Signature produced by a connected app signing on behalf of the user in a 1:1 non-self conversation. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
         "type": "object"
@@ -2082,7 +2156,7 @@
           },
           "media_key": {
             "description": "The media key of the uploaded image, GIF or video to add.",
-            "pattern": "^[0-9]+_[0-9]+$",
+            "pattern": "^([0-9]+)_([0-9]+)$",
             "type": "string"
           },
           "monetization": {
@@ -2521,7 +2595,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/ApproveChatGroupAdminRequestActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -2568,13 +2642,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/ApproveChatGroupAdminRequestActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "ApproveChatGroupAdminRequestActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -2592,6 +2665,42 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "ApproveChatGroupAdminRequestActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
         "type": "object"
       },
       "ApproveChatGroupAdminRequestRequest": {
@@ -2643,7 +2752,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/ArchiveChatConversationActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -2690,13 +2799,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/ArchiveChatConversationActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "ArchiveChatConversationActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -2714,6 +2822,42 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "ArchiveChatConversationActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
         "type": "object"
       },
       "ArchiveChatConversationRequest": {
@@ -3479,6 +3623,7 @@
             "type": "string"
           },
           "id": {
+            "pattern": "^([0-9]{1,19}|[0-9]{1,19}-[0-9]{1,19}|g[0-9]{1,19})$",
             "type": "string"
           },
           "invite": {
@@ -3610,6 +3755,7 @@
         "properties": {
           "conversation_id": {
             "description": "Public ID of the conversation this key belongs to (hyphen-joined for 1:1 chats, g-prefixed for groups).",
+            "pattern": "^([0-9]{1,19}|[0-9]{1,19}-[0-9]{1,19}|g[0-9]{1,19})$",
             "type": "string"
           },
           "encoded_event": {
@@ -3888,6 +4034,7 @@
         "properties": {
           "conversation_id": {
             "description": "The 1:1 conversation ID: both user IDs joined by a hyphen.",
+            "pattern": "^([0-9]{1,19}|[0-9]{1,19}-[0-9]{1,19}|g[0-9]{1,19})$",
             "type": "string"
           },
           "conversation_key_events": {
@@ -3929,6 +4076,7 @@
         "properties": {
           "conversation_id": {
             "description": "The 1:1 conversation ID: both user IDs joined by a hyphen.",
+            "pattern": "^([0-9]{1,19}|[0-9]{1,19}-[0-9]{1,19}|g[0-9]{1,19})$",
             "type": "string"
           },
           "conversation_key_events": {
@@ -4286,6 +4434,7 @@
               "broadcast.end",
               "broadcast.chat",
               "broadcast.chat.remove",
+              "broadcast.edit",
               "chat.received",
               "chat.sent",
               "chat.conversation.join",
@@ -4723,7 +4872,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/CreateChatConversationActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -4770,13 +4919,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/CreateChatConversationActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "CreateChatConversationActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -4794,6 +4942,42 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "CreateChatConversationActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
         "type": "object"
       },
       "CreateChatConversationConversationParticipantKeys": {
@@ -4925,7 +5109,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/CreateChatGroupAdminRequestActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -4972,13 +5156,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/CreateChatGroupAdminRequestActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "CreateChatGroupAdminRequestActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -4996,6 +5179,42 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "CreateChatGroupAdminRequestActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
         "type": "object"
       },
       "CreateChatGroupAdminRequestRequest": {
@@ -5047,7 +5266,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/CreateChatGroupJoinRequestActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -5094,13 +5313,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/CreateChatGroupJoinRequestActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "CreateChatGroupJoinRequestActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -5118,6 +5336,42 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "CreateChatGroupJoinRequestActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
         "type": "object"
       },
       "CreateChatGroupJoinRequestRequest": {
@@ -6631,6 +6885,11 @@
             "description": "Lock the broadcast.",
             "type": "boolean"
           },
+          "live_category_id": {
+            "description": "The live category the host picked, e.g. `gaming`. Ids come from GET /2/broadcasts/categories; an unknown id is a 400.",
+            "maxLength": 64,
+            "type": "string"
+          },
           "locale": {
             "description": "Locale.",
             "type": "string"
@@ -6709,6 +6968,10 @@
           },
           "description": {
             "description": "Optional description.",
+            "type": "string"
+          },
+          "live_category_id": {
+            "description": "Id of the live category the host picked, as listed by GET /2/broadcasts/categories, when the broadcast has one.",
             "type": "string"
           },
           "locale": {
@@ -7685,7 +7948,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/DeleteChatConversationActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -7732,13 +7995,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/DeleteChatConversationActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "DeleteChatConversationActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -7758,6 +8020,42 @@
         },
         "type": "object"
       },
+      "DeleteChatConversationActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
+        "type": "object"
+      },
       "DeleteChatConversationLegacyActionSignatures": {
         "properties": {
           "encoded_message_event_detail": {
@@ -7768,7 +8066,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/DeleteChatConversationLegacyActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -7815,13 +8113,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/DeleteChatConversationLegacyActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "DeleteChatConversationLegacyActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -7839,6 +8136,42 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "DeleteChatConversationLegacyActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
         "type": "object"
       },
       "DeleteChatConversationLegacyRequest": {
@@ -7890,7 +8223,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/DeleteChatConversationMessageTtlActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -7937,13 +8270,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/DeleteChatConversationMessageTtlActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "DeleteChatConversationMessageTtlActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -7961,6 +8293,42 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "DeleteChatConversationMessageTtlActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
         "type": "object"
       },
       "DeleteChatConversationMessageTtlRequest": {
@@ -8051,7 +8419,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/DeleteChatMessagesActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -8098,13 +8466,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/DeleteChatMessagesActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "DeleteChatMessagesActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -8122,6 +8489,42 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "DeleteChatMessagesActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
         "type": "object"
       },
       "DeleteChatMessagesRequest": {
@@ -8696,7 +9099,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/DisableChatGroupInviteActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -8743,13 +9146,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/DisableChatGroupInviteActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "DisableChatGroupInviteActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -8767,6 +9169,42 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "DisableChatGroupInviteActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
         "type": "object"
       },
       "DisableChatGroupInviteRequest": {
@@ -10161,7 +10599,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/EnableChatGroupInviteActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -10208,13 +10646,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/EnableChatGroupInviteActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "EnableChatGroupInviteActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -10232,6 +10669,42 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "EnableChatGroupInviteActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
         "type": "object"
       },
       "EnableChatGroupInviteRequest": {
@@ -11516,6 +11989,47 @@
         },
         "type": "object"
       },
+      "GetCommunityNotesQuotaResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GetCommunityNotesQuotaResponseData"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "GetCommunityNotesQuotaResponseData": {
+        "properties": {
+          "can_write_notes": {
+            "description": "Whether the writer is currently allowed to create a non-test Community Note.",
+            "type": "boolean"
+          },
+          "daily_writing_limit": {
+            "description": "Maximum number of Community Notes the writer can create in a rolling 24-hour window.",
+            "type": "integer"
+          },
+          "notes_written_in_past_24_hours": {
+            "description": "Number of Community Notes the writer has created in the past 24 hours.",
+            "type": "integer"
+          },
+          "remaining_quota": {
+            "description": "Remaining number of Community Notes the writer can create right now.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "daily_writing_limit",
+          "notes_written_in_past_24_hours",
+          "remaining_quota",
+          "can_write_notes"
+        ],
+        "type": "object"
+      },
       "GetComplianceJobsByIdResponse": {
         "properties": {
           "data": {
@@ -12792,6 +13306,10 @@
           },
           "description": {
             "description": "Optional description.",
+            "type": "string"
+          },
+          "live_category_id": {
+            "description": "Id of the live category the host picked, as listed by GET /2/broadcasts/categories, when the broadcast has one.",
             "type": "string"
           },
           "locale": {
@@ -14451,6 +14969,10 @@
             "description": "Optional description.",
             "type": "string"
           },
+          "live_category_id": {
+            "description": "Id of the live category the host picked, as listed by GET /2/broadcasts/categories, when the broadcast has one.",
+            "type": "string"
+          },
           "locale": {
             "description": "Optional locale.",
             "type": "string"
@@ -15148,6 +15670,10 @@
             "description": "Optional description.",
             "type": "string"
           },
+          "live_category_id": {
+            "description": "Id of the live category the host picked, as listed by GET /2/broadcasts/categories, when the broadcast has one.",
+            "type": "string"
+          },
           "locale": {
             "description": "Optional locale.",
             "type": "string"
@@ -15622,7 +16148,7 @@
           },
           "third_party_app_signature": {
             "$ref": "#/components/schemas/MarkChatConversationReadActionSignaturesMessageEventSignatureThirdPartyAppSignature",
-            "description": "Signature produced by a connected app signing on behalf of the user in a 1:1 non-self conversation. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
         "type": "object"
@@ -15756,6 +16282,7 @@
             "type": "integer"
           },
           "media_key": {
+            "pattern": "^([0-9]+)_([0-9]+)$",
             "type": "string"
           },
           "non_public_metrics": {
@@ -15800,6 +16327,7 @@
             "type": "integer"
           },
           "media_key": {
+            "pattern": "^([0-9]+)_([0-9]+)$",
             "type": "string"
           },
           "play_from_tap": {
@@ -16406,7 +16934,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/MuteChatConversationActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -16453,13 +16981,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/MuteChatConversationActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "MuteChatConversationActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -16477,6 +17004,42 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "MuteChatConversationActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
         "type": "object"
       },
       "MuteChatConversationRequest": {
@@ -18865,7 +19428,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/RejectChatGroupAdminRequestActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -18912,13 +19475,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/RejectChatGroupAdminRequestActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "RejectChatGroupAdminRequestActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -18936,6 +19498,42 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "RejectChatGroupAdminRequestActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
         "type": "object"
       },
       "RejectChatGroupAdminRequestRequest": {
@@ -18987,7 +19585,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/RejectChatGroupJoinRequestsActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -19034,13 +19632,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/RejectChatGroupJoinRequestsActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "RejectChatGroupJoinRequestsActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -19058,6 +19655,42 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "RejectChatGroupJoinRequestsActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
         "type": "object"
       },
       "RejectChatGroupJoinRequestsRequest": {
@@ -19121,7 +19754,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/RemoveChatGroupAdminsActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -19168,13 +19801,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/RemoveChatGroupAdminsActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "RemoveChatGroupAdminsActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -19192,6 +19824,42 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "RemoveChatGroupAdminsActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
         "type": "object"
       },
       "RemoveChatGroupAdminsRequest": {
@@ -19255,7 +19923,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/RemoveChatGroupMembersActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -19302,13 +19970,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/RemoveChatGroupMembersActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "RemoveChatGroupMembersActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -19326,6 +19993,42 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "RemoveChatGroupMembersActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
         "type": "object"
       },
       "RemoveChatGroupMembersGroupKeyRotationData": {
@@ -20585,10 +21288,15 @@
           "encoded_message_event": {
             "description": "Base64-encoded Thrift message event for the sent message.",
             "type": "string"
+          },
+          "is_message_request": {
+            "description": "Whether the message was delivered as a message request rather than directly to the recipient's inbox.",
+            "type": "boolean"
           }
         },
         "required": [
-          "encoded_message_event"
+          "encoded_message_event",
+          "is_message_request"
         ],
         "type": "object"
       },
@@ -21177,7 +21885,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/UnarchiveChatConversationActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -21224,13 +21932,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/UnarchiveChatConversationActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "UnarchiveChatConversationActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -21250,6 +21957,42 @@
         },
         "type": "object"
       },
+      "UnarchiveChatConversationActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
+        "type": "object"
+      },
       "UnarchiveChatConversationLegacyActionSignatures": {
         "properties": {
           "encoded_message_event_detail": {
@@ -21260,7 +22003,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/UnarchiveChatConversationLegacyActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -21307,13 +22050,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/UnarchiveChatConversationLegacyActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "UnarchiveChatConversationLegacyActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -21331,6 +22073,42 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "UnarchiveChatConversationLegacyActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
         "type": "object"
       },
       "UnarchiveChatConversationLegacyRequest": {
@@ -21606,7 +22384,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/UnmuteChatConversationActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -21653,13 +22431,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/UnmuteChatConversationActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "UnmuteChatConversationActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -21677,6 +22454,42 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "UnmuteChatConversationActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
         "type": "object"
       },
       "UnmuteChatConversationRequest": {
@@ -22139,7 +22952,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/UpdateChatConversationMessageTtlActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -22186,13 +22999,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/UpdateChatConversationMessageTtlActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "UpdateChatConversationMessageTtlActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -22210,6 +23022,42 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "UpdateChatConversationMessageTtlActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
         "type": "object"
       },
       "UpdateChatConversationMessageTtlRequest": {
@@ -22269,7 +23117,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/UpdateChatConversationScreenCaptureBlockingActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -22316,13 +23164,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/UpdateChatConversationScreenCaptureBlockingActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "UpdateChatConversationScreenCaptureBlockingActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -22342,6 +23189,42 @@
         },
         "type": "object"
       },
+      "UpdateChatConversationScreenCaptureBlockingActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
+        "type": "object"
+      },
       "UpdateChatConversationScreenCaptureDetectionActionSignatures": {
         "properties": {
           "encoded_message_event_detail": {
@@ -22352,7 +23235,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/UpdateChatConversationScreenCaptureDetectionActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -22399,13 +23282,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/UpdateChatConversationScreenCaptureDetectionActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "UpdateChatConversationScreenCaptureDetectionActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -22423,6 +23305,42 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "UpdateChatConversationScreenCaptureDetectionActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
         "type": "object"
       },
       "UpdateChatConversationScreenCaptureRequest": {
@@ -22503,7 +23421,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/UpdateChatGroupActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -22550,13 +23468,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/UpdateChatGroupActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "UpdateChatGroupActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -22576,6 +23493,42 @@
         },
         "type": "object"
       },
+      "UpdateChatGroupActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
+        "type": "object"
+      },
       "UpdateChatGroupAdminSettingsActionSignatures": {
         "properties": {
           "encoded_message_event_detail": {
@@ -22586,7 +23539,7 @@
           },
           "message_event_signature": {
             "$ref": "#/components/schemas/UpdateChatGroupAdminSettingsActionSignaturesMessageEventSignature",
-            "description": "Message event signature supplied with an action signature."
+            "description": "Message event signature supplied with an action signature. Provide either the top-level signature fields (`signature`, `public_key_version`, `signature_version`) or `third_party_app_signature` alone with all top-level signature fields omitted."
           },
           "message_id": {
             "description": "Client-generated ID of the message being signed.",
@@ -22633,13 +23586,12 @@
           "signing_public_key": {
             "description": "The public key used for signing.",
             "type": "string"
+          },
+          "third_party_app_signature": {
+            "$ref": "#/components/schemas/UpdateChatGroupAdminSettingsActionSignaturesMessageEventSignatureThirdPartyAppSignature",
+            "description": "Signature produced by a connected app signing on behalf of the user. When present, all top-level signature fields (`signature`, `public_key_version`, `signature_version`, `signing_public_key`) must be omitted."
           }
         },
-        "required": [
-          "signature",
-          "public_key_version",
-          "signature_version"
-        ],
         "type": "object"
       },
       "UpdateChatGroupAdminSettingsActionSignaturesMessageEventSignatureMessageSigningKeyInfoList": {
@@ -22657,6 +23609,42 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "UpdateChatGroupAdminSettingsActionSignaturesMessageEventSignatureThirdPartyAppSignature": {
+        "properties": {
+          "client_application_id": {
+            "description": "Optional client application ID of the connected app; when provided, it must match the calling app.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "description": "Optional user ID of the account that owns the connected app; when provided, it must match the app owner.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
+          "public_key_version": {
+            "description": "The version of the connected app's public key used for signing.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Base64-encoded signature produced by the connected app.",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9+/=_-]+$",
+            "type": "string"
+          },
+          "signature_version": {
+            "description": "The version of the signature algorithm.",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature",
+          "public_key_version",
+          "signature_version"
+        ],
         "type": "object"
       },
       "UpdateChatGroupAdminSettingsRequest": {
@@ -23370,6 +24358,11 @@
             "description": "Lock the broadcast.",
             "type": "boolean"
           },
+          "live_category_id": {
+            "description": "New live category, e.g. `gaming`. Ids come from GET /2/broadcasts/categories; an unknown id is a 400. An empty string removes the broadcast's category.",
+            "maxLength": 64,
+            "type": "string"
+          },
           "locale": {
             "description": "Locale.",
             "type": "string"
@@ -23448,6 +24441,10 @@
           },
           "description": {
             "description": "Optional description.",
+            "type": "string"
+          },
+          "live_category_id": {
+            "description": "Id of the live category the host picked, as listed by GET /2/broadcasts/categories, when the broadcast has one.",
             "type": "string"
           },
           "locale": {
@@ -25116,9 +26113,9 @@
               "like.write": "Like and unlike Posts on your behalf.",
               "list.read": "View Lists, members, and followers of Lists you created or are a member of, including private Lists.",
               "list.write": "Create and manage Lists on your behalf.",
+              "media": "Upload and access media, such as photos and videos, on your behalf.",
               "media.library.read": "View your media library, its analytics, and its monetization settings.",
               "media.library.write": "Add media to your media library and manage its monetization settings.",
-              "media.write": "Upload media, such as photos and videos, on your behalf.",
               "mute.read": "View accounts you have muted.",
               "mute.write": "Mute and unmute accounts on your behalf.",
               "offline.access": "Request a refresh token for the app.",
@@ -25783,7 +26780,7 @@
         ]
       },
       "post": {
-        "description": "Creates a subscription for an X activity event. OAuth2 user-context tokens must hold the scope matching the requested event_type: dm.read for chat.* and dm.* events, like.read for like.* events, mute.read for mute.* events, block.read for block.* events, follows.read for subscriptions.* events, and tweet.read for all other event types. OAuth 1.0a user tokens need an app with the Read, Write, and Direct Messages permission for chat.* and dm.* events. Mute and block subscriptions are actor-only: filter.user_id must identify the authenticated user and direction is not supported. subscriptions.* events require a user-context token and filter.user_id must identify the authenticated user. Optional filter.qualifiers further narrow supported chat, follow, unfollow, like, subscriptions, and trends events.",
+        "description": "Creates a subscription for an X activity event. OAuth2 user-context tokens must hold the scope matching the requested event_type: dm.read for chat.* and dm.* events, like.read for like.* events, mute.read for mute.* events, block.read for block.* events, follows.read for subscriptions.* events, broadcast.read for broadcast.* events, and tweet.read for all other event types. OAuth 1.0a user tokens need an app with the Read, Write, and Direct Messages permission for chat.* and dm.* events. Mute and block subscriptions are actor-only: filter.user_id must identify the authenticated user and direction is not supported. subscriptions.* events require a user-context token and filter.user_id must identify the authenticated user. So do broadcast.chat, broadcast.chat.remove, and broadcast.edit, which are delivered only to the broadcaster. Optional filter.qualifiers further narrow supported chat, follow, unfollow, like, subscriptions, and trends events.",
         "externalDocs": {
           "url": "https://docs.x.com/x-api/activity/create-x-activity-subscription"
         },
@@ -27298,7 +28295,7 @@
         ]
       },
       "put": {
-        "description": "Updates a scheduled broadcast. Path `:id` is the broadcast id; the body must include `scheduled_broadcast_id`. Re-send every field that should be kept. Passing a stream key as `source_id` is deprecated and stops working when the /2/users/:id/sources and /2/users/:id/broadcasts routes reach end of life on January 1, 2027; pass the source's `id` from GET /2/sources instead.",
+        "description": "Updates a scheduled broadcast before it starts. Path `:id` is the broadcast id; the body must include `scheduled_broadcast_id`, `scheduled_start_ms` and `scheduled_end_ms`. Other fields left out keep their values. Passing a stream key as `source_id` is deprecated and stops working when the /2/users/:id/sources and /2/users/:id/broadcasts routes reach end of life on January 1, 2027; pass the source's `id` from GET /2/sources instead.",
         "operationId": "updateScheduledBroadcast",
         "parameters": [
           {
@@ -29049,7 +30046,7 @@
     },
     "/2/chat/conversations/{id}": {
       "delete": {
-        "description": "Deletes a Chat conversation for the authenticated user only; other participants keep it. Works for group and 1:1 conversations. For 1:1 conversations, provide the recipient's user ID; the server constructs the canonical conversation ID from the authenticated user and recipient. Deleting a pending message request's conversation deletes the request, like Delete in the X app. Legacy route: prefer `POST /2/chat/conversations/{id}/delete`, which takes the same request and returns the same response.",
+        "description": "Deletes a Chat conversation for the authenticated user only; other participants keep it. Works for group and 1:1 conversations. For 1:1 conversations, provide the recipient's user ID; the server constructs the canonical conversation ID from the authenticated user and recipient. Deleting a pending message request's conversation deletes the request, like Delete in the X app. For 1:1 non-self conversations, a connected app signing on behalf of the user supplies action_signatures[].message_event_signature.third_party_app_signature with all top-level signature fields omitted. Legacy route: prefer `POST /2/chat/conversations/{id}/delete`, which takes the same request and returns the same response.",
         "externalDocs": {
           "url": "https://developer.x.com/"
         },
@@ -29822,7 +30819,7 @@
     },
     "/2/chat/conversations/{id}/archive": {
       "delete": {
-        "description": "Unarchives a Chat conversation for the authenticated user only. Unarchiving a conversation that is not archived changes nothing. Works for group and 1:1 conversations. For 1:1 conversations, provide the recipient's user ID; the server constructs the canonical conversation ID from the authenticated user and recipient. Legacy route: prefer `POST /2/chat/conversations/{id}/unarchive`, which takes the same request and returns the same response.",
+        "description": "Unarchives a Chat conversation for the authenticated user only. Unarchiving a conversation that is not archived changes nothing. Works for group and 1:1 conversations. For 1:1 conversations, provide the recipient's user ID; the server constructs the canonical conversation ID from the authenticated user and recipient. For 1:1 non-self conversations, a connected app signing on behalf of the user supplies action_signatures[].message_event_signature.third_party_app_signature with all top-level signature fields omitted. Legacy route: prefer `POST /2/chat/conversations/{id}/unarchive`, which takes the same request and returns the same response.",
         "externalDocs": {
           "url": "https://developer.x.com/"
         },
@@ -29895,7 +30892,7 @@
         ]
       },
       "post": {
-        "description": "Archives a Chat conversation for the authenticated user only. Archiving an archived conversation changes nothing. Works for group and 1:1 conversations. For 1:1 conversations, provide the recipient's user ID; the server constructs the canonical conversation ID from the authenticated user and recipient.",
+        "description": "Archives a Chat conversation for the authenticated user only. Archiving an archived conversation changes nothing. Works for group and 1:1 conversations. For 1:1 conversations, provide the recipient's user ID; the server constructs the canonical conversation ID from the authenticated user and recipient. For 1:1 non-self conversations, a connected app signing on behalf of the user supplies action_signatures[].message_event_signature.third_party_app_signature with all top-level signature fields omitted.",
         "externalDocs": {
           "url": "https://developer.x.com/"
         },
@@ -29970,7 +30967,7 @@
     },
     "/2/chat/conversations/{id}/delete": {
       "post": {
-        "description": "Deletes a Chat conversation for the authenticated user only; other participants keep it. Works for group and 1:1 conversations. For 1:1 conversations, provide the recipient's user ID; the server constructs the canonical conversation ID from the authenticated user and recipient. Deleting a pending message request's conversation deletes the request, like Delete in the X app.",
+        "description": "Deletes a Chat conversation for the authenticated user only; other participants keep it. Works for group and 1:1 conversations. For 1:1 conversations, provide the recipient's user ID; the server constructs the canonical conversation ID from the authenticated user and recipient. Deleting a pending message request's conversation deletes the request, like Delete in the X app. For 1:1 non-self conversations, a connected app signing on behalf of the user supplies action_signatures[].message_event_signature.third_party_app_signature with all top-level signature fields omitted.",
         "externalDocs": {
           "url": "https://developer.x.com/"
         },
@@ -30818,7 +31815,7 @@
     },
     "/2/chat/conversations/{id}/message_ttl": {
       "put": {
-        "description": "Sets how long new messages in a 1:1 or group Chat conversation last before they disappear, for every participant. For 1:1 conversations, provide the recipient's user ID; the server constructs the canonical conversation ID from the authenticated user and recipient.",
+        "description": "Sets how long new messages in a 1:1 or group Chat conversation last before they disappear, for every participant. For 1:1 conversations, provide the recipient's user ID; the server constructs the canonical conversation ID from the authenticated user and recipient. For 1:1 non-self conversations, a connected app signing on behalf of the user supplies action_signatures[].message_event_signature.third_party_app_signature with all top-level signature fields omitted.",
         "externalDocs": {
           "url": "https://developer.x.com/"
         },
@@ -30893,7 +31890,7 @@
     },
     "/2/chat/conversations/{id}/message_ttl/remove": {
       "post": {
-        "description": "Stops new messages in a 1:1 or group Chat conversation from disappearing, for every participant. For 1:1 conversations, provide the recipient's user ID; the server constructs the canonical conversation ID from the authenticated user and recipient.",
+        "description": "Stops new messages in a 1:1 or group Chat conversation from disappearing, for every participant. For 1:1 conversations, provide the recipient's user ID; the server constructs the canonical conversation ID from the authenticated user and recipient. For 1:1 non-self conversations, a connected app signing on behalf of the user supplies action_signatures[].message_event_signature.third_party_app_signature with all top-level signature fields omitted.",
         "externalDocs": {
           "url": "https://developer.x.com/"
         },
@@ -30968,7 +31965,7 @@
     },
     "/2/chat/conversations/{id}/messages": {
       "post": {
-        "description": "Sends a message or reaction to a Chat conversation, which you can find with `participant_query` on Get Chat Conversations. Send it end-to-end encrypted by default: `encoded_message_create_event`, built with the Chat XDK. Plaintext `content` is only a fallback for a 1:1 chat that X Chat can't encrypt: use it only when the recipient's `receives_your_chat` user field (`user.fields=receives_your_chat`) is `unencrypted`. When `content` is refused, nothing is sent and the problem's `detail` says why; HTTP 400 https://api.x.com/2/problems/encryption-required means the chat can be encrypted or is a group, so send it encrypted instead. A recipient you can't message (closed inbox, system account, or a block) returns HTTP 403 https://api.x.com/2/problems/recipient-not-messageable. On an encrypted send, HTTP 400 https://api.x.com/2/problems/conversation-key-out-of-date means the conversation key was rotated (re-fetch via Get Chat Conversation Keys and re-encrypt) and HTTP 400 https://api.x.com/2/problems/recipient-key-changed means a participant registered a newer public key (re-fetch public keys and re-initialize or rotate conversation keys).",
+        "description": "Sends a message or reaction to a Chat conversation, which you can find with `participant_query` on Get Chat Conversations. Send it end-to-end encrypted by default: `encoded_message_create_event`, built with the Chat XDK. Plaintext `content` is only a fallback for a 1:1 chat that X Chat can't encrypt: use it only when the recipient's `receives_your_chat` user field (`user.fields=receives_your_chat`) is `unencrypted`. Enterprise apps can use `content.message` to send a message request to a user who doesn't follow or trust them yet when the recipient's inbox is open; the response sets `is_message_request` to `true` when delivered as a message request. When `content` is refused, nothing is sent and the problem's `detail` says why; HTTP 400 https://api.x.com/2/problems/encryption-required means the chat can be encrypted or is a group, so send it encrypted instead. A recipient you can't message (closed inbox, system account, or a block) returns HTTP 403 https://api.x.com/2/problems/recipient-not-messageable. On an encrypted send, HTTP 400 https://api.x.com/2/problems/conversation-key-out-of-date means the conversation key was rotated (re-fetch via Get Chat Conversation Keys and re-encrypt) and HTTP 400 https://api.x.com/2/problems/recipient-key-changed means a participant registered a newer public key (re-fetch public keys and re-initialize or rotate conversation keys).",
         "externalDocs": {
           "url": "https://developer.x.com/"
         },
@@ -31043,7 +32040,7 @@
     },
     "/2/chat/conversations/{id}/messages/delete": {
       "post": {
-        "description": "Deletes one or more messages from a Chat conversation. For 1:1 conversations, provide the recipient's user ID; the server constructs the canonical conversation ID from the authenticated user and recipient. Delete for all removes a message you sent (or, in groups you administer, any message) for every participant; delete for self removes any message only from your own view.",
+        "description": "Deletes one or more messages from a Chat conversation. For 1:1 conversations, provide the recipient's user ID; the server constructs the canonical conversation ID from the authenticated user and recipient. Delete for all removes a message you sent (or, in groups you administer, any message) for every participant; delete for self removes any message only from your own view. For 1:1 non-self conversations, a connected app signing on behalf of the user supplies action_signatures[].message_event_signature.third_party_app_signature with all top-level signature fields omitted.",
         "externalDocs": {
           "url": "https://developer.x.com/"
         },
@@ -31117,7 +32114,7 @@
     },
     "/2/chat/conversations/{id}/mute": {
       "post": {
-        "description": "Mutes notifications for a Chat conversation for the authenticated user only. Works for group and 1:1 conversations. For 1:1 conversations, provide the recipient's user ID; the server constructs the canonical conversation ID from the authenticated user and recipient.",
+        "description": "Mutes notifications for a Chat conversation for the authenticated user only. Works for group and 1:1 conversations. For 1:1 conversations, provide the recipient's user ID; the server constructs the canonical conversation ID from the authenticated user and recipient. A connected app signing on behalf of the user supplies action_signatures[].message_event_signature.third_party_app_signature with all top-level signature fields omitted.",
         "externalDocs": {
           "url": "https://developer.x.com/"
         },
@@ -31345,7 +32342,7 @@
     },
     "/2/chat/conversations/{id}/screen_capture": {
       "put": {
-        "description": "Turns screenshot blocking or screenshot detection on or off in a Chat conversation, for every participant. In a group conversation, only admins can change these settings. Each request changes one setting: send either blocking or detection. For 1:1 conversations, provide the recipient's user ID; the server constructs the canonical conversation ID from the authenticated user and recipient.",
+        "description": "Turns screenshot blocking or screenshot detection on or off in a Chat conversation, for every participant. In a group conversation, only admins can change these settings. Each request changes one setting: send either blocking or detection. For 1:1 conversations, provide the recipient's user ID; the server constructs the canonical conversation ID from the authenticated user and recipient. For 1:1 non-self conversations, a connected app signing on behalf of the user supplies message_event_signature.third_party_app_signature in blocking_action_signatures or detection_action_signatures with all top-level signature fields omitted.",
         "externalDocs": {
           "url": "https://developer.x.com/"
         },
@@ -31484,7 +32481,7 @@
     },
     "/2/chat/conversations/{id}/unarchive": {
       "post": {
-        "description": "Unarchives a Chat conversation for the authenticated user only. Unarchiving a conversation that is not archived changes nothing. Works for group and 1:1 conversations. For 1:1 conversations, provide the recipient's user ID; the server constructs the canonical conversation ID from the authenticated user and recipient.",
+        "description": "Unarchives a Chat conversation for the authenticated user only. Unarchiving a conversation that is not archived changes nothing. Works for group and 1:1 conversations. For 1:1 conversations, provide the recipient's user ID; the server constructs the canonical conversation ID from the authenticated user and recipient. For 1:1 non-self conversations, a connected app signing on behalf of the user supplies action_signatures[].message_event_signature.third_party_app_signature with all top-level signature fields omitted.",
         "externalDocs": {
           "url": "https://developer.x.com/"
         },
@@ -31559,7 +32556,7 @@
     },
     "/2/chat/conversations/{id}/unmute": {
       "post": {
-        "description": "Unmutes notifications for a Chat conversation for the authenticated user only. Works for group and 1:1 conversations. For 1:1 conversations, provide the recipient's user ID; the server constructs the canonical conversation ID from the authenticated user and recipient.",
+        "description": "Unmutes notifications for a Chat conversation for the authenticated user only. Works for group and 1:1 conversations. For 1:1 conversations, provide the recipient's user ID; the server constructs the canonical conversation ID from the authenticated user and recipient. A connected app signing on behalf of the user supplies action_signatures[].message_event_signature.third_party_app_signature with all top-level signature fields omitted.",
         "externalDocs": {
           "url": "https://developer.x.com/"
         },
@@ -31743,7 +32740,7 @@
         "security": [
           {
             "OAuth2UserToken": [
-              "media.write"
+              "media"
             ]
           },
           {
@@ -31819,7 +32816,7 @@
         "security": [
           {
             "OAuth2UserToken": [
-              "media.write"
+              "media"
             ]
           },
           {
@@ -31891,7 +32888,7 @@
         "security": [
           {
             "OAuth2UserToken": [
-              "media.write"
+              "media"
             ]
           },
           {
@@ -31961,7 +32958,7 @@
         "security": [
           {
             "OAuth2UserToken": [
-              "media.write"
+              "media"
             ]
           },
           {
@@ -35776,7 +36773,7 @@
             "name": "media_key",
             "required": true,
             "schema": {
-              "pattern": "^[0-9]+_[0-9]+$",
+              "pattern": "^([0-9]+)_([0-9]+)$",
               "type": "string"
             },
             "style": "simple"
@@ -35844,7 +36841,7 @@
             "name": "media_key",
             "required": true,
             "schema": {
-              "pattern": "^[0-9]+_[0-9]+$",
+              "pattern": "^([0-9]+)_([0-9]+)$",
               "type": "string"
             },
             "style": "simple"
@@ -35950,7 +36947,7 @@
         "security": [
           {
             "OAuth2UserToken": [
-              "media.write"
+              "media"
             ]
           },
           {
@@ -36010,7 +37007,7 @@
         "security": [
           {
             "OAuth2UserToken": [
-              "media.write"
+              "media"
             ]
           },
           {
@@ -36068,7 +37065,7 @@
         "security": [
           {
             "OAuth2UserToken": [
-              "media.write"
+              "media"
             ]
           },
           {
@@ -36143,7 +37140,7 @@
         "security": [
           {
             "OAuth2UserToken": [
-              "media.write"
+              "media"
             ]
           },
           {
@@ -36206,7 +37203,7 @@
         "security": [
           {
             "OAuth2UserToken": [
-              "media.write"
+              "media"
             ]
           },
           {
@@ -36266,7 +37263,7 @@
         "security": [
           {
             "OAuth2UserToken": [
-              "media.write"
+              "media"
             ]
           },
           {
@@ -36341,7 +37338,7 @@
         "security": [
           {
             "OAuth2UserToken": [
-              "media.write"
+              "media"
             ]
           },
           {
@@ -36404,7 +37401,7 @@
         "security": [
           {
             "OAuth2UserToken": [
-              "media.write"
+              "media"
             ]
           },
           {
@@ -36753,6 +37750,56 @@
           }
         ],
         "summary": "Evaluate a Community Note",
+        "tags": [
+          "Community Notes"
+        ]
+      }
+    },
+    "/2/notes/quota": {
+      "get": {
+        "description": "Retrieves the authenticated Community Notes API writer's current daily writing quota, including the daily writing limit, notes written in the past 24 hours, remaining quota, and whether the writer can currently write notes.",
+        "externalDocs": {
+          "url": "https://communitynotes.x.com/guide/api/overview"
+        },
+        "operationId": "getCommunityNotesQuota",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetCommunityNotesQuotaResponse"
+                }
+              }
+            },
+            "description": "The request has succeeded."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has failed."
+          }
+        },
+        "security": [
+          {
+            "OAuth2UserToken": [
+              "tweet.read"
+            ]
+          },
+          {
+            "UserToken": []
+          }
+        ],
+        "summary": "Get Community Notes Quota",
         "tags": [
           "Community Notes"
         ]

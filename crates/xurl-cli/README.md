@@ -238,11 +238,13 @@ xr notes eligible --test                       # Posts you could write a note on
 xr notes evaluate 1585341984679469056 --text "From 2019: https://example.com"
 xr notes write 1585341984679469056 --text "From 2019: https://example.com" --classification not_misleading --test
 xr notes written --test                        # The notes you wrote
+xr notes quota                                 # Your writing limit and what is left of it
 xr notes remove 1850000000000000002            # Delete (asks first; --force skips)
 ```
 
 These run on X's AI Note Writer API, which takes an app X has admitted to the program; when X refuses the app, the error
-names the enrollment step. `evaluate` scores a draft without writing it. `--test` writes and lists in test mode, where a
+names the enrollment step. `evaluate` scores a draft without writing it. `quota` shows how many notes you may write
+in 24 hours and how many are left. `--test` writes and lists in test mode, where a
 note is not publicly visible. A note's text carries a source URL, and `write` refuses one without before sending.
 
 ### Trends
@@ -637,8 +639,8 @@ xr auth oauth2 --owner me                      # Record that the account owns th
 
 A sign-in requests every scope `xr` can use. `--scopes` narrows it to a comma-separated subset; `offline.access` is
 always added, because without a refresh token the login ends within hours. A name X does not define is rejected before
-any request, with the valid names listed. In the headless flow the flag goes on step 1, and step 2 takes the scopes step
-1 saved.
+any request, with the valid names listed. `media.write` is deprecated and requests `media`, which X describes as upload
+and access, not upload alone. In the headless flow the flag goes on step 1, and step 2 takes the scopes step 1 saved.
 
 `xr auth oauth2` accepts an optional `[USERNAME]` positional. If X's `/2/users/me` endpoint is unreliable, supplying the
 handle explicitly skips that lookup and stores the resulting token under the known username so shortcut commands resolve

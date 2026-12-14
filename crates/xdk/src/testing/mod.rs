@@ -614,6 +614,11 @@ const ROUTES: &[Route] = &[
         status: 200,
     },
     Route {
+        endpoint: endpoints::GET_NOTES_QUOTA,
+        fixture: "notes_quota",
+        status: 200,
+    },
+    Route {
         endpoint: endpoints::GET_POST_DRAFTS,
         fixture: "post_drafts",
         status: 200,

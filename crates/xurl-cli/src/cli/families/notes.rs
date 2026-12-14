@@ -39,6 +39,14 @@ pub const WRITTEN: Verb = Verb {
     json_caption: "As a JSON envelope",
 };
 
+/// `xr notes quota`.
+pub const QUOTA: Verb = Verb {
+    name: "quota",
+    example_args: "",
+    text_caption: "How much of your writing limit is left (text)",
+    json_caption: "As a JSON envelope",
+};
+
 /// `xr notes remove`.
 pub const REMOVE: Verb = Verb {
     name: "remove",
@@ -62,6 +70,10 @@ pub fn page() -> String {
         (
             "The notes you wrote, JSON envelope",
             &[Example::json(&WRITTEN)],
+        ),
+        (
+            "What is left of your writing limit (text)",
+            &[Example::text(&QUOTA)],
         ),
     ];
     FAMILY.page(SECTIONS)
@@ -141,6 +153,17 @@ pub enum NotesCommands {
         /// Test mode, for an app X is still admitting to the program
         #[arg(long)]
         test: bool,
+        /// Shortcut flags shared with every other shortcut command.
+        #[command(flatten)]
+        common: CommonFlags,
+    },
+    /// Show your Community Note writing limit and what is left of it
+    ///
+    /// The limit is over a rolling 24 hours, and the notes you wrote in that
+    /// time count against it. `can_write_notes` says whether X takes a note
+    /// outside test mode now.
+    #[command(after_help = FAMILY.verb_page(&QUOTA))]
+    Quota {
         /// Shortcut flags shared with every other shortcut command.
         #[command(flatten)]
         common: CommonFlags,

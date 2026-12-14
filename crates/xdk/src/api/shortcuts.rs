@@ -22,9 +22,9 @@ use super::response::types::{
     ChatMute, ChatMutedResult, ChatSentResult, Community, DeletedResult, DmBlockResult, DmEvent,
     DmSentResult, FollowingResult, HiddenResult, IngestRegion, LikedResult, List, ListMemberResult,
     ListUpdatedResult, Media, MediaAnalytics, MediaMetadataResult, MediaSubtitlesResult,
-    MutingResult, NewsStory, Note, NoteCreated, NoteEvaluation, PersonalizedTrend, PinnedResult,
-    Post, PostAnalytics, PostCount, PostDraft, PostDraftCreated, ProvisionedResult, RepostedResult,
-    ScheduledBroadcast, ScheduledCall, ScheduledCallCancelled, ScheduledCallRsvp,
+    MutingResult, NewsStory, Note, NoteCreated, NoteEvaluation, NotesQuota, PersonalizedTrend,
+    PinnedResult, Post, PostAnalytics, PostCount, PostDraft, PostDraftCreated, ProvisionedResult,
+    RepostedResult, ScheduledBroadcast, ScheduledCall, ScheduledCallCancelled, ScheduledCallRsvp,
     ScheduledCallUpdated, Space, StreamRule, StreamRuleCounts, StreamSource, StreamSourceCreated,
     StreamSourceDeleted, StreamSourceKey, SubscribedResult, Trend, TrendLocation, UsageCreditsData,
     UsageData, User, Webhook, WebhookReplayJob, WebhookStreamLink, WebhookValidation, XCall,
@@ -3140,6 +3140,15 @@ impl Client {
             ),
         )
         .paginated()
+    }
+
+    /// Fetches the caller's Community Note writing quota: the daily limit,
+    /// the notes written in the past 24 hours, and what is left.
+    pub fn get_notes_quota(&self) -> Call<ApiResponse<NotesQuota>> {
+        self.call(
+            endpoints::GET_NOTES_QUOTA.method,
+            template(endpoints::GET_NOTES_QUOTA.path, HashMap::new(), Vec::new()),
+        )
     }
 
     /// Searches X's communities.

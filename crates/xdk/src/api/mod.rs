@@ -41,14 +41,15 @@ pub use response::types::{
     ListMemberResult, ListUpdatedResult, Media, MediaAnalytics, MediaAnalyticsBucket,
     MediaMetadataResult, MediaProcessingInfo, MediaSubtitlesResult, MediaUploadResponse,
     MutingResult, NewsClusterPost, NewsStory, Note, NoteCreated, NoteEvaluation, NoteInfo,
-    PersonalizedTrend, PinnedResult, Post, PostAnalytics, PostCount, PostDraft, PostDraftCreated,
-    PostDraftMedia, PostDraftReply, PostDraftThreadPost, PostPublicMetrics, ProvisionedResult,
-    ReferencedPost, RepostedResult, ResponseMeta, ScheduledBroadcast, ScheduledCall,
-    ScheduledCallCancelled, ScheduledCallInvitee, ScheduledCallRsvp, ScheduledCallUpdated, Space,
-    StreamRule, StreamRuleAppCount, StreamRuleCounts, StreamSource, StreamSourceCreated,
-    StreamSourceDeleted, StreamSourceKey, SubscribedResult, Thread, ThreadMeta, ThreadOrphan,
-    ThreadPost, Trend, TrendLocation, UsageCreditsData, UsageData, User, UserPublicMetrics,
-    Webhook, WebhookReplayJob, WebhookStreamLink, WebhookValidation, XCall, deserialize_response,
+    NotesQuota, PersonalizedTrend, PinnedResult, Post, PostAnalytics, PostCount, PostDraft,
+    PostDraftCreated, PostDraftMedia, PostDraftReply, PostDraftThreadPost, PostPublicMetrics,
+    ProvisionedResult, ReferencedPost, RepostedResult, ResponseMeta, ScheduledBroadcast,
+    ScheduledCall, ScheduledCallCancelled, ScheduledCallInvitee, ScheduledCallRsvp,
+    ScheduledCallUpdated, Space, StreamRule, StreamRuleAppCount, StreamRuleCounts, StreamSource,
+    StreamSourceCreated, StreamSourceDeleted, StreamSourceKey, SubscribedResult, Thread,
+    ThreadMeta, ThreadOrphan, ThreadPost, Trend, TrendLocation, UsageCreditsData, UsageData, User,
+    UserPublicMetrics, Webhook, WebhookReplayJob, WebhookStreamLink, WebhookValidation, XCall,
+    deserialize_response,
 };
 pub use response::vocabulary::VOCABULARY_TARGET;
 pub use shortcuts::{VideoCategory, resolve_post_id, resolve_username};

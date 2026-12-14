@@ -241,7 +241,9 @@ impl Auth {
 
     /// Narrows the scopes a sign-in requests to `requested`, plus
     /// [`oauth2::OFFLINE_ACCESS`]. Without this call a sign-in requests every
-    /// scope [`oauth2::get_oauth2_scopes`] lists.
+    /// scope [`oauth2::get_oauth2_scopes`] lists. `media.write` is a deprecated
+    /// name for `media`, which covers access to media as well as upload, and
+    /// naming it warns on the `xdk::auth` target.
     ///
     /// # Errors
     ///
@@ -249,6 +251,17 @@ impl Auth {
     /// carries an unknown name; the selection is left as it was.
     pub fn with_oauth2_scopes<S: AsRef<str>>(&mut self, requested: &[S]) -> Result<()> {
         self.oauth2_scopes = Some(oauth2::narrow_oauth2_scopes(requested)?);
+        let deprecated = requested
+            .iter()
+            .map(AsRef::as_ref)
+            .find(|name| oauth2::canonical_scope(name) != *name);
+        if let Some(name) = deprecated {
+            let current = oauth2::canonical_scope(name);
+            tracing::warn!(
+                target: "xdk::auth",
+                "`{name}` is deprecated; X names this scope `{current}`"
+            );
+        }
         Ok(())
     }
 
