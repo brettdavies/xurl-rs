@@ -29,6 +29,74 @@ pub struct RequestUnits {
     /// nothing, as a request X answered outside 2xx does; `None` when no row
     /// prices the endpoint.
     pub lines: Option<Vec<UnitLine>>,
+    /// Set for a read of the signed-in account's own `{id}` whose account is
+    /// not the recorded owner of its app's developer app.
+    pub unconfirmed_owner: Option<UnconfirmedOwner>,
+}
+
+/// An account whose own data was read while it is not the recorded owner of
+/// the developer app, so its resources take the normal rate.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct UnconfirmedOwner {
+    /// What the record lacks.
+    pub reason: UnconfirmedReason,
+    /// The app whose stored credential the request went out under; `None`
+    /// for a client built from credentials.
+    pub app: Option<String>,
+    /// The id of the account whose data was read.
+    pub account_id: String,
+    /// The account's username as the store holds it.
+    pub account_username: Option<String>,
+    /// Whether a `GET /2/users/me` naming no scheme or login goes out for
+    /// this account, as the store has it.
+    pub me_resolves: bool,
+}
+
+/// Why an account is not confirmed as the owner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum UnconfirmedReason {
+    /// No record names an owner of the developer app.
+    OwnerUnknown,
+    /// The record names another account.
+    NotOwner,
+}
+
+impl UnconfirmedReason {
+    /// The stable kebab-case word `xr`'s `cost` object carries.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::OwnerUnknown => "owner-unknown",
+            Self::NotOwner => "not-owner",
+        }
+    }
+}
+
+/// Whose data a request read, as far as the price turns on it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum OwnData {
+    /// Not the signed-in account's own, or a credential that stores no
+    /// account.
+    No,
+    /// The signed-in account's own, and that account owns the developer app.
+    Owned,
+    /// The signed-in account's own, and its ownership is not confirmed.
+    Unconfirmed(UnconfirmedOwner),
+}
+
+impl OwnData {
+    pub(super) const fn is_owned(&self) -> bool {
+        matches!(self, Self::Owned)
+    }
+
+    pub(super) fn unconfirmed(self) -> Option<UnconfirmedOwner> {
+        match self {
+            Self::Unconfirmed(owner) => Some(owner),
+            Self::No | Self::Owned => None,
+        }
+    }
 }
 
 /// The units one request bills under one pricing row.
@@ -102,13 +170,13 @@ impl RequestLog {
     }
 
     /// Records one answered request. `sent` is the body that went out, and
-    /// `own_data` whether the request read the signed-in user's own `{id}`.
+    /// `own_data` whose data the request read.
     pub(super) fn record(
         &self,
         method: &str,
         target: Target,
         sent: &str,
-        own_data: bool,
+        own_data: OwnData,
         answer: &Answer<'_>,
     ) {
         let mut entries = self.lock();
@@ -126,13 +194,14 @@ impl RequestLog {
             Bills::Request(row) => Some(vec![one_request(row)]),
             Bills::Post => Some(vec![one_request(post_row_of(sent))]),
             Bills::Lookup(row) | Bills::List(row) => {
-                Some(entries.count(row, own_data, answer.body))
+                Some(entries.count(row, own_data.is_owned(), answer.body))
             }
         };
         entries.requests.push(RequestUnits {
             method: method.to_string(),
             endpoint: target.endpoint,
             lines,
+            unconfirmed_owner: own_data.unconfirmed(),
         });
     }
 
@@ -140,7 +209,7 @@ impl RequestLog {
     /// client of their own.
     pub(crate) fn record_lookup(&self, url: &str, base_url: &str, answer: &Answer<'_>) {
         let target = Target::of("GET", &RequestTarget::RawUrl(url.to_string()), base_url);
-        self.record("GET", target, "", false, answer);
+        self.record("GET", target, "", OwnData::No, answer);
     }
 
     fn lock(&self) -> MutexGuard<'_, Entries> {

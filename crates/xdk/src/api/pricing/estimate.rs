@@ -1,7 +1,7 @@
 //! Units priced with a rate card.
 
 use super::card::{RateCard, RateUnit};
-use super::log::{RequestUnits, UnitLine};
+use super::log::{RequestUnits, UnconfirmedOwner, UnitLine};
 
 /// The row an owned read takes.
 const OWNED_READS: &str = "Owned Reads";
@@ -32,6 +32,10 @@ pub struct PricedRequest {
     /// Why the request has no price: no row covers it, or the card lacks
     /// every row it bills.
     pub unpriced: Option<Unpriced>,
+    /// Set when the request read the signed-in account's own data on an
+    /// endpoint the card lists under Owned Reads, and took the normal rate
+    /// because that account is not the recorded owner.
+    pub unconfirmed_owner: Option<UnconfirmedOwner>,
 }
 
 /// One row's part of a request's price.
@@ -96,6 +100,10 @@ fn price(request: &RequestUnits, card: Option<&RateCard>) -> PricedRequest {
         endpoint: request.endpoint.clone(),
         lines,
         unpriced,
+        unconfirmed_owner: request
+            .unconfirmed_owner
+            .clone()
+            .filter(|_| card.is_some_and(|card| card.is_owned_endpoint(&request.endpoint))),
     };
     let Some(billed) = &request.lines else {
         return priced(Vec::new(), Some(Unpriced::NoRow));
