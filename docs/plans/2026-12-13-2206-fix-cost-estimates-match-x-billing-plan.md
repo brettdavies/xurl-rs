@@ -828,3 +828,6 @@ No unit sends a request to X. Every test uses `common::offline()` and a loopback
   `/compound-engineering:ce-code-review` "Ready with fixes", two P3; the security audit "approve", two P3;
   `/devex-review` 7/10, four findings without a priority. No P0 or P1, so there is no second round. All are fixed in
   `c92b1252`, the two that change wording this plan states among them (R2, U1), as xurl-rs-prime ruled.
+- 2026-12-14: PR #753 (U3 to U5) round 1 started on `6967b8f8`: `/compound-engineering:ce-code-review`, `/devex-review`
+  of `--owner`, the sign-in question, `owned_rate_withheld`, and the `owner` keys, and a plain security audit of the
+  owners file and the sign-in changes, each its own `claude-opus-5-5` process at effort high from a throwaway clone.
