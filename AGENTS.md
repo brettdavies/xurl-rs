@@ -255,8 +255,9 @@ Errors Carry a Step" in `crates/xurl-cli/README.md` gives every reason a row, an
 fixture shows. `action` is a closed set; `command` is runnable verbatim by a non-TTY caller, while `template` is one the
 caller finishes or decides on first: angle-bracket placeholders to fill; under `confirm`, the invocation that destroys
 once it runs; or, after a 401 or a 429 with no reset on the status read after `xr media upload`, the resumed wait to run
-once the credential works or the window passes. A new error picks an existing action where one fits, and does not ship
-without a step. Prefer additive envelope changes: add keys rather than renaming or retyping existing ones.
+once the credential works or the window passes; and, after a 429 with no reset on a sign-in's owner lookup, the command
+that records the owner. A new error picks an existing action where one fits, and does not ship without a step. Prefer
+additive envelope changes: add keys rather than renaming or retyping existing ones.
 
 A step that runs `xr` answers in the output format the failed run did. `NextStep` has no `Serialize`, and every envelope
 field that holds a step holds a `CarriedStep`, which only `OutputConfig::carry` makes: it puts the format after the

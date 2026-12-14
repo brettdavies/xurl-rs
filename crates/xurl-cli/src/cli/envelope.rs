@@ -573,7 +573,10 @@ pub struct ErrorBody {
     /// is not an `xr` invocation carries neither, and `docs` when a page
     /// covers it: `enroll-app`, `wait-and-retry`, `retry`, `fix-input`,
     /// `report-issue`, and `inspect-store` when a store command is what
-    /// failed. After `xr media upload` finished, a `wait-and-retry` on the
+    /// failed. A sign-in that could not record the app's owner carries the
+    /// command that records it: under `retry` after a failure that passes by
+    /// itself, and under `wait-and-retry` after a 429, as a template when X
+    /// named no reset. After `xr media upload` finished, a `wait-and-retry` on the
     /// status read carries the resumed wait: a command that waits out the
     /// reset X named under `--wait-on-rate-limit`, or a template when X named
     /// none or the media command was given `-H`. A `fix-input` step carries an
