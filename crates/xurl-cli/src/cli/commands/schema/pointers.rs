@@ -6,9 +6,12 @@ use super::{invocation, registered_commands};
 /// command's words, when it has a registry row.
 #[must_use]
 pub fn pointer_for(path: &str) -> Option<String> {
+    // A thread's `meta` and `orphans` sit beside `data`, which is all the
+    // default view shows.
+    let whole = if path == "thread" { " --full" } else { "" };
     registered_commands()
         .find(|command| *command == path)
-        .map(invocation)
+        .map(|command| format!("{}{whole}", invocation(command)))
 }
 
 /// Adds a `Response schema:` block to the help of every command with a

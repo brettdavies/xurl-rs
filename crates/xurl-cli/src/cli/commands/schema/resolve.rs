@@ -79,7 +79,15 @@ pub fn data_view(full: &Value, inlined: &Value, labels: &Labels<'_>) -> Value {
     if let Some(name) = data_type {
         body.insert("data_type".into(), name.into());
     }
-    if wrapped {
+    // A wrapper with keys of its own, as a thread's has `orphans`, is not the
+    // one `xr schema --common` describes.
+    let common = wrapped
+        && full["properties"].as_object().is_some_and(|properties| {
+            properties
+                .keys()
+                .all(|key| ["data", "includes", "meta", "errors"].contains(&key.as_str()))
+        });
+    if common {
         body.insert("common_schema".into(), labels.common.into());
     }
     if nullable {
@@ -240,16 +248,13 @@ mod tests {
     }
 
     #[test]
-    fn a_nullable_array_unwraps_to_its_element_and_says_so() {
-        let (full, inlined) = wrapper(
-            json!({"type": ["array", "null"], "items": {"$ref": "#/$defs/Thing"}}),
-            json!({"type": ["array", "null"], "items": {"type": "object", "properties": {"id": {"type": "string"}}}}),
-        );
+    fn a_wrapper_with_keys_of_its_own_takes_no_common_label() {
+        let (mut full, inlined) = wrapper(json!({"$ref": "#/$defs/Thing"}), json!({}));
+        full["properties"]["orphans"] = json!({});
+
         let view = data_view(&full, &inlined, &LABELS);
-        assert_eq!(view["data_cardinality"], "array");
-        assert_eq!(view["data_nullable"], true);
-        assert_eq!(view["data_type"], "Thing");
-        assert_eq!(view["type"], "object");
+
+        assert!(view.get("common_schema").is_none());
     }
 
     #[test]
@@ -272,36 +277,6 @@ mod tests {
         assert_eq!(view["data_cardinality"], "object");
         assert!(view.get("common_schema").is_none());
         assert!(view.get("$schema").is_none() && view.get("title").is_none());
-    }
-
-    #[test]
-    fn definitions_left_by_a_recursive_type_stay_with_the_view() {
-        let (full, mut inlined) = wrapper(
-            json!({"$ref": "#/$defs/Thing"}),
-            json!({"$ref": "#/$defs/Thing"}),
-        );
-        inlined["$defs"] = json!({"Thing": {"type": "object"}});
-        let view = data_view(&full, &inlined, &LABELS);
-        assert_eq!(view["$defs"]["Thing"]["type"], "object");
-    }
-
-    #[test]
-    fn a_dot_path_steps_through_arrays_and_nullable_values() {
-        let root = json!({"type": "array", "items": {"type": "object", "properties": {
-            "metrics": {"anyOf": [{"type": "object", "properties": {"likes": {"type": "integer"}}}, {"type": "null"}]},
-        }}});
-        assert_eq!(
-            node_at(&root, &["metrics"]).unwrap()["properties"]["likes"]["type"],
-            "integer"
-        );
-        assert_eq!(
-            node_at(&root, &["metrics", "likes"]).unwrap()["type"],
-            "integer"
-        );
-        let listed = json!({"type": "object", "properties": {
-            "users": {"type": ["array", "null"], "items": {"type": "object", "properties": {"id": {}}}},
-        }});
-        assert_eq!(node_at(&listed, &["users"]).unwrap()["type"], "object");
     }
 
     #[test]

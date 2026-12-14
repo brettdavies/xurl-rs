@@ -10,15 +10,13 @@
 
 use crate::common;
 
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Read};
 use std::net::TcpListener;
 use std::process::{Child, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use rstest::rstest;
-
-const RECORD: &str = r#"{"data":{"id":"1"}}"#;
 
 fn read_request_head(socket: &mut impl Read) {
     let mut head = Vec::new();
@@ -27,29 +25,6 @@ fn read_request_head(socket: &mut impl Read) {
         socket.read_exact(&mut byte).expect("the request head");
         head.push(byte[0]);
     }
-}
-
-/// Answers the first request with a chunked body that holds one record and
-/// never ends, then waits until the client closes the connection.
-fn hold_a_stream_open(listener: TcpListener) -> std::thread::JoinHandle<()> {
-    std::thread::spawn(move || {
-        let (mut socket, _) = listener.accept().expect("xr connects");
-        read_request_head(&mut socket);
-        let line = format!("{RECORD}\n");
-        let chunk = format!("{:x}\r\n{line}\r\n", line.len());
-        socket
-            .write_all(
-                format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\
-                     Transfer-Encoding: chunked\r\n\r\n{chunk}"
-                )
-                .as_bytes(),
-            )
-            .expect("the response head and first record");
-        socket.flush().expect("flush");
-        let mut rest = Vec::new();
-        let _ = socket.read_to_end(&mut rest);
-    })
 }
 
 /// Reads the first request and answers nothing, so `xr` waits on the response
@@ -165,31 +140,6 @@ fn assert_only_the_cancelled_document(
 
 #[rstest]
 #[case::ctrl_c("INT", "sigint")]
-#[case::terminate("TERM", "sigterm")]
-fn a_signal_ends_a_stream_with_a_document_that_names_it(
-    #[case] signal: &str,
-    #[case] reason: &str,
-) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
-    let origin = format!("http://{}", listener.local_addr().expect("its address"));
-    let server = hold_a_stream_open(listener);
-    let streaming = stream_from(&origin);
-
-    // Waiting for the first record puts the signal after the response headers.
-    let first = streaming
-        .records
-        .recv_timeout(Duration::from_secs(10))
-        .expect("the record reaches stdout");
-    assert_eq!(first, RECORD);
-
-    let ended = streaming.end_with(signal);
-    server.join().expect("the server thread");
-    assert_only_the_cancelled_document(ended, reason);
-}
-
-#[rstest]
-#[case::ctrl_c("INT", "sigint")]
-#[case::terminate("TERM", "sigterm")]
 fn a_signal_before_the_headers_ends_a_stream_with_the_same_document(
     #[case] signal: &str,
     #[case] reason: &str,

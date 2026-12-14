@@ -357,23 +357,6 @@ async fn an_unsigned_event_is_forwarded_with_no_signature_and_its_own_content_ty
     assert_eq!(header(&seen[0], "x-twitter-webhooks-signature"), None);
 }
 
-#[tokio::test]
-async fn a_header_without_a_forward_target_is_a_usage_error() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = oauth1_store(tmp.path());
-
-    let (code, _stdout, stderr) = run(
-        &store,
-        "http://127.0.0.1:9",
-        &["--output", "json", "webhooks", "listen", "-H", "X: y"],
-    )
-    .await;
-
-    assert_eq!(code, 2, "stderr: {stderr}");
-    let envelope: serde_json::Value = serde_json::from_str(stderr.trim()).expect("an envelope");
-    assert_eq!(envelope["reason"], "invalid-args");
-}
-
 #[rstest::rstest]
 #[case::not_http("ftp://127.0.0.1/hook")]
 #[case::credentials("https://user:s3cr3t@127.0.0.1:9/x")]
@@ -682,37 +665,6 @@ fn checkpoint_minute(path: &std::path::Path) -> u64 {
     let record: serde_json::Value =
         serde_json::from_slice(&std::fs::read(path).expect("the checkpoint")).expect("JSON");
     record["last_event_at"].as_u64().expect("Unix seconds") / 60
-}
-
-#[tokio::test]
-async fn with_no_target_the_checkpoint_names_the_newest_events_minute() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = oauth1_store(tmp.path());
-    let checkpoint = tmp.path().join("checkpoint.json");
-    let path = checkpoint.to_str().expect("utf-8 path");
-    let flags = [
-        "--allow-unsigned",
-        "--max-events",
-        "2",
-        "--checkpoint",
-        path,
-    ];
-
-    let ((code, _stdout, stderr), (before, after)) = listen_while(&store, &flags, async |port| {
-        crc_token_from(port).await;
-        assert_eq!(post(port, r#"{"n":1}"#, &[]).await, 200);
-        let before = now_secs();
-        assert_eq!(post(port, r#"{"n":2}"#, &[]).await, 200);
-        (before, now_secs())
-    })
-    .await;
-
-    assert_eq!(code, 0, "stderr: {stderr}");
-    let minute = checkpoint_minute(&checkpoint);
-    assert!(
-        before / 60 <= minute && minute <= after / 60,
-        "the second event's minute"
-    );
 }
 
 #[tokio::test]

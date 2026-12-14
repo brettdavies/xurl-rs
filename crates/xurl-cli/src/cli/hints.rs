@@ -33,11 +33,15 @@ use crate::cli::classify::{ROOT_COMMAND, requested_login};
 /// `TOKEN_URL` and any proxy in front of the token endpoint are fixed (after a
 /// token endpoint answer with a status outside 2xx, other than 404, 408, 429,
 /// or 5xx, whose body names none of the error codes of RFC 6749 section 5.2),
-/// or once the window passes (after a 429 with no reset). A step with neither
+/// or once the window passes (after a 429 with no reset). The step of a
+/// sign-in that could not record the app's owner takes the command that records
+/// it under `wait-and-retry` after a 429, a template when X named no reset, and
+/// under `retry` after a failure that passes by itself. A step with neither
 /// names an action that is not an `xr` invocation, with `docs` when a page
-/// covers it: `enroll-app`, `wait-and-retry` except on that status read,
-/// `retry`, `fix-input`, `report-issue`, and `inspect-store` when the command
-/// that failed is the one that reports on the store. A `fix-input` step can
+/// covers it: `enroll-app`, `wait-and-retry` except on that status read or that
+/// sign-in, `retry` except on that sign-in, `fix-input`, `report-issue`, and
+/// `inspect-store` when the command that failed is the one that reports on the
+/// store. A `fix-input` step can
 /// carry an invocation: `webhooks listen` again on a free port; the invocation
 /// with its input corrected, or `xr auth status`; the invocation with each
 /// value only the caller has left as a placeholder; `auth oauth2 --step 2`
@@ -75,6 +79,12 @@ pub(crate) const NO_SIGNING_SECRET: &str = "No signing secret: X signs webhook r
 /// resolve.
 pub(crate) const PRECEDENCE_DOCS: &str = "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#flag-and-variable-precedence";
 
+/// The README section on the `cost` of a run.
+pub(crate) const COST_DOCS: &str =
+    "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#cost-estimates";
+
+/// The README section on the Owned Reads price and the recorded app owner.
+pub(crate) const OWNER_DOCS: &str = "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#owned-reads-and-the-app-owner";
 /// The README section on a token store that could not be loaded.
 pub(crate) const STORE_DOCS: &str = "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#token-store-could-not-be-read";
 
@@ -1196,6 +1206,19 @@ pub fn general_hint(error: &Error, help: &str) -> Option<Hint> {
                 docs,
             ),
             next_step: NextStep::fix_input(docs.map(str::to_string)),
+        });
+    }
+    if let Error::Validation {
+        rule: "no-user-credential",
+        ..
+    } = error
+    {
+        return Some(Hint {
+            text_lines: with_docs_line(
+                "Give the app a client id or a consumer key first.".to_string(),
+                Some(OWNER_DOCS),
+            ),
+            next_step: NextStep::fix_input(Some(OWNER_DOCS.to_string())),
         });
     }
     let docs = error.docs_url().map(str::to_string);

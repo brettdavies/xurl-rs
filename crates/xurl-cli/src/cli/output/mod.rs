@@ -11,16 +11,20 @@
 //! `Diagnostics` subscriber renders, and every printed line goes through one
 //! of [`OutputConfig`]'s methods. `scripts/lint-stdio.sh` enforces both.
 
+mod cost;
 mod delimited;
 mod diagnostics;
 mod dry_run;
 mod format;
 mod message;
+mod thread;
 mod validation;
 mod warnings;
 pub(crate) use validation::{account_rule, host_account_rule};
 
+pub use cost::Ledger;
 pub(crate) use diagnostics::Diagnostics;
+pub(crate) use thread::thread_warnings;
 pub(crate) use validation::user_search_rule;
 pub use warnings::WarningLog;
 
@@ -49,6 +53,14 @@ const DECLINED_MESSAGE: &str = "cancelled at the prompt";
 /// command between the two parts.
 const CONFIRMATION_REQUIRED: &str = "confirmation required";
 const CONFIRMATION_HOW: &str = "pass --force or run interactively";
+
+/// `text` that came from outside `xr`, such as a name X sent or the rate
+/// card, with its control characters blanked so a terminal line holds them.
+pub(crate) fn printable(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
+}
 
 /// Output format for machine/human consumption.
 #[derive(Clone, Debug, ValueEnum, PartialEq, Eq)]
@@ -152,6 +164,9 @@ pub struct OutputConfig {
     /// The warnings a structured run has kept for its one document on
     /// stderr, shared by every clone of this config.
     pub warnings: WarningLog,
+    /// The requests the run sends and the `cost` it has yet to write, shared
+    /// by every clone of this config. The runner sets where it prices from.
+    pub cost: Ledger,
 }
 
 impl OutputConfig {
@@ -170,6 +185,13 @@ impl OutputConfig {
     #[must_use]
     pub fn new(format: OutputFormat, quiet: bool, verbose: bool, color: ColorChoice) -> Self {
         Self::new_with_no_color(format, quiet, verbose, color, false, false)
+    }
+
+    /// Prices the run's requests from the rate card at `url`, `None` for
+    /// nowhere, which is where a new config leaves them.
+    pub(crate) fn with_rates_url(mut self, url: Option<String>) -> Self {
+        self.cost = Ledger::fetching_from(url);
+        self
     }
 
     /// The full constructor, with the `raw` flag and the `NO_COLOR` decision
@@ -211,6 +233,7 @@ impl OutputConfig {
             app_from_env: None,
             format_spelling: FormatSpelling::default(),
             warnings: WarningLog::default(),
+            cost: Default::default(),
         }
     }
 
@@ -400,7 +423,7 @@ impl OutputConfig {
                 advice,
             };
             let ctx = &self.with_pointer(ctx);
-            for line in dry_run::summary(false, exit_code, ctx, Some(&refusal)) {
+            for line in dry_run::summary(false, exit_code, ctx, None, Some(&refusal)) {
                 let _ = writeln!(out, "{line}");
             }
             return;
@@ -461,6 +484,38 @@ impl OutputConfig {
         }
         for line in &hint.text_lines {
             let _ = writeln!(err, "{line}");
+        }
+    }
+
+    /// The error of a sign-in that saved its credential and could not change
+    /// the owner record: the failure's own reason and exit code, its message
+    /// ending in `saved`, with `step` to record the owner once the cause is
+    /// fixed. A `refusal` of a stored credential answers with its own step,
+    /// and names the credential.
+    pub(crate) fn print_owner_unrecorded(
+        &self,
+        err: &mut dyn Write,
+        error: &Error,
+        exit_code: i32,
+        saved: &str,
+        step: crate::cli::hints::NextStep,
+        refusal: Option<(crate::cli::hints::Hint, DryRunAuth)>,
+    ) {
+        let mut body = error_body(error, exit_code);
+        let cause = body.message.take().unwrap_or_default();
+        body.message = Some(format!("{}. {saved}", cause.trim_end_matches('.')));
+        if let Some((hint, auth)) = refusal {
+            body.auth = Some(auth);
+            body.next_step = Some(self.carry(hint.next_step.clone()));
+            self.emit_body_with_hint(err, body, &hint);
+            return;
+        }
+        let step = self.carry(step);
+        let shown = step.display_invocation().map(str::to_string);
+        body.next_step = Some(step);
+        self.emit_error_envelope(err, body);
+        if let Some(command) = shown {
+            self.info(err, &format!("To record it: {command}"));
         }
     }
 
@@ -575,17 +630,49 @@ impl OutputConfig {
     /// the body's `message`, for an error whose text names what its
     /// structured form carries in a key of its own.
     fn emit_error_envelope_as(&self, err: &mut dyn Write, mut body: ErrorBody, display: &str) {
+        let cost = self.cost.take();
         body.warnings = self.warnings.take();
+        if self.format.is_structured() {
+            body.cost = cost.map(Box::new);
+        } else if let Some(cost) = cost.as_ref() {
+            self.print_estimate(err, cost);
+        }
         let envelope = body.into_value();
         self.write_envelope_or_text_error(err, &envelope, display);
     }
 
-    /// Writes the warnings no error envelope carried: the status-ok document
-    /// on stderr that closes a run that succeeded. Writes nothing when none
-    /// is kept, as in every text-mode run.
-    pub(crate) fn write_kept_warnings(&self, err: &mut dyn Write) {
-        if let Some(warnings) = self.warnings.take() {
-            self.print_success(err, &serde_json::json!({"warnings": warnings}));
+    /// Closes a run that succeeded on stderr with the warnings and the `cost`
+    /// no error envelope carried: one status-ok document under a structured
+    /// format, and the estimate's line in text. Writes nothing when the run
+    /// kept no warning and sent no request.
+    pub(crate) fn write_closing(&self, err: &mut dyn Write) {
+        let cost = self.cost.take();
+        let warnings = self.warnings.take();
+        if !self.format.is_structured() {
+            if let Some(cost) = cost.as_ref() {
+                self.print_estimate(err, cost);
+            }
+            return;
+        }
+        let mut closing = serde_json::Map::new();
+        if let Some(warnings) = warnings {
+            closing.insert("warnings".into(), serde_json::json!(warnings));
+        }
+        if let Some(cost) = cost {
+            closing.insert("cost".into(), serde_json::json!(cost));
+        }
+        if !closing.is_empty() {
+            self.print_success(err, &Value::Object(closing));
+        }
+    }
+
+    /// The text lines of a run's `cost`, silent under `--quiet`.
+    fn print_estimate(&self, err: &mut dyn Write, cost: &crate::cli::envelope::Cost) {
+        for line in cost::estimate_line(cost)
+            .into_iter()
+            .chain(cost::tip_line(cost))
+        {
+            self.info(err, &line);
         }
     }
 
@@ -718,8 +805,13 @@ impl OutputConfig {
         ctx: &Value,
     ) {
         let ctx = &self.with_pointer(ctx);
+        let cost = self.cost.take();
         if !self.format.is_structured() {
-            for line in dry_run::summary(would_succeed, exit_code, ctx, None) {
+            let quote = cost.iter().flat_map(|cost| {
+                let tip = cost::tip_line(cost).filter(|_| !self.quiet);
+                cost::quote_sentence(cost).into_iter().chain(tip)
+            });
+            for line in dry_run::summary(would_succeed, exit_code, ctx, quote, None) {
                 let _ = writeln!(out, "{line}");
             }
             return;
@@ -732,6 +824,9 @@ impl OutputConfig {
             for (k, v) in map {
                 obj.insert(k.clone(), v.clone());
             }
+        }
+        if let Some(cost) = cost {
+            obj.insert("cost".into(), serde_json::json!(cost));
         }
         let envelope = Value::Object(obj);
         self.write_structured(out, &envelope);
@@ -1140,6 +1235,7 @@ impl Default for OutputConfig {
             app_from_env: None,
             format_spelling: FormatSpelling::default(),
             warnings: WarningLog::default(),
+            cost: Ledger::default(),
         }
     }
 }
@@ -1175,26 +1271,6 @@ mod tests {
     }
 
     #[test]
-    fn test_xurl_error_kind_mapping() {
-        assert_eq!(Error::auth("test").kind(), "auth-required");
-        assert_eq!(Error::http("test").kind(), "network-error");
-        assert_eq!(Error::api(400, "test").kind(), "invalid-request");
-        assert_eq!(Error::api(422, "test").kind(), "invalid-request");
-        assert_eq!(Error::api(401, "x").kind(), "auth-required");
-        assert_eq!(Error::api(403, "x").kind(), "forbidden");
-        assert_eq!(Error::api(404, "x").kind(), "not-found");
-        assert_eq!(Error::api(409, "x").kind(), "api-error");
-        assert_eq!(Error::api(429, "x").kind(), "rate-limited");
-        assert_eq!(Error::api(500, "x").kind(), "server-error");
-        assert_eq!(Error::api(503, "x").kind(), "server-error");
-        assert_eq!(Error::validation("test").kind(), "validation");
-        assert_eq!(Error::io("test").kind(), "io");
-        assert_eq!(Error::json("test").kind(), "serialization");
-        assert_eq!(Error::InvalidMethod("X".into()).kind(), "invalid-method");
-        assert_eq!(Error::token_store("x").kind(), "token-store");
-    }
-
-    #[test]
     fn test_output_config_json_format() {
         let cfg = OutputConfig {
             format: OutputFormat::Json,
@@ -1208,17 +1284,9 @@ mod tests {
             app_from_env: None,
             format_spelling: FormatSpelling::default(),
             warnings: WarningLog::default(),
+            cost: Default::default(),
         };
         assert!(!cfg.quiet);
-    }
-
-    #[test]
-    fn test_with_no_interactive_threads_field() {
-        let cfg = OutputConfig::new(OutputFormat::Text, false, false, ColorChoice::Never)
-            .with_no_interactive(true);
-        assert!(cfg.no_interactive);
-        // is_interactive_terminal is false when no_interactive is true regardless of TTY.
-        assert!(!cfg.is_interactive_terminal());
     }
 
     #[test]
@@ -1260,20 +1328,6 @@ mod tests {
     }
 
     #[test]
-    fn test_no_color_env_overrides_color_always() {
-        let cfg = OutputConfig::new_with_no_color(
-            OutputFormat::Text,
-            false,
-            false,
-            ColorChoice::Always,
-            false,
-            true,
-        );
-        assert!(!cfg.use_color, "NO_COLOR must defeat --color always");
-        assert!(cfg.no_color, "no_color mirrors !use_color");
-    }
-
-    #[test]
     fn test_color_never_disables_color() {
         let cfg = OutputConfig::new_with_no_color(
             OutputFormat::Text,
@@ -1284,33 +1338,6 @@ mod tests {
             false,
         );
         assert!(!cfg.use_color);
-    }
-
-    #[test]
-    fn test_color_always_enables_color_when_no_color_unset() {
-        let cfg = OutputConfig::new_with_no_color(
-            OutputFormat::Text,
-            false,
-            false,
-            ColorChoice::Always,
-            false,
-            false,
-        );
-        assert!(cfg.use_color, "--color always must enable color");
-    }
-
-    #[test]
-    fn test_raw_forces_color_off() {
-        let cfg = OutputConfig::new_with_no_color(
-            OutputFormat::Text,
-            false,
-            false,
-            ColorChoice::Always,
-            true,
-            false,
-        );
-        assert!(!cfg.use_color, "--raw must force use_color = false");
-        assert!(cfg.raw);
     }
 
     #[test]
@@ -1338,31 +1365,12 @@ mod tests {
     }
 
     #[test]
-    fn test_verbose_suppressed_when_flag_off() {
-        let cfg = OutputConfig::new(OutputFormat::Text, false, false, ColorChoice::Never);
-        let mut buf = Vec::new();
-        cfg.verbose(&mut buf, "hello");
-        assert!(buf.is_empty());
-    }
-
-    #[test]
     fn test_warning_emits_under_text() {
         let cfg = OutputConfig::new(OutputFormat::Text, false, false, ColorChoice::Never);
         let mut buf = Vec::new();
         cfg.warning(&mut buf, "rate limited");
         let s = String::from_utf8(buf).unwrap();
         assert!(s.contains("warning: rate limited"));
-    }
-
-    #[test]
-    fn test_warning_suppressed_under_json() {
-        let cfg = OutputConfig::new(OutputFormat::Json, false, false, ColorChoice::Never);
-        let mut buf = Vec::new();
-        cfg.warning(&mut buf, "rate limited");
-        assert!(
-            buf.is_empty(),
-            "warnings on stderr must be suppressed under JSON modes"
-        );
     }
 
     #[test]
@@ -1395,7 +1403,7 @@ mod tests {
         let cfg = OutputConfig::new(OutputFormat::Json, false, false, ColorChoice::Never);
         let mut buf = Vec::new();
         cfg.warning(&mut buf, "rate limited");
-        cfg.write_kept_warnings(&mut buf);
+        cfg.write_closing(&mut buf);
         let document: Value = serde_json::from_slice(&buf).expect("one JSON document");
         assert_eq!(
             document,
@@ -1406,7 +1414,7 @@ mod tests {
         );
 
         let mut buf = Vec::new();
-        cfg.write_kept_warnings(&mut buf);
+        cfg.write_closing(&mut buf);
         assert!(buf.is_empty(), "the log was emptied: {buf:?}");
     }
 

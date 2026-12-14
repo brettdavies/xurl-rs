@@ -63,6 +63,17 @@
           },
           "type": "array"
         },
+        "owner": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StoredAccountEntry"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The account recorded as owning the app's developer app, whose own-data\nreads take the Owned Reads price."
+        },
         "redirect_uri": {
           "description": "The `OAuth2` redirect URI in effect for the app.",
           "type": "string"

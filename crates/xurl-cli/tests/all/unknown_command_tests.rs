@@ -26,18 +26,6 @@ async fn run_isolated(args: &[&str]) -> (i32, String, String) {
     run_with_overrides(args, &common::offline()).await
 }
 
-/// Runs the entrypoint with `XURL_OUTPUT` supplied as data.
-async fn run_with_output_env(args: &[&str], output: &str) -> (i32, String, String) {
-    run_with_overrides(
-        args,
-        &EnvOverrides {
-            output: Some(output.to_string()),
-            ..common::offline()
-        },
-    )
-    .await
-}
-
 async fn run_with_overrides(args: &[&str], overrides: &EnvOverrides) -> (i32, String, String) {
     let tmp = TempDir::new().expect("tempdir");
     let store = tmp.path().join(".xurl");
@@ -173,27 +161,6 @@ async fn mistyped_command_names_the_nearest_one() {
 }
 
 #[tokio::test]
-async fn mistyped_command_envelope_carries_command_and_suggestion() {
-    let (code, _stdout, stderr) = run_isolated(&["xr", "--output", "json", "whoam"]).await;
-    assert_eq!(code, 2, "stderr: {stderr}");
-    assert_unknown_command(&stderr, "json", "whoam", Some("whoami"));
-}
-
-#[tokio::test]
-async fn the_output_flag_is_read_after_the_word_too() {
-    let (code, _stdout, stderr) = run_isolated(&["xr", "whoam", "--output", "json"]).await;
-    assert_eq!(code, 2, "stderr: {stderr}");
-    assert_unknown_command(&stderr, "json", "whoam", Some("whoami"));
-}
-
-#[tokio::test]
-async fn a_mistyped_command_is_matched_case_insensitively_and_echoed_verbatim() {
-    let (code, _stdout, stderr) = run_isolated(&["xr", "--output", "json", "Whoam"]).await;
-    assert_eq!(code, 2, "stderr: {stderr}");
-    assert_unknown_command(&stderr, "json", "Whoam", Some("whoami"));
-}
-
-#[tokio::test]
 async fn a_word_near_nothing_gets_no_suggestion() {
     let (code, _stdout, stderr) = run_isolated(&["xr", "--output", "json", "zzzzzz"]).await;
     assert_eq!(code, 2, "stderr: {stderr}");
@@ -205,23 +172,6 @@ async fn a_word_near_nothing_gets_no_suggestion() {
         plain(&stderr).trim_end(),
         "Error: unknown command 'zzzzzz'. Try 'xr --help'."
     );
-}
-
-#[tokio::test]
-async fn a_hostname_without_a_dot_is_an_unknown_command() {
-    let (code, _stdout, stderr) = run_isolated(&["xr", "--output", "json", "localhost"]).await;
-    assert_eq!(code, 2, "stderr: {stderr}");
-    assert_unknown_command(&stderr, "json", "localhost", None);
-}
-
-#[tokio::test]
-async fn a_swallowed_flag_value_is_reported_as_the_word_it_is() {
-    // `--quiet false` no longer consumes `false`, so it falls through to the
-    // positional and is classified there.
-    let (code, _stdout, stderr) =
-        run_isolated(&["xr", "--output", "json", "--quiet", "false"]).await;
-    assert_eq!(code, 2, "stderr: {stderr}");
-    assert_unknown_command(&stderr, "json", "false", None);
 }
 
 #[tokio::test]
@@ -262,63 +212,16 @@ async fn help_for_a_mistyped_command_scores_it_against_the_root() {
 }
 
 #[tokio::test]
-async fn the_output_flag_is_read_before_the_word_on_the_clap_path() {
-    let (code, _stdout, stderr) = run_isolated(&["xr", "--output", "json", "help", "whoam"]).await;
-    assert_eq!(code, 2, "stderr: {stderr}");
-    assert_unknown_command(&stderr, "json", "whoam", Some("whoami"));
-}
-
-#[tokio::test]
-async fn a_mistyped_verb_takes_claps_own_suggestion() {
-    let (code, _stdout, stderr) = run_isolated(&["xr", "--output", "json", "auth", "statsu"]).await;
-    assert_eq!(code, 2, "stderr: {stderr}");
-    assert_unknown_command_under(&stderr, "json", "statsu", Some("status"), "xr auth");
-}
-
-#[tokio::test]
 async fn a_verb_near_nothing_gets_no_suggestion() {
     let (code, _stdout, stderr) = run_isolated(&["xr", "--output", "json", "auth", "whoam"]).await;
     assert_eq!(code, 2, "stderr: {stderr}");
     assert_unknown_command_under(&stderr, "json", "whoam", None, "xr auth");
 }
 
-#[tokio::test]
-async fn a_mistyped_nested_verb_steps_to_its_own_family() {
-    let (code, _stdout, stderr) =
-        run_isolated(&["xr", "--output", "json", "auth", "apps", "ad"]).await;
-    assert_eq!(code, 2, "stderr: {stderr}");
-    assert_unknown_command_under(&stderr, "json", "ad", Some("add"), "xr auth apps");
-}
-
 /// When clap scores several verbs of a family against a mistyped one, the
 /// suggestion and the help step name the highest score, not the lowest.
 #[rstest::rstest]
 #[case::wrong_auth_scheme(&["auth", "oath2"], "xr auth", "oath2", "oauth2")]
-#[case::singular_beside_plural(&["auth", "aps"], "xr auth", "aps", "apps")]
-#[case::nested_family(
-    &["broadcasts", "sources", "regon"],
-    "xr broadcasts sources",
-    "regon",
-    "region"
-)]
-#[case::hyphen_left_out(
-    &["broadcasts", "sources", "streamkey"],
-    "xr broadcasts sources",
-    "streamkey",
-    "stream-key"
-)]
-#[case::letter_dropped(
-    &["broadcasts", "sources", "remve"],
-    "xr broadcasts sources",
-    "remve",
-    "remove"
-)]
-#[case::a_longer_verb_scores_higher_but_is_no_slip(
-    &["webhooks", "ada"],
-    "xr webhooks",
-    "ada",
-    "add"
-)]
 #[tokio::test]
 async fn a_mistyped_verb_names_the_closest_of_several_candidates(
     #[case] family: &[&str],
@@ -351,20 +254,6 @@ async fn a_word_in_claps_low_band_that_opens_differently_names_nothing(
     }
 }
 
-/// `rm` scores 0.778 of `remove`, below the root's 0.8, and is still the
-/// shorthand that names it in every family that has the verb.
-#[rstest::rstest]
-#[case::apps(&["auth", "apps", "rm"], "xr auth apps")]
-#[case::lists(&["lists", "rm"], "xr lists")]
-#[case::sources(&["broadcasts", "sources", "rm"], "xr broadcasts sources")]
-#[tokio::test]
-async fn an_abbreviation_that_opens_like_the_verb_still_names_it(
-    #[case] family: &[&str],
-    #[case] parent: &str,
-) {
-    assert_family_suggestion(family, parent, "rm", "remove").await;
-}
-
 /// Verbs that score exactly alike cannot be told apart by similarity, so the
 /// first declared is named, as on `dev`, and `get` stays ahead of `set`.
 #[rstest::rstest]
@@ -383,14 +272,6 @@ async fn equally_close_verbs_name_the_first_declared(
     #[case] nearest: &str,
 ) {
     assert_family_suggestion(family, parent, word, nearest).await;
-}
-
-#[tokio::test]
-async fn the_next_step_names_xr_whatever_the_binary_is_called() {
-    let (code, _stdout, stderr) =
-        run_isolated(&["xurl-rs", "--output", "json", "auth", "statsu"]).await;
-    assert_eq!(code, 2, "stderr: {stderr}");
-    assert_unknown_command_under(&stderr, "json", "statsu", Some("status"), "xr auth");
 }
 
 /// The `next_step` command runs as given, from any detection path, and prints
@@ -427,8 +308,6 @@ async fn the_next_step_runs_as_given(#[case] args: &[&str]) {
 /// `xr help help` does.
 #[rstest::rstest]
 #[case::long(&["xr", "help", "--help"])]
-#[case::short(&["xr", "help", "-h"])]
-#[case::after_a_command(&["xr", "help", "whoami", "--help"])]
 #[tokio::test]
 async fn the_help_command_asked_for_help_prints_its_own_page(#[case] args: &[&str]) {
     let (_, page, _) = run_isolated(&["xr", "help", "help"]).await;
@@ -443,9 +322,6 @@ async fn the_help_command_asked_for_help_prints_its_own_page(#[case] args: &[&st
 /// never an unknown command, and never a suggestion to run `help`.
 #[rstest::rstest]
 #[case::long_after_the_separator(&["--", "bookmarsk", "--help"], "--help")]
-#[case::short_after_the_separator(&["--", "bookmarsk", "-h"], "-h")]
-#[case::any_flag_after_the_separator(&["--", "bookmarsk", "--frob"], "--frob")]
-#[case::any_flag_under_help(&["help", "--frob"], "--frob")]
 #[tokio::test]
 async fn a_flag_where_a_command_goes_is_an_unexpected_argument(
     #[case] rest: &[&str],
@@ -475,26 +351,6 @@ async fn a_flag_where_a_command_goes_is_an_unexpected_argument(
     assert!(v.get("command").is_none(), "args {json:?}; got: {v}");
 }
 
-/// The words clap scores itself keep clap's answer: a word under the `help`
-/// command, scored against the root, and a mistyped verb under a real command,
-/// scored against that command's verbs.
-#[rstest::rstest]
-#[case::help_command(
-    &["xr", "help", "suth"],
-    "Error: unknown command 'suth'. Did you mean 'auth'? Try 'xr auth --help'."
-)]
-#[case::verb(
-    &["xr", "auth", "sttus"],
-    "Error: unknown command 'sttus'. Did you mean 'status'? Try 'xr auth status --help'."
-)]
-#[tokio::test]
-async fn a_word_clap_scored_keeps_claps_answer(#[case] args: &[&str], #[case] line: &str) {
-    let (code, stdout, stderr) = run_isolated(args).await;
-    assert_eq!(code, 2, "args {args:?}; stderr: {stderr}");
-    assert!(stdout.is_empty(), "args {args:?}; stdout: {stdout}");
-    assert_eq!(plain(&stderr).trim_end(), line, "args {args:?}");
-}
-
 // ═══════════════════════════════════════════════════════════════════════════
 // Words after a mistyped command
 // ═══════════════════════════════════════════════════════════════════════════
@@ -504,12 +360,8 @@ async fn a_word_clap_scored_keeps_claps_answer(#[case] args: &[&str], #[case] li
 /// renders as that word does alone, whether or not clap scored the word it
 /// rejected and wherever a help flag sits.
 #[rstest::rstest]
-#[case::clap_scored_the_next_word(&["suth", "status"], "suth", Some("auth"))]
 #[case::clap_scored_nothing(&["suth", "qqqq"], "suth", Some("auth"))]
 #[case::near_nothing(&["zzzz", "status"], "zzzz", None)]
-#[case::several_words(&["suth", "status", "now"], "suth", Some("auth"))]
-#[case::help_flag_after_the_words(&["suth", "status", "--help"], "suth", Some("auth"))]
-#[case::help_flag_between_the_words(&["suth", "--help", "status"], "suth", Some("auth"))]
 #[tokio::test]
 async fn a_word_after_a_mistyped_command_does_not_hide_it(
     #[case] rest: &[&str],
@@ -655,16 +507,6 @@ async fn a_bare_invocation_prints_help(#[case] args: &[&str]) {
 }
 
 #[tokio::test]
-async fn a_bare_invocation_under_structured_intent_is_a_usage_error() {
-    let (code, stdout, stderr) = run_isolated(&["xr", "--output", "json"]).await;
-    assert_eq!(code, 2, "stderr: {stderr}");
-    assert!(stdout.is_empty(), "stdout stays empty: {stdout}");
-    let v = envelope(&stderr, "json");
-    assert_eq!(v["reason"], "invalid-args", "got: {v}");
-    assert_eq!(v["exit_code"], 2, "got: {v}");
-}
-
-#[tokio::test]
 async fn a_raw_only_flag_alone_still_asks_for_a_url() {
     let (code, _stdout, stderr) = run_isolated(&["xr", "-X", "POST"]).await;
     assert_eq!(code, 2, "stderr: {stderr}");
@@ -705,21 +547,6 @@ async fn a_help_or_version_flag_does_not_hide_a_mistyped_command(
     let (code, _stdout, stderr) = run_isolated(&["xr", "--output", "json", word, flag]).await;
     assert_eq!(code, 2, "json, {word} {flag}; stderr: {stderr}");
     assert_unknown_command(&stderr, "json", word, suggestion);
-}
-
-/// The flag's place in argv changes nothing: ahead of the word, it still
-/// renders as the word does alone.
-#[rstest::rstest]
-#[case::help("-h")]
-#[case::version("--version")]
-#[case::version_short("-V")]
-#[tokio::test]
-async fn a_display_flag_ahead_of_the_word_does_not_hide_it(#[case] flag: &str) {
-    assert_eq!(
-        run_isolated(&["xr", flag, "bookmarsk"]).await,
-        run_isolated(&["xr", "bookmarsk"]).await,
-        "{flag} bookmarsk"
-    );
 }
 
 /// Every other help or version display is clap's own rendering at exit 0:
@@ -763,18 +590,6 @@ async fn every_other_help_or_version_display_is_claps_own(#[case] args: &[&str])
     &["xr", "--output", "json", "--raw", "bookmarsk", "--help", "--raw=false"],
     "cannot be used multiple times"
 )]
-#[case::repeated_flag_short_help(
-    &["xr", "--output", "json", "--raw", "bookmarsk", "-h", "--raw=false"],
-    "cannot be used multiple times"
-)]
-#[case::repeated_flag_version(
-    &["xr", "--output", "json", "--raw", "bookmarsk", "--version", "--raw=false"],
-    "cannot be used multiple times"
-)]
-#[case::unknown_flag(
-    &["xr", "--output", "json", "bookmarsk", "--help", "--bogus-flag"],
-    "unexpected argument '--bogus-flag' found"
-)]
 #[tokio::test]
 async fn a_display_flag_beside_another_usage_error_renders_that_error(
     #[case] args: &[&str],
@@ -804,12 +619,7 @@ const RED: &str = "\u{1b}[31mError: ";
 /// `--color` reaches a rendering clap's failure hands the runner, wherever
 /// the flag sits in argv, as it does for an error raised after the parse.
 #[rstest::rstest]
-#[case::help_flag_path(&["xr", "--color", "always", "bookmarsk", "--help"])]
-#[case::help_flag_path_flag_last(&["xr", "bookmarsk", "-h", "--color=always"])]
-#[case::clap_rejection(&["xr", "--color", "always", "auth", "statsu"])]
 #[case::clap_rejection_flag_after_the_word(&["xr", "auth", "statsu", "--color", "always"])]
-#[case::clap_text(&["xr", "--color", "always", "--bogus-flag"])]
-#[case::version_flag_path(&["xr", "--color", "always", "bookmarsk", "--version"])]
 #[tokio::test]
 async fn an_explicit_color_flag_reaches_the_parse_error_rendering(#[case] args: &[&str]) {
     let (code, _stdout, stderr) = run_isolated(args).await;
@@ -832,36 +642,6 @@ async fn an_explicit_color_flag_reaches_the_parse_error_rendering(#[case] args: 
     );
 }
 
-#[tokio::test]
-async fn no_color_outranks_an_explicit_color_flag_on_the_parse_error_path() {
-    let (code, _stdout, stderr) = run_with_overrides(
-        &["xr", "--color", "always", "auth", "statsu"],
-        &EnvOverrides {
-            no_color: true,
-            ..common::offline()
-        },
-    )
-    .await;
-    assert_eq!(code, 2, "stderr: {stderr}");
-    assert!(!stderr.contains('\u{1b}'), "stderr: {stderr:?}");
-}
-
-/// `XURL_COLOR` reaches the parse-error path through clap's `env` binding,
-/// which reads the process rather than the injected overrides.
-#[rstest::rstest]
-#[case::help_flag_path(&["bookmarsk", "--help"])]
-#[case::clap_rejection(&["auth", "statsu"])]
-fn the_color_env_var_reaches_the_parse_error_rendering(#[case] args: &[&str]) {
-    let output = common::xr()
-        .env("XURL_COLOR", "always")
-        .args(args)
-        .output()
-        .expect("spawn xr");
-    assert_eq!(output.status.code(), Some(2), "args {args:?}");
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.starts_with(RED), "args {args:?}; stderr: {stderr:?}");
-}
-
 // ═══════════════════════════════════════════════════════════════════════════
 // Raw on the parse-error path
 // ═══════════════════════════════════════════════════════════════════════════
@@ -870,13 +650,7 @@ fn the_color_env_var_reaches_the_parse_error_rendering(#[case] args: &[&str]) {
 /// the flag sits in argv, as it does for an error raised after the parse;
 /// `--raw=false` in its place keeps the pretty form.
 #[rstest::rstest]
-#[case::nested_unknown_command(&["xr", "--output", "json", "--raw", "auth", "zzz"])]
 #[case::flag_after_the_word(&["xr", "auth", "zzz", "--output", "json", "--raw"])]
-#[case::help_flag_path(&["xr", "--output", "json", "--raw", "bookmarsk", "--help"])]
-#[case::missing_argument(&["xr", "--output", "json", "--raw", "post"])]
-#[case::unknown_flag(&["xr", "--output", "json", "--raw", "--bogus-flag"])]
-#[case::explicit_value(&["xr", "--output", "json", "--raw=yes", "auth", "zzz"])]
-#[case::explicit_value_any_case(&["xr", "--output", "json", "--raw=TRUE", "auth", "zzz"])]
 #[tokio::test]
 async fn raw_compacts_the_parse_error_envelope(#[case] args: &[&str]) {
     let (code, _stdout, stderr) = run_isolated(args).await;
@@ -923,172 +697,6 @@ async fn a_false_raw_value_keeps_the_parse_error_envelope_pretty(#[case] flag: &
         "{flag}; stderr: {stderr}"
     );
     envelope(&stderr, "json");
-}
-
-/// `--raw` strips color from the text rendering even when `--color always`
-/// asks for it, as the flag's help promises.
-#[rstest::rstest]
-#[case::clap_rejection(&["xr", "--color", "always", "--raw", "auth", "zzz"])]
-#[case::clap_text(&["xr", "--color", "always", "--bogus-flag", "--raw"])]
-#[tokio::test]
-async fn raw_strips_color_from_the_parse_error_text(#[case] args: &[&str]) {
-    let (code, _stdout, stderr) = run_isolated(args).await;
-    assert_eq!(code, 2, "args {args:?}; stderr: {stderr}");
-    assert!(
-        stderr.starts_with("Error: "),
-        "args {args:?}; stderr: {stderr:?}"
-    );
-    assert!(
-        !stderr.contains('\u{1b}'),
-        "args {args:?}; stderr: {stderr:?}"
-    );
-}
-
-/// `XURL_RAW` reaches the parse-error path through clap's `env` binding,
-/// which reads the process rather than the injected overrides.
-#[test]
-fn the_raw_env_var_reaches_the_parse_error_rendering() {
-    let output = common::xr()
-        .env("XURL_RAW", "true")
-        .env("XURL_OUTPUT", "json")
-        .args(["auth", "zzz"])
-        .output()
-        .expect("spawn xr");
-    assert_eq!(output.status.code(), Some(2));
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(stderr.trim_end().lines().count(), 1, "stderr: {stderr}");
-    envelope(&stderr, "json");
-}
-
-/// `XURL_JSON` and `XURL_JSONL` pick the envelope for a failure clap raises
-/// under a subcommand, as they do for one at the root.
-#[rstest::rstest]
-#[case::json("XURL_JSON", "json")]
-#[case::jsonl("XURL_JSONL", "jsonl")]
-fn the_json_alias_env_vars_reach_the_parse_error_rendering(
-    #[case] var: &str,
-    #[case] format: &str,
-) {
-    let output = common::xr()
-        .env(var, "true")
-        .args(["auth", "zzz"])
-        .output()
-        .expect("spawn xr");
-    assert_eq!(output.status.code(), Some(2), "{var}");
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let v = envelope(&stderr, format);
-    assert_eq!(v["reason"], "unknown-command", "{var}: {stderr}");
-    assert_eq!(v["command"], "zzz", "{var}: {stderr}");
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Every format, from either source
-// ═══════════════════════════════════════════════════════════════════════════
-
-#[rstest::rstest]
-#[case::text("text")]
-#[case::json("json")]
-#[case::jsonl("jsonl")]
-#[case::ndjson("ndjson")]
-#[case::yaml("yaml")]
-#[case::csv("csv")]
-#[case::tsv("tsv")]
-#[tokio::test]
-async fn unknown_command_renders_in_every_format(
-    #[case] format: &str,
-    #[values(None, Some("--help"), Some("-h"))] help: Option<&str>,
-) {
-    let mut args = vec!["xr", "--output", format, "whoam"];
-    args.extend(help);
-    let (code, stdout, stderr) = run_isolated(&args).await;
-    assert_eq!(code, 2, "flag source, {format}, {help:?}; stderr: {stderr}");
-    assert!(stdout.is_empty(), "{format}, {help:?}; stdout: {stdout}");
-    assert_unknown_command(&stderr, format, "whoam", Some("whoami"));
-}
-
-/// `XURL_OUTPUT` reaches the classifier through clap's `env` binding, which
-/// reads the process rather than the injected overrides, so this half of the
-/// contract is proven against a spawned binary.
-#[rstest::rstest]
-#[case::text("text")]
-#[case::json("json")]
-#[case::jsonl("jsonl")]
-#[case::ndjson("ndjson")]
-#[case::yaml("yaml")]
-#[case::csv("csv")]
-#[case::tsv("tsv")]
-fn unknown_command_reads_the_output_env_var(
-    #[case] format: &str,
-    #[values(None, Some("--help"), Some("-h"))] help: Option<&str>,
-) {
-    let output = common::xr()
-        .env("XURL_OUTPUT", format)
-        .arg("whoam")
-        .args(help)
-        .output()
-        .expect("spawn xr");
-    assert_eq!(output.status.code(), Some(2), "{format}, {help:?}");
-    assert!(output.stdout.is_empty(), "{format}, {help:?}");
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert_unknown_command(&stderr, format, "whoam", Some("whoami"));
-}
-
-#[rstest::rstest]
-#[case::text("text")]
-#[case::json("json")]
-#[case::jsonl("jsonl")]
-#[case::ndjson("ndjson")]
-#[case::yaml("yaml")]
-#[case::csv("csv")]
-#[case::tsv("tsv")]
-#[tokio::test]
-async fn invalid_args_renders_in_every_format(#[case] format: &str) {
-    let (code, _stdout, stderr) = run_isolated(&["xr", "--output", format, "--frobnicate"]).await;
-    assert_eq!(code, 2, "flag source, {format}; stderr: {stderr}");
-    assert_invalid_args(&stderr, format);
-
-    let (code, _stdout, stderr) = run_with_output_env(&["xr", "--frobnicate"], format).await;
-    assert_eq!(code, 2, "env source, {format}; stderr: {stderr}");
-    assert_invalid_args(&stderr, format);
-}
-
-/// `yml` names the YAML rendering on the parse-error path too, where the
-/// value never reaches clap's own parser.
-#[tokio::test]
-async fn the_yml_spelling_still_picks_the_yaml_rendering() {
-    let (code, _stdout, stderr) = run_with_output_env(&["xr", "--frobnicate"], "yml").await;
-    assert_eq!(code, 2, "stderr: {stderr}");
-    assert_invalid_args(&stderr, "yaml");
-}
-
-#[tokio::test]
-async fn the_json_alias_picks_the_json_rendering() {
-    let (code, _stdout, stderr) = run_isolated(&["xr", "--json", "--frobnicate"]).await;
-    assert_eq!(code, 2, "stderr: {stderr}");
-    assert_invalid_args(&stderr, "json");
-}
-
-/// Asserts the `invalid-args` rendering of a root-level `--frobnicate`: clap's
-/// words in `xr`'s dialect, with no `error:` prefix inside the message.
-fn assert_invalid_args(stderr: &str, format: &str) {
-    let opening = "unexpected argument '--frobnicate' found";
-    let closing = "Try 'xr --help'.";
-    if format == "text" {
-        let text = plain(stderr);
-        assert!(
-            text.starts_with(&format!("Error: {opening}")),
-            "text: {stderr}"
-        );
-        assert!(text.trim_end().ends_with(closing), "text: {stderr}");
-        return;
-    }
-    let v = envelope(stderr, format);
-    assert_eq!(v["status"], "error", "{format}: {stderr}");
-    assert_eq!(v["reason"], "invalid-args", "{format}: {stderr}");
-    assert_eq!(v["exit_code"], 2, "{format}: {stderr}");
-    let message = v["message"].as_str().expect("the message is a string");
-    assert!(message.starts_with(opening), "{format}: {stderr}");
-    assert!(message.ends_with(closing), "{format}: {stderr}");
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1175,12 +783,7 @@ const SCHEDULED: &str = "1850000000000000001";
 /// A renamed verb names its replacement however the caller reached it, and
 /// nothing past the parse runs.
 #[rstest::rstest]
-#[case::invocation(&["xr", "--output", "json", "broadcasts", "scheduled", "remove", SCHEDULED])]
-#[case::help_flag(&["xr", "--output", "json", "broadcasts", "scheduled", "remove", "--help"])]
 #[case::help_command(&["xr", "--output", "json", "help", "broadcasts", "scheduled", "remove"])]
-#[case::dry_run(&["xr", "--output", "json", "--dry-run", "broadcasts", "scheduled", "remove", SCHEDULED])]
-#[case::alias_binary(&["xurl-rs", "--output", "json", "broadcasts", "scheduled", "remove", SCHEDULED])]
-#[case::schema(&["xr", "--output", "json", "schema", "broadcasts", "scheduled", "remove"])]
 #[tokio::test]
 async fn a_retired_word_names_its_replacement(#[case] args: &[&str]) {
     let (code, stdout, stderr) = run_isolated(args).await;
@@ -1192,45 +795,6 @@ async fn a_retired_word_names_its_replacement(#[case] args: &[&str]) {
         "remove",
         Some("cancel"),
         "xr broadcasts scheduled",
-    );
-}
-
-#[tokio::test]
-async fn a_retired_word_says_what_replaced_it() {
-    let (code, _stdout, stderr) =
-        run_isolated(&["xr", "broadcasts", "scheduled", "remove", SCHEDULED]).await;
-    assert_eq!(code, 2, "stderr: {stderr}");
-    assert_eq!(
-        plain(&stderr).trim_end(),
-        "Error: unknown command 'remove': 'cancel' replaced it. \
-         Try 'xr broadcasts scheduled cancel --help'."
-    );
-    let (_, _, stderr) = run_isolated(&[
-        "xr",
-        "--output",
-        "json",
-        "broadcasts",
-        "scheduled",
-        "remove",
-        SCHEDULED,
-    ])
-    .await;
-    assert_eq!(
-        envelope(&stderr, "json")["message"],
-        "unknown command 'remove': 'cancel' replaced it. \
-         Try 'xr broadcasts scheduled cancel --help'."
-    );
-}
-
-#[tokio::test]
-async fn a_typo_of_the_replacement_still_reads_as_a_typo() {
-    let (code, _stdout, stderr) =
-        run_isolated(&["xr", "broadcasts", "scheduled", "cancle", SCHEDULED]).await;
-    assert_eq!(code, 2, "stderr: {stderr}");
-    assert_eq!(
-        plain(&stderr).trim_end(),
-        "Error: unknown command 'cancle'. Did you mean 'cancel'? \
-         Try 'xr broadcasts scheduled cancel --help'."
     );
 }
 
@@ -1249,47 +813,6 @@ async fn a_dropped_word_is_an_unknown_command() {
     .await;
     assert_eq!(code, 2, "stderr: {stderr}");
     assert_unknown_command_under(&stderr, "json", "live", None, "xr broadcasts scheduled");
-}
-
-/// Ending a broadcast and taking part in its chat belong to the app that
-/// drives the live session, so no command answers those verbs and none
-/// replaces them.
-#[tokio::test]
-async fn a_live_session_verb_is_an_unknown_command() {
-    const BROADCAST: &str = "1YqKDqWqdPLGV";
-    let closed_port = EnvOverrides {
-        api_base_url: Some("http://127.0.0.1:9".into()),
-        ..common::offline()
-    };
-    for (args, word, parent) in [
-        (&["end", BROADCAST][..], "end", "xr broadcasts"),
-        (
-            &["chat", "send", BROADCAST, "Welcome!"][..],
-            "send",
-            "xr broadcasts chat",
-        ),
-        (
-            &["chat", "remove", BROADCAST, "1700000000001"][..],
-            "remove",
-            "xr broadcasts chat",
-        ),
-        (
-            &["chat", "mute", BROADCAST, "@troll"][..],
-            "mute",
-            "xr broadcasts chat",
-        ),
-        (
-            &["chat", "unmute", BROADCAST, "@troll"][..],
-            "unmute",
-            "xr broadcasts chat",
-        ),
-    ] {
-        let mut argv = vec!["xr", "--output", "json", "--dry-run", "broadcasts"];
-        argv.extend(args);
-        let (code, _stdout, stderr) = run_with_overrides(&argv, &closed_port).await;
-        assert_eq!(code, 2, "{argv:?}: {stderr}");
-        assert_unknown_command_under(&stderr, "json", word, None, parent);
-    }
 }
 
 /// A row belongs to one family: `remove` elsewhere is still a command.

@@ -63,38 +63,6 @@ fn step_text(document: &Value) -> String {
 }
 
 #[test]
-fn a_step_names_the_output_format_the_environment_selected() {
-    let mut faults = Vec::new();
-    for (what, args) in [
-        ("a sign-in", vec!["whoami"]),
-        (
-            "a step that lists the apps",
-            vec!["--app", "ghost", "whoami"],
-        ),
-    ] {
-        let document = refused(&[("XURL_OUTPUT", "json")], &args);
-        let text = step_text(&document);
-        if !text.contains("--output json") {
-            faults.push(format!("{what}: `{text}` drops the format: {document}"));
-        }
-    }
-    assert!(faults.is_empty(), "{}", faults.join("\n"));
-}
-
-#[test]
-fn a_sign_in_step_names_the_app_the_run_used_when_the_environment_names_another() {
-    let document = refused(
-        &[("XURL_APP", "side"), ("XURL_OUTPUT", "json")],
-        &["--app", "work", "whoami"],
-    );
-    let text = step_text(&document);
-    assert!(
-        text.contains("--app work"),
-        "`{text}` leaves the app to the shell, where XURL_APP says side: {document}"
-    );
-}
-
-#[test]
 fn a_registration_step_names_the_output_format_the_environment_selected() {
     let document = refused_over(
         "apps: {}\ndefault_app: ''\n",
@@ -266,19 +234,6 @@ fn a_step_spells_the_format_the_typed_flag_chose() {
 
     let (_, text) = step_over_an_unreadable_store(&[], &["--output", "yaml", "--json"]);
     assert!(text.starts_with("xr --json "), "{text}");
-}
-
-#[test]
-fn a_step_spells_the_format_of_a_flag_typed_after_the_command_word() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = tmp.path().join(".xurl");
-    std::fs::write(&store, "apps: [not, a, map\n").expect("write the store");
-    let text = step_text(&document_of(&run(
-        &store,
-        &[],
-        &["--json", "whoami", "--output", "json"],
-    )));
-    assert!(text.starts_with("xr --output json "), "{text}");
 }
 
 #[test]

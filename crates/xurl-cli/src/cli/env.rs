@@ -8,6 +8,7 @@
 
 use std::ffi::OsString;
 
+use xdk::api::pricing::DEFAULT_RATES_URL;
 use xdk::config::EnvOverrides;
 
 use crate::cli::skill_install::{BASE_DIR_VARS, CONFIG_DIR_VARS, SkillEnv};
@@ -21,6 +22,21 @@ pub fn from_process() -> EnvOverrides {
     overrides.token_store = std::env::var("XURL_TOKEN_STORE").ok();
     overrides.no_color = std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty());
     overrides
+}
+
+/// Where a run fetches the X API rate card from, as `XURL_RATES_URL` names
+/// it: the default URL when unset or empty, and nowhere when `off`.
+#[must_use]
+pub fn rates_url_from_process() -> Option<String> {
+    rates_url(std::env::var("XURL_RATES_URL").ok())
+}
+
+fn rates_url(value: Option<String>) -> Option<String> {
+    match value.as_deref() {
+        None | Some("") => Some(DEFAULT_RATES_URL.to_string()),
+        Some("off") => None,
+        Some(url) => Some(url.to_string()),
+    }
 }
 
 /// The variables of the two settings `xr` resolves by layer, other than
@@ -109,5 +125,24 @@ pub fn skill_from_process(overrides: &EnvOverrides) -> SkillEnv {
             })
             .collect(),
         clone_url: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_rates_url_is_the_default_unless_named_or_turned_off() {
+        let named = "http://127.0.0.1:1/card.json";
+        for (variable, fetched_from) in [
+            (None, Some(DEFAULT_RATES_URL)),
+            (Some(""), Some(DEFAULT_RATES_URL)),
+            (Some("off"), None),
+            (Some(named), Some(named)),
+        ] {
+            let resolved = rates_url(variable.map(str::to_string));
+            assert_eq!(resolved.as_deref(), fetched_from, "{variable:?}");
+        }
     }
 }

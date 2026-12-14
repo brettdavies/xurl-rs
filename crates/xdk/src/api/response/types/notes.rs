@@ -67,6 +67,22 @@ pub struct NoteCreated {
     pub extra: BTreeMap<String, Value>,
 }
 
+/// The caller's Community Note writing quota over a rolling 24 hours.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, JsonSchema)]
+pub struct NotesQuota {
+    /// How many notes the writer may create in 24 hours.
+    pub daily_writing_limit: i64,
+    /// How many notes the writer created in the past 24 hours.
+    pub notes_written_in_past_24_hours: i64,
+    /// How many notes the writer may create now.
+    pub remaining_quota: i64,
+    /// Whether the writer may create a note outside test mode now.
+    pub can_write_notes: bool,
+    /// Forward-compatibility bucket — captures unknown response fields.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
+}
+
 /// X's score for a draft Community Note.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, JsonSchema)]
 pub struct NoteEvaluation {

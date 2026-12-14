@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::api::pricing::RequestLog;
 use crate::auth::credentials::REDACTED;
 use crate::auth::{DirectCredentials, OAuth1Credential, OAuth2Credential, OnTokenRefreshed};
 use crate::config::{DEFAULT_API_BASE_URL, DEFAULT_TOKEN_URL};
@@ -35,6 +36,7 @@ pub struct ClientBuilder {
     timeout: Duration,
     user_agent: Option<String>,
     rate_limit_max_wait: Option<Duration>,
+    request_log: Option<RequestLog>,
 }
 
 impl std::fmt::Debug for ClientBuilder {
@@ -49,6 +51,7 @@ impl std::fmt::Debug for ClientBuilder {
             .field("timeout", &self.timeout)
             .field("user_agent", &self.user_agent)
             .field("rate_limit_max_wait", &self.rate_limit_max_wait)
+            .field("request_log", &self.request_log.is_some())
             .finish()
     }
 }
@@ -65,6 +68,7 @@ impl ClientBuilder {
             timeout: Duration::from_secs(DEFAULT_TIMEOUT_SECS),
             user_agent: None,
             rate_limit_max_wait: None,
+            request_log: None,
         }
     }
 
@@ -132,6 +136,14 @@ impl ClientBuilder {
         self
     }
 
+    /// Records what the client's requests bill into `log`, which clients
+    /// built with the same handle share; without this call the client records
+    /// nothing.
+    pub fn request_log(mut self, log: RequestLog) -> Self {
+        self.request_log = Some(log);
+        self
+    }
+
     /// Builds the client.
     ///
     /// # Errors
@@ -157,6 +169,7 @@ impl ClientBuilder {
             self.user_agent
                 .unwrap_or_else(|| super::DEFAULT_USER_AGENT.to_string()),
             self.rate_limit_max_wait,
+            self.request_log,
         )
     }
 }

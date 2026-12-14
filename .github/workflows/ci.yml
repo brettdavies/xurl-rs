@@ -271,7 +271,9 @@ jobs:
   # The tests of the repository's scripts. The bats suite of the release scripts,
   # which scripts/hooks/pre-push runs when a push changes scripts/release/: each
   # test builds a repository of its own under a temporary directory, with `gh`
-  # stubbed, and reads a workspace with the runner's cargo. Then the Rust tests
+  # stubbed, and reads a workspace with the runner's cargo. Then the bats suite
+  # of the rate card scripts, which pre-push runs when a push changes them or
+  # pricing/. Then the Rust tests
   # of scripts/check-surface-bump.sh, which the `ci` nextest profile leaves out of
   # `Tests`, when `scope` says a path they read changed, as it does on every release
   # PR. The rulesets already require this job, so a PR those tests do not apply to
@@ -294,6 +296,14 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: bats scripts/release/tests
         run: bats scripts/release/tests
+      - name: Install check-jsonschema
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          version="$(bash scripts/tool-version.sh check-jsonschema)"
+          pipx install "check-jsonschema==${version}"
+      - name: bats scripts/tests
+        run: bats scripts/tests
       - name: Install Rust
         if: needs.scope.outputs.surface_bump != 'false'
         timeout-minutes: 2
@@ -435,7 +445,7 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: cargo semver-checks
         if: steps.baseline.outputs.tag != ''
-        uses: obi1kenobi/cargo-semver-checks-action@6b69fcf40e9b5fb17adeb57e4b6ecd020649a239 # v2.9
+        uses: obi1kenobi/cargo-semver-checks-action@ca1782ea2c032f531b2c3fc696c447fa4962536d # v2.10
         with:
           package: xdk-rs
           baseline-rev: ${{ steps.baseline.outputs.tag }}

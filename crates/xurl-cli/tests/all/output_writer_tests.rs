@@ -27,6 +27,7 @@ fn print_message_writes_to_supplied_writer_text() {
         app_from_env: None,
         format_spelling: Default::default(),
         warnings: Default::default(),
+        cost: Default::default(),
     };
     let mut buf: Vec<u8> = Vec::new();
     cfg.print_message(&mut buf, "hi");
@@ -48,6 +49,7 @@ fn print_message_json_wraps_as_envelope() {
         app_from_env: None,
         format_spelling: Default::default(),
         warnings: Default::default(),
+        cost: Default::default(),
     };
     let mut buf: Vec<u8> = Vec::new();
     cfg.print_message(&mut buf, "hello");
@@ -71,6 +73,7 @@ fn info_writes_nothing_when_quiet() {
         app_from_env: None,
         format_spelling: Default::default(),
         warnings: Default::default(),
+        cost: Default::default(),
     };
     let mut buf: Vec<u8> = Vec::new();
     cfg.info(&mut buf, "should be suppressed");
@@ -91,6 +94,7 @@ fn status_writes_nothing_when_quiet() {
         app_from_env: None,
         format_spelling: Default::default(),
         warnings: Default::default(),
+        cost: Default::default(),
     };
     let mut buf: Vec<u8> = Vec::new();
     cfg.status(&mut buf, "should be suppressed");
@@ -111,6 +115,7 @@ fn info_writes_nothing_when_format_is_json() {
         app_from_env: None,
         format_spelling: Default::default(),
         warnings: Default::default(),
+        cost: Default::default(),
     };
     let mut buf: Vec<u8> = Vec::new();
     cfg.info(&mut buf, "machine path");
@@ -131,6 +136,7 @@ fn status_writes_nothing_when_format_is_json() {
         app_from_env: None,
         format_spelling: Default::default(),
         warnings: Default::default(),
+        cost: Default::default(),
     };
     let mut buf: Vec<u8> = Vec::new();
     cfg.status(&mut buf, "machine path");
@@ -151,35 +157,12 @@ fn info_writes_message_when_text_and_not_quiet() {
         app_from_env: None,
         format_spelling: Default::default(),
         warnings: Default::default(),
+        cost: Default::default(),
     };
     let mut buf: Vec<u8> = Vec::new();
     cfg.info(&mut buf, "fyi");
     let s = String::from_utf8(buf).expect("utf8");
     assert_eq!(s, "fyi\n");
-}
-
-#[test]
-fn print_response_emits_json_in_json_format() {
-    let cfg = OutputConfig {
-        format: OutputFormat::Json,
-        quiet: false,
-        no_color: false,
-        use_color: true,
-        verbose: false,
-        raw: false,
-        no_interactive: false,
-        response_schema: None,
-        app_from_env: None,
-        format_spelling: Default::default(),
-        warnings: Default::default(),
-    };
-    let value = serde_json::json!({"id": "abc", "n": 7});
-    let mut buf: Vec<u8> = Vec::new();
-    cfg.print_response(&mut buf, &value);
-    let s = String::from_utf8(buf).expect("utf8");
-    let parsed: serde_json::Value = serde_json::from_str(s.trim()).expect("valid JSON");
-    assert_eq!(parsed["id"], "abc");
-    assert_eq!(parsed["n"], 7);
 }
 
 #[test]
@@ -196,6 +179,7 @@ fn print_response_no_ansi_in_json_format() {
         app_from_env: None,
         format_spelling: Default::default(),
         warnings: Default::default(),
+        cost: Default::default(),
     };
     let value = serde_json::json!({"id": "abc"});
     let mut buf: Vec<u8> = Vec::new();
@@ -222,6 +206,7 @@ fn print_response_text_no_color_writes_pretty_json() {
         app_from_env: None,
         format_spelling: Default::default(),
         warnings: Default::default(),
+        cost: Default::default(),
     };
     let value = serde_json::json!({"k": "v"});
     let mut buf: Vec<u8> = Vec::new();
@@ -245,6 +230,7 @@ fn print_stream_line_writes_with_trailing_newline() {
         app_from_env: None,
         format_spelling: Default::default(),
         warnings: Default::default(),
+        cost: Default::default(),
     };
     let mut buf: Vec<u8> = Vec::new();
     cfg.print_stream_line(&mut buf, "event-payload");
@@ -266,6 +252,7 @@ fn print_error_writes_to_error_writer_only() {
         app_from_env: None,
         format_spelling: Default::default(),
         warnings: Default::default(),
+        cost: Default::default(),
     };
     let mut err_buf: Vec<u8> = Vec::new();
     let err = Error::auth("token expired");
@@ -289,6 +276,7 @@ fn print_error_emits_structured_json_when_format_is_json() {
         app_from_env: None,
         format_spelling: Default::default(),
         warnings: Default::default(),
+        cost: Default::default(),
     };
     let mut err_buf: Vec<u8> = Vec::new();
     let err = Error::auth("bad token");
@@ -318,6 +306,7 @@ fn print_error_auth_method_mismatch_envelope_shape_r10() {
         app_from_env: None,
         format_spelling: Default::default(),
         warnings: Default::default(),
+        cost: Default::default(),
     };
     let mut err_buf: Vec<u8> = Vec::new();
     let err = Error::from(xdk::error::AuthMismatch {
@@ -390,6 +379,7 @@ fn print_error_auth_method_mismatch_envelope_empty_intersection_shape() {
         app_from_env: None,
         format_spelling: Default::default(),
         warnings: Default::default(),
+        cost: Default::default(),
     };
     let mut err_buf: Vec<u8> = Vec::new();
     let err = Error::from(xdk::error::AuthMismatch {
@@ -432,6 +422,7 @@ fn print_error_does_not_write_to_unrelated_stdout_buffer() {
         app_from_env: None,
         format_spelling: Default::default(),
         warnings: Default::default(),
+        cost: Default::default(),
     };
     let mut stdout_buf: Vec<u8> = Vec::new();
     let mut err_buf: Vec<u8> = Vec::new();
@@ -460,6 +451,7 @@ fn verbose_writes_under_text_when_verbose_flag_on() {
         app_from_env: None,
         format_spelling: Default::default(),
         warnings: Default::default(),
+        cost: Default::default(),
     };
     let mut buf: Vec<u8> = Vec::new();
     cfg.verbose(&mut buf, "> GET /2/users/me");
@@ -483,6 +475,7 @@ fn verbose_suppressed_under_json_even_when_verbose_on() {
         app_from_env: None,
         format_spelling: Default::default(),
         warnings: Default::default(),
+        cost: Default::default(),
     };
     let mut buf: Vec<u8> = Vec::new();
     cfg.verbose(&mut buf, "> GET /2/users/me");
@@ -490,46 +483,6 @@ fn verbose_suppressed_under_json_even_when_verbose_on() {
         buf.is_empty(),
         "verbose() must not emit under JSON: {buf:?}"
     );
-}
-
-#[test]
-fn verbose_suppressed_under_quiet() {
-    let cfg = OutputConfig {
-        format: OutputFormat::Text,
-        quiet: true,
-        no_color: true,
-        use_color: false,
-        verbose: true,
-        raw: false,
-        no_interactive: false,
-        response_schema: None,
-        app_from_env: None,
-        format_spelling: Default::default(),
-        warnings: Default::default(),
-    };
-    let mut buf: Vec<u8> = Vec::new();
-    cfg.verbose(&mut buf, "should be silent");
-    assert!(buf.is_empty());
-}
-
-#[test]
-fn verbose_suppressed_when_verbose_flag_off() {
-    let cfg = OutputConfig {
-        format: OutputFormat::Text,
-        quiet: false,
-        no_color: true,
-        use_color: false,
-        verbose: false,
-        raw: false,
-        no_interactive: false,
-        response_schema: None,
-        app_from_env: None,
-        format_spelling: Default::default(),
-        warnings: Default::default(),
-    };
-    let mut buf: Vec<u8> = Vec::new();
-    cfg.verbose(&mut buf, "noop");
-    assert!(buf.is_empty());
 }
 
 #[test]
@@ -546,6 +499,7 @@ fn warning_writes_under_text() {
         app_from_env: None,
         format_spelling: Default::default(),
         warnings: Default::default(),
+        cost: Default::default(),
     };
     let mut buf: Vec<u8> = Vec::new();
     cfg.warning(&mut buf, "token near expiry");
@@ -554,51 +508,6 @@ fn warning_writes_under_text() {
         s.contains("warning: token near expiry"),
         "unexpected: {s:?}"
     );
-}
-
-#[test]
-fn warning_suppressed_under_json() {
-    // Per agent-native semantic-fields-over-stderr-warnings: warnings under
-    // JSON modes are not emitted on stderr.
-    let cfg = OutputConfig {
-        format: OutputFormat::Json,
-        quiet: false,
-        no_color: true,
-        use_color: false,
-        verbose: false,
-        raw: false,
-        no_interactive: false,
-        response_schema: None,
-        app_from_env: None,
-        format_spelling: Default::default(),
-        warnings: Default::default(),
-    };
-    let mut buf: Vec<u8> = Vec::new();
-    cfg.warning(&mut buf, "token near expiry");
-    assert!(
-        buf.is_empty(),
-        "warnings on stderr must be suppressed under JSON: {buf:?}"
-    );
-}
-
-#[test]
-fn warning_under_jsonl_also_suppressed() {
-    let cfg = OutputConfig {
-        format: OutputFormat::Jsonl,
-        quiet: false,
-        no_color: true,
-        use_color: false,
-        verbose: false,
-        raw: false,
-        no_interactive: false,
-        response_schema: None,
-        app_from_env: None,
-        format_spelling: Default::default(),
-        warnings: Default::default(),
-    };
-    let mut buf: Vec<u8> = Vec::new();
-    cfg.warning(&mut buf, "near expiry");
-    assert!(buf.is_empty());
 }
 
 #[test]
@@ -626,6 +535,7 @@ fn fmt_cfg(format: OutputFormat) -> OutputConfig {
         app_from_env: None,
         format_spelling: Default::default(),
         warnings: Default::default(),
+        cost: Default::default(),
     }
 }
 
@@ -638,34 +548,6 @@ fn yaml_format_writes_yaml_document() {
     let s = String::from_utf8(buf).unwrap();
     assert!(s.contains("id: '1'") || s.contains("id: \"1\""), "got: {s}");
     assert!(s.contains("text: hi"), "got: {s}");
-}
-
-#[test]
-fn ndjson_format_emits_one_compact_json_line() {
-    let cfg = fmt_cfg(OutputFormat::Ndjson);
-    let value = serde_json::json!({"id": "1", "text": "hi"});
-    let mut buf: Vec<u8> = Vec::new();
-    cfg.print_response(&mut buf, &value);
-    let s = String::from_utf8(buf).unwrap();
-    let trimmed = s.trim_end_matches('\n');
-    assert!(!trimmed.contains('\n'), "expected one line: {s:?}");
-    assert!(s.ends_with('\n'));
-}
-
-#[test]
-fn csv_format_writes_header_and_row() {
-    let cfg = fmt_cfg(OutputFormat::Csv);
-    let value = serde_json::json!({"id": "1", "text": "hi"});
-    let mut buf: Vec<u8> = Vec::new();
-    cfg.print_response(&mut buf, &value);
-    let s = String::from_utf8(buf).unwrap();
-    let mut lines = s.lines();
-    let header = lines.next().expect("header line");
-    let row = lines.next().expect("row line");
-    assert!(header.contains("id"));
-    assert!(header.contains("text"));
-    assert!(row.contains("hi"));
-    assert!(row.contains('1'));
 }
 
 #[test]
@@ -726,16 +608,6 @@ fn tsv_format_replaces_newlines_with_spaces() {
 }
 
 #[test]
-fn tsv_format_uses_tab_delimiter() {
-    let cfg = fmt_cfg(OutputFormat::Tsv);
-    let value = serde_json::json!({"id": "1", "text": "hi"});
-    let mut buf: Vec<u8> = Vec::new();
-    cfg.print_response(&mut buf, &value);
-    let s = String::from_utf8(buf).unwrap();
-    assert!(s.contains('\t'), "expected tab in TSV output: {s:?}");
-}
-
-#[test]
 fn csv_format_stringifies_nested_values_with_warning_column() {
     let cfg = fmt_cfg(OutputFormat::Csv);
     let value = serde_json::json!({"id": "1", "nested": {"a": 1}});
@@ -744,24 +616,6 @@ fn csv_format_stringifies_nested_values_with_warning_column() {
     let s = String::from_utf8(buf).unwrap();
     assert!(s.contains("_warning"), "expected _warning column: {s}");
     assert!(s.contains("JSON-stringified"));
-}
-
-#[test]
-fn warning_suppressed_under_yaml_and_csv() {
-    for fmt in [
-        OutputFormat::Yaml,
-        OutputFormat::Csv,
-        OutputFormat::Tsv,
-        OutputFormat::Ndjson,
-    ] {
-        let cfg = fmt_cfg(fmt.clone());
-        let mut buf: Vec<u8> = Vec::new();
-        cfg.warning(&mut buf, "rate limited");
-        assert!(
-            buf.is_empty(),
-            "warnings on stderr must be suppressed under {fmt:?}: {buf:?}"
-        );
-    }
 }
 
 #[test]

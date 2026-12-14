@@ -55,7 +55,10 @@ impl PendingOAuth2State {
         if self.scopes.is_empty() {
             super::oauth2::get_oauth2_scopes()
         } else {
-            self.scopes.iter().map(String::as_str).collect()
+            self.scopes
+                .iter()
+                .map(|name| super::oauth2::canonical_scope(name))
+                .collect()
         }
     }
 }

@@ -1,6 +1,6 @@
 //! The `notes` family over X's AI Note Writer API: write a Community Note,
-//! score a draft, delete one, and list the posts eligible for a note and the
-//! notes the caller wrote.
+//! score a draft, delete one, list the posts eligible for a note and the notes
+//! the caller wrote, and read the writing quota.
 
 use serde_json::json;
 
@@ -73,6 +73,10 @@ pub(super) async fn run(action: NotesCommands, run: Run<'_>) -> CommandResult<()
                 client.get_notes_written(test, n)
             })
             .await
+        }
+        NotesCommands::Quota { common } => {
+            let ctx = json!({"command": "notes-quota"});
+            send_validated(run, ctx, no_checks, &common, Client::get_notes_quota).await
         }
         NotesCommands::Remove {
             note_id,

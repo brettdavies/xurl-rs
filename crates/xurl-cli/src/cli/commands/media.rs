@@ -1,14 +1,17 @@
 /// Media subcommand handlers — upload, status, alt text, and subtitles; the
 /// lookups by media key are in `media_lookup`.
+use std::collections::HashMap;
+
 use serde_json::json;
 
 use super::{
-    DryRun, Run, checked, dry_run_or_validate, make_client, media_lookup, send_or_report,
+    DryRun, Planned, Run, checked, dry_run_or_validate, make_client, media_lookup, send_or_report,
     with_flags,
 };
 use crate::cli::failure::{CommandResult, Failure};
 use crate::cli::{CommonFlags, MediaCommands, ProcessingWait, SubtitlesCommands};
-use xdk::api::{self, shortcuts};
+use xdk::api::auth_matrix::endpoints;
+use xdk::api::{self, RequestOptions, RequestTarget, shortcuts};
 use xdk::error::Error;
 
 pub(super) async fn run(cmd: MediaCommands, run: Run<'_>) -> CommandResult<()> {
@@ -116,7 +119,16 @@ async fn upload(args: UploadArgs, run: Run<'_>) -> CommandResult<()> {
         let credential =
             api::media_upload_preflight(&file, &auth_type, &username, &headers, waits, &client)
                 .await;
-        return DryRun::new(ctx).answer(out, stdout, [credential]);
+        let quote = client
+            .upload_media(&file)
+            .media_type(&media_type)
+            .category(&category)
+            .wait_for_processing(waits)
+            .quote()
+            .await
+            .unwrap_or_default();
+        let planned = Planned::new(credential, quote);
+        return DryRun::new(ctx).answer(out, stdout, [planned]).await;
     }
     let credential = api::media_upload_preflight(
         &file,
@@ -196,7 +208,18 @@ async fn status(
         let ctx = json!({"command": "media-status", "media_id": media_id});
         let credential =
             api::media_status_auth_preflight(&auth_type, &username, headers, &client).await;
-        return DryRun::new(ctx).answer(out, stdout, [credential]);
+        let read = RequestOptions {
+            method: "GET".to_string(),
+            target: RequestTarget::Template {
+                path: endpoints::MEDIA_UPLOAD_STATUS.path.to_string(),
+                path_params: HashMap::new(),
+                query: Vec::new(),
+            },
+            ..RequestOptions::default()
+        };
+        let quote = client.quote(&read).await.ok().into_iter().collect();
+        let planned = Planned::new(credential, quote);
+        return DryRun::new(ctx).answer(out, stdout, [planned]).await;
     }
     let credential = api::media_status_auth_preflight(&auth_type, &username, headers, &client)
         .await

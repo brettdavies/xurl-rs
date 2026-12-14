@@ -12,6 +12,7 @@ use crate::cli::envelope::DryRunAuth;
 use crate::cli::failure::{CommandResult, Failure};
 use crate::cli::output::OutputConfig;
 use xdk::api::auth_matrix::WireScheme;
+use xdk::api::pricing::RequestUnits;
 use xdk::api::{AuthPreflight, Call, Client};
 use xdk::error::{Error, Result};
 
@@ -19,7 +20,7 @@ use xdk::error::{Error, Result};
 ///
 /// Used to gate the confirmation prompt so it never fires under `--no-interactive`,
 /// when stdin/stderr are not TTYs (piped runs, CI), or when `--quiet` is set.
-fn is_interactive(no_interactive: bool, quiet: bool) -> bool {
+pub(super) fn is_interactive(no_interactive: bool, quiet: bool) -> bool {
     !no_interactive && !quiet && std::io::stdin().is_terminal() && std::io::stderr().is_terminal()
 }
 
@@ -157,6 +158,27 @@ pub(super) fn without_unset(mut ctx: serde_json::Value) -> serde_json::Value {
     ctx
 }
 
+/// One request a command would send: the credential it would go out under and
+/// what it could bill.
+pub(super) struct Planned {
+    pub(super) credential: Credential,
+    quote: Vec<RequestUnits>,
+}
+
+impl Planned {
+    pub(super) fn new(credential: Credential, quote: Vec<RequestUnits>) -> Self {
+        Self { credential, quote }
+    }
+
+    /// The request `call` would send.
+    pub(super) async fn of<T: DeserializeOwned>(call: &Call<T>) -> Self {
+        Self::new(
+            call.auth_preflight().await,
+            call.quote().await.ok().into_iter().collect(),
+        )
+    }
+}
+
 impl DryRun {
     /// The dry run of a command with no inputs to check offline.
     pub(super) fn new(ctx: serde_json::Value) -> Self {
@@ -190,19 +212,20 @@ impl DryRun {
     /// Prints the answer. `would_succeed` is whether the inputs were valid
     /// and every request the command would send finds a credential.
     ///
-    /// `credentials` holds one entry per request, in the order the real run
-    /// sends them. The last is the request that does the command's work,
-    /// and its credential is the one the `auth` key reports. Whether X
-    /// still honors that credential is left to a real request.
+    /// `planned` holds one entry per request, in the order the real run sends
+    /// them. The last is the request that does the command's work, and its
+    /// credential is the one the `auth` key reports. Whether X still honors
+    /// that credential is left to a real request. An answer that would
+    /// succeed carries what the requests could cost.
     ///
     /// A refusal goes back to the runner, which prints it with the step the
     /// real run would carry: invalid inputs as [`Failure::DryRunInvalid`],
     /// a credential refusal as [`Failure::DryRunRefusal`].
-    pub(super) fn answer(
+    pub(super) async fn answer(
         self,
         out: &OutputConfig,
         stdout: &mut dyn Write,
-        credentials: impl IntoIterator<Item = Credential>,
+        planned: impl IntoIterator<Item = Planned>,
     ) -> CommandResult<()> {
         let Self {
             mut ctx,
@@ -216,11 +239,13 @@ impl DryRun {
             });
         }
         let mut reported = None;
-        for credential in credentials {
+        let mut quoted = Vec::new();
+        for Planned { credential, quote } in planned {
             match credential {
                 Ok(found) => reported = found,
                 Err(error) => return Err(Failure::DryRunRefusal { ctx, error }),
             }
+            quoted.extend(quote);
         }
         if let Some(found) = reported {
             ctx["auth"] = credential_value(&found);
@@ -228,6 +253,7 @@ impl DryRun {
         if let Some(force) = forced {
             ctx = destructive_dry_run_context(ctx, force);
         }
+        out.cost.quote(&quoted, out).await;
         out.print_dry_run(stdout, true, 0, &ctx);
         Ok(())
     }
@@ -278,8 +304,8 @@ where
     T: Serialize + DeserializeOwned,
 {
     if let Some(dry_run) = dry_run {
-        let credential = call.auth_preflight().await;
-        return dry_run.sending(&call).answer(out, stdout, [credential]);
+        let planned = Planned::of(&call).await;
+        return dry_run.sending(&call).answer(out, stdout, [planned]).await;
     }
     Ok(print_typed(out, stdout, &sent::send(call).await?)?)
 }

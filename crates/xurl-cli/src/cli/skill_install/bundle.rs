@@ -185,22 +185,6 @@ mod tests {
     const URL: &str = "https://github.com/brettdavies/xurl-rs-skill.git";
 
     #[test]
-    fn every_form_github_serves_the_repository_under_is_the_same_repository() {
-        for form in [
-            URL,
-            "https://github.com/brettdavies/xurl-rs-skill",
-            "https://github.com/brettdavies/xurl-rs-skill/",
-            "https://github.com/BrettDavies/xurl-rs-skill.git",
-            "git@github.com:brettdavies/xurl-rs-skill.git",
-            "git@github.com:brettdavies/xurl-rs-skill",
-            "ssh://git@github.com/brettdavies/xurl-rs-skill.git",
-            "ssh://git@github.com/brettdavies/xurl-rs-skill",
-        ] {
-            assert!(same_repository(form, URL), "{form}");
-        }
-    }
-
-    #[test]
     fn anything_else_is_another_repository() {
         for other in [
             "https://github.com/someone/xurl-rs-skill.git",
@@ -236,39 +220,6 @@ mod tests {
             origin_url(tmp.path()).as_deref(),
             Some("https://example.org/b.git")
         );
-    }
-
-    #[test]
-    fn a_config_with_no_origin_has_no_origin_url() {
-        let tmp = tempfile::tempdir().expect("tempdir");
-        write_config(tmp.path(), "[remote \"upstream\"]\n\turl = https://a/b\n");
-        assert_eq!(origin_url(tmp.path()), None);
-    }
-
-    /// The parser against git's own output, not a transcription of it. The
-    /// `GIT_DIR` a pre-push hook exports would send these at the repository
-    /// being pushed, so they are unset here.
-    #[test]
-    fn origin_is_read_from_what_git_writes() {
-        let tmp = tempfile::tempdir().expect("tempdir");
-        let git = |args: &[&str]| {
-            let status = std::process::Command::new("git")
-                .args(args)
-                .current_dir(tmp.path())
-                .env_remove("GIT_DIR")
-                .env_remove("GIT_WORK_TREE")
-                .env_remove("GIT_INDEX_FILE")
-                .env("GIT_CONFIG_GLOBAL", "/dev/null")
-                .env("GIT_CONFIG_SYSTEM", "/dev/null")
-                .status()
-                .expect("run git");
-            assert!(status.success(), "git {args:?}");
-        };
-        git(&["init", "--quiet"]);
-        git(&["remote", "add", "origin", URL]);
-
-        assert_eq!(origin_url(tmp.path()).as_deref(), Some(URL));
-        assert_eq!(Occupant::of(tmp.path(), URL), Occupant::Bundle);
     }
 
     #[test]

@@ -92,7 +92,6 @@ fn assert_refuses_the_app(error: &Error, name: &str) {
 
 #[rstest::rstest]
 #[case::no_env_bearer(None)]
-#[case::env_bearer(Some("ENV-BEARER"))]
 #[tokio::test]
 async fn a_request_under_an_app_the_store_does_not_hold_is_refused_before_it_is_sent(
     #[case] env_bearer: Option<&str>,

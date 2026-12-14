@@ -6,6 +6,7 @@ use tracing::instrument::WithSubscriber;
 
 use crate::api::auth_matrix::WireScheme;
 use crate::error::{AuthMismatch, Error, Result};
+use crate::store::AppOwner;
 
 use super::render_template_template;
 use super::source::{CredentialSource, SchemeFacts, StoredAccount};
@@ -52,6 +53,11 @@ pub struct AuthPreflight {
     pub account_username: Option<String>,
     /// The account's display name, from the same answer as `user_id`.
     pub display_name: Option<String>,
+    /// Whether the account is recorded as owning the developer app the
+    /// credential signs with, which decides whether X bills reads of its own
+    /// data at the owned rate. [`AppOwner::Unknown`] for a credential with no
+    /// stored account and for a client built from credentials.
+    pub app_owner: AppOwner,
 }
 
 impl Client {
@@ -129,6 +135,7 @@ impl Client {
                     app: credentials.credential_app(scheme),
                     username: None,
                     token_expired: false,
+                    app_owner: credentials.app_owner(scheme, account.user_id.as_deref()),
                     user_id: account.user_id,
                     account_username: account.account_username,
                     display_name: account.display_name,
@@ -143,6 +150,8 @@ impl Client {
                     app: credentials.credential_app(WireScheme::OAuth2),
                     username: state.username,
                     token_expired: state.expired,
+                    app_owner: credentials
+                        .app_owner(WireScheme::OAuth2, state.account.user_id.as_deref()),
                     user_id: state.account.user_id,
                     account_username: state.account.account_username,
                     display_name: state.account.display_name,

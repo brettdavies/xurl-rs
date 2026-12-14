@@ -1,7 +1,7 @@
 args: ["--output", "json", "--dry-run", "timeline", "-n", "5"]
 store: oauth2
 exit_code: 0
-stdout_len: 270
+stdout_len: 1162
 stderr_len: 0
 --- stdout ---
 {
@@ -12,6 +12,44 @@ stderr_len: 0
     "username": "alice"
   },
   "command": "timeline",
+  "cost": {
+    "basis": "quote",
+    "currency": "USD",
+    "requests": [
+      {
+        "endpoint": "/2/users/me",
+        "lines": [
+          {
+            "count": 1,
+            "row": "User: Read",
+            "unit": "resource"
+          }
+        ],
+        "method": "GET"
+      },
+      {
+        "endpoint": "/2/users/{id}/timelines/reverse_chronological",
+        "lines": [
+          {
+            "count": 5,
+            "row": "Posts: Read",
+            "unit": "resource"
+          },
+          {
+            "count": 5,
+            "row": "User: Read",
+            "unit": "resource"
+          }
+        ],
+        "method": "GET"
+      }
+    ],
+    "unavailable": {
+      "docs": "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#cost-estimates",
+      "message": "fetching the rate card is turned off",
+      "reason": "fetching-off"
+    }
+  },
   "exit_code": 0,
   "max_results": 5,
   "response_schema": "xr schema timeline",

@@ -19,12 +19,17 @@ Direct commits to `dev` or `main` are not permitted: every change has a PR numbe
 
 | Branch                                 | Role                                    | Lifetime                                    | Protection                           |
 | -------------------------------------- | --------------------------------------- | ------------------------------------------- | ------------------------------------ |
-| `main`                                 | Production. Only release commits.       | Forever.                                    | `.github/rulesets/protect-main.json` |
+| `main`                                 | Production. Releases and rate cards.    | Forever.                                    | `.github/rulesets/protect-main.json` |
 | `dev`                                  | Integration. All feature PRs land here. | Forever. Never delete.                      | `.github/rulesets/protect-dev.json`  |
 | `feat/*`, `fix/*`, `chore/*`, `docs/*` | Feature work.                           | One PR's worth. Auto-deleted on merge.      | None. Squash into dev freely.        |
 | `release/*`                            | Head of a dev → main PR.                | One release's worth. Auto-deleted on merge. | None.                                |
 
 → Rationale: [`RELEASES-RATIONALE.md` § Branching model](./RELEASES-RATIONALE.md#branching-model).
+
+Between releases `main` also takes rate card merges. The daily `x-rates-drift` workflow squash-merges a changed
+`pricing/x-api-rates.json`, and no other file, through a GitHub App made for that job, and opens the same change on `dev`
+([`AGENTS.md` § Rate card job](./AGENTS.md#rate-card-job)). `scripts/release/drift.sh` holds a release cut until `dev`
+has `main`'s card.
 
 ## Daily development (feature → dev)
 
@@ -731,7 +736,7 @@ drift the next regeneration overwrites.
 
 ## Branch protection
 
-Two rulesets are committed under `.github/rulesets/` and applied to the repo via the GitHub API:
+Three rulesets are committed under `.github/rulesets/` and applied to the repo via the GitHub API:
 
 - `protect-main.json` (required signatures, linear history, squash-only merges via PR with one approving review,
   creation/deletion blocked, non-fast-forward blocked, and the required status checks the file lists: every check `dev`
@@ -744,9 +749,13 @@ Two rulesets are committed under `.github/rulesets/` and applied to the repo via
   the reusable workflow, the repository's own CI jobs, `Agent-native audit`, and `MSRV` among them, and
   `Surface growth needs a minor section` from the `Changelog bump` workflow). The file is the list; apply it after
   changing it.
+- `protect-rates.json` (only its bypass actors may create, update, or delete `rates/x-api-rates` and
+  `rates/x-api-rates-dev`, the two branches the rate card job writes).
 
-The repository admin role bypasses both rulesets. That is how the owner merges a release PR without a second reviewer,
-and how planning documents are committed to `dev` directly.
+The repository admin role bypasses all three. That is how the owner merges a release PR without a second reviewer, and
+how planning documents are committed to `dev` directly. The rate card App bypasses `protect-rates.json`, so it can write
+its branches, and `protect-main.json` through a pull request only: it merges past the review and the required checks and
+cannot push to `main`.
 
 A job its `if:` skips on a documentation-only PR still reports under its own name, as skipped, and that satisfies the
 requirement. A matrix job skipped whole never expands and reports nothing, which is why `Features (...)` runs on every
@@ -854,6 +863,9 @@ Subsequent releases use the OIDC flow built into `release.yml` and `release-lib.
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
 | `CI_RELEASE_TOKEN`     | Fine-grained PAT, Contents R+W, Pull requests R+W. Used by `release.yml` to dispatch the Homebrew formula update. | Rotated annually. 1Password vault: `secrets-dev`. |
 | `CARGO_REGISTRY_TOKEN` | crates.io API token. Required only for the first publish.                                                         | Removed after Trusted Publishing was enforced.    |
+
+The rate card job reads `RATES_APP_PRIVATE_KEY`, its App's private key, and the `RATES_APP_CLIENT_ID` variable from the
+`rates` environment, which only `main` deploys to. The job mints a token per run from them.
 
 `GITHUB_TOKEN` is automatic; CI (`ci.yml`) needs `contents: read` and `pull-requests: read` and uses no extra secrets.
 

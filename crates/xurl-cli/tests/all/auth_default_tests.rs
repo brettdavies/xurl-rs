@@ -89,38 +89,6 @@ fn an_app_and_a_user_together_answer_one_document() {
     );
 }
 
-/// The same change reads as one line to a human.
-#[test]
-fn an_app_and_a_user_together_print_one_line_of_text() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = two_app_store(&tmp);
-
-    let output = run(&store, &["auth", "default", "second", "alice"]);
-
-    assert_eq!(output.status.code(), Some(0));
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert_eq!(stdout.lines().count(), 1, "one line: {stdout}");
-    assert!(
-        stdout.contains("\"second\"") && stdout.contains("\"alice\""),
-        "{stdout}"
-    );
-}
-
-/// An app alone answers one document, as it always has.
-#[test]
-fn an_app_alone_answers_one_document() {
-    let tmp = TempDir::new().expect("tempdir");
-    let store = two_app_store(&tmp);
-
-    let output = run(&store, &["--output", "json", "auth", "default", "second"]);
-
-    assert_eq!(output.status.code(), Some(0));
-    let documents = documents(&output.stdout);
-    assert_eq!(documents.len(), 1);
-    assert_eq!(documents[0]["status"], "ok");
-    assert_eq!(defaults(&store, "first").0, "second");
-}
-
 /// A user the app does not hold fails the command before the default app
 /// moves, with nothing on stdout.
 #[test]

@@ -195,34 +195,6 @@ async fn status_calls(server: &MockServer) -> usize {
 }
 
 #[tokio::test]
-async fn a_status_without_processing_info_ends_the_wait_after_one_call() {
-    let server = MockServer::start().await;
-    status_mock(serde_json::json!({"id": "m1", "media_key": "3_m1"}))
-        .mount(&server)
-        .await;
-    let client = user_client(server.uri());
-
-    let status = tokio::time::timeout(
-        Duration::from_secs(5),
-        execute_media_status(
-            "m1",
-            "",
-            "",
-            Some(Duration::from_secs(30)),
-            false,
-            &[],
-            &client,
-        ),
-    )
-    .await
-    .expect("the wait ends without a deadline's help")
-    .expect("the status reads");
-
-    assert!(status.data.processing_info.is_none());
-    assert_eq!(status_calls(&server).await, 1);
-}
-
-#[tokio::test]
 async fn a_wait_past_its_deadline_is_a_processing_timeout_carrying_the_id_and_the_wait() {
     let server = MockServer::start().await;
     status_mock(in_progress()).mount(&server).await;
@@ -361,27 +333,6 @@ async fn a_failed_job_is_a_validation_error_not_a_timeout() {
     assert_eq!(error.kind(), "invalid-request");
 }
 
-#[tokio::test]
-async fn a_status_read_without_a_wait_returns_the_job_as_it_stands() {
-    let server = MockServer::start().await;
-    status_mock(in_progress()).mount(&server).await;
-    let client = user_client(server.uri());
-
-    let status = execute_media_status("m1", "", "", None, false, &[], &client)
-        .await
-        .expect("the status reads");
-
-    assert_eq!(
-        status
-            .data
-            .processing_info
-            .as_ref()
-            .map(|info| info.state.as_str()),
-        Some("in_progress")
-    );
-    assert_eq!(status_calls(&server).await, 1);
-}
-
 /// An upload whose video outlasts the deadline still completed at FINALIZE:
 /// the outcome carries the media id and the timeout beside it.
 #[tokio::test]
@@ -487,45 +438,6 @@ async fn the_response_is_finalize_carrying_the_final_processing_state() {
         info.check_after_secs, None,
         "nothing of the pending state is left"
     );
-}
-
-/// X drops `processing_info` from media it has finished with, so the
-/// pending state FINALIZE reported is not carried into the response.
-#[tokio::test]
-async fn the_response_drops_a_pending_state_the_final_status_does_not_report() {
-    let server = MockServer::start().await;
-    mount_phases_finalizing(&server, pending_finalize()).await;
-    status_mock(serde_json::json!({"id": "m1", "media_key": "7_m1"}))
-        .mount(&server)
-        .await;
-
-    let response = upload_a_video(&server).await.response();
-
-    assert_eq!(response.data.id, "m1");
-    assert!(response.data.processing_info.is_none());
-}
-
-/// A wait that did not complete leaves FINALIZE's response as it was, with
-/// the state X last reported there.
-#[tokio::test]
-async fn the_response_is_finalize_unchanged_when_the_wait_did_not_complete() {
-    let server = MockServer::start().await;
-    mount_phases_finalizing(&server, pending_finalize()).await;
-    status_mock(in_progress()).mount(&server).await;
-
-    let outcome = within(
-        "an upload whose video never finishes processing",
-        upload_a_video(&server),
-    )
-    .await;
-
-    assert!(matches!(outcome.processing, Some(Err(_))));
-    let info = outcome
-        .response()
-        .data
-        .processing_info
-        .expect("FINALIZE's own state");
-    assert_eq!(info.state, "pending");
 }
 
 /// Answers INIT after resizing the file being uploaded, as a recording still

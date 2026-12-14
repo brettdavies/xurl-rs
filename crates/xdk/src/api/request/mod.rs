@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use tokio::sync::{MappedMutexGuard, Mutex, MutexGuard};
 
+use crate::api::pricing::RequestLog;
 use crate::auth::Auth;
 use crate::config::Config;
 use crate::error::{Error, Result};
@@ -227,6 +228,7 @@ struct Inner {
     /// The longest a rate limit is waited out before one retry; `None`
     /// never waits.
     rate_limit_max_wait: Option<Duration>,
+    request_log: Option<RequestLog>,
 }
 
 crate::assert_send_sync!(Client);
@@ -278,6 +280,7 @@ impl Client {
             Duration::from_secs(config.http_timeout_secs),
             user_agent.into(),
             config.rate_limit_max_wait,
+            None,
         )
     }
 
@@ -300,6 +303,7 @@ impl Client {
             Duration::from_secs(timeout_secs),
             DEFAULT_USER_AGENT.to_string(),
             config.rate_limit_max_wait,
+            None,
         )
     }
 
@@ -312,7 +316,12 @@ impl Client {
         timeout: Duration,
         user_agent: String,
         rate_limit_max_wait: Option<Duration>,
+        request_log: Option<RequestLog>,
     ) -> Result<Self> {
+        let request_log = match &credentials {
+            CredentialSource::Store(auth) => auth.request_log().cloned(),
+            CredentialSource::Direct(_) => request_log,
+        };
         let http = reqwest::Client::builder().build().map_err(|e| {
             Error::http(format!("cannot build the HTTP client: {e}")).with_source(e)
         })?;
@@ -326,6 +335,7 @@ impl Client {
                 user_agent,
                 rate_limit: std::sync::Mutex::new(None),
                 rate_limit_max_wait,
+                request_log,
             }),
         })
     }
@@ -353,6 +363,15 @@ impl Client {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(window);
         }
+    }
+
+    /// The log this client was handed, which its requests record into.
+    pub(crate) fn request_log(&self) -> Option<&RequestLog> {
+        self.inner.request_log.as_ref()
+    }
+
+    pub(crate) fn base_url(&self) -> &str {
+        &self.inner.base_url
     }
 
     /// Returns the per-call timeout used by this client (seconds).

@@ -17,7 +17,7 @@ use xurl::cli::hints::NextStep;
 use xurl::cli::skill_install::InstallEnvelope;
 
 /// The `oneOf` entry whose `status` is `status`.
-fn variant<'a>(schema: &'a Value, status: &str) -> &'a Value {
+pub(crate) fn variant<'a>(schema: &'a Value, status: &str) -> &'a Value {
     schema["oneOf"]
         .as_array()
         .expect("oneOf")
@@ -37,7 +37,7 @@ fn declared(variant: &Value) -> Vec<&str> {
 
 /// Why `value` does not match `schema`, when it does not. Reads the parts of
 /// JSON Schema the generated envelope uses.
-fn violation(value: &Value, schema: &Value, root: &Value) -> Option<String> {
+pub(crate) fn violation(value: &Value, schema: &Value, root: &Value) -> Option<String> {
     if let Some(reference) = schema["$ref"].as_str() {
         let name = reference.strip_prefix("#/$defs/").expect("a local $ref");
         return violation(value, &root["$defs"][name], root);
