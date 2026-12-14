@@ -5,17 +5,21 @@ use std::io::Write;
 
 use serde_json::json;
 
+use super::super::{make_client, resolve_my_user_id};
+use super::owner::{self, OwnerArg, OwnerChange};
 use super::secret::{self, SecretArg, SecretError};
+use super::signin::{named_owner, refused_input};
 use super::{
     AuthCtx, RedirectUriGetResponse, RedirectUriSetResponse, build_app_status_entries,
     env_bearer_app, gate_destructive, print_no_apps_registered, rehearsed, rehearsed_asking,
 };
+use crate::cli::CommonFlags;
 use crate::cli::failure::{CommandResult, Failure};
 use crate::cli::hints::NextStep;
 use crate::cli::output::OutputConfig;
 use crate::cli::{AppCommands, RedirectUriCommands};
 use xdk::auth::Auth;
-use xdk::config;
+use xdk::config::{self, Config};
 use xdk::error::Error;
 use xdk::store::TokenStore;
 
@@ -33,16 +37,8 @@ pub(super) fn run_app_command(cmd: AppCommands, ctx: AuthCtx<'_>) -> CommandResu
                 .unwrap_or_default();
             add(ctx, &name, &client_id, &secret, redirect_uri.as_deref())
         }
-        AppCommands::Update {
-            name,
-            client_id,
-            client_secret,
-            client_secret_file,
-            redirect_uri,
-        } => {
-            let secret = resolve_client_secret(client_secret, client_secret_file)
-                .map_err(|e| e.report("xr auth apps update", ctx.out, ctx.stderr))?;
-            update(ctx, &name, client_id, secret, redirect_uri.as_deref())
+        AppCommands::Update { .. } => {
+            unreachable!("`apps update` is dispatched before the store commands")
         }
         AppCommands::Remove { name, force } => remove(ctx, &name, force),
         AppCommands::RedirectUri { command } => {
@@ -132,49 +128,168 @@ fn refuse_redirect_uri(
         })
 }
 
-fn update(
-    ctx: AuthCtx<'_>,
-    name: &str,
-    client_id: Option<String>,
-    client_secret: Option<String>,
-    redirect_uri: Option<&str>,
+/// Arguments of `xr auth apps update`: the app, the credentials and redirect
+/// URI to change, and the account to record as its owner.
+pub(super) struct UpdateArgs {
+    pub(super) name: String,
+    pub(super) client_id: Option<String>,
+    pub(super) client_secret: Option<String>,
+    pub(super) client_secret_file: Option<String>,
+    pub(super) redirect_uri: Option<String>,
+    pub(super) owner: Option<String>,
+}
+
+pub(super) async fn update(
+    args: UpdateArgs,
+    mut auth: Auth,
+    cfg: &Config,
+    dry_run: bool,
+    out: &OutputConfig,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
 ) -> CommandResult<()> {
-    let AuthCtx {
-        auth,
-        flags,
-        out,
-        stdout,
-        ..
-    } = ctx;
-    if client_id.is_none() && client_secret.is_none() && redirect_uri.is_none() {
+    let UpdateArgs {
+        name,
+        client_id,
+        client_secret,
+        client_secret_file,
+        redirect_uri,
+        owner: given,
+    } = args;
+    let client_secret = resolve_client_secret(client_secret, client_secret_file)
+        .map_err(|e| e.report("xr auth apps update", out, stderr))?;
+    if client_id.is_none() && client_secret.is_none() && redirect_uri.is_none() && given.is_none() {
         return Err(Error::validation("no-app-changes").into());
     }
-    let ctx = json!({
+    let mut ctx = json!({
         "command": "app-update",
         "name": name,
         "has_client_id": client_id.is_some(),
         "has_client_secret": client_secret.is_some(),
         "has_redirect_uri": redirect_uri.is_some(),
     });
-    refuse_redirect_uri(redirect_uri, flags.dry_run, &ctx)?;
+    refuse_redirect_uri(redirect_uri.as_deref(), dry_run, &ctx)?;
+    let named = match named_owner(given) {
+        Ok(named) => named,
+        Err(error) => return Err(refused_input(dry_run, ctx, error)),
+    };
     let change = |store: &mut TokenStore| {
         if client_id.is_some() || client_secret.is_some() {
             store.update_app(
-                name,
+                &name,
                 client_id.as_deref().unwrap_or_default(),
                 client_secret.as_deref().unwrap_or_default(),
             )?;
         }
-        match redirect_uri {
-            Some(uri) => store.set_app_redirect_uri(name, uri),
+        match redirect_uri.as_deref() {
+            Some(uri) => store.set_app_redirect_uri(&name, uri),
             None => Ok(()),
         }
     };
-    if flags.dry_run {
-        return rehearsed(&auth.token_store, change, ctx, out, stdout);
+    // Everything the run would be refused for is found before the first
+    // lookup and the first store change.
+    let checked = auth
+        .token_store
+        .rehearse(change)
+        .and_then(|()| match &named {
+            Some(_) => refuse_unless_recordable(&auth, &name, client_id.as_deref()),
+            None => Ok(()),
+        });
+    if let Err(error) = checked {
+        return Err(if dry_run {
+            Failure::DryRunRefusal { ctx, error }
+        } else {
+            error.into()
+        });
     }
-    change(&mut auth.token_store)?;
-    out.print_ok_message(stdout, &format!("\x1b[32mApp {name:?} updated.\x1b[0m"));
+    let updated = format!("App {name:?} updated.");
+    let Some(named) = named else {
+        if dry_run {
+            out.print_dry_run(stdout, true, 0, &ctx);
+        } else {
+            let before = owner::keys_now(&auth.token_store, &name);
+            change(&mut auth.token_store)?;
+            out.print_ok_message(stdout, &format!("\x1b[32m{updated}\x1b[0m"));
+            owner::warn_if_left_behind(&auth, &name, &before, "client id", out, stderr);
+        }
+        return Ok(());
+    };
+    let owner_change = if matches!(named.arg, OwnerArg::Clear) {
+        if dry_run {
+            ctx["owner_cleared"] = json!(true);
+            out.print_dry_run(stdout, true, 0, &ctx);
+            return Ok(());
+        }
+        change(&mut auth.token_store)?;
+        owner::clear(&mut auth, &name)?
+    } else {
+        // `me` and a handle resolve under this app, whatever `--app` said.
+        auth.with_app_name(&name);
+        let client = make_client(cfg, auth)?;
+        if dry_run {
+            let me = client.get_me();
+            let me_id = match me.auth_preflight().await {
+                Ok(Some(found)) => found.user_id,
+                _ => None,
+            };
+            let lookup =
+                match owner::planned(&mut ctx, &client, &named, me_id, Some(me), true).await {
+                    Ok(lookup) => lookup,
+                    Err(error) => return Err(Failure::DryRunRefusal { ctx, error }),
+                };
+            let quoted: Vec<_> = lookup.into_iter().collect();
+            out.cost.quote(&quoted, out).await;
+            out.print_dry_run(stdout, true, 0, &ctx);
+            return Ok(());
+        }
+        let user_id = match &named.arg {
+            OwnerArg::Me => {
+                let common = CommonFlags {
+                    auth_type: None,
+                    username: None,
+                    trace: false,
+                };
+                resolve_my_user_id(&client, &common).await?
+            }
+            other => owner::account_id(&client, other).await?,
+        };
+        // The record is written after the change, so a new client id is the
+        // one it binds to.
+        let mut auth = client.auth().await?;
+        change(&mut auth.token_store)?;
+        OwnerChange::Recorded(owner::record(&mut auth, &name, &user_id)?)
+    };
+    let mut document = json!({"message": updated});
+    owner_change.add_to(&mut document);
+    let line = owner_change.line(&name);
+    if out.format.is_structured() {
+        out.print_success(stdout, &document);
+    } else {
+        out.print_ok_message(stdout, &format!("\x1b[32m{updated}\x1b[0m"));
+        out.info(stderr, &line);
+    }
+    Ok(())
+}
+
+/// What `--owner` needs of the app `name` beyond the change itself: the store
+/// holds it, the store and the owners file can be written, and it has a
+/// developer app key for the record to bind to, which a new client id given
+/// beside it is.
+fn refuse_unless_recordable(
+    auth: &Auth,
+    name: &str,
+    client_id: Option<&str>,
+) -> xdk::error::Result<()> {
+    // A store that did not load holds no apps, so only one that loaded can
+    // answer that it has no app `name`.
+    if !auth.token_store.load_failed() {
+        auth.token_store.refuse_if_app_missing(name)?;
+    }
+    auth.token_store.refuse_unless_writable()?;
+    auth.app_owners().refuse_unless_writable()?;
+    if client_id.is_none_or(str::is_empty) {
+        owner::keys_of(&auth.token_store, name)?;
+    }
     Ok(())
 }
 
@@ -221,6 +336,7 @@ fn list(ctx: AuthCtx<'_>) -> CommandResult<()> {
 
     let entries = build_app_status_entries(
         ts,
+        auth.app_owners(),
         &apps,
         default_app,
         auth.redirect_uri_override(),

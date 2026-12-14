@@ -287,6 +287,8 @@ pub async fn run_xr(origin: &str, seed: &Seed, name: &str, args: &[String], dry_
     let store = tmp.path().join(".xurl");
     std::fs::copy(&seed.store, &store).expect("copy the store");
     let before = std::fs::read(&store).expect("read the store");
+    let owners = tmp.path().join("app-owners.yml");
+    let owners_before = std::fs::read(&owners).ok();
     let file = tmp.path().join("input.json");
     std::fs::write(&file, b"{\"status\":\"ok\"}").expect("write the input file");
     let skill_home = tmp.path().join("skill-home");
@@ -340,7 +342,8 @@ pub async fn run_xr(origin: &str, seed: &Seed, name: &str, args: &[String], dry_
         .ok();
     Ran {
         code,
-        store_changed: std::fs::read(&store).expect("read the store") != before,
+        store_changed: std::fs::read(&store).expect("read the store") != before
+            || std::fs::read(&owners).ok() != owners_before,
         installed: std::fs::read_dir(&skill_home)
             .expect("read the skill home")
             .count(),

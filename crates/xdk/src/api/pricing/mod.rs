@@ -27,8 +27,8 @@ pub use loader::{
     DEFAULT_RATES_URL, LoadedRateCard, RATE_CARD_MAX_AGE, cached_rate_card, load_rate_card,
 };
 pub(crate) use log::Answer;
-pub use log::{RequestLog, RequestUnits, UnitLine};
-pub use rows::endpoint_rows;
+pub use log::{RequestLog, RequestUnits, UnconfirmedOwner, UnconfirmedReason, UnitLine};
+pub use rows::{endpoint_rows, owned_comparison_rows, owned_include_endpoints};
 
 /// Target of the event a rate card cache that cannot be written emits.
 pub const PRICING_TARGET: &str = "xdk::pricing";

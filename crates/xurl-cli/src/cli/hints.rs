@@ -79,6 +79,8 @@ pub(crate) const PRECEDENCE_DOCS: &str = "https://github.com/brettdavies/xurl-rs
 pub(crate) const COST_DOCS: &str =
     "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#cost-estimates";
 
+/// The README section on the Owned Reads price and the recorded app owner.
+pub(crate) const OWNER_DOCS: &str = "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#owned-reads-and-the-app-owner";
 /// The README section on a token store that could not be loaded.
 pub(crate) const STORE_DOCS: &str = "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#token-store-could-not-be-read";
 
@@ -1200,6 +1202,19 @@ pub fn general_hint(error: &Error, help: &str) -> Option<Hint> {
                 docs,
             ),
             next_step: NextStep::fix_input(docs.map(str::to_string)),
+        });
+    }
+    if let Error::Validation {
+        rule: "no-user-credential",
+        ..
+    } = error
+    {
+        return Some(Hint {
+            text_lines: with_docs_line(
+                "Give the app a client id or a consumer key first.".to_string(),
+                Some(OWNER_DOCS),
+            ),
+            next_step: NextStep::fix_input(Some(OWNER_DOCS.to_string())),
         });
     }
     let docs = error.docs_url().map(str::to_string);

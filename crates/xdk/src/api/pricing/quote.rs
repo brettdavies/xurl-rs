@@ -1,7 +1,7 @@
 //! What a request would bill, worked out before it is sent: exact for a
 //! write, and the most a read could return.
 
-use super::log::{RequestUnits, add_resources, one_request, post_row_of};
+use super::log::{OwnData, RequestUnits, add_resources, one_request, post_row_of};
 use super::rows::{
     Bills, INCLUDED_MEDIA, INCLUDED_PLACES, INCLUDED_POLLS, INCLUDED_POSTS, INCLUDED_USERS,
 };
@@ -18,7 +18,7 @@ pub(super) fn quote_units(
     method: &str,
     target: Target,
     sent: &str,
-    own_data: bool,
+    own_data: OwnData,
 ) -> RequestUnits {
     let lines = match target.bills {
         Bills::Nothing => None,
@@ -30,9 +30,10 @@ pub(super) fn quote_units(
                 _ => page(&target.query),
             };
             let mut lines = Vec::new();
-            add_resources(&mut lines, row, resources, own_data);
+            add_resources(&mut lines, row, resources, own_data.is_owned());
+            let owned = own_data.covers_includes(&target.endpoint);
             for (included, each) in expansions(&target.query) {
-                add_resources(&mut lines, included, resources.saturating_mul(each), false);
+                add_resources(&mut lines, included, resources.saturating_mul(each), owned);
             }
             Some(lines)
         }
@@ -41,6 +42,7 @@ pub(super) fn quote_units(
         method: method.to_string(),
         endpoint: target.endpoint,
         lines,
+        unconfirmed_owner: own_data.unconfirmed(),
     }
 }
 

@@ -387,6 +387,43 @@ pub struct Cost {
     /// Why no amount is given. Present when no rate card is loaded.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unavailable: Option<CostUnavailable>,
+    /// Present when a read of the signed-in account's own data took the normal
+    /// rate, because that account is not the recorded owner of its app's
+    /// developer app.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owned_rate_withheld: Option<OwnedRateWithheld>,
+}
+
+/// Why own-data reads lost the Owned Reads price, and what to do about it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[non_exhaustive]
+pub struct OwnedRateWithheld {
+    /// What the record of the app's owner lacks.
+    pub reason: WithheldReason,
+    /// The app whose stored credential the reads went out under.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    /// The username of the account whose data was read, when the store holds
+    /// it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
+    /// What was withheld, and what only the caller can confirm.
+    pub message: String,
+    /// What to run or read.
+    pub next_step: CarriedStep,
+}
+
+/// What the record of an app's owner lacks. A newer release can add to the
+/// set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
+pub enum WithheldReason {
+    /// No record names an owner of the app.
+    OwnerUnknown,
+    /// The record names another account, or says the signed-in one answered
+    /// that it does not own the app.
+    NotOwner,
 }
 
 /// One request a `cost` object counts.

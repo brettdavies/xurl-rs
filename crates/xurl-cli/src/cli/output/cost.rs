@@ -6,11 +6,15 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use xdk::api::pricing::{
     LoadedRateCard, PricedRequest, RateCardUnavailable, RateUnit, RequestLog, RequestUnits,
-    UnavailableReason, cached_rate_card, load_rate_card, price_units,
+    UnavailableReason, UnconfirmedOwner, UnconfirmedReason, cached_rate_card, load_rate_card,
+    owned_comparison_rows, price_units,
 };
 
-use crate::cli::envelope::{Cost, CostLine, CostRates, CostRequest, CostUnavailable};
-use crate::cli::hints::COST_DOCS;
+use super::{OutputConfig, printable};
+use crate::cli::envelope::{
+    Cost, CostLine, CostRates, CostRequest, CostUnavailable, OwnedRateWithheld, WithheldReason,
+};
+use crate::cli::hints::{COST_DOCS, NextStep, OWNER_DOCS, quote_app_name};
 
 /// What the rate card fetch sends as its `User-Agent`.
 const RATES_USER_AGENT: &str = "xr (+https://github.com/brettdavies/xurl-rs)";
@@ -57,18 +61,18 @@ impl Ledger {
 
     /// Prices what the run sent, loading the card first. A run that failed
     /// has a `cost` only when some request was billed before it did.
-    pub(crate) async fn settle(&self, failed: bool) {
+    pub(crate) async fn settle(&self, failed: bool, out: &OutputConfig) {
         let units = self.log().take();
         if units.is_empty() || (failed && !units.iter().any(billed)) {
             return;
         }
         let (url, cache) = self.source();
         let card = load_rate_card(url.as_deref(), &cache, RATES_USER_AGENT).await;
-        self.lock().pending = Some(priced("estimate", &units, card));
+        self.lock().pending = Some(priced("estimate", &units, card, out));
     }
 
     /// Prices a dry run's requests from the cached card. Nothing is fetched.
-    pub(crate) async fn quote(&self, units: &[RequestUnits]) {
+    pub(crate) async fn quote(&self, units: &[RequestUnits], out: &OutputConfig) {
         if units.is_empty() {
             return;
         }
@@ -78,7 +82,29 @@ impl Ledger {
             None => load_rate_card(None, &cache, RATES_USER_AGENT).await,
             Some(_) => cached_rate_card(&cache),
         };
-        self.lock().pending = Some(priced("quote", units, card));
+        self.lock().pending = Some(priced("quote", units, card, out));
+    }
+
+    /// The cached card's Owned Reads price and the normal read prices it
+    /// replaces, as text writes them; none without a cached card. Nothing is
+    /// fetched.
+    pub(crate) fn owned_price_amounts(&self) -> Option<(String, String)> {
+        let (url, cache) = self.source();
+        url?;
+        let card = cached_rate_card(&cache).ok()?.card;
+        let mut normal: Vec<u64> = owned_comparison_rows()
+            .iter()
+            .filter_map(|row| card.rate(row))
+            .map(|rate| rate.price_micros)
+            .collect();
+        normal.sort_unstable();
+        normal.dedup();
+        let normal = match normal[..] {
+            [] => return None,
+            [one] => format!("${}", dollars(one)),
+            [low, .., high] => format!("${} to ${}", dollars(low), dollars(high)),
+        };
+        Some((format!("${}", dollars(card.owned_price_micros())), normal))
     }
 
     /// The `cost` settled or quoted and not yet written.
@@ -106,9 +132,15 @@ fn priced(
     basis: &str,
     units: &[RequestUnits],
     card: Result<LoadedRateCard, RateCardUnavailable>,
+    out: &OutputConfig,
 ) -> Cost {
     let loaded = card.as_ref().ok();
     let estimate = price_units(units, loaded.map(|loaded| &loaded.card));
+    let owned_rate_withheld = estimate
+        .requests
+        .iter()
+        .find_map(|request| request.unconfirmed_owner.as_ref())
+        .map(|note| withheld(note, out));
     Cost {
         basis: basis.to_string(),
         currency: "USD".to_string(),
@@ -125,7 +157,76 @@ fn priced(
             message: explained(&unavailable),
             docs: COST_DOCS.to_string(),
         }),
+        owned_rate_withheld,
     }
+}
+
+/// What `cost` says of an account whose own data took the normal rate. The
+/// step that records an owner is a template: only the caller knows whether the
+/// account owns the app, so it is never run unasked.
+fn withheld(note: &UnconfirmedOwner, out: &OutputConfig) -> OwnedRateWithheld {
+    let app = note.app.clone();
+    let quoted = app
+        .as_deref()
+        .map_or_else(|| "the app".to_string(), |app| format!("\"{app}\""));
+    let who = note.account_username.as_deref().map_or_else(
+        || format!("account {}", note.account_id),
+        |username| format!("@{username}"),
+    );
+    let lead = "X gives the Owned Reads price only when the signed-in account owns the \
+                developer app";
+    let (reason, message, step) = match note.reason {
+        UnconfirmedReason::NotOwner => (
+            WithheldReason::NotOwner,
+            format!("{lead}; {quoted} is recorded as not owned by {who}."),
+            NextStep::fix_input(Some(OWNER_DOCS.to_string())),
+        ),
+        _ => {
+            let name = app
+                .as_deref()
+                .map_or_else(|| "<app>".to_string(), quote_app_name);
+            let owner = if note.me_resolves {
+                "me"
+            } else {
+                note.account_id.as_str()
+            };
+            (
+                WithheldReason::OwnerUnknown,
+                format!("{lead}; xr does not know whether {who} owns {quoted}."),
+                NextStep::fix_input_template(format!("xr auth apps update {name} --owner {owner}")),
+            )
+        }
+    };
+    OwnedRateWithheld {
+        reason,
+        account: note.account_username.clone(),
+        app,
+        message,
+        next_step: out.carry(step),
+    }
+}
+
+/// The line text output prints beside an estimate whose own-data reads took
+/// the normal rate.
+pub(super) fn tip_line(cost: &Cost) -> Option<String> {
+    let withheld = cost.owned_rate_withheld.as_ref()?;
+    let app = withheld
+        .app
+        .as_deref()
+        .map_or_else(|| "the app".to_string(), |app| format!("app \"{app}\""));
+    let who = withheld.account.as_deref().map_or_else(
+        || "the signed-in account".to_string(),
+        |username| format!("@{username}"),
+    );
+    let next = match (withheld.reason, withheld.next_step.display_invocation()) {
+        (WithheldReason::OwnerUnknown, Some(command)) => {
+            format!("xr does not know who owns {app}. If {who} owns it: {command}")
+        }
+        _ => format!("{app} is recorded as not owned by {who}. See {OWNER_DOCS}"),
+    };
+    Some(printable(&format!(
+        "tip: own-data reads priced at the normal rate: {next}"
+    )))
 }
 
 fn request(priced: PricedRequest) -> CostRequest {
@@ -279,16 +380,105 @@ fn counted(count: u64, noun: &str) -> String {
     format!("{count} {noun}{plural}")
 }
 
-/// `text` from the rate card or a failed fetch, safe to print on a terminal.
-fn printable(text: &str) -> String {
-    text.chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
-    use super::dollars;
+    use super::{CACHE_FILE, Ledger, dollars};
+    use crate::cli::ColorChoice;
+    use crate::cli::envelope::{
+        Cost, CostRates, CostRequest, ErrorBody, OwnedRateWithheld, WithheldReason,
+    };
+    use crate::cli::hints::NextStep;
+    use crate::cli::output::{OutputConfig, OutputFormat};
+
+    /// A settled `cost` whose own-data read took the normal rate.
+    fn lost_the_owned_rate(out: &OutputConfig) -> Cost {
+        let step = NextStep::fix_input_template("xr auth apps update work --owner me".to_string());
+        Cost {
+            basis: "estimate".to_string(),
+            currency: "USD".to_string(),
+            total: Some("0.005".to_string()),
+            requests: vec![CostRequest {
+                method: "GET".to_string(),
+                endpoint: "/2/users/{id}/bookmarks".to_string(),
+                lines: Some(Vec::new()),
+                unpriced: None,
+            }],
+            rates: Some(CostRates {
+                as_of: "2026-12-13".to_string(),
+                source: "the card".to_string(),
+                age_secs: 0,
+                stale: None,
+            }),
+            unavailable: None,
+            owned_rate_withheld: Some(OwnedRateWithheld {
+                reason: WithheldReason::OwnerUnknown,
+                app: Some("work".to_string()),
+                account: Some("alice".to_string()),
+                message: "why".to_string(),
+                next_step: out.carry(step),
+            }),
+        }
+    }
+
+    fn a_failed_run(format: OutputFormat) -> String {
+        let out = OutputConfig::new(format, false, false, ColorChoice::Never);
+        out.cost.lock().pending = Some(lost_the_owned_rate(&out));
+        let mut err = Vec::new();
+        out.emit_error_envelope(
+            &mut err,
+            ErrorBody {
+                message: Some("it broke".to_string()),
+                ..ErrorBody::default()
+            },
+        );
+        String::from_utf8(err).expect("utf-8")
+    }
+
+    #[test]
+    fn a_failed_run_that_lost_the_owned_rate_still_says_so() {
+        let text = a_failed_run(OutputFormat::Text);
+        let envelope: serde_json::Value =
+            serde_json::from_str(&a_failed_run(OutputFormat::Json)).expect("one document");
+
+        assert!(text.contains("cost: ~$0.005 for 1 request"), "{text}");
+        assert!(
+            text.contains("If @alice owns it: xr auth apps update work --owner me"),
+            "{text}"
+        );
+        assert_eq!(
+            envelope["cost"]["owned_rate_withheld"]["reason"], "owner-unknown",
+            "{envelope}"
+        );
+    }
+
+    #[test]
+    fn the_prices_a_question_quotes_come_from_the_cached_card_alone() {
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let ledger = Ledger::fetching_from(Some("http://127.0.0.1:1/card.json".to_string()));
+        ledger.keep_beside(&dir.path().join(".xurl"));
+        let uncached = ledger.owned_price_amounts();
+        let cached = serde_json::json!({
+            "fetched_at": 0,
+            "card": {
+                "format_version": 1,
+                "source": "the card",
+                "as_of": "2026-12-13",
+                "reads": [
+                    {"row": "Posts: Read", "unit": "resource", "price": "0.005"},
+                    {"row": "User: Read", "unit": "resource", "price": "0.010"},
+                ],
+                "writes": [],
+                "owned_reads": {"price": "0.001", "endpoints": []},
+            },
+        });
+        std::fs::write(dir.path().join(CACHE_FILE), cached.to_string()).expect("seed the cache");
+
+        assert_eq!(uncached, None);
+        assert_eq!(
+            ledger.owned_price_amounts(),
+            Some(("$0.001".to_string(), "$0.005 to $0.010".to_string()))
+        );
+    }
 
     #[test]
     fn an_amount_keeps_three_decimals_and_as_many_more_as_are_exact() {

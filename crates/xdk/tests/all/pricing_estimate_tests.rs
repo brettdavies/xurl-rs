@@ -8,12 +8,13 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 use xdk::api::pricing::{
-    Estimate, PricedRequest, RateCard, RequestLog, RequestUnits, Unpriced, price_units,
+    Estimate, PricedRequest, RateCard, RequestLog, RequestUnits, UnconfirmedReason, Unpriced,
+    price_units,
 };
 use xdk::api::{Client, RequestOptions, RequestTarget};
 use xdk::auth::{Auth, OAuth2Credential};
 use xdk::config::{Config, EnvOverrides};
-use xdk::store::TokenStore;
+use xdk::store::{AppKeys, AppOwners, TokenStore};
 
 const FIXTURE: &[u8] = include_bytes!("../fixtures/x-api-rates.json");
 const APP: &str = "pricing-app";
@@ -77,6 +78,11 @@ fn stored_client(dir: &Path, server: &MockServer, expires_at: u64) -> (Client, R
     store
         .save_oauth2_token_for_app(APP, "alice", "ALICE-ACCESS", "REFRESH", expires_at)
         .expect("save the login");
+    client_over(&file, server)
+}
+
+/// A client over the store at `file`, reading its app's owner anew.
+fn client_over(file: &Path, server: &MockServer) -> (Client, RequestLog) {
     let overrides = EnvOverrides {
         api_base_url: Some(server.uri()),
         token_url: Some(format!("{}/token", server.uri())),
@@ -84,10 +90,20 @@ fn stored_client(dir: &Path, server: &MockServer, expires_at: u64) -> (Client, R
     };
     let cfg = Config::from_overrides(&overrides);
     let log = RequestLog::new();
-    let mut auth = Auth::new_with_store_path_and_overrides(&cfg, &file, &overrides)
+    let mut auth = Auth::new_with_store_path_and_overrides(&cfg, file, &overrides)
         .with_request_log(log.clone());
     auth.with_app_name(APP);
     (Client::new(&cfg, auth).expect("client builds"), log)
+}
+
+/// Records `owner` as the owner of the developer app `dir`'s store holds.
+fn record_owner(dir: &Path, owner: &str) {
+    let file = dir.join(".xurl");
+    let store = TokenStore::new_with_path(&file.to_string_lossy());
+    let keys = AppKeys::of(store.get_app(APP).expect("the app"));
+    AppOwners::beside(&file)
+        .set_owner(APP, &keys, owner)
+        .expect("record the owner");
 }
 
 const YEAR_2100: u64 = 4_102_444_800;
@@ -229,6 +245,7 @@ async fn the_signed_in_users_own_reads_take_the_owned_price_once_their_id_is_kno
     }
     let tmp = TempDir::new().expect("tempdir");
     let (client, log) = stored_client(tmp.path(), &server, YEAR_2100);
+    record_owner(tmp.path(), "42");
     let bookmarks = |user: &'static str| {
         let client = client.clone();
         async move {
@@ -274,6 +291,301 @@ async fn the_signed_in_users_own_reads_take_the_owned_price_once_their_id_is_kno
         lines(&own_raw.requests[0]),
         [("Owned Reads", 2, Some(2_000))]
     );
+}
+
+/// A mock answering `alice` as account 42, and the bookmarks of 42, 43, and
+/// 7, and 42's home timeline.
+async fn own_reads() -> MockServer {
+    let server = answering(
+        "GET",
+        "/2/users/me",
+        200,
+        serde_json::json!({"data": {"id": "42", "name": "Alice", "username": "alice"}}),
+    )
+    .await;
+    for route in [
+        "/2/users/42/bookmarks",
+        "/2/users/43/bookmarks",
+        "/2/users/7/bookmarks",
+        "/2/users/42/timelines/reverse_chronological",
+    ] {
+        mount(
+            &server,
+            "GET",
+            route,
+            200,
+            serde_json::json!({"data": posts(&["1", "2"])}),
+        )
+        .await;
+    }
+    server
+}
+
+/// A store in `dir` whose login `alice` is known to be account 42.
+async fn identified_store(dir: &Path, server: &MockServer) {
+    let (client, _) = stored_client(dir, server, YEAR_2100);
+    client
+        .get_me()
+        .send_saving_identity()
+        .await
+        .expect("who am I");
+}
+
+/// The one recorded request of reading `user`'s bookmarks as `login`, before
+/// any price.
+async fn bookmarks_as(dir: &Path, server: &MockServer, user: &str, login: &str) -> RequestUnits {
+    let (client, log) = client_over(&dir.join(".xurl"), server);
+    client
+        .get_bookmarks(user, 10)
+        .username(login)
+        .send()
+        .await
+        .expect("bookmarks");
+    log.take().remove(0)
+}
+
+#[tokio::test]
+async fn an_own_data_read_takes_the_normal_rate_until_its_account_is_the_recorded_owner() {
+    let server = own_reads().await;
+    let tmp = TempDir::new().expect("tempdir");
+    identified_store(tmp.path(), &server).await;
+    let read = || bookmarks_as(tmp.path(), &server, "42", "");
+
+    let unrecorded = read().await;
+    record_owner(tmp.path(), "7");
+    let another = read().await;
+    record_owner(tmp.path(), "42");
+    let own = read().await;
+
+    for (units, reason) in [
+        (&unrecorded, UnconfirmedReason::OwnerUnknown),
+        (&another, UnconfirmedReason::NotOwner),
+    ] {
+        let note = units.unconfirmed_owner.as_ref().expect("a note");
+        assert_eq!(note.reason, reason);
+        assert_eq!(note.app.as_deref(), Some(APP));
+        assert_eq!(note.account_id, "42");
+        assert_eq!(note.account_username.as_deref(), Some("alice"));
+        assert!(note.me_resolves);
+        let priced = price_units(std::slice::from_ref(units), Some(&card()));
+        assert_eq!(
+            lines(&priced.requests[0]),
+            [("Posts: Read", 2, Some(10_000))]
+        );
+        assert_eq!(priced.requests[0].unconfirmed_owner.as_ref(), Some(note));
+    }
+    assert_eq!(own.unconfirmed_owner, None);
+    let priced = price_units(&[own], Some(&card()));
+    assert_eq!(
+        lines(&priced.requests[0]),
+        [("Owned Reads", 2, Some(2_000))]
+    );
+}
+
+#[tokio::test]
+async fn no_note_is_kept_where_the_owned_rate_never_applied() {
+    let server = own_reads().await;
+    let tmp = TempDir::new().expect("tempdir");
+    identified_store(tmp.path(), &server).await;
+    let (client, log) = client_over(&tmp.path().join(".xurl"), &server);
+
+    let not_owned_reads = client
+        .send_request(&raw(
+            "GET",
+            format!(
+                "{}/2/users/42/timelines/reverse_chronological",
+                server.uri()
+            ),
+        ))
+        .await;
+    not_owned_reads.expect("the home timeline");
+    let timeline = priced(&log);
+    let another_users = bookmarks_as(tmp.path(), &server, "7", "").await;
+    let without_a_card = price_units(&[bookmarks_as(tmp.path(), &server, "42", "").await], None);
+
+    assert_eq!(timeline.requests[0].unconfirmed_owner, None);
+    assert_eq!(another_users.unconfirmed_owner, None);
+    assert_eq!(without_a_card.requests[0].unconfirmed_owner, None);
+}
+
+#[tokio::test]
+async fn the_note_says_whether_me_would_name_the_account_that_was_read() {
+    let server = own_reads().await;
+    let tmp = TempDir::new().expect("tempdir");
+    identified_store(tmp.path(), &server).await;
+    let file = tmp.path().join(".xurl");
+    let mut store = TokenStore::new_with_path(&file.to_string_lossy());
+    store
+        .save_oauth2_token_for_app(APP, "bob", "BOB-ACCESS", "REFRESH", YEAR_2100)
+        .expect("save bob");
+    store
+        .set_oauth2_user_id_for_app(APP, "bob", "43")
+        .expect("name bob's account");
+    store
+        .save_oauth2_token_for_app(APP, "carol", "CAROL-ACCESS", "REFRESH", YEAR_2100)
+        .expect("save carol");
+    let me_resolves = |units: RequestUnits| units.unconfirmed_owner.expect("a note").me_resolves;
+
+    store.set_default_user(APP, "alice").expect("default alice");
+    let default_login = me_resolves(bookmarks_as(tmp.path(), &server, "42", "alice").await);
+    let other_login = me_resolves(bookmarks_as(tmp.path(), &server, "43", "bob").await);
+    store.set_default_user(APP, "carol").expect("default carol");
+    let default_without_id = me_resolves(bookmarks_as(tmp.path(), &server, "42", "alice").await);
+
+    assert!(default_login);
+    assert!(!other_login);
+    assert!(!default_without_id);
+}
+
+/// Ten posts with the one author and four media they include.
+fn page_with_includes() -> serde_json::Value {
+    let ids: Vec<String> = (1..=10).map(|id| id.to_string()).collect();
+    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+    serde_json::json!({
+        "data": posts(&ids),
+        "includes": {
+            "users": [{"id": "42", "username": "alice"}],
+            "media": media(&["3_1", "3_2", "3_3", "3_4"]),
+        },
+    })
+}
+
+#[tokio::test]
+async fn an_owners_timeline_prices_what_it_includes_at_the_owned_rate() {
+    let server = own_reads().await;
+    mount(
+        &server,
+        "GET",
+        "/2/users/42/tweets",
+        200,
+        page_with_includes(),
+    )
+    .await;
+    let tmp = TempDir::new().expect("tempdir");
+    identified_store(tmp.path(), &server).await;
+    record_owner(tmp.path(), "42");
+    let (client, log) = client_over(&tmp.path().join(".xurl"), &server);
+
+    client
+        .send_request(&raw(
+            "GET",
+            format!(
+                "{}/2/users/42/tweets?expansions=author_id,attachments.media_keys",
+                server.uri()
+            ),
+        ))
+        .await
+        .expect("the timeline");
+
+    assert_eq!(
+        lines(&priced(&log).requests[0]),
+        [("Owned Reads", 15, Some(15_000))]
+    );
+}
+
+#[tokio::test]
+async fn other_owned_reads_and_unconfirmed_owners_price_includes_at_their_own_rows() {
+    let server = own_reads().await;
+    mount(
+        &server,
+        "GET",
+        "/2/users/42/tweets",
+        200,
+        page_with_includes(),
+    )
+    .await;
+    let tmp = TempDir::new().expect("tempdir");
+    identified_store(tmp.path(), &server).await;
+    let timeline = || async {
+        let (client, log) = client_over(&tmp.path().join(".xurl"), &server);
+        client
+            .send_request(&raw("GET", format!("{}/2/users/42/tweets", server.uri())))
+            .await
+            .expect("the timeline");
+        priced(&log)
+    };
+
+    let unknown = timeline().await;
+    record_owner(tmp.path(), "42");
+    Mock::given(method("GET"))
+        .and(path("/2/users/42/bookmarks"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "data": posts(&["1"]),
+            "includes": {"users": [{"id": "5", "username": "eve"}]},
+        })))
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    let (client, log) = client_over(&tmp.path().join(".xurl"), &server);
+    client
+        .send_request(&raw(
+            "GET",
+            format!("{}/2/users/42/bookmarks", server.uri()),
+        ))
+        .await
+        .expect("bookmarks");
+    let bookmarks = priced(&log);
+
+    assert_eq!(
+        lines(&unknown.requests[0]),
+        [
+            ("Posts: Read", 10, Some(50_000)),
+            ("User: Read", 1, Some(10_000)),
+            ("Media: Read", 4, None),
+        ]
+    );
+    assert_eq!(
+        lines(&bookmarks.requests[0]),
+        [
+            ("Owned Reads", 1, Some(1_000)),
+            ("User: Read", 1, Some(10_000)),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_owners_quote_prices_the_most_it_could_include_at_the_owned_rate() {
+    let server = own_reads().await;
+    let tmp = TempDir::new().expect("tempdir");
+    identified_store(tmp.path(), &server).await;
+    record_owner(tmp.path(), "42");
+    let (client, _) = client_over(&tmp.path().join(".xurl"), &server);
+
+    let quoted = client
+        .quote(&raw(
+            "GET",
+            format!(
+                "{}/2/users/42/tweets?max_results=10&expansions=author_id,attachments.media_keys",
+                server.uri()
+            ),
+        ))
+        .await
+        .expect("a quote");
+
+    let priced = price_units(&[quoted], Some(&card()));
+    assert_eq!(
+        lines(&priced.requests[0]),
+        [("Owned Reads", 60, Some(60_000))]
+    );
+}
+
+#[tokio::test]
+async fn a_client_built_from_credentials_holds_no_account_to_note() {
+    let server = own_reads().await;
+    let (client, log) = user_client(&server);
+
+    client
+        .get_bookmarks("42", 10)
+        .send()
+        .await
+        .expect("bookmarks");
+
+    let priced = priced(&log);
+    assert_eq!(
+        lines(&priced.requests[0]),
+        [("Posts: Read", 2, Some(10_000))]
+    );
+    assert_eq!(priced.requests[0].unconfirmed_owner, None);
 }
 
 #[tokio::test]

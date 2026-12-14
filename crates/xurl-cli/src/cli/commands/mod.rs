@@ -57,8 +57,8 @@ use xdk::error::{Error, Result};
 
 use accounts::{
     UNRESOLVED_ID, account_lookup_call, act_from_me, act_from_me_on_post, act_from_me_on_user,
-    act_on_user, act_on_user_with, planned_my_id, resolve_account_id, resolve_my_user_id,
-    send_confirmed_to_account, send_to_account, send_to_accounts, stand_in_ids,
+    act_on_user, act_on_user_with, id_behind, planned_my_id, resolve_account_id,
+    resolve_my_user_id, send_confirmed_to_account, send_to_account, send_to_accounts, stand_in_ids,
 };
 use checks::{
     Checked, Invalid, checked, checked_each, checked_url, no_checks, valid_post, valid_post_id,
@@ -67,8 +67,8 @@ use checks::{
 use paging::{effective_limit, list_for_post, list_for_user, list_mine, list_owned_by, list_paged};
 use sending::{
     Confirm, Credential, DryRun, Planned, destructive_dry_run_context, dry_run_or_validate,
-    gate_destructive, print_typed, send_confirmed, send_or_report, send_validated, with_flags,
-    without_unset,
+    gate_destructive, is_interactive, print_typed, send_confirmed, send_or_report, send_validated,
+    with_flags, without_unset,
 };
 
 /// The `User-Agent` `xr` sends: the binary's own name and version, not the

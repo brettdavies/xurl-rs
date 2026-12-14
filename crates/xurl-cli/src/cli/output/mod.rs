@@ -54,6 +54,14 @@ const DECLINED_MESSAGE: &str = "cancelled at the prompt";
 const CONFIRMATION_REQUIRED: &str = "confirmation required";
 const CONFIRMATION_HOW: &str = "pass --force or run interactively";
 
+/// `text` that came from outside `xr`, such as a name X sent or the rate
+/// card, with its control characters blanked so a terminal line holds them.
+pub(crate) fn printable(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
+}
+
 /// Output format for machine/human consumption.
 #[derive(Clone, Debug, ValueEnum, PartialEq, Eq)]
 pub enum OutputFormat {
@@ -479,6 +487,38 @@ impl OutputConfig {
         }
     }
 
+    /// The error of a sign-in that saved its credential and could not change
+    /// the owner record: the failure's own reason and exit code, its message
+    /// ending in `saved`, with `step` to record the owner once the cause is
+    /// fixed. A `refusal` of a stored credential answers with its own step,
+    /// and names the credential.
+    pub(crate) fn print_owner_unrecorded(
+        &self,
+        err: &mut dyn Write,
+        error: &Error,
+        exit_code: i32,
+        saved: &str,
+        step: crate::cli::hints::NextStep,
+        refusal: Option<(crate::cli::hints::Hint, DryRunAuth)>,
+    ) {
+        let mut body = error_body(error, exit_code);
+        let cause = body.message.take().unwrap_or_default();
+        body.message = Some(format!("{}. {saved}", cause.trim_end_matches('.')));
+        if let Some((hint, auth)) = refusal {
+            body.auth = Some(auth);
+            body.next_step = Some(self.carry(hint.next_step.clone()));
+            self.emit_body_with_hint(err, body, &hint);
+            return;
+        }
+        let step = self.carry(step);
+        let shown = step.display_invocation().map(str::to_string);
+        body.next_step = Some(step);
+        self.emit_error_envelope(err, body);
+        if let Some(command) = shown {
+            self.info(err, &format!("To record it: {command}"));
+        }
+    }
+
     /// Prints an error that ended a wait after an upload finished. A failed
     /// status read's message says the upload finished and names the media, in
     /// every format and under `--quiet`: a run that fails prints no result, so
@@ -594,8 +634,8 @@ impl OutputConfig {
         body.warnings = self.warnings.take();
         if self.format.is_structured() {
             body.cost = cost.map(Box::new);
-        } else if let Some(line) = cost.as_ref().and_then(cost::estimate_line) {
-            self.info(err, &line);
+        } else if let Some(cost) = cost.as_ref() {
+            self.print_estimate(err, cost);
         }
         let envelope = body.into_value();
         self.write_envelope_or_text_error(err, &envelope, display);
@@ -609,8 +649,8 @@ impl OutputConfig {
         let cost = self.cost.take();
         let warnings = self.warnings.take();
         if !self.format.is_structured() {
-            if let Some(line) = cost.as_ref().and_then(cost::estimate_line) {
-                self.info(err, &line);
+            if let Some(cost) = cost.as_ref() {
+                self.print_estimate(err, cost);
             }
             return;
         }
@@ -623,6 +663,16 @@ impl OutputConfig {
         }
         if !closing.is_empty() {
             self.print_success(err, &Value::Object(closing));
+        }
+    }
+
+    /// The text lines of a run's `cost`, silent under `--quiet`.
+    fn print_estimate(&self, err: &mut dyn Write, cost: &crate::cli::envelope::Cost) {
+        for line in cost::estimate_line(cost)
+            .into_iter()
+            .chain(cost::tip_line(cost))
+        {
+            self.info(err, &line);
         }
     }
 
@@ -757,7 +807,10 @@ impl OutputConfig {
         let ctx = &self.with_pointer(ctx);
         let cost = self.cost.take();
         if !self.format.is_structured() {
-            let quote = cost.as_ref().and_then(cost::quote_sentence);
+            let quote = cost.iter().flat_map(|cost| {
+                let tip = cost::tip_line(cost).filter(|_| !self.quiet);
+                cost::quote_sentence(cost).into_iter().chain(tip)
+            });
             for line in dry_run::summary(would_succeed, exit_code, ctx, quote, None) {
                 let _ = writeln!(out, "{line}");
             }

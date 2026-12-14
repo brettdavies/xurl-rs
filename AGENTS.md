@@ -185,7 +185,10 @@ string, sorted parameter list). PKCE is the standard `code_verifier`/`code_chall
 YAML at `~/.xurl/auth.yml`, the file Go `xurl` 1.3.0 and later use. `crates/xdk/src/store/layout.rs` owns the path. A
 library constructor opens the store wherever it sits and moves nothing (`locate_store`). `xr` moves a single-file store
 at `~/.xurl` into the directory on the first command that opens it (`adopt_directory_layout`), and `Diagnostics` prints
-the move in text output. Schema is documented in `crates/xdk/src/store/types.rs`. Migration logic lives in
+the move in text output. Schema is documented in `crates/xdk/src/store/types.rs`.
+The account that owns each app's developer app is recorded in `app-owners.yml` beside it
+(`crates/xdk/src/store/owners.rs`), never in `auth.yml`, since Go `xurl` drops keys it does not know when it rewrites
+that file. Migration logic lives in
 `crates/xdk/src/store/migration.rs` and runs on every load: older formats upgrade transparently and the upgraded file is
 written back. Multiple apps are stored under the same file with a per-app block.
 

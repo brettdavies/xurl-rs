@@ -5,12 +5,16 @@ use std::io::{IsTerminal, Write};
 
 use serde_json::json;
 
+use super::super::{is_interactive, make_client, with_flags};
+use super::owner::{self, Named, OwnerArg, OwnerChange};
 use super::secret::{self, SecretArg};
-use super::{AuthCtx, AuthGlobalFlags, rehearsed};
+use super::{AuthCtx, AuthGlobalFlags, StoredAccountEntry, rehearsed};
+use crate::cli::CommonFlags;
 use crate::cli::envelope::{Envelope, ErrorBody, Reason};
 use crate::cli::failure::{CommandResult, Failure};
 use crate::cli::hints::{NextStep, quote_app_name, shell_word};
 use crate::cli::output::OutputConfig;
+use xdk::api::Client;
 use xdk::auth::Auth;
 use xdk::config::Config;
 use xdk::error::{EXIT_USAGE_ERROR, Error};
@@ -22,7 +26,8 @@ const OAUTH2_COMMAND: &str = "xr auth oauth2";
 /// Arguments of `xr auth oauth2`: whether to suppress the browser and whether
 /// `--no-browser` was typed, which manual step to run, the redirect URL that
 /// step 2 exchanges, the scopes to request instead of every one, the username
-/// label for the saved token, and the words the run was invoked with.
+/// label for the saved token, the account to record as the app's owner, and
+/// the words the run was invoked with.
 pub(super) struct Oauth2Args<'a> {
     pub(super) no_browser: bool,
     pub(super) no_browser_typed: bool,
@@ -30,6 +35,7 @@ pub(super) struct Oauth2Args<'a> {
     pub(super) auth_url: Option<String>,
     pub(super) scopes: Option<Vec<String>>,
     pub(super) username: Option<String>,
+    pub(super) owner: Option<String>,
     pub(super) invocation: &'a [String],
 }
 
@@ -49,6 +55,7 @@ pub(super) async fn oauth2(
         auth_url,
         scopes,
         username,
+        owner,
         invocation,
     } = args;
     let AuthGlobalFlags {
@@ -85,6 +92,10 @@ pub(super) async fn oauth2(
             Failure::refused(error)
         });
     }
+    let named = match named_owner(owner) {
+        Ok(named) => named,
+        Err(error) => return Err(refused_input(dry_run, dry_run_ctx(), error)),
+    };
     let effective_no_browser =
         runs_no_browser_flow(no_browser, step, std::io::stdout().is_terminal());
     // The interactive flow reads neither `--step` nor `--auth-url`.
@@ -93,11 +104,13 @@ pub(super) async fn oauth2(
     } else {
         None
     };
+    let step_one_owner = (refused.is_none() && step == Some(1) && named.is_some())
+        .then(|| owner::belongs_on_step_two(invocation, out));
     if dry_run {
         // The sign-in asks X whose the new token is once it has exchanged a
         // code, unless the caller named the login.
         let exchanges_a_code = !effective_no_browser || step == Some(2);
-        let named = username.as_deref().is_some_and(|name| !name.is_empty());
+        let label = username.clone().filter(|name| !name.is_empty());
         return dry_run_answer(
             DryRun {
                 cfg,
@@ -106,7 +119,10 @@ pub(super) async fn oauth2(
                 headless: effective_no_browser,
                 step,
                 auth_url: auth_url.as_deref(),
-                looks_up: exchanges_a_code && !named,
+                exchanges_a_code,
+                label,
+                owner: named,
+                step_one_owner,
                 refused,
                 ctx: dry_run_ctx(),
                 invocation,
@@ -119,8 +135,14 @@ pub(super) async fn oauth2(
     if let Some(message) = refused {
         return Err(refused_argument(&message, out, stderr));
     }
+    if let Some(body) = step_one_owner {
+        out.emit_error_envelope(stderr, body);
+        return Err(Failure::Emitted {
+            exit_code: EXIT_USAGE_ERROR,
+        });
+    }
     let username_arg = username.as_deref().unwrap_or("");
-    let client = crate::cli::commands::make_client(cfg, auth)?;
+    let client = make_client(cfg, auth)?;
     // Refuse before any URL is built or pending file written when the store
     // cannot be loaded or written, the store holds no app by the name `--app`
     // gives, or the target app has no client id to sign in with. An app the
@@ -130,6 +152,9 @@ pub(super) async fn oauth2(
     let refusal = {
         let auth = client.auth().await?;
         auth.token_store.refuse_unless_writable()?;
+        if named.is_some() {
+            auth.app_owners().refuse_unless_writable()?;
+        }
         match auth.token_store.refuse_if_app_missing(auth.app_name()) {
             Err(error) if !(effective_no_browser && step == Some(2)) => {
                 return Err(Failure::from(error));
@@ -161,10 +186,10 @@ pub(super) async fn oauth2(
             }
         };
         let cancel = crate::cli::shutdown::cancel_on_shutdown();
-        if let Err(e) = client
+        let flow = client
             .oauth2_flow(username_arg, cancel.clone(), opener)
-            .await
-        {
+            .await;
+        let access_token = flow.map_err(|e| {
             // The listener reports a cancellation in its own words; the shutdown
             // signal is this binary's, so the message stays the binary's too.
             let e = if cancel.is_cancelled() {
@@ -180,9 +205,16 @@ pub(super) async fn oauth2(
                 out.print_message(stdout, &url);
             }
             name_the_failed_exchange(&e, out, stderr);
-            return Err(e.into());
-        }
-        out.print_ok_message(stdout, "\x1b[32mOAuth2 authentication successful!\x1b[0m");
+            Failure::from(e)
+        })?;
+        let signed_in = SignedIn {
+            client: &client,
+            cfg,
+            access_token,
+            owner: named,
+            with_status: true,
+        };
+        report_sign_in(signed_in, flags, out, stdout, stderr).await?;
     } else {
         let pending_path =
             xdk::auth::pending::pending_path_for_store(&client.auth().await?.token_store.file_path);
@@ -195,6 +227,7 @@ pub(super) async fn oauth2(
             Some(1) => {
                 let url = client.auth().await?.remote_oauth2_step1(&pending_path)?;
                 let app = client.auth().await?.app_name().to_string();
+                let carried = named.as_ref().map(|named| named.given.as_str());
                 if out.format.is_structured() {
                     // Explicit `--no-browser` (no `--step`) and the
                     // auto-engaged path both emit the canonical
@@ -209,7 +242,7 @@ pub(super) async fn oauth2(
                             instructions: format!(
                                 "Open the URL in a browser, authorize, then run '{}'",
                                 crate::cli::rerun::name_format(
-                                    &step_two(username_arg, &app, "<redirect-url>"),
+                                    &step_two(username_arg, &app, "<redirect-url>", carried),
                                     &out.format,
                                     out.format_spelling
                                 )
@@ -244,7 +277,7 @@ pub(super) async fn oauth2(
                         stdout,
                         &format!(
                             "  echo '<redirect-url>' | {}",
-                            step_two(username_arg, &app, "-")
+                            step_two(username_arg, &app, "-", carried)
                         ),
                     );
                 }
@@ -262,14 +295,18 @@ pub(super) async fn oauth2(
                     url_value
                 };
 
-                if let Err(e) = client
+                let access_token = client
                     .remote_oauth2_step2(&redirect_url, username_arg, &pending_path)
                     .await
-                {
-                    name_the_failed_exchange(&e, out, stderr);
-                    return Err(e.into());
-                }
-                out.print_message(stdout, "\x1b[32mOAuth2 authentication successful!\x1b[0m");
+                    .inspect_err(|e| name_the_failed_exchange(e, out, stderr))?;
+                let signed_in = SignedIn {
+                    client: &client,
+                    cfg,
+                    access_token,
+                    owner: named,
+                    with_status: false,
+                };
+                report_sign_in(signed_in, flags, out, stdout, stderr).await?;
             }
             None => {
                 // Unreachable in practice: when `--step` is omitted and
@@ -282,6 +319,137 @@ pub(super) async fn oauth2(
         }
     }
     Ok(())
+}
+
+const OAUTH2_SUCCESS: &str = "OAuth2 authentication successful!";
+
+/// A sign-in that saved its token and has yet to be reported.
+struct SignedIn<'a> {
+    client: &'a Client,
+    cfg: &'a Config,
+    access_token: String,
+    owner: Option<Named>,
+    /// Whether the success document carries `status`, as the interactive
+    /// flow's does.
+    with_status: bool,
+}
+
+/// Changes the owner record as `--owner` says, or asks who owns the app, and
+/// prints what the sign-in ends with.
+async fn report_sign_in(
+    signed_in: SignedIn<'_>,
+    flags: AuthGlobalFlags,
+    out: &OutputConfig,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> CommandResult<()> {
+    let SignedIn {
+        client,
+        cfg,
+        access_token,
+        owner: named,
+        with_status,
+    } = signed_in;
+    let success = format!("\x1b[32m{OAUTH2_SUCCESS}\x1b[0m");
+    let print_success = |stdout: &mut dyn Write| {
+        if with_status {
+            out.print_ok_message(stdout, &success);
+        } else {
+            out.print_message(stdout, &success);
+        }
+    };
+    let text = !out.format.is_structured();
+    // Text says the sign-in worked before it says anything about the owner; a
+    // structured run has one document, which carries the owner.
+    if text {
+        print_success(stdout);
+    }
+    let changed = match &named {
+        Some(named) => {
+            let (change, app) =
+                owner::record_for_login(client, cfg, out, &access_token, named).await?;
+            out.info(stderr, &change.line(&app));
+            Some(change)
+        }
+        None => ask_who_owns(client, &access_token, flags, out, stderr)
+            .await
+            .map(OwnerChange::Recorded),
+    };
+    if !text {
+        match changed {
+            Some(change) => {
+                let mut document = json!({"message": OAUTH2_SUCCESS});
+                change.add_to(&mut document);
+                out.print_success(stdout, &document);
+            }
+            None => print_success(stdout),
+        }
+    }
+    Ok(())
+}
+
+/// Asks whether the account that signed in owns the app, when the run may
+/// stop to ask. The question is `xr`'s own, so nothing here fails the sign-in.
+async fn ask_who_owns(
+    client: &Client,
+    access_token: &str,
+    flags: AuthGlobalFlags,
+    out: &OutputConfig,
+    stderr: &mut dyn Write,
+) -> Option<StoredAccountEntry> {
+    let can_prompt = is_interactive(flags.no_interactive, flags.quiet);
+    let (app, keys, user_id, account) = {
+        let auth = client.auth().await.ok()?;
+        let login = owner::saved_login(&auth.token_store, access_token)?;
+        let user_id = login.user_id?;
+        let keys = owner::keys_of(&auth.token_store, &login.app).ok()?;
+        let account = owner::account_entry(&auth.token_store, &user_id);
+        (login.app, keys, user_id, account)
+    };
+    let named_as = match client.get_me().stored_credential().await {
+        Ok(Some(found)) if found.user_id.as_deref() == Some(user_id.as_str()) => "me".to_string(),
+        _ => user_id.clone(),
+    };
+    let question = owner::Question {
+        app,
+        keys,
+        user_id,
+        account,
+        named_as,
+        prices: out.cost.owned_price_amounts(),
+    };
+    let mut auth = client.auth().await.ok()?;
+    auth.update_app_owners(|owners| {
+        Ok(owner::ask(
+            owners,
+            question,
+            can_prompt,
+            out,
+            &mut std::io::stdin().lock(),
+            stderr,
+        ))
+    })
+    .ok()
+    .flatten()
+}
+
+/// `--owner`'s value read into the account it names, `None` without the flag.
+pub(super) fn named_owner(given: Option<String>) -> std::result::Result<Option<Named>, Error> {
+    let Some(given) = given else {
+        return Ok(None);
+    };
+    let arg = OwnerArg::parse(&given)?;
+    Ok(Some(Named { arg, given }))
+}
+
+/// An input the command refused: a refusal, or under `--dry-run` the answer
+/// that says so.
+pub(super) fn refused_input(dry_run: bool, ctx: serde_json::Value, error: Error) -> Failure {
+    if dry_run {
+        Failure::DryRunInvalid { ctx, error }
+    } else {
+        Failure::refused(error)
+    }
 }
 
 /// Whether the sign-in runs the no-browser flow: it was asked for, a typed
@@ -300,8 +468,14 @@ struct DryRun<'a> {
     headless: bool,
     step: Option<u8>,
     auth_url: Option<&'a str>,
-    /// Whether the real sign-in would send the account lookup X bills.
-    looks_up: bool,
+    /// Whether the real sign-in would exchange a code, which is when it looks
+    /// the account up and records an owner.
+    exchanges_a_code: bool,
+    /// The name the caller gave the login, which skips the account lookup.
+    label: Option<String>,
+    owner: Option<Named>,
+    /// The refusal of `--owner` beside `--step 1`.
+    step_one_owner: Option<ErrorBody>,
     /// What the headless flow refuses about `--auth-url` itself.
     refused: Option<String>,
     ctx: serde_json::Value,
@@ -328,16 +502,28 @@ async fn dry_run_answer(
         headless,
         step,
         auth_url,
-        looks_up,
+        exchanges_a_code,
+        label,
+        owner: named,
+        step_one_owner,
         refused,
-        ctx,
+        mut ctx,
         invocation,
     } = plan;
     if let Some(message) = refused {
         out.print_dry_run_invalid_args(stdout, &ctx, &message, " ", OAUTH2_COMMAND);
         return Ok(());
     }
+    if let Some(body) = step_one_owner {
+        out.print_dry_run_error_body(stdout, &ctx, body);
+        return Ok(());
+    }
     if let Err(error) = auth.token_store.refuse_unless_writable() {
+        return Err(Failure::DryRunRefusal { ctx, error });
+    }
+    if named.is_some()
+        && let Err(error) = auth.app_owners().refuse_unless_writable()
+    {
         return Err(Failure::DryRunRefusal { ctx, error });
     }
     let step2 = headless && step == Some(2);
@@ -373,12 +559,22 @@ async fn dry_run_answer(
             return Err(Failure::DryRunRefusal { ctx, error });
         }
     }
-    if looks_up {
-        let client = crate::cli::commands::make_client(cfg, auth)?;
-        if let Ok(lookup) = client.get_me().quote().await {
-            out.cost.quote(&[lookup]).await;
-        }
+    let client = make_client(cfg, auth)?;
+    let mut quoted = Vec::new();
+    if exchanges_a_code && label.is_none() {
+        quoted.extend(client.get_me().quote().await.ok());
     }
+    if let Some(named) = &named {
+        // `me` can take a lookup of its own: under a named login, which the
+        // sign-in does not look up, and again when the sign-in's lookup fails.
+        let mut me_lookup = client.get_me();
+        if let Some(label) = label {
+            me_lookup = me_lookup.username(label);
+        }
+        let lookup = owner::planned(&mut ctx, &client, named, None, Some(me_lookup), false).await?;
+        quoted.extend(lookup.filter(|_| exchanges_a_code));
+    }
+    out.cost.quote(&quoted, out).await;
     out.print_dry_run(stdout, true, 0, &ctx);
     Ok(())
 }
@@ -441,8 +637,9 @@ fn refused_argument(message: &str, out: &OutputConfig, stderr: &mut dyn Write) -
 /// Step 2 of the headless sign-in, reading the redirect URL from `auth_url`.
 /// Step 1 saves neither the login's name nor the app, so each comes back
 /// here: without the name the login is stored under its username, and
-/// without the app step 2 refuses another app's pending state.
-fn step_two(login: &str, app: &str, auth_url: &str) -> String {
+/// without the app step 2 refuses another app's pending state. `--owner`
+/// records nothing until step 2 completes, so it comes back too.
+fn step_two(login: &str, app: &str, auth_url: &str, owner: Option<&str>) -> String {
     let mut command = "xr auth oauth2".to_string();
     if !login.is_empty() {
         command.push(' ');
@@ -454,37 +651,62 @@ fn step_two(login: &str, app: &str, auth_url: &str) -> String {
         command.push_str(" --app ");
         command.push_str(&quote_app_name(app));
     }
+    if let Some(owner) = owner {
+        command.push_str(" --owner ");
+        command.push_str(&shell_word(owner));
+    }
     command
 }
 
 /// Arguments of `xr auth oauth1`: the consumer key/secret pair identifying the
-/// app and the access token/secret pair identifying the user.
+/// app, the access token/secret pair identifying the user, and the account to
+/// record as the app's owner.
 pub(super) struct Oauth1Args {
     pub(super) consumer_key: String,
     pub(super) consumer_secret: SecretArg,
     pub(super) access_token: SecretArg,
     pub(super) token_secret: SecretArg,
+    pub(super) owner: Option<String>,
 }
 
-pub(super) fn oauth1(args: Oauth1Args, ctx: AuthCtx<'_>) -> CommandResult<()> {
+const OAUTH1_SUCCESS: &str = "OAuth1 credentials saved successfully!";
+
+pub(super) async fn oauth1(
+    args: Oauth1Args,
+    mut auth: Auth,
+    cfg: &Config,
+    flags: AuthGlobalFlags,
+    out: &OutputConfig,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> CommandResult<()> {
     let Oauth1Args {
         consumer_key,
         consumer_secret,
         access_token,
         token_secret,
+        owner: given,
     } = args;
-    let AuthCtx {
-        auth,
-        flags,
-        out,
-        stdout,
-        stderr,
-    } = ctx;
     let AuthGlobalFlags { dry_run, .. } = flags;
     let [consumer_secret, access_token, token_secret] =
         secret::resolve_from_process([consumer_secret, access_token, token_secret])
             .map_err(|e| e.report("xr auth oauth1", out, stderr))?
             .map(Option::unwrap_or_default);
+    let mut ctx = json!({"command": "auth-oauth1"});
+    let named = match named_owner(given) {
+        Ok(named) => named,
+        Err(error) => return Err(refused_input(dry_run, ctx, error)),
+    };
+    // An owner that could not be recorded is refused before the pair is saved.
+    if named.is_some()
+        && let Err(error) = auth.app_owners().refuse_unless_writable()
+    {
+        return Err(if dry_run {
+            Failure::DryRunRefusal { ctx, error }
+        } else {
+            error.into()
+        });
+    }
     // Multi-app save: OAuth1 tokens go to the active app (set by `--app NAME`,
     // or the default). `save_oauth1_tokens` takes no app name and writes the
     // default app: saving through it, `xr auth oauth1 --app NAME …` would
@@ -503,19 +725,49 @@ pub(super) fn oauth1(args: Oauth1Args, ctx: AuthCtx<'_>) -> CommandResult<()> {
         store.promote_to_default_if_first_credentialed(&candidate)
     };
     if dry_run {
-        return rehearsed(
-            &auth.token_store,
-            save,
-            json!({"command": "auth-oauth1"}),
-            out,
-            stdout,
-        );
+        let Some(named) = &named else {
+            return rehearsed(&auth.token_store, save, ctx, out, stdout);
+        };
+        if let Err(error) = auth.token_store.rehearse(save) {
+            return Err(Failure::DryRunRefusal { ctx, error });
+        }
+        let client = make_client(cfg, auth)?;
+        // The pair this run would store holds no id yet, so `me` takes a
+        // lookup under it.
+        let under_the_pair = CommonFlags {
+            auth_type: Some("oauth1".to_string()),
+            username: None,
+            trace: false,
+        };
+        let me_lookup = with_flags(client.get_me(), &under_the_pair, None);
+        let lookup = owner::planned(&mut ctx, &client, named, None, Some(me_lookup), false).await?;
+        let quoted: Vec<_> = lookup.into_iter().collect();
+        out.cost.quote(&quoted, out).await;
+        out.print_dry_run(stdout, true, 0, &ctx);
+        return Ok(());
     }
+    let app = auth.token_store.get_active_app_name(&candidate).to_string();
+    let before = owner::keys_now(&auth.token_store, &app);
     save(&mut auth.token_store)?;
-    out.print_message(
-        stdout,
-        "\x1b[32mOAuth1 credentials saved successfully!\x1b[0m",
-    );
+    let success = format!("\x1b[32m{OAUTH1_SUCCESS}\x1b[0m");
+    let Some(named) = named else {
+        out.print_message(stdout, &success);
+        owner::warn_if_left_behind(&auth, &app, &before, "consumer key", out, stderr);
+        return Ok(());
+    };
+    let text = !out.format.is_structured();
+    if text {
+        out.print_message(stdout, &success);
+    }
+    let client = make_client(cfg, auth)?;
+    let change = owner::record_for_pair(&client, &app, &named).await?;
+    if text {
+        out.info(stderr, &change.line(&app));
+    } else {
+        let mut document = json!({"message": OAUTH1_SUCCESS});
+        change.add_to(&mut document);
+        out.print_success(stdout, &document);
+    }
     Ok(())
 }
 
@@ -633,12 +885,13 @@ mod tests {
     #[test]
     fn step_two_carries_the_name_and_app_step_one_was_given() {
         assert_eq!(
-            step_two("", "", "-"),
+            step_two("", "", "-", None),
             "xr auth oauth2 --no-browser --step 2 --auth-url -"
         );
         assert_eq!(
-            step_two("work", "side project", "<redirect-url>"),
-            "xr auth oauth2 work --no-browser --step 2 --auth-url <redirect-url> --app 'side project'"
+            step_two("work", "side project", "<redirect-url>", Some("@jack")),
+            "xr auth oauth2 work --no-browser --step 2 --auth-url <redirect-url> --app 'side project' \
+             --owner @jack"
         );
     }
 }

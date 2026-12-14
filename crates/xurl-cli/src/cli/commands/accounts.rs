@@ -67,7 +67,13 @@ pub(super) async fn resolve_my_user_id(
     client: &Client,
     common: &CommonFlags,
 ) -> CommandResult<String> {
-    let call = my_id_call(client, common);
+    id_behind(my_id_call(client, common)).await
+}
+
+/// The id of the one account `call` looks up: the id the store holds beside
+/// its credential when it holds one, else the answer's, which is stored for
+/// the next command.
+pub(super) async fn id_behind(call: Call<api::ApiResponse<api::User>>) -> CommandResult<String> {
     if let Some(id) = stored_id(&call.auth_preflight().await) {
         return Ok(id);
     }
