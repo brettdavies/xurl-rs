@@ -3666,45 +3666,46 @@ complete -c xr -n "__fish_xr_using_subcommand articles; and __fish_seen_subcomma
 complete -c xr -n "__fish_xr_using_subcommand articles; and __fish_seen_subcommand_from help" -f -a "draft" -d 'Save a draft X Article from a plain-text body'
 complete -c xr -n "__fish_xr_using_subcommand articles; and __fish_seen_subcommand_from help" -f -a "publish" -d 'Publish a draft X Article'
 complete -c xr -n "__fish_xr_using_subcommand articles; and __fish_seen_subcommand_from help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
-complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written remove help" -s v -l verbose -d 'Print request and response lines, and a note for each key X sent in its legacy post vocabulary' -r -f -a "true\t''
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -s v -l verbose -d 'Print request and response lines, and a note for each key X sent in its legacy post vocabulary' -r -f -a "true\t''
 false\t''"
-complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written remove help" -l app -d 'Use a specific registered app (overrides default). A name the store does not hold is refused' -r
-complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written remove help" -l output -d 'Output format. text (default), json, jsonl, ndjson (alias of jsonl), yaml (alias `yml`), csv, tsv. Any other value (toml, xml) is refused at exit 2 with a JSON envelope whose reason is `invalid-args` [env: XURL_OUTPUT]' -r -f -a "text\t'Default: colored, human-readable'
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -l app -d 'Use a specific registered app (overrides default). A name the store does not hold is refused' -r
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -l output -d 'Output format. text (default), json, jsonl, ndjson (alias of jsonl), yaml (alias `yml`), csv, tsv. Any other value (toml, xml) is refused at exit 2 with a JSON envelope whose reason is `invalid-args` [env: XURL_OUTPUT]' -r -f -a "text\t'Default: colored, human-readable'
 json\t'Machine-readable JSON, no color'
 jsonl\t'JSON Lines (useful for streaming)'
 ndjson\t'Newline-delimited JSON; alias of `jsonl`. Same wire shape, different name'
 yaml\t'YAML document (best-effort serialization of the JSON shape)'
 csv\t'Comma-separated values (best-effort flattening of the top-level shape)'
 tsv\t'Tab-separated values (best-effort flattening of the top-level shape)'"
-complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written remove help" -l raw -d 'Emit unstyled, compact output. Strips ANSI in text mode; prints `json` output on one line, as `jsonl` and `ndjson` always are' -r -f -a "true\t''
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -l raw -d 'Emit unstyled, compact output. Strips ANSI in text mode; prints `json` output on one line, as `jsonl` and `ndjson` always are' -r -f -a "true\t''
 false\t''"
-complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written remove help" -s q -l quiet -d 'Suppress all non-essential output (errors still go to stderr)' -r -f -a "true\t''
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -s q -l quiet -d 'Suppress all non-essential output (errors still go to stderr)' -r -f -a "true\t''
 false\t''"
-complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written remove help" -l no-interactive -d 'Disable interactive prompts; fail with error instead' -r -f -a "true\t''
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -l no-interactive -d 'Disable interactive prompts; fail with error instead' -r -f -a "true\t''
 false\t''"
-complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written remove help" -l timeout -d 'Request timeout in seconds' -r
-complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written remove help" -l wait-on-rate-limit -d 'Wait out a rate limit and retry once, instead of failing with `rate-limited`' -r -f -a "true\t''
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -l timeout -d 'Request timeout in seconds' -r
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -l wait-on-rate-limit -d 'Wait out a rate limit and retry once, instead of failing with `rate-limited`' -r -f -a "true\t''
 false\t''"
-complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written remove help" -l rate-limit-max-wait -d 'Longest `--wait-on-rate-limit` waits before its retry, in seconds' -r
-complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written remove help" -l color -d 'Colorize output: auto (TTY-aware), always, or never' -r -f -a "auto\t'Enable color when stderr is a TTY and `NO_COLOR` is unset'
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -l rate-limit-max-wait -d 'Longest `--wait-on-rate-limit` waits before its retry, in seconds' -r
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -l color -d 'Colorize output: auto (TTY-aware), always, or never' -r -f -a "auto\t'Enable color when stderr is a TTY and `NO_COLOR` is unset'
 always\t'Always emit ANSI color escapes (still suppressed by `NO_COLOR`)'
 never\t'Never emit ANSI color escapes'"
-complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written remove help" -l dry-run -d 'Check inputs and credentials offline, and send nothing' -r -f -a "true\t''
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -l dry-run -d 'Check inputs and credentials offline, and send nothing' -r -f -a "true\t''
 false\t''"
-complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written remove help" -l limit -d 'Page size for every command that takes `-n/--max-results`, when `-n` is not given; other commands and raw requests ignore it' -r
-complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written remove help" -l cursor -d 'The `meta.next_token` of the previous page, for every command whose endpoint pages; other commands and raw requests ignore it [env: XURL_CURSOR]' -r
-complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written remove help" -l page -d 'Documented alias for `--cursor`' -r
-complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written remove help" -l after -d 'Documented alias for `--cursor` [env: XURL_AFTER]' -r
-complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written remove help" -l json -d 'Shorthand for `--output json` [env: XURL_JSON]'
-complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written remove help" -l jsonl -d 'Shorthand for `--output jsonl` [env: XURL_JSONL]'
-complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written remove help" -l no-pager -d 'Documented no-op. `xr` writes directly to stdout and never invokes `$PAGER`; this flag is advertised so agents can pass `--no-pager` unconditionally without xr rejecting it'
-complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written remove help" -s h -l help -d 'Print help (see more with \'--help\')'
-complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written remove help" -f -a "write" -d 'Write a Community Note about a post'
-complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written remove help" -f -a "evaluate" -d 'Score a draft Community Note without writing it'
-complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written remove help" -f -a "eligible" -d 'List posts you could write a Community Note on'
-complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written remove help" -f -a "written" -d 'List the Community Notes you wrote'
-complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written remove help" -f -a "remove" -d 'Delete a Community Note you wrote'
-complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written remove help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -l limit -d 'Page size for every command that takes `-n/--max-results`, when `-n` is not given; other commands and raw requests ignore it' -r
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -l cursor -d 'The `meta.next_token` of the previous page, for every command whose endpoint pages; other commands and raw requests ignore it [env: XURL_CURSOR]' -r
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -l page -d 'Documented alias for `--cursor`' -r
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -l after -d 'Documented alias for `--cursor` [env: XURL_AFTER]' -r
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -l json -d 'Shorthand for `--output json` [env: XURL_JSON]'
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -l jsonl -d 'Shorthand for `--output jsonl` [env: XURL_JSONL]'
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -l no-pager -d 'Documented no-op. `xr` writes directly to stdout and never invokes `$PAGER`; this flag is advertised so agents can pass `--no-pager` unconditionally without xr rejecting it'
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -s h -l help -d 'Print help (see more with \'--help\')'
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -f -a "write" -d 'Write a Community Note about a post'
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -f -a "evaluate" -d 'Score a draft Community Note without writing it'
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -f -a "eligible" -d 'List posts you could write a Community Note on'
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -f -a "written" -d 'List the Community Notes you wrote'
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -f -a "quota" -d 'Show your Community Note writing limit and what is left of it'
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -f -a "remove" -d 'Delete a Community Note you wrote'
+complete -c xr -n "__fish_xr_using_subcommand notes; and not __fish_seen_subcommand_from write evaluate eligible written quota remove help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
 complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from write" -l text -d 'The note\'s text; X requires a source URL in it' -r
 complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from write" -l classification -d 'How the note classifies the post' -r -f -a "misinformed_or_potentially_misleading\t''
 not_misleading\t''"
@@ -3867,6 +3868,42 @@ complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_
 complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from written" -l jsonl -d 'Shorthand for `--output jsonl` [env: XURL_JSONL]'
 complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from written" -l no-pager -d 'Documented no-op. `xr` writes directly to stdout and never invokes `$PAGER`; this flag is advertised so agents can pass `--no-pager` unconditionally without xr rejecting it'
 complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from written" -s h -l help -d 'Print help (see more with \'--help\')'
+complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from quota" -l auth -d 'Authentication type (this command accepts: oauth2, oauth1). Unset, xr uses the first of these it holds a credential for' -r
+complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from quota" -s u -l username -d '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`' -r
+complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from quota" -s v -l verbose -d 'Print request and response lines, and a note for each key X sent in its legacy post vocabulary' -r -f -a "true\t''
+false\t''"
+complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from quota" -l app -d 'Use a specific registered app (overrides default). A name the store does not hold is refused' -r
+complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from quota" -l output -d 'Output format. text (default), json, jsonl, ndjson (alias of jsonl), yaml (alias `yml`), csv, tsv. Any other value (toml, xml) is refused at exit 2 with a JSON envelope whose reason is `invalid-args` [env: XURL_OUTPUT]' -r -f -a "text\t'Default: colored, human-readable'
+json\t'Machine-readable JSON, no color'
+jsonl\t'JSON Lines (useful for streaming)'
+ndjson\t'Newline-delimited JSON; alias of `jsonl`. Same wire shape, different name'
+yaml\t'YAML document (best-effort serialization of the JSON shape)'
+csv\t'Comma-separated values (best-effort flattening of the top-level shape)'
+tsv\t'Tab-separated values (best-effort flattening of the top-level shape)'"
+complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from quota" -l raw -d 'Emit unstyled, compact output. Strips ANSI in text mode; prints `json` output on one line, as `jsonl` and `ndjson` always are' -r -f -a "true\t''
+false\t''"
+complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from quota" -s q -l quiet -d 'Suppress all non-essential output (errors still go to stderr)' -r -f -a "true\t''
+false\t''"
+complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from quota" -l no-interactive -d 'Disable interactive prompts; fail with error instead' -r -f -a "true\t''
+false\t''"
+complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from quota" -l timeout -d 'Request timeout in seconds' -r
+complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from quota" -l wait-on-rate-limit -d 'Wait out a rate limit and retry once, instead of failing with `rate-limited`' -r -f -a "true\t''
+false\t''"
+complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from quota" -l rate-limit-max-wait -d 'Longest `--wait-on-rate-limit` waits before its retry, in seconds' -r
+complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from quota" -l color -d 'Colorize output: auto (TTY-aware), always, or never' -r -f -a "auto\t'Enable color when stderr is a TTY and `NO_COLOR` is unset'
+always\t'Always emit ANSI color escapes (still suppressed by `NO_COLOR`)'
+never\t'Never emit ANSI color escapes'"
+complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from quota" -l dry-run -d 'Check inputs and credentials offline, and send nothing' -r -f -a "true\t''
+false\t''"
+complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from quota" -l limit -d 'Page size for every command that takes `-n/--max-results`, when `-n` is not given; other commands and raw requests ignore it' -r
+complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from quota" -l cursor -d 'The `meta.next_token` of the previous page, for every command whose endpoint pages; other commands and raw requests ignore it [env: XURL_CURSOR]' -r
+complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from quota" -l page -d 'Documented alias for `--cursor`' -r
+complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from quota" -l after -d 'Documented alias for `--cursor` [env: XURL_AFTER]' -r
+complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from quota" -s t -l trace -d 'Add X-B3-Flags trace header'
+complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from quota" -l json -d 'Shorthand for `--output json` [env: XURL_JSON]'
+complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from quota" -l jsonl -d 'Shorthand for `--output jsonl` [env: XURL_JSONL]'
+complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from quota" -l no-pager -d 'Documented no-op. `xr` writes directly to stdout and never invokes `$PAGER`; this flag is advertised so agents can pass `--no-pager` unconditionally without xr rejecting it'
+complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from quota" -s h -l help -d 'Print help (see more with \'--help\')'
 complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from remove" -l auth -d 'Authentication type (this command accepts: oauth2, oauth1). Unset, xr uses the first of these it holds a credential for' -r
 complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from remove" -s u -l username -d '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`' -r
 complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from remove" -s v -l verbose -d 'Print request and response lines, and a note for each key X sent in its legacy post vocabulary' -r -f -a "true\t''
@@ -3908,6 +3945,7 @@ complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_
 complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from help" -f -a "evaluate" -d 'Score a draft Community Note without writing it'
 complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from help" -f -a "eligible" -d 'List posts you could write a Community Note on'
 complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from help" -f -a "written" -d 'List the Community Notes you wrote'
+complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from help" -f -a "quota" -d 'Show your Community Note writing limit and what is left of it'
 complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from help" -f -a "remove" -d 'Delete a Community Note you wrote'
 complete -c xr -n "__fish_xr_using_subcommand notes; and __fish_seen_subcommand_from help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
 complete -c xr -n "__fish_xr_using_subcommand trends; and not __fish_seen_subcommand_from place personal locations help" -s v -l verbose -d 'Print request and response lines, and a note for each key X sent in its legacy post vocabulary' -r -f -a "true\t''
@@ -5744,7 +5782,7 @@ complete -c xr -n "__fish_xr_using_subcommand examples" -l json -d 'Shorthand fo
 complete -c xr -n "__fish_xr_using_subcommand examples" -l jsonl -d 'Shorthand for `--output jsonl` [env: XURL_JSONL]'
 complete -c xr -n "__fish_xr_using_subcommand examples" -l no-pager -d 'Documented no-op. `xr` writes directly to stdout and never invokes `$PAGER`; this flag is advertised so agents can pass `--no-pager` unconditionally without xr rejecting it'
 complete -c xr -n "__fish_xr_using_subcommand examples" -s h -l help -d 'Print help (see more with \'--help\')'
-complete -c xr -n "__fish_xr_using_subcommand validate" -l schema -d 'Schema name to validate against (`post`, `thread`, `posts`, `user`, `users`, `dm`, `dms`, `dm-event`, `dm-block`, `usage`, `credits`, `envelope`, `like`, `hide`, `post-counts`, `analytics`, `media`, `media-analytics`, `spaces`, `stream-rules`, `stream-rules-update`, `stream-rule-counts`, `article-draft`, `article-published`, `note-created`, `note-evaluation`, `notes`, `drafts`, `draft-created`, `broadcast`, `broadcasts`, `broadcast-updated`, `scheduled-broadcast`, `scheduled-broadcasts`, `chat-messages`, `chat-muted`, `chat-mutes`, `list`, `lists`, `list-updated`, `list-member`, `pinned`, `communities`, `community`, `news`, `news-story`, `trends`, `trend-locations`, `personalized-trends`, `follow`, `delete`, `repost`, `bookmark`, `bookmark-folders`, `bookmark-folder`, `bookmark-folder-posts`, `mute`, `block`, `moderators`, `alt-text`, `subtitles`, `webhook`, `webhooks`, `webhook-validation`, `webhook-replay`, `subscription-count`, `subscriptions`, `subscribed`, `stream-links`, `stream-link`, `stream-sources`, `stream-source`, `stream-source-created`, `stream-source-deleted`, `stream-source-key`, `ingest-region`, `call`, `scheduled-calls`, `scheduled-call`, `scheduled-call-updated`, `scheduled-call-cancelled`, `rsvp`). Omit for auto-detection' -r
+complete -c xr -n "__fish_xr_using_subcommand validate" -l schema -d 'Schema name to validate against (`post`, `thread`, `posts`, `user`, `users`, `dm`, `dms`, `dm-event`, `dm-block`, `usage`, `credits`, `envelope`, `like`, `hide`, `post-counts`, `analytics`, `media`, `media-analytics`, `spaces`, `stream-rules`, `stream-rules-update`, `stream-rule-counts`, `article-draft`, `article-published`, `note-created`, `note-evaluation`, `notes-quota`, `notes`, `drafts`, `draft-created`, `broadcast`, `broadcasts`, `broadcast-updated`, `scheduled-broadcast`, `scheduled-broadcasts`, `chat-messages`, `chat-muted`, `chat-mutes`, `list`, `lists`, `list-updated`, `list-member`, `pinned`, `communities`, `community`, `news`, `news-story`, `trends`, `trend-locations`, `personalized-trends`, `follow`, `delete`, `repost`, `bookmark`, `bookmark-folders`, `bookmark-folder`, `bookmark-folder-posts`, `mute`, `block`, `moderators`, `alt-text`, `subtitles`, `webhook`, `webhooks`, `webhook-validation`, `webhook-replay`, `subscription-count`, `subscriptions`, `subscribed`, `stream-links`, `stream-link`, `stream-sources`, `stream-source`, `stream-source-created`, `stream-source-deleted`, `stream-source-key`, `ingest-region`, `call`, `scheduled-calls`, `scheduled-call`, `scheduled-call-updated`, `scheduled-call-cancelled`, `rsvp`). Omit for auto-detection' -r
 complete -c xr -n "__fish_xr_using_subcommand validate" -s v -l verbose -d 'Print request and response lines, and a note for each key X sent in its legacy post vocabulary' -r -f -a "true\t''
 false\t''"
 complete -c xr -n "__fish_xr_using_subcommand validate" -l app -d 'Use a specific registered app (overrides default). A name the store does not hold is refused' -r
@@ -5890,6 +5928,7 @@ complete -c xr -n "__fish_xr_using_subcommand help; and __fish_seen_subcommand_f
 complete -c xr -n "__fish_xr_using_subcommand help; and __fish_seen_subcommand_from notes" -f -a "evaluate" -d 'Score a draft Community Note without writing it'
 complete -c xr -n "__fish_xr_using_subcommand help; and __fish_seen_subcommand_from notes" -f -a "eligible" -d 'List posts you could write a Community Note on'
 complete -c xr -n "__fish_xr_using_subcommand help; and __fish_seen_subcommand_from notes" -f -a "written" -d 'List the Community Notes you wrote'
+complete -c xr -n "__fish_xr_using_subcommand help; and __fish_seen_subcommand_from notes" -f -a "quota" -d 'Show your Community Note writing limit and what is left of it'
 complete -c xr -n "__fish_xr_using_subcommand help; and __fish_seen_subcommand_from notes" -f -a "remove" -d 'Delete a Community Note you wrote'
 complete -c xr -n "__fish_xr_using_subcommand help; and __fish_seen_subcommand_from trends" -f -a "place" -d 'List the trends for a place, by its Yahoo WOEID (1 is worldwide)'
 complete -c xr -n "__fish_xr_using_subcommand help; and __fish_seen_subcommand_from trends" -f -a "personal" -d 'List the trends X picks for you'

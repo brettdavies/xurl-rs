@@ -225,6 +225,7 @@ pub const ROWS: &[Row] = &[
     row("news search", &[ep::SEARCH_NEWS]),
     row("notes eligible", &[ep::GET_POSTS_ELIGIBLE_FOR_NOTES]),
     row("notes evaluate", &[ep::EVALUATE_NOTE]),
+    row("notes quota", &[ep::GET_NOTES_QUOTA]),
     row("notes remove", &[ep::DELETE_NOTE]),
     row("notes write", &[ep::CREATE_NOTE]),
     row("notes written", &[ep::GET_NOTES_WRITTEN]),
