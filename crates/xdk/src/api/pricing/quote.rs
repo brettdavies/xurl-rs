@@ -31,8 +31,9 @@ pub(super) fn quote_units(
             };
             let mut lines = Vec::new();
             add_resources(&mut lines, row, resources, own_data.is_owned());
+            let owned = own_data.covers_includes(&target.endpoint);
             for (included, each) in expansions(&target.query) {
-                add_resources(&mut lines, included, resources.saturating_mul(each), false);
+                add_resources(&mut lines, included, resources.saturating_mul(each), owned);
             }
             Some(lines)
         }

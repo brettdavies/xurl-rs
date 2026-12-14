@@ -12,7 +12,7 @@ use super::links::holds_link;
 use super::quote::quote_units;
 use super::rows::{
     Bills, INCLUDED_MEDIA, INCLUDED_PLACES, INCLUDED_POLLS, INCLUDED_POSTS, INCLUDED_USERS,
-    post_row,
+    includes_take_owned_rate, post_row,
 };
 use super::target::Target;
 
@@ -91,6 +91,12 @@ impl OwnData {
         matches!(self, Self::Owned)
     }
 
+    /// Whether what `endpoint`'s answer includes takes the owned rate, as its
+    /// data does.
+    pub(super) fn covers_includes(&self, endpoint: &str) -> bool {
+        self.is_owned() && includes_take_owned_rate(endpoint)
+    }
+
     pub(super) fn unconfirmed(self) -> Option<UnconfirmedOwner> {
         match self {
             Self::Unconfirmed(owner) => Some(owner),
@@ -109,9 +115,10 @@ pub struct UnitLine {
     pub unit: RateUnit,
     /// How many of that unit.
     pub count: u64,
-    /// Whether these are the signed-in user's own resources, read under
-    /// their `/2/users/{id}/`, which take the Owned Reads price when the
-    /// rate card lists the endpoint.
+    /// Whether these take the Owned Reads price when the rate card lists the
+    /// endpoint: the signed-in user's own resources, read under their
+    /// `/2/users/{id}/` while they own the developer app, and on a few of
+    /// those reads what the answer includes.
     pub own_data: bool,
 }
 
@@ -194,7 +201,7 @@ impl RequestLog {
             Bills::Request(row) => Some(vec![one_request(row)]),
             Bills::Post => Some(vec![one_request(post_row_of(sent))]),
             Bills::Lookup(row) | Bills::List(row) => {
-                Some(entries.count(row, own_data.is_owned(), answer.body))
+                Some(entries.count(row, &target.endpoint, &own_data, answer.body))
             }
         };
         entries.requests.push(RequestUnits {
@@ -220,16 +227,23 @@ impl RequestLog {
 impl Entries {
     /// The lines a read's answer bills: its `data` under `row`, and what it
     /// included under each of theirs.
-    fn count(&mut self, row: &'static str, own_data: bool, body: Option<&Value>) -> Vec<UnitLine> {
+    fn count(
+        &mut self,
+        row: &'static str,
+        endpoint: &str,
+        own_data: &OwnData,
+        body: Option<&Value>,
+    ) -> Vec<UnitLine> {
         let mut lines = Vec::new();
         let Some(body) = body else {
             return lines;
         };
         let data = self.unseen(row, "id", body.get("data"));
-        add_resources(&mut lines, row, data, own_data);
+        add_resources(&mut lines, row, data, own_data.is_owned());
+        let owned = own_data.covers_includes(endpoint);
         for (name, under, key) in INCLUDES {
             let resources = body.get("includes").and_then(|all| all.get(name));
-            add_resources(&mut lines, under, self.unseen(under, key, resources), false);
+            add_resources(&mut lines, under, self.unseen(under, key, resources), owned);
         }
         lines
     }

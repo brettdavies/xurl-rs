@@ -37,6 +37,27 @@ const DM_CREATE: &str = "DM Interaction: Create";
 const PRIVACY: &str = "Privacy: Update";
 const MEDIA_METADATA: &str = "Media Metadata";
 
+/// The reads whose expanded objects X bills at the owned rate along with their
+/// data, when the signed-in account owns the developer app (X staff,
+/// devcommunity.x.com topic 279443). The pricing page states no such rule, so
+/// no rate card carries it.
+const OWNED_INCLUDES: [Endpoint; 3] = [e::GET_USER_POSTS, e::GET_MENTIONS, e::GET_LIKED_POSTS];
+
+/// Whether `endpoint`'s expanded objects take the owned rate when its data
+/// does.
+pub(super) fn includes_take_owned_rate(endpoint: &str) -> bool {
+    OWNED_INCLUDES.iter().any(|owned| owned.path == endpoint)
+}
+
+/// The reads whose expanded objects take the owned rate.
+// The coverage walk in `tests/all/pricing_coverage.rs` holds each to the
+// card's Owned Reads.
+#[doc(hidden)]
+#[must_use]
+pub fn owned_include_endpoints() -> &'static [Endpoint] {
+    &OWNED_INCLUDES
+}
+
 /// What one endpoint bills.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Bills {

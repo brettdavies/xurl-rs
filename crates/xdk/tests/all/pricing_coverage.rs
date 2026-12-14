@@ -1,7 +1,7 @@
 //! Every declared endpoint names the rows X bills it under, or says X lists none.
 
 use xdk::api::auth_matrix::SHORTCUT_TEMPLATES;
-use xdk::api::pricing::{RateCard, endpoint_rows};
+use xdk::api::pricing::{RateCard, endpoint_rows, owned_include_endpoints};
 
 const FIXTURE: &[u8] = include_bytes!("../fixtures/x-api-rates.json");
 
@@ -70,5 +70,25 @@ fn every_owned_reads_endpoint_in_the_card_is_a_declared_read() {
          Fix: write it in crates/xdk/tests/fixtures/x-api-rates.json as the SHORTCUT_TEMPLATES \
          row in crates/xdk/build.rs spells the path.",
         undeclared.join("\n")
+    );
+}
+
+#[test]
+fn every_read_whose_includes_take_the_owned_price_is_an_owned_read() {
+    let card = fixture_card();
+    let owned: Vec<&str> = card.owned_endpoints().collect();
+    let unowned: Vec<String> = owned_include_endpoints()
+        .iter()
+        .filter(|endpoint| !owned.contains(&endpoint.path))
+        .map(|endpoint| format!("  - {} {}", endpoint.method, endpoint.path))
+        .collect();
+
+    assert!(
+        unowned.is_empty(),
+        "OWNED_INCLUDES endpoints the card's Owned Reads lack:\n{}\n\
+         Cause: the list names a read X does not price as an owned read, so its data takes the \
+         normal price and its includes the owned one.\n\
+         Fix: correct OWNED_INCLUDES in crates/xdk/src/api/pricing/rows.rs.",
+        unowned.join("\n")
     );
 }

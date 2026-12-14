@@ -437,6 +437,138 @@ async fn the_note_says_whether_me_would_name_the_account_that_was_read() {
     assert!(!default_without_id);
 }
 
+/// Ten posts with the one author and four media they include.
+fn page_with_includes() -> serde_json::Value {
+    let ids: Vec<String> = (1..=10).map(|id| id.to_string()).collect();
+    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+    serde_json::json!({
+        "data": posts(&ids),
+        "includes": {
+            "users": [{"id": "42", "username": "alice"}],
+            "media": media(&["3_1", "3_2", "3_3", "3_4"]),
+        },
+    })
+}
+
+#[tokio::test]
+async fn an_owners_timeline_prices_what_it_includes_at_the_owned_rate() {
+    let server = own_reads().await;
+    mount(
+        &server,
+        "GET",
+        "/2/users/42/tweets",
+        200,
+        page_with_includes(),
+    )
+    .await;
+    let tmp = TempDir::new().expect("tempdir");
+    identified_store(tmp.path(), &server).await;
+    record_owner(tmp.path(), "42");
+    let (client, log) = client_over(&tmp.path().join(".xurl"), &server);
+
+    client
+        .send_request(&raw(
+            "GET",
+            format!(
+                "{}/2/users/42/tweets?expansions=author_id,attachments.media_keys",
+                server.uri()
+            ),
+        ))
+        .await
+        .expect("the timeline");
+
+    assert_eq!(
+        lines(&priced(&log).requests[0]),
+        [("Owned Reads", 15, Some(15_000))]
+    );
+}
+
+#[tokio::test]
+async fn other_owned_reads_and_unconfirmed_owners_price_includes_at_their_own_rows() {
+    let server = own_reads().await;
+    mount(
+        &server,
+        "GET",
+        "/2/users/42/tweets",
+        200,
+        page_with_includes(),
+    )
+    .await;
+    let tmp = TempDir::new().expect("tempdir");
+    identified_store(tmp.path(), &server).await;
+    let timeline = || async {
+        let (client, log) = client_over(&tmp.path().join(".xurl"), &server);
+        client
+            .send_request(&raw("GET", format!("{}/2/users/42/tweets", server.uri())))
+            .await
+            .expect("the timeline");
+        priced(&log)
+    };
+
+    let unknown = timeline().await;
+    record_owner(tmp.path(), "42");
+    Mock::given(method("GET"))
+        .and(path("/2/users/42/bookmarks"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "data": posts(&["1"]),
+            "includes": {"users": [{"id": "5", "username": "eve"}]},
+        })))
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    let (client, log) = client_over(&tmp.path().join(".xurl"), &server);
+    client
+        .send_request(&raw(
+            "GET",
+            format!("{}/2/users/42/bookmarks", server.uri()),
+        ))
+        .await
+        .expect("bookmarks");
+    let bookmarks = priced(&log);
+
+    assert_eq!(
+        lines(&unknown.requests[0]),
+        [
+            ("Posts: Read", 10, Some(50_000)),
+            ("User: Read", 1, Some(10_000)),
+            ("Media: Read", 4, None),
+        ]
+    );
+    assert_eq!(
+        lines(&bookmarks.requests[0]),
+        [
+            ("Owned Reads", 1, Some(1_000)),
+            ("User: Read", 1, Some(10_000)),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_owners_quote_prices_the_most_it_could_include_at_the_owned_rate() {
+    let server = own_reads().await;
+    let tmp = TempDir::new().expect("tempdir");
+    identified_store(tmp.path(), &server).await;
+    record_owner(tmp.path(), "42");
+    let (client, _) = client_over(&tmp.path().join(".xurl"), &server);
+
+    let quoted = client
+        .quote(&raw(
+            "GET",
+            format!(
+                "{}/2/users/42/tweets?max_results=10&expansions=author_id,attachments.media_keys",
+                server.uri()
+            ),
+        ))
+        .await
+        .expect("a quote");
+
+    let priced = price_units(&[quoted], Some(&card()));
+    assert_eq!(
+        lines(&priced.requests[0]),
+        [("Owned Reads", 60, Some(60_000))]
+    );
+}
+
 #[tokio::test]
 async fn a_client_built_from_credentials_holds_no_account_to_note() {
     let server = own_reads().await;
