@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.12.0] - 2026-12-14
+
+### Added
+
+- Add `Client::get_notes_quota`, its `NotesQuota` response type, and `auth_matrix::endpoints::GET_NOTES_QUOTA`. by @brettdavies in [#741](https://github.com/brettdavies/xurl-rs/pull/741)
+- Add `media` to the scope names `Auth::with_oauth2_scopes` and `narrow_oauth2_scopes` take.
+- Add `Client::thread`, which reads the conversation a post belongs to and returns a `Thread`: the reply tree under the root, depth first; the replies whose parent is not among the posts read; and how far the search got. A request that fails after the given post is read keeps what was already read. `ThreadRead::quote` says what the read could bill before anything is sent. Replies come from the last 7 days. by @brettdavies in [#747](https://github.com/brettdavies/xurl-rs/pull/747)
+- Add `xdk::api::pricing` to estimate what requests cost under X's pay-per-use pricing: a client handed a `RequestLog` (`ClientBuilder::request_log`, or `Auth::with_request_log` for a store-backed client) records the billable units of what it sends, `Client::quote`, `Call::quote`, and `MediaUpload::quote` say what a request could bill before it is sent, and `price_units` prices either with a rate card that `load_rate_card` fetches and caches. by @brettdavies in [#749](https://github.com/brettdavies/xurl-rs/pull/749)
+- Add included media, polls, and places to `xdk::pricing` estimates, with `PricedLine::unpriced` for a line whose row the card lacks, which a request with no price keeps too, and revalidate the cached rate card with its `ETag`. by @brettdavies in [#752](https://github.com/brettdavies/xurl-rs/pull/752)
+- Add `store::AppOwners`, the record of which account owns each app's developer app, kept in `app-owners.yml` beside the token store. Cost estimates apply the Owned Reads price only for that account, to what its posts, mentions, and liked posts include as well, and `PricedRequest::unconfirmed_owner` says when a read of its own data took the normal rate. by @brettdavies in [#753](https://github.com/brettdavies/xurl-rs/pull/753)
+
+### Changed
+
+- Change the vendored X API spec to newer upstream content of 2.175, which adds `meta` to the two bookmark-folder list responses, a `minLength` to the page token of `GET /2/users/{id}/bookmarks/folders/{folder_id}`, and XChat third-party app signature schemas; `API_SPEC_SHA256` and `API_SPEC_DATE` follow. by @brettdavies in [#734](https://github.com/brettdavies/xurl-rs/pull/734)
+- Change `get_oauth2_scopes` to list `media` in place of `media.write`, so a sign-in requests `media`, and name `media` on the media endpoints in the auth matrix. by @brettdavies in [#741](https://github.com/brettdavies/xurl-rs/pull/741)
+
+### Deprecated
+
+- Deprecate `media.write` as a scope name; `with_oauth2_scopes` and `narrow_oauth2_scopes` take it as `media`, which covers access to media as well as upload, and `with_oauth2_scopes` emits a warning on `xdk::auth`. by @brettdavies in [#741](https://github.com/brettdavies/xurl-rs/pull/741)
+
+**Full Changelog**: [xdk-rs-v0.11.0...xdk-rs-v0.12.0](https://github.com/brettdavies/xurl-rs/compare/xdk-rs-v0.11.0...xdk-rs-v0.12.0)
+
 ## [0.11.0] - 2026-12-08
 
 ### Breaking changes
