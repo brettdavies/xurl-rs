@@ -54,7 +54,7 @@ pub fn get_oauth2_scopes() -> Vec<&'static str> {
         "mute.write",
         "like.write",
         "list.write",
-        "media.write",
+        "media",
         "dm.write",
         "broadcast.write",
         "calls.write",
@@ -64,19 +64,32 @@ pub fn get_oauth2_scopes() -> Vec<&'static str> {
     ]
 }
 
+/// The scope `name` asks for: `media.write` is a deprecated name for `media`.
+pub(super) fn canonical_scope(name: &str) -> &str {
+    match name {
+        "media.write" => "media",
+        name => name,
+    }
+}
+
 /// Narrows a sign-in to `requested`, in the order [`get_oauth2_scopes`] lists
-/// them, with [`OFFLINE_ACCESS`] added.
+/// them, with [`OFFLINE_ACCESS`] added. `media.write` is a deprecated name for
+/// `media`: it narrows to `media`.
 ///
 /// # Errors
 ///
 /// Returns [`Error::Validation`] with rule `unknown-scope` when `requested`
-/// carries a name outside [`get_oauth2_scopes`], the unknown names, joined
-/// by `, `, in `value`.
+/// carries a name outside [`get_oauth2_scopes`] and that spelling, the unknown
+/// names, joined by `, `, in `value`.
 pub fn narrow_oauth2_scopes<S: AsRef<str>>(requested: &[S]) -> Result<Vec<&'static str>> {
     let known = get_oauth2_scopes();
+    let requested: Vec<&str> = requested
+        .iter()
+        .map(|name| canonical_scope(name.as_ref()))
+        .collect();
     let unknown: Vec<&str> = requested
         .iter()
-        .map(AsRef::as_ref)
+        .copied()
         .filter(|name| !known.contains(name))
         .collect();
     if !unknown.is_empty() {
@@ -84,9 +97,7 @@ pub fn narrow_oauth2_scopes<S: AsRef<str>>(requested: &[S]) -> Result<Vec<&'stat
     }
     Ok(known
         .into_iter()
-        .filter(|scope| {
-            *scope == OFFLINE_ACCESS || requested.iter().any(|name| name.as_ref() == *scope)
-        })
+        .filter(|scope| *scope == OFFLINE_ACCESS || requested.contains(scope))
         .collect())
 }
 

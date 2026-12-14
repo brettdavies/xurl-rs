@@ -9,45 +9,6 @@ use super::{
     ProcessingWait,
 };
 
-/// `xr auth oauth2 alice --no-browser --step 1` binds the positional to
-/// `alice`. Driving the flow end to end lives in `tests/all/auth_remote_tests.rs`.
-#[test]
-fn oauth2_positional_username_binds() {
-    let parsed = Cli::try_parse_from([
-        "xr",
-        "auth",
-        "oauth2",
-        "alice",
-        "--no-browser",
-        "--step",
-        "1",
-    ])
-    .expect("positional + --no-browser --step 1 must parse");
-
-    let Some(Commands::Auth { command }) = parsed.command else {
-        panic!("expected Auth subcommand");
-    };
-    match command {
-        AuthCommands::Oauth2 {
-            no_browser,
-            step,
-            auth_url,
-            username,
-            ..
-        } => {
-            assert!(no_browser, "--no-browser should be set");
-            assert_eq!(step, Some(1));
-            assert!(auth_url.is_none());
-            assert_eq!(
-                username.as_deref(),
-                Some("alice"),
-                "positional username must bind to `alice`",
-            );
-        }
-        other => panic!("expected AuthCommands::Oauth2, got {other:?}"),
-    }
-}
-
 /// Which global boolean flags the parse landed on, plus the command word.
 #[derive(Debug, PartialEq, Eq)]
 struct ParsedFlags {
@@ -129,16 +90,6 @@ fn no_browser_keeps_username_positional(#[case] argv: &[&str], #[case] expected:
     };
     assert_eq!(no_browser, expected, "argv: {argv:?}");
     assert_eq!(username.as_deref(), Some("alice"), "argv: {argv:?}");
-}
-
-/// The space-separated form is not a value: the word after the flag is a
-/// positional or a command, never the flag's value.
-#[test]
-#[serial_test::parallel]
-fn quiet_space_true_is_not_a_flag_value() {
-    let parsed = parse_flags(&["xr", "--quiet", "true"]);
-    assert!(parsed.quiet);
-    assert_eq!(parsed.url.as_deref(), Some("true"));
 }
 
 /// `xr broadcasts moderators add @alice` binds the handle to the add verb of

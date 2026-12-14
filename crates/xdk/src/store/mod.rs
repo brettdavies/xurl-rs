@@ -13,6 +13,7 @@ mod hook;
 mod layout;
 mod lock;
 mod migration;
+mod owners;
 // Facts the binary renders in `xr auth status` and its hints; not a store API.
 #[doc(hidden)]
 pub mod snapshot;
@@ -20,12 +21,14 @@ mod tokens;
 pub mod types;
 
 pub(crate) use atomic::write_atomically;
+pub(crate) use layout::create_store_dir;
 pub(crate) use layout::ensure_store_dir;
 use layout::store_path_under;
 pub use layout::{
     AUTH_FILE_NAME, STORE_TARGET, adopt_directory_layout, default_store_path, locate_store,
 };
 pub(crate) use lock::RefreshLock;
+pub use owners::{AppKeys, AppOwner, AppOwners};
 pub(crate) use tokens::MintedFrom;
 
 use std::collections::BTreeMap;

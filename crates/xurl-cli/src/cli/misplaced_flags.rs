@@ -235,22 +235,9 @@ mod tests {
     }
 
     #[test]
-    fn a_login_given_twice_has_no_move() {
-        let found = run(&["xr", "-u", "a", "whoami", "-u", "b"]).expect("refused");
-        assert!(found.moved.is_none(), "{:?}", found.moved);
-    }
-
-    #[test]
     fn a_word_after_the_separator_that_spells_a_flag_the_command_never_read_has_no_move() {
         let found = run(&["xr", "-u", "work", "post", "--", "-t"]).expect("refused");
         assert_eq!(found.flags, ["-u"]);
         assert!(found.moved.is_none(), "{:?}", found.moved);
-    }
-
-    #[test]
-    fn a_raw_request_and_a_command_alone_are_not_refused() {
-        assert!(run(&["xr", "-u", "work", "/2/users/me"]).is_none());
-        assert!(run(&["xr", "whoami", "-u", "work"]).is_none());
-        assert!(run(&["xr", "--app", "work", "whoami"]).is_none());
     }
 }

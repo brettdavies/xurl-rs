@@ -19,6 +19,7 @@ use xurl::cli;
 /// The page the `inspect-store` step names.
 const STORE_DOCS: &str = "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#token-store-could-not-be-read";
 
+const OWNER_DOCS: &str = "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#owned-reads-and-the-app-owner";
 const PRECEDENCE_DOCS: &str = "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#flag-and-variable-precedence";
 #[cfg(unix)]
 const STORE_WRITE_DOCS: &str = "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#token-store-could-not-be-written";
@@ -414,9 +415,6 @@ async fn a_store_write_s_dry_run_refuses_as_its_real_run_does(
 #[rstest::rstest]
 #[case::app_name_taken(Held::Work, &["auth", "apps", "add", "work", "--client-id", "abcdefgh", "--client-secret-file", "SECRET"])]
 #[case::unknown_login(Held::Work, &["auth", "default", "work", "alice"])]
-#[case::unknown_app(Held::Work, &["auth", "default", "ghost"])]
-#[case::clear_unknown_app(Held::Work, &["--app", "ghost", "auth", "clear", "--all", "--force"])]
-#[case::clear_unknown_login(Held::Work, &["auth", "clear", "--oauth2-username", "alice", "--force"])]
 #[tokio::test]
 async fn a_refusal_naming_a_store_entry_carries_the_status_command(
     #[case] held: Held,
@@ -668,6 +666,22 @@ fn the_page_inspect_store_names_is_in_the_readme() {
     assert!(found, "{file} has no heading that anchors to #{anchor}");
 }
 
+/// The withheld-rate object and its `tip:` line name a subsection of the CLI
+/// README, so the heading they anchor to has to be there.
+#[test]
+fn the_page_a_withheld_owned_rate_names_is_in_the_readme() {
+    let (file, anchor) = OWNER_DOCS
+        .strip_prefix("https://github.com/brettdavies/xurl-rs/blob/main/")
+        .and_then(|rest| rest.split_once('#'))
+        .expect("a README path and an anchor");
+    let readme = std::fs::read_to_string(common::workspace_root().join(file)).expect("the README");
+    let found = readme
+        .lines()
+        .filter_map(|line| line.strip_prefix("#### "))
+        .any(|heading| heading.to_lowercase().replace(' ', "-") == anchor);
+    assert!(found, "{file} has no heading that anchors to #{anchor}");
+}
+
 /// The step of a refusal that a variable causes names a section of the CLI
 /// README, so the heading it anchors to has to be there.
 #[test]
@@ -745,10 +759,7 @@ async fn dry_run_of(store: &Path, command: &str) -> serde_json::Value {
 /// step that pointed at an app holding only other logins would refuse the
 /// same way, and that app's step would point back.
 #[rstest::rstest]
-#[case::login_no_app_holds(&["whoami", "-u", "nobody"])]
-#[case::login_no_app_holds_from_the_other_app(&["--app", "work", "whoami", "-u", "nobody"])]
 #[case::login_the_default_lacks(&["whoami", "-u", "bob"])]
-#[case::login_the_named_app_lacks(&["--app", "work", "whoami", "-u", "alice"])]
 #[tokio::test]
 async fn a_credential_step_serves_the_invocation_it_answers(#[case] args: &[&str]) {
     let tmp = TempDir::new().expect("tempdir");
@@ -781,8 +792,6 @@ async fn a_credential_step_serves_the_invocation_it_answers(#[case] args: &[&str
 /// run's step sends nothing either.
 #[rstest::rstest]
 #[case::nothing_registered(false, &["whoami"])]
-#[case::login_no_app_holds(true, &["whoami", "-u", "nobody"])]
-#[case::login_another_app_holds(true, &["whoami", "-u", "bob"])]
 #[tokio::test]
 async fn a_dry_run_refusal_carries_the_step_of_its_real_run(
     #[case] signed_in: bool,

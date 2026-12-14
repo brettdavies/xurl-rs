@@ -207,8 +207,12 @@ pub(crate) fn sentence(rule: &str, value: Option<&str>) -> Option<String> {
              or --bearer."
             .to_string(),
         "no-app-changes" => "Nothing to update: pass --client-id, --client-secret, \
-             --client-secret-file, or --redirect-uri."
+             --client-secret-file, --redirect-uri, or --owner."
             .to_string(),
+        "no-user-credential" => format!(
+            "The app {given} has no client id and no consumer key, so no account can own its \
+             developer app."
+        ),
         "no-default-app" => "There is no default app set; name the app.".to_string(),
         "missing-program" => {
             "-- names no program; put the program and its arguments after --.".to_string()

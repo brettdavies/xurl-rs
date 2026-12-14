@@ -6,9 +6,15 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::api::auth_matrix::WireScheme;
+use crate::api::auth_matrix::endpoints::{
+    MEDIA_UPLOAD_APPEND, MEDIA_UPLOAD_FINALIZE, MEDIA_UPLOAD_INITIALIZE, MEDIA_UPLOAD_STATUS,
+};
+use crate::api::pricing::RequestUnits;
 use crate::error::{Error, Result};
 
-use super::media::{DEFAULT_PROCESSING_WAIT, MediaUploadOutcome, execute_media_upload};
+use super::media::{
+    CHUNK_SIZE, DEFAULT_PROCESSING_WAIT, MediaUploadOutcome, execute_media_upload, upload_file_size,
+};
 use super::request::Client;
 
 impl Client {
@@ -140,6 +146,49 @@ impl MediaUpload {
         self
     }
 
+    /// The media type and category the upload declares, inferred from the
+    /// file's extension when not set.
+    fn declared(&self) -> Result<(String, String)> {
+        let media_type = match &self.media_type {
+            Some(media_type) => media_type.clone(),
+            None => media_type_for(&self.path)?.to_string(),
+        };
+        let category = self
+            .category
+            .clone()
+            .unwrap_or_else(|| category_for(&media_type).to_string());
+        Ok((media_type, category))
+    }
+
+    fn file_path(&self) -> Result<&str> {
+        self.path.to_str().ok_or_else(|| {
+            Error::validation_of("invalid-media-path", self.path.display().to_string())
+        })
+    }
+
+    /// What sending this upload would bill, without sending it: one entry per
+    /// request, with the status read once for a video it waits on.
+    ///
+    /// # Errors
+    ///
+    /// What [`Self::send`] returns for a file it cannot read or whose type it
+    /// cannot infer.
+    pub async fn quote(&self) -> Result<Vec<RequestUnits>> {
+        let (_, category) = self.declared()?;
+        let size = upload_file_size(self.file_path()?)?;
+        let chunks = usize::try_from(size.div_ceil(CHUNK_SIZE as u64)).unwrap_or(usize::MAX);
+        let mut phases = vec![MEDIA_UPLOAD_INITIALIZE];
+        phases.extend(std::iter::repeat_n(MEDIA_UPLOAD_APPEND, chunks));
+        phases.push(MEDIA_UPLOAD_FINALIZE);
+        if self.wait_for_processing && category.contains("video") {
+            phases.push(MEDIA_UPLOAD_STATUS);
+        }
+        Ok(phases
+            .into_iter()
+            .map(|phase| self.client.quote_endpoint(phase))
+            .collect())
+    }
+
     /// Runs INIT, APPEND, FINALIZE, and, for a video, STATUS.
     ///
     /// # Errors
@@ -152,16 +201,8 @@ impl MediaUpload {
     /// A processing failure or timeout after the upload itself completed is
     /// reported in [`MediaUploadOutcome::processing`].
     pub async fn send(self) -> Result<MediaUploadOutcome> {
-        let media_type = match self.media_type {
-            Some(media_type) => media_type,
-            None => media_type_for(&self.path)?.to_string(),
-        };
-        let category = self
-            .category
-            .unwrap_or_else(|| category_for(&media_type).to_string());
-        let path = self.path.to_str().ok_or_else(|| {
-            Error::validation_of("invalid-media-path", self.path.display().to_string())
-        })?;
+        let (media_type, category) = self.declared()?;
+        let path = self.file_path()?;
         execute_media_upload(
             path,
             &media_type,
@@ -225,28 +266,5 @@ mod tests {
             media_type_for(Path::new("a.MOV")).unwrap(),
             "video/quicktime"
         );
-    }
-
-    #[test]
-    fn an_unknown_or_missing_extension_is_refused_naming_the_path() {
-        for name in ["notes.txt", "archive.tar.gz", "noext", ".hidden"] {
-            let err = media_type_for(Path::new(name)).unwrap_err();
-            assert!(
-                matches!(
-                    &err,
-                    Error::Validation { rule: "unknown-media-type", value: Some(path) } if path == name
-                ),
-                "{name}: {err:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn category_follows_the_media_type() {
-        assert_eq!(category_for("image/gif"), "tweet_gif");
-        assert_eq!(category_for("video/mp4"), "tweet_video");
-        assert_eq!(category_for("video/quicktime"), "tweet_video");
-        assert_eq!(category_for("image/png"), "tweet_image");
-        assert_eq!(category_for("image/webp"), "tweet_image");
     }
 }

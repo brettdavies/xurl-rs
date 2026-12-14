@@ -410,6 +410,19 @@ else
   note "release scripts (nothing in this push under scripts/release/)"
 fi
 
+# 19. The bats suite of the rate card scripts, which also checks the committed
+# card against its schema. Mirrors CI's `Release scripts` job.
+check_rate_card_bats() {
+  have check-jsonschema \
+    || skip "rate card scripts (bats)" "run \`scripts/dev-setup.sh\` to install check-jsonschema" || return
+  check_bats "rate card scripts" scripts/tests
+}
+if touched '^(scripts/(assemble-x-rates\.sh$|x-rates-gate\.sh$|tests/)|pricing/)'; then
+  step_bg "rate card scripts (bats)" "bats scripts/tests" check_rate_card_bats
+else
+  note "rate card scripts (nothing in this push under scripts/tests/ or pricing/)"
+fi
+
 step_wait || exit 1
 
 banner "All checks passed."

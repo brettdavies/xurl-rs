@@ -51,6 +51,10 @@ pub const STORE_TARGET: &str = "xdk::store";
 /// The store's file name inside its directory.
 pub const AUTH_FILE_NAME: &str = "auth.yml";
 
+/// The file beside the store that records which account owns each app's
+/// developer app.
+pub(crate) const OWNERS_FILE_NAME: &str = "app-owners.yml";
+
 /// The store's directory name under the home directory.
 const STORE_DIR_NAME: &str = ".xurl";
 
@@ -419,18 +423,23 @@ fn store_dir_to_create(path: &Path) -> Option<&Path> {
 /// The outermost directory [`ensure_store_dir`] creates for `path`: the one
 /// whose parent exists, and so the one whose creation can be refused.
 pub(crate) fn outermost_store_dir_to_create(path: &Path) -> Option<&Path> {
-    let mut dir = store_dir_to_create(path)?;
+    store_dir_to_create(path).map(outermost_missing)
+}
+
+/// The outermost missing directory on the way to `dir`, a missing directory:
+/// the one whose parent exists.
+pub(crate) fn outermost_missing(mut dir: &Path) -> &Path {
     while let Some(parent) = dir
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty() && !parent.exists())
     {
         dir = parent;
     }
-    Some(dir)
+    dir
 }
 
 /// Creates the store's directory, readable by its owner alone.
-fn create_store_dir(dir: &Path) -> io::Result<()> {
+pub(crate) fn create_store_dir(dir: &Path) -> io::Result<()> {
     let mut builder = fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]

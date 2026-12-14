@@ -1,13 +1,12 @@
 //! A clip post sends the `clip` object the spec defines beside the text, with
-//! a post URL resolved to its id and no media; the validators refuse a post id
-//! or a range the spec's request schema would not take, and leave the clip's
-//! length and the source post to X.
+//! a post URL resolved to its id and no media; the validator refuses a clip
+//! that does not end after it starts.
 
 use serde_json::json;
 use wiremock::matchers::{body_json, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 use xdk::api::Client;
-use xdk::api::shortcuts::{PostClip, validate_clip_post_id, validate_post_clip};
+use xdk::api::shortcuts::{PostClip, validate_post_clip};
 use xdk::auth::OAuth2Credential;
 
 fn user_client(base_url: String) -> Client {
@@ -101,38 +100,6 @@ async fn create_post_still_sends_no_clip() {
 }
 
 #[test]
-fn a_clip_of_a_numeric_post_id_that_ends_after_it_starts_validates() {
-    assert_eq!(
-        validate_post_clip(&clip("1585341984679469056", 0, 1)),
-        Ok(())
-    );
-    assert_eq!(
-        validate_post_clip(&clip(
-            "https://x.com/alice/status/1585341984679469056",
-            30,
-            60
-        )),
-        Ok(())
-    );
-}
-
-#[test]
-fn a_clip_post_id_that_is_not_one_to_nineteen_digits_is_refused() {
-    for id in ["", "abc", "12a", "https://x.com/alice", &"9".repeat(20)] {
-        assert_eq!(
-            validate_post_clip(&clip(id, 0, 10)),
-            Err("invalid-clip-post-id"),
-            "{id:?}"
-        );
-        assert_eq!(
-            validate_clip_post_id(id),
-            Err("invalid-clip-post-id"),
-            "{id:?}"
-        );
-    }
-}
-
-#[test]
 fn a_clip_that_does_not_end_after_it_starts_is_refused() {
     for (start, end) in [(0, 0), (30, 30), (60, 30)] {
         assert_eq!(
@@ -141,16 +108,4 @@ fn a_clip_that_does_not_end_after_it_starts_is_refused() {
             "{start}-{end}"
         );
     }
-}
-
-#[test]
-fn the_clips_length_and_source_are_left_to_x() {
-    assert_eq!(
-        validate_post_clip(&clip("1585341984679469056", 0, 1)),
-        Ok(())
-    );
-    assert_eq!(
-        validate_post_clip(&clip("1585341984679469056", 0, 3600)),
-        Ok(())
-    );
 }

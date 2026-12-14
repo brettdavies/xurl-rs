@@ -1,6 +1,5 @@
 //! Derives the streaming endpoint set from the vendored X OpenAPI spec.
-//! `build.rs` emits it for `src/api/endpoints.rs`, and
-//! `tests/all/streaming_table.rs` runs this same function over spec fixtures.
+//! `build.rs` emits it for `src/api/endpoints.rs`.
 //!
 //! A path streams when any of its operations carries
 //! `x-twitter-streaming: true`, the marker X puts on every long-lived

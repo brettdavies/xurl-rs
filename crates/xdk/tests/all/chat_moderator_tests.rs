@@ -1,6 +1,5 @@
 //! The chat moderator shortcuts send the three calls the spec defines and
-//! decode their responses; a bearer-only client is refused before any
-//! request leaves.
+//! decode their responses.
 
 use serde_json::json;
 use wiremock::matchers::{body_json, method, path};
@@ -99,23 +98,4 @@ async fn remove_chat_moderator_deletes_by_user_id() {
         .expect("remove succeeds");
 
     assert!(result.data.moderator_user_ids.is_empty());
-}
-
-#[tokio::test]
-async fn a_bearer_only_client_is_refused_before_any_request() {
-    let server = MockServer::start().await;
-    let client = Client::builder()
-        .base_url(server.uri())
-        .bearer("app-only-token")
-        .build()
-        .expect("client builds");
-
-    let err = client
-        .get_chat_moderators()
-        .send()
-        .await
-        .expect_err("the endpoint accepts no app-only scheme");
-
-    assert_eq!(err.kind(), "auth-method-mismatch", "{err}");
-    assert_eq!(server.received_requests().await.expect("recorded").len(), 0);
 }

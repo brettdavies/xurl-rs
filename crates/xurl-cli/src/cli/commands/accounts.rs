@@ -5,8 +5,8 @@ use serde::de::DeserializeOwned;
 use serde_json::json;
 
 use super::{
-    Checked, Confirm, Credential, Run, dry_run_or_validate, make_client, no_checks, print_typed,
-    sent, valid_post_id, validate_account, with_flags,
+    Checked, Confirm, Credential, Planned, Run, dry_run_or_validate, make_client, no_checks,
+    print_typed, sent, valid_post_id, validate_account, with_flags,
 };
 use crate::cli::CommonFlags;
 use crate::cli::failure::CommandResult;
@@ -25,15 +25,36 @@ pub(super) const UNRESOLVED_ID: &str = "0";
 /// active credential. With one it is `/2/users/by/username/<u>`, so the
 /// shortcut works when `/me` is unavailable or when the caller wants to act
 /// under a known handle without consulting `/me`.
-pub(super) fn my_id_call(
-    client: &Client,
-    common: &CommonFlags,
-) -> Call<api::ApiResponse<api::User>> {
+fn my_id_call(client: &Client, common: &CommonFlags) -> Call<api::ApiResponse<api::User>> {
     let call = match common.username.as_deref().filter(|u| !u.is_empty()) {
         None => client.get_me(),
         Some(username) => client.lookup_user(username),
     };
     with_flags(call, common, None)
+}
+
+/// The caller's id as the credential of the lookup holds it.
+fn stored_id(credential: &Credential) -> Option<String> {
+    match credential {
+        Ok(Some(found)) => found.user_id.clone(),
+        _ => None,
+    }
+}
+
+/// The lookup of the caller's id as a dry run plans it, and the id the store
+/// already holds: with one, the real run sends no lookup, so none is quoted.
+pub(super) async fn planned_my_id(
+    client: &Client,
+    common: &CommonFlags,
+) -> (Planned, Option<String>) {
+    let call = my_id_call(client, common);
+    let credential = call.auth_preflight().await;
+    let stored = stored_id(&credential);
+    let quote = match stored {
+        Some(_) => Vec::new(),
+        None => call.quote().await.ok().into_iter().collect(),
+    };
+    (Planned::new(credential, quote), stored)
 }
 
 /// Resolves the authenticated user's ID.
@@ -46,10 +67,14 @@ pub(super) async fn resolve_my_user_id(
     client: &Client,
     common: &CommonFlags,
 ) -> CommandResult<String> {
-    let call = my_id_call(client, common);
-    if let Ok(Some(found)) = call.auth_preflight().await
-        && let Some(id) = found.user_id
-    {
+    id_behind(my_id_call(client, common)).await
+}
+
+/// The id of the one account `call` looks up: the id the store holds beside
+/// its credential when it holds one, else the answer's, which is stored for
+/// the next command.
+pub(super) async fn id_behind(call: Call<api::ApiResponse<api::User>>) -> CommandResult<String> {
+    if let Some(id) = stored_id(&call.auth_preflight().await) {
         return Ok(id);
     }
     let id = sent::send_saving_identity(call).await?.data.id;
@@ -86,9 +111,9 @@ where
     if let Some(dry_run) = dry_run {
         let act = shortcut(&client, UNRESOLVED_ID, UNRESOLVED_ID);
         let target = [target_username.to_string()];
-        let mut credentials = vec![my_id_call(&client, common).auth_preflight().await];
-        credentials.extend(account_credentials(&client, &target, common, act).await);
-        return dry_run.answer(out, stdout, credentials);
+        let mut planned = vec![planned_my_id(&client, common).await.0];
+        planned.extend(planned_for_accounts(&client, &target, common, act).await);
+        return dry_run.answer(out, stdout, planned).await;
     }
     let my_id = resolve_my_user_id(&client, common).await?;
     let target_id = resolve_account_id(&client, target_username, common).await?;
@@ -187,11 +212,11 @@ where
     let client = make_client(cfg, auth)?;
     if let Some(dry_run) = dry_run {
         let act = shortcut(&client, UNRESOLVED_ID);
-        let credentials = [
-            my_id_call(&client, common).auth_preflight().await,
-            with_flags(act, common, None).auth_preflight().await,
+        let planned = [
+            planned_my_id(&client, common).await.0,
+            Planned::of(&with_flags(act, common, None)).await,
         ];
-        return dry_run.answer(out, stdout, credentials);
+        return dry_run.answer(out, stdout, planned).await;
     }
     let my_id = resolve_my_user_id(&client, common).await?;
     let response = sent::send(with_flags(shortcut(&client, &my_id), common, None)).await?;
@@ -264,23 +289,23 @@ pub(super) fn stand_in_ids(accounts: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// The credentials a dry run checks for `request`, which names `accounts`:
-/// the lookup's when a handle is among them, then the request's.
-async fn account_credentials<T>(
+/// The requests `request`, which names `accounts`, takes: the lookup when a
+/// handle is among them, then the request.
+async fn planned_for_accounts<T>(
     client: &Client,
     accounts: &[String],
     common: &CommonFlags,
     request: Call<T>,
-) -> Vec<Credential>
+) -> Vec<Planned>
 where
     T: Serialize + DeserializeOwned,
 {
-    let mut credentials = Vec::new();
+    let mut planned = Vec::new();
     if let Some(lookup) = handles_lookup_call(client, accounts, common) {
-        credentials.push(lookup.auth_preflight().await);
+        planned.push(Planned::of(&lookup).await);
     }
-    credentials.push(with_flags(request, common, None).auth_preflight().await);
-    credentials
+    planned.push(Planned::of(&with_flags(request, common, None)).await);
+    planned
 }
 
 /// Sends the one request `build` makes for `accounts`, numeric ids and
@@ -311,8 +336,8 @@ where
     let client = make_client(cfg, auth)?;
     if let Some(dry_run) = dry_run {
         let request = build(&client, &stand_in_ids(accounts));
-        let credentials = account_credentials(&client, accounts, common, request).await;
-        return dry_run.answer(out, stdout, credentials);
+        let planned = planned_for_accounts(&client, accounts, common, request).await;
+        return dry_run.answer(out, stdout, planned).await;
     }
     let ids = resolve_account_ids(&client, accounts, common).await?;
     let response = sent::send(with_flags(build(&client, &ids), common, None)).await?;
@@ -349,13 +374,14 @@ where
     let client = make_client(cfg, auth)?;
     // One account, so the lookup answers with one id.
     let request = build(&client, &stand_in_ids(&accounts).concat());
-    let credentials = account_credentials(&client, &accounts, common, request).await;
+    let planned = planned_for_accounts(&client, &accounts, common, request).await;
     if let Some(dry_run) = dry_run {
-        return dry_run.answer(out, stdout, credentials);
+        return dry_run.answer(out, stdout, planned).await;
     }
     let stands_in = !shortcuts::is_user_id_form(account);
-    let found = credentials
+    let found = planned
         .into_iter()
+        .map(|planned| planned.credential)
         .collect::<Result<Vec<_>>>()
         .map_err(|error| match stands_in {
             true => without_rendered_url(&error).unwrap_or(error),

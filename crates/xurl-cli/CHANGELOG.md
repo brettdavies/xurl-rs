@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.11.0] - 2026-12-14
+
+### Added
+
+- Add `xr notes quota`, which shows your Community Note daily writing limit, the notes you wrote in the past 24 hours, how many you have left, and whether X takes a note outside test mode now. by @brettdavies in [#741](https://github.com/brettdavies/xurl-rs/pull/741)
+- Add the `media` OAuth2 scope: a sign-in requests it in place of `media.write`, and `xr auth oauth2 --scopes` takes it.
+- Add a cost estimate to every run that sends a request to X: a `cost:` line in text output, and a `cost` object on the status document that closes stderr (which a run with no warning did not write before), on the error envelope when X billed a request first, and on a dry run's envelope as a quote. The rate card is fetched from GitHub at most every 8 hours; `XURL_RATES_URL=off` turns that off. by @brettdavies in [#750](https://github.com/brettdavies/xurl-rs/pull/750)
+- Add `xr thread <post>`, which reads a post's conversation from the last 7 days as a reply tree: indented text, or a `Thread` document in a structured format. `--max-pages` bounds the search pages read (default 5), and `--authors` adds each author's id, username, and name. by @brettdavies in [#751](https://github.com/brettdavies/xurl-rs/pull/751)
+- Add the media, polls, and places a response carries in `includes` to each cost estimate, priced line by line: a resource whose row the rate card lacks reports `unpriced` and leaves the rest of its request priced, and a request with no price still lists its lines and their counts. The rate card is revalidated with its `ETag`, so an unchanged card is not downloaded again. by @brettdavies in [#752](https://github.com/brettdavies/xurl-rs/pull/752)
+- Add `--owner <ACCOUNT>` to `xr auth apps update`, `xr auth oauth2`, and `xr auth oauth1`, and a question at a terminal sign-in, to record which account owns an app's developer app, with `--owner ""` forgetting it. Cost estimates price that account's reads of its own data at X's Owned Reads rate, and until then `cost.owned_rate_withheld` says so and names the step. A change of client id or consumer key that leaves a recorded owner behind prints a warning. `xr auth status` shows each app's `owner`, and an app with no user credential is refused with the `no-user-credential` rule. by @brettdavies in [#753](https://github.com/brettdavies/xurl-rs/pull/753)
+
+### Deprecated
+
+- Deprecate `media.write` as a `--scopes` name; it requests `media`, which covers access to media as well as upload, and warns that the name is deprecated. by @brettdavies in [#741](https://github.com/brettdavies/xurl-rs/pull/741)
+
+**Full Changelog**: [v4.10.0...v4.11.0](https://github.com/brettdavies/xurl-rs/compare/v4.10.0...v4.11.0)
+
 ## [4.10.0] - 2026-12-08
 
 ### Added

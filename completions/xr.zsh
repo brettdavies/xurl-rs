@@ -482,6 +482,48 @@ never\:"Never emit ANSI color escapes"))' \
 ':post_id -- Post ID or URL to read:_default' \
 && ret=0
 ;;
+(thread)
+_arguments "${_arguments_options[@]}" : \
+'--max-pages=[Search pages to fetch, 100 posts each, each post billed \[1..25\]]:N:_default' \
+'--auth=[Authentication type (this command accepts\: oauth2, oauth1, app). Unset, xr uses the first of these it holds a credential for]:AUTH_TYPE:_default' \
+'-u+[\`OAuth2\` login to act as, by the name it is stored under\: its username, or the name given to \`xr auth oauth2\`]:USERNAME:_default' \
+'--username=[\`OAuth2\` login to act as, by the name it is stored under\: its username, or the name given to \`xr auth oauth2\`]:USERNAME:_default' \
+'-v+[Print request and response lines, and a note for each key X sent in its legacy post vocabulary]::VERBOSE:(true false)' \
+'--verbose=[Print request and response lines, and a note for each key X sent in its legacy post vocabulary]::VERBOSE:(true false)' \
+'--app=[Use a specific registered app (overrides default). A name the store does not hold is refused]:APP:_default' \
+'--output=[Output format. text (default), json, jsonl, ndjson (alias of jsonl), yaml (alias \`yml\`), csv, tsv. Any other value (toml, xml) is refused at exit 2 with a JSON envelope whose reason is \`invalid-args\` \[env\: XURL_OUTPUT\]]:OUTPUT:((text\:"Default\: colored, human-readable"
+json\:"Machine-readable JSON, no color"
+jsonl\:"JSON Lines (useful for streaming)"
+ndjson\:"Newline-delimited JSON; alias of \`jsonl\`. Same wire shape, different name"
+yaml\:"YAML document (best-effort serialization of the JSON shape)"
+csv\:"Comma-separated values (best-effort flattening of the top-level shape)"
+tsv\:"Tab-separated values (best-effort flattening of the top-level shape)"))' \
+'--raw=[Emit unstyled, compact output. Strips ANSI in text mode; prints \`json\` output on one line, as \`jsonl\` and \`ndjson\` always are]::RAW:(true false)' \
+'-q+[Suppress all non-essential output (errors still go to stderr)]::QUIET:(true false)' \
+'--quiet=[Suppress all non-essential output (errors still go to stderr)]::QUIET:(true false)' \
+'--no-interactive=[Disable interactive prompts; fail with error instead]::NO_INTERACTIVE:(true false)' \
+'--timeout=[Request timeout in seconds]:TIMEOUT:_default' \
+'--wait-on-rate-limit=[Wait out a rate limit and retry once, instead of failing with \`rate-limited\`]::WAIT_ON_RATE_LIMIT:(true false)' \
+'--rate-limit-max-wait=[Longest \`--wait-on-rate-limit\` waits before its retry, in seconds]:SECS:_default' \
+'--color=[Colorize output\: auto (TTY-aware), always, or never]:COLOR:((auto\:"Enable color when stderr is a TTY and \`NO_COLOR\` is unset"
+always\:"Always emit ANSI color escapes (still suppressed by \`NO_COLOR\`)"
+never\:"Never emit ANSI color escapes"))' \
+'--dry-run=[Check inputs and credentials offline, and send nothing]::DRY_RUN:(true false)' \
+'--limit=[Page size for every command that takes \`-n/--max-results\`, when \`-n\` is not given; other commands and raw requests ignore it]:LIMIT:_default' \
+'--cursor=[The \`meta.next_token\` of the previous page, for every command whose endpoint pages; other commands and raw requests ignore it \[env\: XURL_CURSOR\]]:TOKEN:_default' \
+'(--cursor)--page=[Documented alias for \`--cursor\`]:N:_default' \
+'(--page)--after=[Documented alias for \`--cursor\` \[env\: XURL_AFTER\]]:TOKEN:_default' \
+'--authors[Add each author'\''s id, username, and name; X bills each distinct author once]' \
+'-t[Add X-B3-Flags trace header]' \
+'--trace[Add X-B3-Flags trace header]' \
+'--json[Shorthand for \`--output json\` \[env\: XURL_JSON\]]' \
+'--jsonl[Shorthand for \`--output jsonl\` \[env\: XURL_JSONL\]]' \
+'--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
+'-h[Print help (see more with '\''--help'\'')]' \
+'--help[Print help (see more with '\''--help'\'')]' \
+':post -- Post ID or URL:_default' \
+&& ret=0
+;;
 (analytics)
 _arguments "${_arguments_options[@]}" : \
 '--start=[Start of the window (RFC 3339 with a zone, such as 2026-10-01T00\:00\:00Z)]:TIME:_default' \
@@ -4952,6 +4994,45 @@ never\:"Never emit ANSI color escapes"))' \
 '--help[Print help (see more with '\''--help'\'')]' \
 && ret=0
 ;;
+(quota)
+_arguments "${_arguments_options[@]}" : \
+'--auth=[Authentication type (this command accepts\: oauth2, oauth1). Unset, xr uses the first of these it holds a credential for]:AUTH_TYPE:_default' \
+'-u+[\`OAuth2\` login to act as, by the name it is stored under\: its username, or the name given to \`xr auth oauth2\`]:USERNAME:_default' \
+'--username=[\`OAuth2\` login to act as, by the name it is stored under\: its username, or the name given to \`xr auth oauth2\`]:USERNAME:_default' \
+'-v+[Print request and response lines, and a note for each key X sent in its legacy post vocabulary]::VERBOSE:(true false)' \
+'--verbose=[Print request and response lines, and a note for each key X sent in its legacy post vocabulary]::VERBOSE:(true false)' \
+'--app=[Use a specific registered app (overrides default). A name the store does not hold is refused]:APP:_default' \
+'--output=[Output format. text (default), json, jsonl, ndjson (alias of jsonl), yaml (alias \`yml\`), csv, tsv. Any other value (toml, xml) is refused at exit 2 with a JSON envelope whose reason is \`invalid-args\` \[env\: XURL_OUTPUT\]]:OUTPUT:((text\:"Default\: colored, human-readable"
+json\:"Machine-readable JSON, no color"
+jsonl\:"JSON Lines (useful for streaming)"
+ndjson\:"Newline-delimited JSON; alias of \`jsonl\`. Same wire shape, different name"
+yaml\:"YAML document (best-effort serialization of the JSON shape)"
+csv\:"Comma-separated values (best-effort flattening of the top-level shape)"
+tsv\:"Tab-separated values (best-effort flattening of the top-level shape)"))' \
+'--raw=[Emit unstyled, compact output. Strips ANSI in text mode; prints \`json\` output on one line, as \`jsonl\` and \`ndjson\` always are]::RAW:(true false)' \
+'-q+[Suppress all non-essential output (errors still go to stderr)]::QUIET:(true false)' \
+'--quiet=[Suppress all non-essential output (errors still go to stderr)]::QUIET:(true false)' \
+'--no-interactive=[Disable interactive prompts; fail with error instead]::NO_INTERACTIVE:(true false)' \
+'--timeout=[Request timeout in seconds]:TIMEOUT:_default' \
+'--wait-on-rate-limit=[Wait out a rate limit and retry once, instead of failing with \`rate-limited\`]::WAIT_ON_RATE_LIMIT:(true false)' \
+'--rate-limit-max-wait=[Longest \`--wait-on-rate-limit\` waits before its retry, in seconds]:SECS:_default' \
+'--color=[Colorize output\: auto (TTY-aware), always, or never]:COLOR:((auto\:"Enable color when stderr is a TTY and \`NO_COLOR\` is unset"
+always\:"Always emit ANSI color escapes (still suppressed by \`NO_COLOR\`)"
+never\:"Never emit ANSI color escapes"))' \
+'--dry-run=[Check inputs and credentials offline, and send nothing]::DRY_RUN:(true false)' \
+'--limit=[Page size for every command that takes \`-n/--max-results\`, when \`-n\` is not given; other commands and raw requests ignore it]:LIMIT:_default' \
+'--cursor=[The \`meta.next_token\` of the previous page, for every command whose endpoint pages; other commands and raw requests ignore it \[env\: XURL_CURSOR\]]:TOKEN:_default' \
+'(--cursor)--page=[Documented alias for \`--cursor\`]:N:_default' \
+'(--page)--after=[Documented alias for \`--cursor\` \[env\: XURL_AFTER\]]:TOKEN:_default' \
+'-t[Add X-B3-Flags trace header]' \
+'--trace[Add X-B3-Flags trace header]' \
+'--json[Shorthand for \`--output json\` \[env\: XURL_JSON\]]' \
+'--jsonl[Shorthand for \`--output jsonl\` \[env\: XURL_JSONL\]]' \
+'--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
+'-h[Print help (see more with '\''--help'\'')]' \
+'--help[Print help (see more with '\''--help'\'')]' \
+&& ret=0
+;;
 (remove)
 _arguments "${_arguments_options[@]}" : \
 '--auth=[Authentication type (this command accepts\: oauth2, oauth1). Unset, xr uses the first of these it holds a credential for]:AUTH_TYPE:_default' \
@@ -5018,6 +5099,10 @@ _arguments "${_arguments_options[@]}" : \
 && ret=0
 ;;
 (written)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(quota)
 _arguments "${_arguments_options[@]}" : \
 && ret=0
 ;;
@@ -8277,6 +8362,7 @@ _arguments "${_arguments_options[@]}" : \
 '--step=[Step of the no-browser flow\: 1 (generate auth URL) or 2 (complete exchange)]:STEP:_default' \
 '--auth-url=[Redirect URL from browser (step 2). Use '\''-'\'' to read from stdin (recommended on shared machines)]:AUTH_URL:_default' \
 '*--scopes=[Request only these comma-separated scopes, plus offline.access (default\: every scope)]:SCOPES:_default' \
+'--owner=[Record which account owns the app'\''s developer app]:ACCOUNT:_default' \
 '-v+[Print request and response lines, and a note for each key X sent in its legacy post vocabulary]::VERBOSE:(true false)' \
 '--verbose=[Print request and response lines, and a note for each key X sent in its legacy post vocabulary]::VERBOSE:(true false)' \
 '--app=[Use a specific registered app (overrides default). A name the store does not hold is refused]:APP:_default' \
@@ -8319,6 +8405,7 @@ _arguments "${_arguments_options[@]}" : \
 '--access-token-file=[File holding the access token; '\''-'\'' reads it from stdin]:PATH:_default' \
 '--token-secret=[Token secret]:TOKEN_SECRET:_default' \
 '--token-secret-file=[File holding the token secret; '\''-'\'' reads it from stdin]:PATH:_default' \
+'--owner=[Record which account owns the app'\''s developer app]:ACCOUNT:_default' \
 '-v+[Print request and response lines, and a note for each key X sent in its legacy post vocabulary]::VERBOSE:(true false)' \
 '--verbose=[Print request and response lines, and a note for each key X sent in its legacy post vocabulary]::VERBOSE:(true false)' \
 '--app=[Use a specific registered app (overrides default). A name the store does not hold is refused]:APP:_default' \
@@ -8547,6 +8634,7 @@ _arguments "${_arguments_options[@]}" : \
 '--client-secret=[\`OAuth2\` client secret]:CLIENT_SECRET:_default' \
 '(--client-secret)--client-secret-file=[File holding the \`OAuth2\` client secret; '\''-'\'' reads it from stdin]:PATH:_default' \
 '--redirect-uri=[\`OAuth2\` redirect URI (https or http on loopback); empty string clears]:REDIRECT_URI:_default' \
+'--owner=[Record which account owns the app'\''s developer app]:ACCOUNT:_default' \
 '-v+[Print request and response lines, and a note for each key X sent in its legacy post vocabulary]::VERBOSE:(true false)' \
 '--verbose=[Print request and response lines, and a note for each key X sent in its legacy post vocabulary]::VERBOSE:(true false)' \
 '--app=[Use a specific registered app (overrides default). A name the store does not hold is refused]:APP:_default' \
@@ -9774,7 +9862,7 @@ never\:"Never emit ANSI color escapes"))' \
 ;;
 (validate)
 _arguments "${_arguments_options[@]}" : \
-'--schema=[Schema name to validate against (\`post\`, \`posts\`, \`user\`, \`users\`, \`dm\`, \`dms\`, \`dm-event\`, \`dm-block\`, \`usage\`, \`credits\`, \`envelope\`, \`like\`, \`hide\`, \`post-counts\`, \`analytics\`, \`media\`, \`media-analytics\`, \`spaces\`, \`stream-rules\`, \`stream-rules-update\`, \`stream-rule-counts\`, \`article-draft\`, \`article-published\`, \`note-created\`, \`note-evaluation\`, \`notes\`, \`drafts\`, \`draft-created\`, \`broadcast\`, \`broadcasts\`, \`broadcast-updated\`, \`scheduled-broadcast\`, \`scheduled-broadcasts\`, \`chat-messages\`, \`chat-muted\`, \`chat-mutes\`, \`list\`, \`lists\`, \`list-updated\`, \`list-member\`, \`pinned\`, \`communities\`, \`community\`, \`news\`, \`news-story\`, \`trends\`, \`trend-locations\`, \`personalized-trends\`, \`follow\`, \`delete\`, \`repost\`, \`bookmark\`, \`bookmark-folders\`, \`bookmark-folder\`, \`bookmark-folder-posts\`, \`mute\`, \`block\`, \`moderators\`, \`alt-text\`, \`subtitles\`, \`webhook\`, \`webhooks\`, \`webhook-validation\`, \`webhook-replay\`, \`subscription-count\`, \`subscriptions\`, \`subscribed\`, \`stream-links\`, \`stream-link\`, \`stream-sources\`, \`stream-source\`, \`stream-source-created\`, \`stream-source-deleted\`, \`stream-source-key\`, \`ingest-region\`, \`call\`, \`scheduled-calls\`, \`scheduled-call\`, \`scheduled-call-updated\`, \`scheduled-call-cancelled\`, \`rsvp\`). Omit for auto-detection]:NAME:_default' \
+'--schema=[Schema name to validate against (\`post\`, \`thread\`, \`posts\`, \`user\`, \`users\`, \`dm\`, \`dms\`, \`dm-event\`, \`dm-block\`, \`usage\`, \`credits\`, \`envelope\`, \`like\`, \`hide\`, \`post-counts\`, \`analytics\`, \`media\`, \`media-analytics\`, \`spaces\`, \`stream-rules\`, \`stream-rules-update\`, \`stream-rule-counts\`, \`article-draft\`, \`article-published\`, \`note-created\`, \`note-evaluation\`, \`notes-quota\`, \`notes\`, \`drafts\`, \`draft-created\`, \`broadcast\`, \`broadcasts\`, \`broadcast-updated\`, \`scheduled-broadcast\`, \`scheduled-broadcasts\`, \`chat-messages\`, \`chat-muted\`, \`chat-mutes\`, \`list\`, \`lists\`, \`list-updated\`, \`list-member\`, \`pinned\`, \`communities\`, \`community\`, \`news\`, \`news-story\`, \`trends\`, \`trend-locations\`, \`personalized-trends\`, \`follow\`, \`delete\`, \`repost\`, \`bookmark\`, \`bookmark-folders\`, \`bookmark-folder\`, \`bookmark-folder-posts\`, \`mute\`, \`block\`, \`moderators\`, \`alt-text\`, \`subtitles\`, \`webhook\`, \`webhooks\`, \`webhook-validation\`, \`webhook-replay\`, \`subscription-count\`, \`subscriptions\`, \`subscribed\`, \`stream-links\`, \`stream-link\`, \`stream-sources\`, \`stream-source\`, \`stream-source-created\`, \`stream-source-deleted\`, \`stream-source-key\`, \`ingest-region\`, \`call\`, \`scheduled-calls\`, \`scheduled-call\`, \`scheduled-call-updated\`, \`scheduled-call-cancelled\`, \`rsvp\`). Omit for auto-detection]:NAME:_default' \
 '-v+[Print request and response lines, and a note for each key X sent in its legacy post vocabulary]::VERBOSE:(true false)' \
 '--verbose=[Print request and response lines, and a note for each key X sent in its legacy post vocabulary]::VERBOSE:(true false)' \
 '--app=[Use a specific registered app (overrides default). A name the store does not hold is refused]:APP:_default' \
@@ -9865,6 +9953,10 @@ _arguments "${_arguments_options[@]}" : \
 esac
 ;;
 (read)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(thread)
 _arguments "${_arguments_options[@]}" : \
 && ret=0
 ;;
@@ -10401,6 +10493,10 @@ _arguments "${_arguments_options[@]}" : \
 && ret=0
 ;;
 (written)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(quota)
 _arguments "${_arguments_options[@]}" : \
 && ret=0
 ;;
@@ -11014,6 +11110,7 @@ _xr_commands() {
 'delete:Delete a post' \
 'drafts:Your post drafts\: list them, save one, and remove one' \
 'read:Read a post' \
+'thread:Read the conversation a post belongs to, as a reply tree' \
 'analytics:Report impressions and engagement for your posts over a time window' \
 'search-counts:Count the recent posts that match a query, per time bucket' \
 'search-users:Find accounts by keyword' \
@@ -12451,6 +12548,7 @@ _xr__subcmd__help_commands() {
 'delete:Delete a post' \
 'drafts:Your post drafts\: list them, save one, and remove one' \
 'read:Read a post' \
+'thread:Read the conversation a post belongs to, as a reply tree' \
 'analytics:Report impressions and engagement for your posts over a time window' \
 'search-counts:Count the recent posts that match a query, per time bucket' \
 'search-users:Find accounts by keyword' \
@@ -13284,6 +13382,7 @@ _xr__subcmd__help__subcmd__notes_commands() {
 'evaluate:Score a draft Community Note without writing it' \
 'eligible:List posts you could write a Community Note on' \
 'written:List the Community Notes you wrote' \
+'quota:Show your Community Note writing limit and what is left of it' \
 'remove:Delete a Community Note you wrote' \
     )
     _describe -t commands 'xr help notes commands' commands "$@"
@@ -13297,6 +13396,11 @@ _xr__subcmd__help__subcmd__notes__subcmd__eligible_commands() {
 _xr__subcmd__help__subcmd__notes__subcmd__evaluate_commands() {
     local commands; commands=()
     _describe -t commands 'xr help notes evaluate commands' commands "$@"
+}
+(( $+functions[_xr__subcmd__help__subcmd__notes__subcmd__quota_commands] )) ||
+_xr__subcmd__help__subcmd__notes__subcmd__quota_commands() {
+    local commands; commands=()
+    _describe -t commands 'xr help notes quota commands' commands "$@"
 }
 (( $+functions[_xr__subcmd__help__subcmd__notes__subcmd__remove_commands] )) ||
 _xr__subcmd__help__subcmd__notes__subcmd__remove_commands() {
@@ -13457,6 +13561,11 @@ _xr__subcmd__help__subcmd__stream__subcmd__rules__subcmd__list_commands() {
 _xr__subcmd__help__subcmd__stream__subcmd__rules__subcmd__remove_commands() {
     local commands; commands=()
     _describe -t commands 'xr help stream rules remove commands' commands "$@"
+}
+(( $+functions[_xr__subcmd__help__subcmd__thread_commands] )) ||
+_xr__subcmd__help__subcmd__thread_commands() {
+    local commands; commands=()
+    _describe -t commands 'xr help thread commands' commands "$@"
 }
 (( $+functions[_xr__subcmd__help__subcmd__timeline_commands] )) ||
 _xr__subcmd__help__subcmd__timeline_commands() {
@@ -14163,6 +14272,7 @@ _xr__subcmd__notes_commands() {
 'evaluate:Score a draft Community Note without writing it' \
 'eligible:List posts you could write a Community Note on' \
 'written:List the Community Notes you wrote' \
+'quota:Show your Community Note writing limit and what is left of it' \
 'remove:Delete a Community Note you wrote' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
@@ -14185,6 +14295,7 @@ _xr__subcmd__notes__subcmd__help_commands() {
 'evaluate:Score a draft Community Note without writing it' \
 'eligible:List posts you could write a Community Note on' \
 'written:List the Community Notes you wrote' \
+'quota:Show your Community Note writing limit and what is left of it' \
 'remove:Delete a Community Note you wrote' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
@@ -14205,6 +14316,11 @@ _xr__subcmd__notes__subcmd__help__subcmd__help_commands() {
     local commands; commands=()
     _describe -t commands 'xr notes help help commands' commands "$@"
 }
+(( $+functions[_xr__subcmd__notes__subcmd__help__subcmd__quota_commands] )) ||
+_xr__subcmd__notes__subcmd__help__subcmd__quota_commands() {
+    local commands; commands=()
+    _describe -t commands 'xr notes help quota commands' commands "$@"
+}
 (( $+functions[_xr__subcmd__notes__subcmd__help__subcmd__remove_commands] )) ||
 _xr__subcmd__notes__subcmd__help__subcmd__remove_commands() {
     local commands; commands=()
@@ -14219,6 +14335,11 @@ _xr__subcmd__notes__subcmd__help__subcmd__write_commands() {
 _xr__subcmd__notes__subcmd__help__subcmd__written_commands() {
     local commands; commands=()
     _describe -t commands 'xr notes help written commands' commands "$@"
+}
+(( $+functions[_xr__subcmd__notes__subcmd__quota_commands] )) ||
+_xr__subcmd__notes__subcmd__quota_commands() {
+    local commands; commands=()
+    _describe -t commands 'xr notes quota commands' commands "$@"
 }
 (( $+functions[_xr__subcmd__notes__subcmd__remove_commands] )) ||
 _xr__subcmd__notes__subcmd__remove_commands() {
@@ -14522,6 +14643,11 @@ _xr__subcmd__stream__subcmd__rules__subcmd__list_commands() {
 _xr__subcmd__stream__subcmd__rules__subcmd__remove_commands() {
     local commands; commands=()
     _describe -t commands 'xr stream rules remove commands' commands "$@"
+}
+(( $+functions[_xr__subcmd__thread_commands] )) ||
+_xr__subcmd__thread_commands() {
+    local commands; commands=()
+    _describe -t commands 'xr thread commands' commands "$@"
 }
 (( $+functions[_xr__subcmd__timeline_commands] )) ||
 _xr__subcmd__timeline_commands() {

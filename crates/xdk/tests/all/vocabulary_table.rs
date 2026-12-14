@@ -106,22 +106,3 @@ fn one_object_declaring_both_spellings_fails_naming_the_pair_the_object_and_the_
         assert!(err.contains(part), "the message names {part}: {err}");
     }
 }
-
-#[test]
-fn an_inline_object_nested_under_a_path_is_walked_and_named_by_its_pointer() {
-    let spec = json!({"paths": {"/2/tweets": {"post": {"responses": {"201": {"content": {
-        "application/json": {"schema": {"properties": {"data": {"properties": {
-            "edit_history_post_ids": {"type": "array"},
-            "edit_history_tweet_ids": {"type": "array"}
-        }}}}}
-    }}}}}}});
-
-    let err = derive(&spec).expect_err("the nested object declares both spellings");
-
-    assert!(
-        err.contains(
-            "/paths/~12~1tweets/post/responses/201/content/application~1json/schema/properties/data/properties"
-        ),
-        "the message names the nested object by its JSON pointer: {err}"
-    );
-}

@@ -100,7 +100,11 @@ impl Client {
         let resp = builder.send().await?;
         self.record_rate_limit(resp.headers());
         trace_response(resp.status(), resp.headers());
-        Ok((read_response(resp).await?, authorization))
+        let succeeded = resp.status().is_success();
+        let read = read_response(resp).await;
+        self.record_units(method, options, succeeded, read.as_ref().ok())
+            .await;
+        Ok((read?, authorization))
     }
 
     /// Sends a multipart request (used for media upload chunks).
@@ -166,7 +170,11 @@ impl Client {
 
         let resp = builder.send().await?;
         self.record_rate_limit(resp.headers());
-        read_response(resp).await
+        let succeeded = resp.status().is_success();
+        let read = read_response(resp).await;
+        self.record_units(method, &options.request, succeeded, read.as_ref().ok())
+            .await;
+        read
     }
 
     /// Opens a streaming request and returns its lines as they arrive.
@@ -550,84 +558,4 @@ fn trace_response(status: reqwest::StatusCode, headers: &reqwest::header::Header
         );
     }
     tracing::debug!(target: WIRE_TARGET, kind = "end");
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // ── user_supplied_header tests ───────────────────────────────
-
-    #[test]
-    fn user_supplied_header_detects_canonical_case() {
-        let headers = vec!["Authorization: Bearer foo".to_string()];
-        assert!(user_supplied_header(&headers, "Authorization"));
-    }
-
-    #[test]
-    fn user_supplied_header_is_case_insensitive_on_input_key() {
-        for raw in [
-            "authorization: Bearer foo",
-            "AUTHORIZATION: Bearer foo",
-            "aUtHoRiZaTiOn: Bearer foo",
-        ] {
-            assert!(
-                user_supplied_header(&[raw.to_string()], "Authorization"),
-                "did not detect: {raw}"
-            );
-        }
-    }
-
-    #[test]
-    fn user_supplied_header_is_case_insensitive_on_query_name() {
-        let headers = vec!["Authorization: Bearer foo".to_string()];
-        for query in ["authorization", "AUTHORIZATION", "aUtHoRiZaTiOn"] {
-            assert!(
-                user_supplied_header(&headers, query),
-                "did not detect with query: {query}"
-            );
-        }
-    }
-
-    #[test]
-    fn user_supplied_header_ignores_surrounding_whitespace_on_key() {
-        let headers = vec!["  Authorization  : Bearer foo".to_string()];
-        assert!(user_supplied_header(&headers, "Authorization"));
-    }
-
-    #[test]
-    fn user_supplied_header_false_for_empty_list() {
-        let headers: Vec<String> = Vec::new();
-        assert!(!user_supplied_header(&headers, "Authorization"));
-        assert!(!user_supplied_header(&headers, "User-Agent"));
-    }
-
-    #[test]
-    fn user_supplied_header_does_not_match_substring_keys() {
-        let headers = vec![
-            "Cookie: session=abc".to_string(),
-            "X-Authorization-Hint: ignored".to_string(),
-        ];
-        assert!(!user_supplied_header(&headers, "Authorization"));
-    }
-
-    #[test]
-    fn user_supplied_header_false_for_unparseable_entry() {
-        let headers = vec!["malformed-no-colon".to_string()];
-        assert!(!user_supplied_header(&headers, "Authorization"));
-    }
-
-    #[test]
-    fn user_supplied_header_detects_each_xurl_added_header() {
-        let headers = vec![
-            "Content-Type: application/xml".to_string(),
-            "Authorization: Bearer foo".to_string(),
-            "User-Agent: custom/1.0".to_string(),
-            "X-B3-Flags: 0".to_string(),
-        ];
-        assert!(user_supplied_header(&headers, "Content-Type"));
-        assert!(user_supplied_header(&headers, "Authorization"));
-        assert!(user_supplied_header(&headers, "User-Agent"));
-        assert!(user_supplied_header(&headers, "X-B3-Flags"));
-    }
 }

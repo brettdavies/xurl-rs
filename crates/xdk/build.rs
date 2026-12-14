@@ -132,6 +132,7 @@ const SHORTCUT_TEMPLATES: &[(&str, &str, &str)] = &[
         "GET",
         "/2/notes/search/posts_eligible_for_notes",
     ),
+    ("GET_NOTES_QUOTA", "GET", "/2/notes/quota"),
     // media lookup
     ("GET_MEDIA", "GET", "/2/media"),
     ("GET_MEDIA_ANALYTICS", "GET", "/2/media/analytics"),

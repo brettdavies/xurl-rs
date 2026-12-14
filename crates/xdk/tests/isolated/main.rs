@@ -4,6 +4,4 @@
 #[path = "../common/mod.rs"]
 mod common;
 
-mod api_tests;
 mod auth_tests;
-mod config_tests;

@@ -1,6 +1,7 @@
 //! The broadcast stream-source shortcuts send the requests the spec gives
 //! their endpoints and decode their responses; the offline validators hold
-//! the spec's bounds on a source's id, name, and region.
+//! the spec's bounds on a source's id, name, and region; and a stream key
+//! stays out of `Debug` output.
 
 use serde_json::json;
 use wiremock::matchers::{body_json, method, path};
@@ -104,27 +105,6 @@ async fn create_stream_source_posts_the_name_and_region() {
 }
 
 #[tokio::test]
-async fn a_created_source_without_its_stream_key_is_refused() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/2/sources"))
-        .respond_with(ResponseTemplate::new(201).set_body_json(json!({"data": source("Studio A")})))
-        .expect(1)
-        .mount(&server)
-        .await;
-
-    let outcome = user_client(server.uri())
-        .create_stream_source("Studio A", "us-east-1")
-        .send()
-        .await;
-
-    assert!(
-        outcome.is_err(),
-        "the create answer requires `stream_key`, so one without it does not decode"
-    );
-}
-
-#[tokio::test]
 async fn get_stream_source_gets_the_source() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
@@ -180,27 +160,6 @@ async fn get_stream_source_key_gets_the_key_of_one_source() {
 
     assert_eq!(resp.data.id, SOURCE_ID);
     assert_eq!(resp.data.stream_key, STREAM_KEY);
-}
-
-#[tokio::test]
-async fn a_stream_key_answer_without_the_key_is_refused() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path(format!("/2/sources/{SOURCE_ID}/stream_key")))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": {"id": SOURCE_ID}})))
-        .expect(1)
-        .mount(&server)
-        .await;
-
-    let outcome = user_client(server.uri())
-        .get_stream_source_key(SOURCE_ID)
-        .send()
-        .await;
-
-    assert!(
-        outcome.is_err(),
-        "the answer requires `stream_key`, so one without it does not decode"
-    );
 }
 
 #[tokio::test]

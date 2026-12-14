@@ -7,6 +7,7 @@ use std::time::Duration;
 use serde::de::DeserializeOwned;
 
 use crate::api::auth_matrix::{WireScheme, endpoints};
+use crate::api::pricing::RequestUnits;
 use crate::api::response::types::{ApiResponse, User, decode};
 use crate::error::{Error, Result};
 use crate::store::STORE_TARGET;
@@ -384,6 +385,16 @@ impl<T: DeserializeOwned> Call<T> {
         request.username.clone_from(&self.options.username);
         request.no_auth = self.options.no_auth;
         Ok(request)
+    }
+
+    /// What sending this call would bill, without sending it: exact for a
+    /// write, and the most a read could return.
+    ///
+    /// # Errors
+    ///
+    /// What [`Client::quote`] returns for the request.
+    pub async fn quote(&self) -> Result<RequestUnits> {
+        self.client.quote(&self.preflight_request()?).await
     }
 
     /// Performs the request and decodes the response.

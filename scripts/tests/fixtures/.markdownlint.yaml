@@ -1,0 +1,3 @@
+# These files are saved copies of third-party pages, so no rule runs on them and
+# the repository's `fix: true` cannot rewrite one.
+default: false

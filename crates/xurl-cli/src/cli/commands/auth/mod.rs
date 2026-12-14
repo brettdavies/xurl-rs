@@ -4,16 +4,17 @@ use std::io::Write;
 use serde::Serialize;
 
 use super::{GlobalFlags, Run, destructive_dry_run_context, gate_destructive};
-use crate::cli::AuthCommands;
 use crate::cli::failure::{CommandResult, Failure};
 use crate::cli::hints::REGISTER_APP_TEMPLATE;
-use crate::cli::output::OutputConfig;
+use crate::cli::output::{OutputConfig, printable};
+use crate::cli::{AppCommands, AuthCommands};
 use xdk::auth::Auth;
 use xdk::config::{self, ResolveSource};
 use xdk::error::Error;
-use xdk::store::TokenStore;
+use xdk::store::{AppKeys, AppOwners, TokenStore};
 
 mod apps;
+mod owner;
 mod secret;
 mod session;
 mod signin;
@@ -91,6 +92,10 @@ pub(crate) struct AppStatusEntry {
     /// Omitted from JSON output when `false`.
     #[serde(skip_serializing_if = "is_false")]
     oauth2_unnamed: bool,
+    /// The account recorded as owning the app's developer app, whose own-data
+    /// reads take the Owned Reads price.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    owner: Option<StoredAccountEntry>,
 }
 
 /// The account a stored user credential belongs to, as `/2/users/me` last
@@ -112,6 +117,16 @@ pub(crate) struct StoredAccountEntry {
 }
 
 impl StoredAccountEntry {
+    /// The account as `xr auth status` names an app's owner: `@name (id)`,
+    /// or the id alone when the store holds no username for it.
+    pub(super) fn text_as_owner(&self) -> String {
+        let id = self.user_id.as_deref().unwrap_or_default();
+        match &self.username {
+            Some(username) => printable(&format!("@{username} ({id})")),
+            None => printable(&format!("account {id}")),
+        }
+    }
+
     /// The text that follows a login in `xr auth status`: `(id ..., name)`
     /// when the store holds the id, else nothing.
     pub(super) fn text_suffix(&self) -> String {
@@ -153,8 +168,8 @@ pub(super) async fn run(cmd: AuthCommands, run: Run<'_>) -> CommandResult<()> {
         ..
     } = run;
     let flags = AuthGlobalFlags::from(&flags);
-    // Sign-in is the one auth command that talks to X, so it builds the
-    // client that owns the HTTP connection and the credential lock.
+    // The commands that can talk to X take the `Auth` by value, since a
+    // client built from it owns the HTTP connection and the credential lock.
     let cmd = match cmd {
         AuthCommands::Oauth2 {
             no_browser,
@@ -162,6 +177,7 @@ pub(super) async fn run(cmd: AuthCommands, run: Run<'_>) -> CommandResult<()> {
             auth_url,
             scopes,
             username,
+            owner,
         } => {
             return signin::oauth2(
                 signin::Oauth2Args {
@@ -171,6 +187,7 @@ pub(super) async fn run(cmd: AuthCommands, run: Run<'_>) -> CommandResult<()> {
                     auth_url,
                     scopes,
                     username,
+                    owner,
                     invocation,
                 },
                 auth,
@@ -182,24 +199,6 @@ pub(super) async fn run(cmd: AuthCommands, run: Run<'_>) -> CommandResult<()> {
             )
             .await;
         }
-        other => other,
-    };
-    let ctx = AuthCtx {
-        auth: &mut auth,
-        flags,
-        out,
-        stdout,
-        stderr,
-    };
-    store_command(cmd, ctx)
-}
-
-/// The auth commands that only read or write the credential store.
-fn store_command(cmd: AuthCommands, ctx: AuthCtx<'_>) -> CommandResult<()> {
-    match cmd {
-        AuthCommands::Oauth2 { .. } => {
-            unreachable!("sign-in is dispatched before the store commands")
-        }
         AuthCommands::Oauth1 {
             consumer_key,
             consumer_secret,
@@ -208,8 +207,9 @@ fn store_command(cmd: AuthCommands, ctx: AuthCtx<'_>) -> CommandResult<()> {
             access_token_file,
             token_secret,
             token_secret_file,
-        } => signin::oauth1(
-            signin::Oauth1Args {
+            owner,
+        } => {
+            let args = signin::Oauth1Args {
                 consumer_key,
                 consumer_secret: SecretArg {
                     file_flag: "--consumer-secret-file",
@@ -226,9 +226,49 @@ fn store_command(cmd: AuthCommands, ctx: AuthCtx<'_>) -> CommandResult<()> {
                     value: token_secret,
                     file: token_secret_file,
                 },
-            },
-            ctx,
-        ),
+                owner,
+            };
+            return signin::oauth1(args, auth, cfg, flags, out, stdout, stderr).await;
+        }
+        AuthCommands::Apps {
+            command:
+                AppCommands::Update {
+                    name,
+                    client_id,
+                    client_secret,
+                    client_secret_file,
+                    redirect_uri,
+                    owner,
+                },
+        } => {
+            let args = apps::UpdateArgs {
+                name,
+                client_id,
+                client_secret,
+                client_secret_file,
+                redirect_uri,
+                owner,
+            };
+            return apps::update(args, auth, cfg, flags.dry_run, out, stdout, stderr).await;
+        }
+        other => other,
+    };
+    let ctx = AuthCtx {
+        auth: &mut auth,
+        flags,
+        out,
+        stdout,
+        stderr,
+    };
+    store_command(cmd, ctx)
+}
+
+/// The auth commands that only read or write the credential store.
+fn store_command(cmd: AuthCommands, ctx: AuthCtx<'_>) -> CommandResult<()> {
+    match cmd {
+        AuthCommands::Oauth2 { .. } | AuthCommands::Oauth1 { .. } => {
+            unreachable!("sign-ins are dispatched before the store commands")
+        }
         AuthCommands::App {
             bearer_token,
             bearer_token_file,
@@ -372,6 +412,7 @@ fn env_bearer_app(auth: &Auth) -> Option<String> {
 /// `XURL_BEARER_TOKEN` is set, the name of the app the env bearer applies to.
 fn build_app_status_entries(
     ts: &TokenStore,
+    owners: &AppOwners,
     apps: &[String],
     default_app: &str,
     redirect_uri_override: Option<&str>,
@@ -432,6 +473,9 @@ fn build_app_status_entries(
                 bearer_source,
                 default: name == default_app,
                 oauth2_unnamed: app.unnamed_oauth2_token.is_some(),
+                owner: owners
+                    .owner(name, &AppKeys::of(app))
+                    .map(|user_id| owner::account_entry(ts, user_id)),
             })
         })
         .collect()

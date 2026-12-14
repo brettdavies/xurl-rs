@@ -18,11 +18,13 @@
 //!   builds no config from the process, which carries the production defaults
 //!   when its variables are unset.
 //! - A spawned `xr` comes from `common::xr()` and its siblings, whose
-//!   environment carries the closed address for each endpoint variable. A test
-//!   that sets a variable to a mock overrides it, and none removes one or sets
-//!   one to a host outside the loopback.
-//! - `run_with_store_path` reads the process environment, which a test cannot
-//!   point offline, so a test goes through `run_with_overrides`.
+//!   environment carries the closed address for each endpoint variable and
+//!   `off` for `XURL_RATES_URL`. A test that sets a variable to a mock
+//!   overrides it, and none removes one or sets one to a host outside the
+//!   loopback; `XURL_RATES_URL` may also be `off`.
+//! - `run` and `run_with_store_path` read the process environment, which a
+//!   test cannot point offline, so a test goes through `run_with_overrides`.
+//! - A test names no default rate card URL, which is on GitHub.
 //!
 //! The allowlist names the tests that build a config with a production default
 //! because the default is what they check, and send nothing. The live list names
@@ -41,39 +43,19 @@ use regex::Regex;
 /// that reads the process, and send nothing.
 const ALLOWLIST: &[Allowed] = &[
     Allowed {
-        file: "crates/xdk/tests/all/config_tests.rs",
-        test: "test_from_overrides_empty_yields_builtin_defaults",
-        reason: "asserts the production defaults an empty `EnvOverrides` resolves to",
-    },
-    Allowed {
-        file: "crates/xdk/tests/isolated/config_tests.rs",
-        test: "test_config_defaults",
-        reason: "asserts the production defaults `Config::new()` resolves to when no variable is set",
-    },
-    Allowed {
-        file: "crates/xdk/src/config/mod.rs",
-        test: "from_overrides_present_redirect_uri_records_env_provenance",
-        reason: "reads a config's redirect-URI provenance and builds no client",
-    },
-    Allowed {
-        file: "crates/xdk/src/config/mod.rs",
-        test: "from_overrides_absent_redirect_uri_records_builtin_provenance",
-        reason: "reads a config's redirect-URI provenance and builds no client",
-    },
-    Allowed {
         file: "crates/xurl-cli/tests/all/cli_run_tests.rs",
         test: "run_isolated",
         reason: "the helper every test in this file runs `run_with_store_path` through, since the file tests that entrypoint; every command it runs answers locally (help, completions, schema)",
     },
     Allowed {
-        file: "crates/xurl-cli/tests/all/cli_run_tests.rs",
-        test: "runner_accepts_vec_u8_writers",
-        reason: "tests `run_with_store_path` with in-memory writers; `version` answers locally",
-    },
-    Allowed {
         file: "crates/xurl-cli/tests/all/panic_hook_tests.rs",
         test: "running_in_process_installs_no_hook",
         reason: "tests `run_with_store_path`, which reads the process; `version` answers locally",
+    },
+    Allowed {
+        file: "crates/xurl-cli/src/cli/env.rs",
+        test: "the_rates_url_is_the_default_unless_named_or_turned_off",
+        reason: "checks that an unset variable resolves to the default rate card URL, and loads nothing",
     },
 ];
 
@@ -282,22 +264,32 @@ fn builder_violations(source: &Scanned) -> Vec<Violation> {
 }
 
 fn entrypoint_violations(source: &Scanned) -> Vec<Violation> {
-    source
-        .text
-        .match_indices("run_with_store_path(")
-        .filter(|(offset, _)| !in_comment(&source.text, *offset))
-        .map(|(offset, _)| {
+    let entrypoint =
+        Regex::new(r"\brun_with_store_path\(|\b(?:cli|runner)::run\(").expect("the entrypoints");
+    entrypoint
+        .find_iter(&source.text)
+        .filter(|m| !in_comment(&source.text, m.start()))
+        .map(|m| {
             Violation::new(
                 source,
-                offset,
-                "runs `run_with_store_path`, which reads the process environment; use `run_with_overrides` \
-                 on `common::offline()`",
+                m.start(),
+                format!(
+                    "runs `{}`, which reads the process environment; use `run_with_overrides` on \
+                     `common::offline()`",
+                    m.as_str().trim_end_matches('(')
+                ),
             )
         })
         .collect()
 }
 
-const URL_VARS: [&str; 4] = ["API_BASE_URL", "TOKEN_URL", "AUTH_URL", "INFO_URL"];
+const URL_VARS: [&str; 5] = [
+    "API_BASE_URL",
+    "TOKEN_URL",
+    "AUTH_URL",
+    "INFO_URL",
+    "XURL_RATES_URL",
+];
 
 fn spawn_violations(source: &Scanned) -> Vec<Violation> {
     let text = &source.text;
@@ -307,21 +299,22 @@ fn spawn_violations(source: &Scanned) -> Vec<Violation> {
             found.push(Violation::new(
                 source,
                 offset,
-                format!("removes `{var}` from a spawn, which sends it to X's production host"),
+                format!("removes `{var}` from a spawn, which sends it to the production default"),
             ));
         }
     }
     let set = Regex::new(&format!(
-        r#"\.env\(\s*"(?:{})"\s*,\s*"([^"]*)""#,
+        r#"\.env\(\s*"({})"\s*,\s*"([^"]*)""#,
         URL_VARS.join("|")
     ))
     .expect("the set pattern");
     for captures in set.captures_iter(text) {
-        let url = &captures[1];
+        let (var, url) = (&captures[1], &captures[2]);
         let loopback = ["http://127.0.0.1", "http://localhost", "http://[::1]"]
             .iter()
             .any(|prefix| url.starts_with(prefix));
-        if !loopback {
+        let off = var == "XURL_RATES_URL" && url == "off";
+        if !loopback && !off {
             let whole = captures.get(0).expect("the whole match");
             found.push(Violation::new(
                 source,
@@ -344,7 +337,7 @@ fn production_url_violations(source: &Scanned) -> Vec<Violation> {
     let origin = Regex::new(r#"[(,]\s*"(https?://(?:api\.)?(?:x|twitter)\.com/?)""#)
         .expect("the production origin pattern");
     let default_constant =
-        Regex::new(r"\bDEFAULT_(?:API_BASE|TOKEN)_URL\b").expect("the constant pattern");
+        Regex::new(r"\bDEFAULT_(?:API_BASE|TOKEN|RATES)_URL\b").expect("the constant pattern");
     let argument =
         Regex::new(&format!(r#""({PRODUCTION_HOST}[^"]*)""#)).expect("the argument pattern");
 
@@ -377,7 +370,7 @@ fn production_url_violations(source: &Scanned) -> Vec<Violation> {
         push(
             m.start(),
             format!(
-                "names the production default `{}`; a test names no X endpoint",
+                "names the production default `{}`; a test names no production endpoint",
                 m.as_str()
             ),
         );
@@ -552,7 +545,7 @@ fn flagged(rule: Rule, file: &str, text: &str) -> bool {
 #[test]
 fn each_rule_flags_what_it_names_and_passes_what_it_does_not() {
     const IN_ALL: &str = "crates/xdk/tests/all/probe.rs";
-    let bad_and_good: [(Rule, &str, &str); 14] = [
+    let bad_and_good: [(Rule, &str, &str); 17] = [
         (
             builder_violations,
             "Client::builder().oauth2(live_oauth2()).base_url(u).build()",
@@ -612,6 +605,21 @@ fn each_rule_flags_what_it_names_and_passes_what_it_does_not() {
             production_url_violations,
             "xr().args([\"https://api.x.com/2/users/me\"]);",
             "xr().args([\"whoami\"]);",
+        ),
+        (
+            entrypoint_violations,
+            "xurl::cli::runner::run(args, o, e).await;",
+            "xurl::cli::runner::run_with_overrides(args, o, e, s, &offline()).await;",
+        ),
+        (
+            production_url_violations,
+            "let u = DEFAULT_RATES_URL;",
+            "let u = server.uri();",
+        ),
+        (
+            spawn_violations,
+            "cmd.env(\"XURL_RATES_URL\", \"\");",
+            "cmd.env(\"XURL_RATES_URL\", \"off\");",
         ),
         (
             spawn_violations,
@@ -678,13 +686,15 @@ fn every_spawn_the_seam_makes_points_xr_at_the_closed_origin() {
         .map(|(var, url)| ((*var).to_string(), Some((*url).to_string())))
         .collect();
     expected.push(("INFO_URL".to_string(), None));
+    expected.push(("XURL_RATES_URL".to_string(), Some("off".to_string())));
     expected.sort();
 
     for (seam, mut env) in seams {
         env.sort();
         assert_eq!(
             env, expected,
-            "{seam} must set each endpoint variable to the closed origin and leave INFO_URL to derive"
+            "{seam} must set each endpoint variable to the closed origin, leave INFO_URL to derive, \
+             and turn the rate card off"
         );
     }
 }

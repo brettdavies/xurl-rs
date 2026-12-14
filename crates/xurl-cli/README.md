@@ -127,6 +127,7 @@ AI and paid-partnership disclosures a draft also keeps are set through raw mode.
 
 ```bash
 xr read 1585341984679469056                    # Read a post
+xr thread 1346889436626259968                  # The conversation a post belongs to, as a reply tree
 xr posts 20 1585341984679469056                # Up to 100 posts in one request
 xr search "golang" -n 20                       # Search (10-100 results)
 xr search-users "rust lang"                    # Find accounts by keyword
@@ -143,6 +144,16 @@ xr user-posts @XDevelopers                     # A user's posts, newest first
 xr timeline                                    # Home timeline
 xr mentions                                    # Your mentions
 ```
+
+`xr thread` takes a post id or URL and reads that post, the conversation's first post when it is a reply, and recent
+search for the replies, 100 to a page and newest first. Recent search reaches back 7 days. `--max-pages` sets how many
+pages it reads (1 to 25, default 5), `--authors` adds each author's id, username, and name, `--cursor` starts from the
+page an earlier run named, and `--dry-run` quotes what it could cost.
+
+Text output is an indented tree, one post to a line, with `>` on the post you gave. A structured format prints the
+document `xr schema thread --full` describes: `data` holds the tree with each post's `depth`, `orphans` the replies
+whose parent X did not return, and `meta` whether the read is complete and where to continue. Without `--full`,
+`xr schema thread` describes one post of `data`.
 
 ### Lists
 
@@ -227,11 +238,13 @@ xr notes eligible --test                       # Posts you could write a note on
 xr notes evaluate 1585341984679469056 --text "From 2019: https://example.com"
 xr notes write 1585341984679469056 --text "From 2019: https://example.com" --classification not_misleading --test
 xr notes written --test                        # The notes you wrote
+xr notes quota                                 # Your writing limit and what is left of it
 xr notes remove 1850000000000000002            # Delete (asks first; --force skips)
 ```
 
 These run on X's AI Note Writer API, which takes an app X has admitted to the program; when X refuses the app, the error
-names the enrollment step. `evaluate` scores a draft without writing it. `--test` writes and lists in test mode, where a
+names the enrollment step. `evaluate` scores a draft without writing it. `quota` shows how many notes you may write
+in 24 hours and how many are left. `--test` writes and lists in test mode, where a
 note is not publicly visible. A note's text carries a source URL, and `write` refuses one without before sending.
 
 ### Trends
@@ -621,12 +634,13 @@ xr auth oauth2                                 # Opens browser
 xr auth oauth2 alice                           # Skip /2/users/me; save under "alice"
 xr auth oauth2 --app myapp alice               # Same, against a specific app
 xr auth oauth2 --scopes tweet.read,users.read  # Request only these scopes
+xr auth oauth2 --owner me                      # Record that the account owns the developer app
 ```
 
 A sign-in requests every scope `xr` can use. `--scopes` narrows it to a comma-separated subset; `offline.access` is
 always added, because without a refresh token the login ends within hours. A name X does not define is rejected before
-any request, with the valid names listed. In the headless flow the flag goes on step 1, and step 2 takes the scopes step
-1 saved.
+any request, with the valid names listed. `media.write` is deprecated and requests `media`, which X describes as upload
+and access, not upload alone. In the headless flow the flag goes on step 1, and step 2 takes the scopes step 1 saved.
 
 `xr auth oauth2` accepts an optional `[USERNAME]` positional. If X's `/2/users/me` endpoint is unreliable, supplying the
 handle explicitly skips that lookup and stores the resulting token under the known username so shortcut commands resolve
@@ -641,6 +655,10 @@ op read 'op://<vault>/<item>/token_secret' | xr auth oauth1 \
   --access-token-file access-token.txt \
   --token-secret-file -
 ```
+
+`xr auth oauth1` and `xr auth oauth2` take `--owner ACCOUNT`, which records the account that owns the app's developer
+app, so reads of that account's own data are priced at X's Owned Reads price (see
+[Owned reads and the app owner](#owned-reads-and-the-app-owner)).
 
 ### Bearer Token (App-Only)
 
@@ -681,6 +699,7 @@ Update credentials or the stored redirect URI on an existing app:
 ```bash
 xr auth apps update prod --client-id NEW_ID --client-secret-file client-secret.txt
 xr auth apps update prod --redirect-uri http://localhost:8080/callback
+xr auth apps update prod --owner me    # who owns the developer app; "" forgets it
 ```
 
 The `REDIRECT_URI` environment variable still overrides the stored app value at runtime, so `auth apps update
@@ -713,7 +732,8 @@ instead of the credential-less default.
 
 ### Token Store Location
 
-Credentials live in `~/.xurl/auth.yml`, the file Go `xurl` 1.3.0 and later use, so the two tools share one store.
+Credentials live in `~/.xurl/auth.yml`, the file Go `xurl` 1.3.0 and later use, so the two tools share one store. The
+owner recorded for each app is kept beside it in `app-owners.yml`, which only `xr` reads and writes.
 
 A store kept as a single file at `~/.xurl`, which is where `xr` 4.3.0 and earlier and Go `xurl` before 1.3.0 put it, is
 moved into that directory by the first command that opens it. In text output the command reports the move on stderr
@@ -799,16 +819,18 @@ each key it renamed. A raw `xr <URL>` request prints X's body unchanged.
 Under a structured format, each stream carries at most one document, and a warning rides inside it rather than printing
 as a line of its own. `warnings` is an array of `{message, target}`, where `target` names the part of `xr` that raised
 it, such as `xdk::config`, and each distinct warning appears once. A run that fails carries the array in its error
-envelope. A run that succeeds, a dry run included, leaves stdout as it would be without the warning and closes stderr
-with one document:
+envelope. A run that succeeds leaves stdout as X's response and closes stderr with one document when a warning fired or
+the run sent a request to X, carrying `warnings` and the run's [`cost`](#cost-estimates). A dry run sends nothing: its
+warnings close stderr the same way, and its `cost` is a key of its envelope. A warning's document reads:
 
 ```json
 {"status": "ok", "warnings": [{"message": "REDIRECT_URI env value rejected by validation; falling through to next precedence level", "target": "xdk::config"}]}
 ```
 
-Stderr stays empty when no warning fired. Branch on `target`: the wording of `message` is not contract. Text output
-prints a `warning:` line as each one fires, and `--quiet` changes neither form. The record streams write more than one
-document: `-s` prints one record per line on stdout, and `xr webhooks listen` prints one JSON record per line.
+Stderr stays empty when no warning fired and no request was sent. Branch on `target`: the wording of `message` is not
+contract. Text output prints a `warning:` line as each one fires, and `--quiet` changes neither form. The record streams
+write more than one document: `-s` prints one record per line on stdout, and `xr webhooks listen` prints one JSON record
+per line.
 
 `xr --output json auth status` and `xr --output json auth apps list` emit `{"status": "ok", "apps": [...]}`, carrying
 one object per registered app under `apps`. An empty store emits `"apps": []`, so the array is iterable without a
@@ -837,6 +859,151 @@ zero-app special case. Per-app fields:
 ```bash
 xr --output json auth status | jq '.apps[] | select(.default) | .name'
 ```
+
+### Cost Estimates
+
+X bills its API by use. Every request `xr` sends to it gets an estimate from X's published rates, and a run that sends
+several reports each one and their total. A read is billed per resource it returns, the objects its `includes` carries
+among them, and media bill separately from the post that carries them. `xr` counts each user, post, media object (by its
+`media_key`), poll, and place once per run. An estimate is an upper bound across runs: X bills a resource once a day
+however many runs read it, and `xr` knows only about its own run.
+
+Text output prints one line on stderr, silent under `--quiet`:
+
+```text
+cost: ~$0.025 for 2 requests (est., X rates as of 2026-12-12)
+```
+
+A request with no price adds `, 1 request unpriced`. A line billed per resource whose row has no price, a line of such a
+request included, adds its count to `, 4 resources unpriced`; a write is billed per request and adds to the first only.
+A card that a refresh could not replace adds `, rates 2 days old`.
+When none of the requests has a price the line reads `cost: not priced, 1 request (no price in X rates as of
+2026-12-12)`. With no rate card it reads `cost: not priced, 2 requests (rate card unavailable: <message>)`, and when
+fetching is turned off there is no line.
+
+A structured format carries the estimate as a `cost` object: on the document that closes stderr after a run that sent a
+request, on the error envelope when X billed a request before the failure, and on a dry run's envelope. Stdout stays X's
+response.
+
+```bash
+xr --output json post "see example.com"
+```
+
+```json
+{
+  "cost": {
+    "basis": "estimate",
+    "currency": "USD",
+    "total": "0.200",
+    "requests": [
+      {
+        "method": "POST",
+        "endpoint": "/2/tweets",
+        "lines": [{"row": "Post: Create (with URL)", "unit": "request", "count": 1, "amount": "0.200"}]
+      }
+    ],
+    "rates": {"as_of": "2026-12-12", "source": "https://docs.x.com/x-api/getting-started/pricing", "age_secs": 1200}
+  },
+  "status": "ok"
+}
+```
+
+- `basis`: `estimate` after requests were sent, counted from what X returned; `quote` on a dry run, the most the
+  requests could cost, leaving out whatever is unpriced.
+- `currency`: `USD`. Every amount is a decimal string with at least three decimals.
+- `total`: the sum of the priced lines, absent when no rate card is loaded.
+- `requests`: one entry per request in the order sent, with its `method`, its `endpoint`, and `lines`, one for each
+  pricing row it bills. `lines` is empty when X bills nothing for the request: X answered outside 2xx, or a read
+  returned nothing the run had not already been billed for. A request with no price carries `unpriced`: `no-row` when no
+  pricing row covers its endpoint, and then it has no `lines`; or `row-not-in-card` when the loaded card lacks every row
+  it bills, which a newer `xr` resolves, and then its `lines` stay, each unpriced with its `count`. A line can be
+  unpriced by itself: a line for media, polls, or places carries
+  `unpriced: "row-not-in-card"` and no `amount` until X's pricing page lists its row, and the next card refresh prices it
+  with no upgrade. The request's other lines keep their amounts.
+- `rates`: the card's `as_of` and `source`, its `age_secs`, and `stale: true` when a refresh failed and an older card
+  served.
+- `unavailable`: present in place of `total` and `rates`, with `reason` (`fetching-off`, `fetch-failed`, `card-invalid`,
+  or `not-cached`; a newer release can add to the set), `message`, and `docs`.
+- `owned_rate_withheld`: present when a read of your own data took the normal rate for want of a recorded owner (see
+  [Owned reads and the app owner](#owned-reads-and-the-app-owner)).
+
+A stream (`-s` and the streaming endpoints) reports no cost. A sign-in's dry run quotes the most the real sign-in can
+send: the account lookup of an interactive or `--step 2` sign-in with no username, plus the lookup `--owner` can need.
+That is one for a handle, and one for `me`, which goes out only when the sign-in names a username or its own lookup
+fails.
+
+#### Owned reads and the app owner
+
+X prices a read at its Owned Reads price, a fraction of the normal read price, only when both hold:
+
+- the read is of the signed-in account's own data: its posts, mentions, likes, bookmarks, followers, following, lists,
+  blocks, or mutes;
+- that account owns the developer app the request goes out under.
+
+[X's pricing page](https://docs.x.com/x-api/getting-started/pricing) names the price and the endpoints. No X API says
+which account owns a developer app, so `xr` prices those reads at the normal rate until you say:
+
+```bash
+xr auth apps update my-app --owner me      # the app's default login, or else its OAuth1 pair
+xr auth apps update my-app --owner @jack   # or a numeric user id
+xr auth apps update my-app --owner ""      # forget the recorded owner
+xr auth oauth2 --owner me                  # record it as you sign in
+```
+
+`--owner` works on `xr auth oauth1` too, and `--owner ""` on either sign-in forgets the recorded owner once the
+credential is saved. A typed `--step 1` takes no `--owner`: the refusal's step is the same invocation under
+`--no-browser`, whose step-2 command carries it. An `xr auth oauth2` sign-in at a terminal also asks once whether the
+account owns the app. The answer defaults to no, and a no is remembered for that account and app. It does not ask under
+`--no-interactive` or `--quiet`, when stdin or stderr is not a terminal, or when the sign-in names a username.
+
+When a sign-in saves its credential and cannot record the owner, the error says what is saved (the login, or the OAuth1
+pair), and its step records the owner with `xr auth apps update`. When the lookup finds no account (reason `not-found`),
+that step is a `template` ending `--owner <handle-or-user-id>`, since the value as given would fail again. When the
+failure passes by itself, the step keeps the command: `wait-and-retry` on a 429, under `--wait-on-rate-limit` with the
+time left as `--rate-limit-max-wait` when X named its reset, and a `template` to run once the window passes when it
+named none; `retry` on a 408, a 5xx, or a dropped connection. A stored credential X refuses with a 401 at that lookup is
+named in `auth`, and the step signs that login in again or stores that pair again.
+
+The record is kept in `app-owners.yml` beside the token store, so a tool that rewrites `auth.yml` leaves it alone. It
+holds the account's id and a hash of the app's client id and consumer key, so an app given new credentials needs its
+owner recorded again: `xr auth apps update --client-id`, and `xr auth oauth1` with another consumer key, warn when they
+leave a recorded owner behind, unless the same command names one. `--owner` needs an app with a client id or a consumer
+key, which `xr auth apps update NAME --client-id ID --client-secret-file PATH` gives one. `xr auth status` shows each
+app's owner.
+
+A read of your own data that took the normal rate for want of a record says so. `cost` carries:
+
+```json
+{
+  "owned_rate_withheld": {
+    "reason": "owner-unknown",
+    "app": "my-app",
+    "account": "jack",
+    "message": "X gives the Owned Reads price only when the signed-in account owns the developer app; xr does not know whether @jack owns \"my-app\".",
+    "next_step": {"action": "fix-input", "template": "xr --output json auth apps update my-app --owner me"}
+  }
+}
+```
+
+- `reason`: `owner-unknown` when no owner is recorded, with the command that records one as a `template`, since only you
+  know whether the account owns the app; `not-owner` when another account is recorded, or the account answered the
+  sign-in question with no, with `docs`. A newer release can add to the set.
+
+Text output prints a `tip:` line with the same facts under the estimate. If another account owns the app, create a
+developer app of your own in the [X developer portal](https://developer.x.com/en/portal/dashboard) to read your own data
+at the owned price.
+
+#### The rate card
+
+`xr` prices requests from a rate card this repository keeps on `main`, at
+`https://raw.githubusercontent.com/brettdavies/xurl-rs/main/pricing/x-api-rates.json`. A run that sent a request to X
+fetches it over HTTPS when the cached copy is more than 8 hours old, with the `User-Agent` `xr
+(+https://github.com/brettdavies/xurl-rs)`. The copy is cached as `x-api-rates.json` beside the token store (`~/.xurl/`
+unless `XURL_TOKEN_STORE` names another file). A refresh sends the cached copy's `ETag`, so an unchanged card is not
+downloaded again. A fetch never fails a command: it gives up after 5 seconds, an older copy serves as stale, and the next
+fetch waits an hour. A dry run reads only the cache.
+
+`XURL_RATES_URL` names another place to fetch the card from, and `XURL_RATES_URL=off` fetches nothing.
 
 ### Flag and variable precedence
 
@@ -941,6 +1108,9 @@ xr --output json --dry-run post "Hello"
   stderr. A structured format prints one document on stderr, `status` `cancelled`, with `exit_code` 1, `message`
   `cancelled at the prompt`, and the command's context keys beside them: `xr auth clear --all` names `app` and `all`, as
   its dry run does. Any answer but `y` or `yes` declines, an end of input included.
+- `cost` is the most the requests could cost, priced from the cached [rate card](#the-rate-card): a dry run fetches
+  nothing. A refusal carries none. Text output says it as `Would cost at most ~$7.530 for 7 requests.`, without
+  `at most` when part of the quote is unpriced and so left out of the amount. See [Cost Estimates](#cost-estimates).
 - `response_schema` names the `xr schema` invocation that describes the command's response, on every command with a
   typed response, whether the real run would succeed or not. A raw request carries none. The same command's `--help`
   ends with a `Response schema:` block naming it.
@@ -997,12 +1167,13 @@ delay and as a time, and the `next_step` names the step:
 
 `retry_after_secs` is the seconds left until the reset, zero once it has passed, and `retry_at` is the same moment in
 RFC 3339 UTC, for a caller that schedules the retry instead of sleeping. Both come from that response's own
-`x-rate-limit-reset` header. A 429 that carries no such header has neither key and no `next_step`, except on the status
-read after `xr media upload` finished. There the request to send again is that read, not the upload, so a 429 carries
-`wait-and-retry` whether or not it named a reset. With a reset, its `command` is the `xr media status` invocation that
-resumes the wait under `--wait-on-rate-limit`, with `--rate-limit-max-wait` set to the time left, so it waits out the
-window inside `xr` and can run at once; under `-H` it is a `template`. With none, the same invocation is a `template` to
-run once the window passes, carrying any `--wait-on-rate-limit` the upload ran under.
+`x-rate-limit-reset` header. A 429 that carries no such header has neither key and no `next_step`, except where `xr` has
+a request of its own to send again: the status read after `xr media upload` finished, and the
+[owner record](#owned-reads-and-the-app-owner) a sign-in could not write. After an upload that request is the status
+read, not the upload, so a 429 carries `wait-and-retry` whether or not it named a reset. With a reset, its `command` is
+the `xr media status` invocation that resumes the wait under `--wait-on-rate-limit`, with `--rate-limit-max-wait` set to
+the time left, so it waits out the window inside `xr` and can run at once; under `-H` it is a `template`. With none, the
+same invocation is a `template` to run once the window passes, carrying any `--wait-on-rate-limit` the upload ran under.
 
 `xr` never retries on its own. `--wait-on-rate-limit` (`XURL_WAIT_ON_RATE_LIMIT`) makes it wait for the reset and send
 the request once more, when the wait fits `--rate-limit-max-wait <SECS>` (`XURL_RATE_LIMIT_MAX_WAIT`, 60 by default). A
@@ -1038,31 +1209,32 @@ help to read: `xr post --help` for a usage error under `post`, and the help of t
 (`xr auth status --help` for `xr auth statsu`). `reason` is closed too. A newer release can add to either set, so treat
 a value you do not recognize as your default branch. A step carries a `command`, runnable verbatim, or a `template` the
 caller finishes or decides on first, and never both: a template holds angle-bracket placeholders only the caller can
-fill; under `confirm`, the invocation that destroys once it runs; or, after a 401 or a 429 with no reset on the status
-read after `xr media upload`, the resumed wait to run once the credential works or the window passes. A step that runs
+fill; under `confirm`, the invocation that destroys once it runs; after a 401 or a 429 with no reset on the status read
+after `xr media upload`, the resumed wait to run once the credential works or the window passes; or, after a 429 with no
+reset on a sign-in's owner lookup, the command that records the owner, to run once the window passes. A step that runs
 `xr` names the output format the failed run answered in, after `xr`, spelled as the run chose it: `--json` or `--jsonl`
 when that flag, `XURL_JSON`, or `XURL_JSONL` decided the format, `--output <format>` otherwise. Following it prints the
 document the caller is parsing; a `show-help` step names none, since help text has one form. A step that runs the
-invocation again names `--app` and `--dry-run` as flags when
-`XURL_APP` or `XURL_DRY_RUN` chose them, so it runs the same in a shell without the variable. One whose recovery is not
-an `xr` invocation carries neither, and `docs` when a page covers it: `enroll-app`, `wait-and-retry` except on
-that status read, `retry`, `fix-input`, `report-issue`, and `inspect-store` when a store command is what failed. Some
-`fix-input` steps carry an invocation: `listen` again on a free port, under `address-in-use`; the invocation with `-u`,
-`--auth`, or `-t` moved after the command word it came before, and the `xr schema` invocation that works for an old name
-or a scope word, both under `invalid-args`; the `xr schema --path` invocation with the segment that named nothing left
-as `<property>`, a template, also under `invalid-args`; and, under `auth-required`, a template that stores the signing
+invocation again names `--app` and `--dry-run` as flags when `XURL_APP` or `XURL_DRY_RUN` chose them, so it runs the
+same in a shell without the variable. One whose recovery is not an `xr` invocation carries neither, and `docs` when a
+page covers it: `enroll-app`, `wait-and-retry` except on that status read or a sign-in's owner record, `retry` except on
+that record, `fix-input`, `report-issue`, and `inspect-store` when a store command is what failed. Some `fix-input`
+steps carry an invocation: `listen` again on a free port, under `address-in-use`; the invocation with `-u`, `--auth`, or
+`-t` moved after the command word it came before, and the `xr schema` invocation that works for an old name or a scope
+word, both under `invalid-args`; the `xr schema --path` invocation with the segment that named nothing left as
+`<property>`, a template, also under `invalid-args`; and, under `auth-required`, a template that stores the signing
 secret `webhooks listen` lacks, and a template that runs `xr auth oauth2 --step 2` again with the redirect URL left as
 `<redirect-url>`, because that URL holds an authorization code: when the URL did not parse, or when the saved sign-in
 belongs to another app the store holds, which the template names; and the resumed wait after a 401 on the status read
 after `xr media upload`, a template too, also under `auth-required`. Under `token-store`, for an app or login name the
 store refuses, the step is `xr auth status`, which lists what it holds; a refused app name also carries the apps the
-store holds in `held`. A `validation` refusal names the input rule it
-broke in `rule`, the validator's kebab-case code (`invalid-username`, `no-list-changes`, ...), with the sentence for it
-in `message`, and `value` carries the offending input when the rule names one: an id, a handle, a time, a URL, an app
-name, a redirect URI, or a header's position among the `-H` headers. A rule no single input broke (`too-many-ids`,
-`no-list-changes`) carries none, and for `--forward` and `webhooks add`, `value` never repeats a URL with an `@` in it,
-and a dry run's `url` and `forward.url` drop its username and password, since it may hold a credential. Branch on
-`rule`, not on the sentence. Text mode prints the same advice as prose instead; the two need not match word for word.
+store holds in `held`. A `validation` refusal names the input rule it broke in `rule`, the validator's kebab-case code
+(`invalid-username`, `no-list-changes`, ...), with the sentence for it in `message`, and `value` carries the offending
+input when the rule names one: an id, a handle, a time, a URL, an app name, a redirect URI, or a header's position among
+the `-H` headers. A rule no single input broke (`too-many-ids`, `no-list-changes`) carries none, and for `--forward` and
+`webhooks add`, `value` never repeats a URL with an `@` in it, and a dry run's `url` and `forward.url` drop its username
+and password, since it may hold a credential. Branch on `rule`, not on the sentence. Text mode prints the same advice as
+prose instead; the two need not match word for word.
 
 A request that no stored credential serves takes its step from the schemes its command accepts, the schemes each app
 stores, and the scheme `--auth` named. When the active app stores a scheme the command accepts, the step is `fix-input`
@@ -1100,7 +1272,7 @@ no `auth` key.
 | `token-store`                | `inspect-store` when the store file could not be loaded; `fix-input` with `xr auth status` for an app or login name it refuses; none otherwise                               |
 | `auth-method-mismatch`       | `select-app`, `sign-in`, `register-app`, or `fix-input`, as listed above; none when the error names no app                                                                   |
 | `forbidden`                  | `enroll-app` for enrollment; `fix-input` for a token endpoint's 403 that is no OAuth refusal; an `unsupported-authentication` 403, as `auth-method-mismatch`; none otherwise |
-| `rate-limited`               | `wait-and-retry` when the 429 names its reset, or after `xr media upload` finished (a `template` with no reset or under `-H`); none otherwise                                |
+| `rate-limited`               | `wait-and-retry` when the 429 names its reset, after `xr media upload` finished, or for a sign-in's owner record (a `template` with no reset or under `-H`); none otherwise  |
 | `processing-timeout`         | `resume-wait`; a `template` when `-H` was given                                                                                                                              |
 | `invalid-args`               | `show-help`; `fix-input` when `-u`, `--auth`, or `-t` came before a command word that takes it, for an old `xr schema` name, a `--path` miss, or a variable on a side        |
 | `unknown-command`            | `show-help`                                                                                                                                                                  |
@@ -1135,24 +1307,26 @@ no `auth` key.
 Every reason has a row. The five actions that are not about credentials or help read as follows.
 
 - `retry`: nothing was wrong with the request. Send it again; `docs` names X's page on response codes when X answered.
-  After `xr media upload` has finished, a failed status read takes `resume-wait` instead, since running the upload again
-  would send the file again. - `fix-input`: the input, or the local state the command read, is what failed, and the same
-  invocation fails again. No `xr` command repairs it, with these exceptions. For a port another process holds, the step
-  is `listen` again with `--port 0`, a `command` when the invocation gave no `-H` and a `template` that hides each
-  header's value when it did. For `-u`, `--auth`, or `-t` given before a command word that takes it, the step is the
-  invocation with the flag after the word. For an `xr auth oauth2 --step 2` whose saved sign-in can still finish, the
-  step is a `template` with the redirect URL to fill in. For a 401 on the status read after `xr media upload` finished,
-  the step is the command that resumes the wait, as a `template` to run once the credential works, and `docs` names X's
-  authentication page; for an answer from the token endpoint on that read that carries no OAuth error code, other than a
-  404, a 408, a 429, or a 5xx, it is the same template, to run once `TOKEN_URL` and the proxy are fixed. `docs` names
-  X's page on response codes for a 400, a 404, or a 422. For an answer from the token endpoint that carries no OAuth
-  error code, other than a 404, a 408, a 429, or a 5xx, `docs` names the repository README's section on the token
-  endpoint, `TOKEN_URL`, and proxies. - `report-issue`: the fault is in `xr` or its library. `docs` is the issue
-  tracker. - `confirm`: a destructive command ran without its confirmation. The step is a `template`, never a `command`:
-  it is the invocation that destroys once it runs, so an agent that runs every `command` it is handed does not confirm
-  by accident. - `run-command`: one other command repairs this, and `command` is that invocation. A `forward-failed`
-  record from `xr webhooks listen` carries it as a `template`: the replay of the event's minute, with `<WEBHOOK_ID>` to
-  fill in.
+  After a sign-in that could not record the app's owner, its `command` or `template` records the owner, so the sign-in
+  is not run again. After `xr media upload` has finished, a failed status read takes `resume-wait` instead, since
+  running the upload again would send the file again.
+- `fix-input`: the input, or the local state the command read, is what failed, and the same invocation fails again. No
+  `xr` command repairs it, with these exceptions. For a port another process holds, the step is `listen` again with
+  `--port 0`, a `command` when the invocation gave no `-H` and a `template` that hides each header's value when it did.
+  For `-u`, `--auth`, or `-t` given before a command word that takes it, the step is the invocation with the flag after
+  the word. For an `xr auth oauth2 --step 2` whose saved sign-in can still finish, the step is a `template` with the
+  redirect URL to fill in. For a 401 on the status read after `xr media upload` finished, the step is the command that
+  resumes the wait, as a `template` to run once the credential works, and `docs` names X's authentication page; for an
+  answer from the token endpoint on that read that carries no OAuth error code, other than a 404, a 408, a 429, or a
+  5xx, it is the same template, to run once `TOKEN_URL` and the proxy are fixed. `docs` names X's page on response codes
+  for a 400, a 404, or a 422. For an answer from the token endpoint that carries no OAuth error code, other than a 404,
+  a 408, a 429, or a 5xx, `docs` names the repository README's section on the token endpoint, `TOKEN_URL`, and proxies.
+- `report-issue`: the fault is in `xr` or its library. `docs` is the issue tracker.
+- `confirm`: a destructive command ran without its confirmation. The step is a `template`, never a `command`: it is the
+  invocation that destroys once it runs, so an agent that runs every `command` it is handed does not confirm by
+  accident.
+- `run-command`: one other command repairs this, and `command` is that invocation. A `forward-failed` record from
+  `xr webhooks listen` carries it as a `template`: the replay of the event's minute, with `<WEBHOOK_ID>` to fill in.
 
 Under `auth-required`, a failed `xr auth oauth2` names the step that moves the sign-in forward:
 

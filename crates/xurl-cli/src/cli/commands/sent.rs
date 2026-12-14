@@ -7,7 +7,9 @@
 //! any other does.
 
 use serde::de::DeserializeOwned;
-use xdk::api::{ApiResponse, AuthPreflight, Call, Client, RequestOptions, User};
+use xdk::api::{
+    ApiResponse, AuthPreflight, Call, Client, Post, RequestOptions, Thread, ThreadRead, User,
+};
 
 use crate::cli::failure::{CommandResult, Failure};
 
@@ -26,6 +28,18 @@ pub(super) async fn send_saving_identity(
 ) -> CommandResult<ApiResponse<User>> {
     let credential = call.stored_credential().await.ok().flatten();
     call.send_saving_identity()
+        .await
+        .map_err(|error| Failure::of_request(error, credential))
+}
+
+/// [`ThreadRead::send`], with a 401 carrying the credential `first` would go
+/// out under: a thread fails only on its first request, a lookup of one post.
+pub(super) async fn send_thread(
+    read: ThreadRead,
+    first: Call<ApiResponse<Post>>,
+) -> CommandResult<Thread> {
+    let credential = first.stored_credential().await.ok().flatten();
+    read.send()
         .await
         .map_err(|error| Failure::of_request(error, credential))
 }

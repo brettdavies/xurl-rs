@@ -118,9 +118,10 @@ const FORMAT_POLICY: &[(NextAction, bool)] = &[
     (NextAction::ShowHelp, false),
     // The status read, `xr media status <id> --wait=<secs>`.
     (NextAction::ResumeWait, true),
-    // The caller's own request again; no command.
+    // The caller's own request again, or the command that finishes what the
+    // run could not.
     (NextAction::WaitAndRetry, true),
-    // The caller's own request again; no command.
+    // The same two.
     (NextAction::Retry, true),
     // The invocation with its input changed, or the command that stores one.
     (NextAction::FixInput, true),

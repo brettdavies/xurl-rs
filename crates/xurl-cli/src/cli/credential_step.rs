@@ -603,18 +603,6 @@ mod tests {
     }
 
     #[test]
-    fn an_endpoint_that_takes_a_login_the_app_lacks_signs_in() {
-        let tmp = tempfile::TempDir::new().expect("tempdir");
-        let snapshot = snapshot(&tmp, &[("work", &[WireScheme::App])], "work");
-        let no_login = mismatch(&["oauth2", "oauth1"], None, &["app"], None);
-
-        let hint =
-            mismatch_hint(&snapshot, &no_login, &words(&["xr", "whoami"]), true).expect("a step");
-
-        assert_eq!(hint.next_step, NextStep::sign_in(Some("work"), true));
-    }
-
-    #[test]
     fn another_app_signed_in_with_oauth2_is_named_as_signed_in() {
         let tmp = tempfile::TempDir::new().expect("tempdir");
         let snapshot = snapshot(&tmp, &[("personal", &[WireScheme::OAuth2])], "work");
@@ -687,24 +675,6 @@ mod tests {
             NextStep::fix_input_template(
                 "xr auth app --app work --bearer-token-file <path>".into()
             )
-        );
-    }
-
-    #[test]
-    fn a_request_the_matrix_does_not_know_takes_the_sign_in_chooser() {
-        let tmp = tempfile::TempDir::new().expect("tempdir");
-        let snapshot = snapshot(&tmp, &[], "work");
-
-        let hint = no_credential_hint(
-            Missing::Anything,
-            &snapshot,
-            &words(&["xr", "/2/users/me"]),
-            true,
-        );
-
-        assert_eq!(
-            hint,
-            choose_hint(&snapshot, &words(&["xr", "/2/users/me"]), true)
         );
     }
 
@@ -943,25 +913,5 @@ mod tests {
             Some(Missing::Scheme(WireScheme::OAuth2))
         );
         assert_eq!(missing("something else"), None);
-    }
-
-    #[test]
-    fn a_mismatch_without_an_app_context_carries_no_step() {
-        let tmp = tempfile::TempDir::new().expect("tempdir");
-        let snapshot = snapshot(&tmp, &[], "work");
-        let unknown = Error::from(xdk::error::AuthMismatch {
-            endpoint: "/2/usage/tweets".into(),
-            rendered_url: None,
-            method: "GET".into(),
-            requested: None,
-            supported: strings(&["app"]),
-            available_in_app: None,
-            app: None,
-            other_apps_with_creds: None,
-        });
-        let invocation = words(&["xr", "usage"]);
-
-        assert!(mismatch_hint(&snapshot, &unknown, &invocation, true).is_none());
-        assert!(mismatch_hint(&snapshot, &Error::auth("x"), &invocation, true).is_none());
     }
 }

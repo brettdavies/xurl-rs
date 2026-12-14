@@ -1,5 +1,200 @@
 {
   "$defs": {
+    "Cost": {
+      "description": "What a run's requests bill under X's pay-per-use pricing, as the document\nthat closes stderr, the error envelope, and a dry run's envelope carry it.",
+      "properties": {
+        "basis": {
+          "description": "`estimate`, counted from what X returned for the requests sent, and an\nupper bound across runs; or `quote`, the most a dry run's requests\ncould cost.",
+          "type": "string"
+        },
+        "currency": {
+          "description": "`USD`. Every amount is a decimal string with the fewest decimals that\nare exact, and at least three, such as `\"0.200\"`.",
+          "type": "string"
+        },
+        "owned_rate_withheld": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OwnedRateWithheld"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Present when a read of the signed-in account's own data took the normal\nrate, because that account is not the recorded owner of its app's\ndeveloper app."
+        },
+        "rates": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CostRates"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The rate card the amounts come from. Present when one is loaded."
+        },
+        "requests": {
+          "description": "One entry per request, in the order sent.",
+          "items": {
+            "$ref": "#/$defs/CostRequest"
+          },
+          "type": "array"
+        },
+        "total": {
+          "description": "The sum of the priced lines. Absent when no rate card is loaded.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unavailable": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CostUnavailable"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why no amount is given. Present when no rate card is loaded."
+        }
+      },
+      "required": [
+        "basis",
+        "currency",
+        "requests"
+      ],
+      "type": "object"
+    },
+    "CostLine": {
+      "description": "One pricing row a request bills.",
+      "properties": {
+        "amount": {
+          "description": "`count` times the row's price. Absent when no rate card is loaded, or\nwhen `unpriced` is present.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "count": {
+          "description": "How many resources or requests the line bills.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "row": {
+          "description": "The row's name on X's pricing page.",
+          "type": "string"
+        },
+        "unit": {
+          "description": "What the row is billed by: `resource` or `request`.",
+          "type": "string"
+        },
+        "unpriced": {
+          "description": "Why this line has no price while the rest of its request has one:\n`row-not-in-card`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "row",
+        "unit",
+        "count"
+      ],
+      "type": "object"
+    },
+    "CostRates": {
+      "description": "The rate card the amounts of a `cost` object come from.",
+      "properties": {
+        "age_secs": {
+          "description": "Seconds since the card was fetched.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "as_of": {
+          "description": "The day the card's prices were read.",
+          "type": "string"
+        },
+        "source": {
+          "description": "The page they were read from.",
+          "type": "string"
+        },
+        "stale": {
+          "description": "`true` when a refresh failed and an older card served.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "as_of",
+        "source",
+        "age_secs"
+      ],
+      "type": "object"
+    },
+    "CostRequest": {
+      "description": "One request a `cost` object counts.",
+      "properties": {
+        "endpoint": {
+          "description": "The path template as X's spec writes it, or the request's own path,\nwithout its query, when no template fits.",
+          "type": "string"
+        },
+        "lines": {
+          "description": "One line per pricing row the request bills. Empty when X bills nothing\nfor it: it answered outside 2xx, or a read returned no resource the run\nhad not already been billed for. Absent when `unpriced` is `no-row`; a\n`row-not-in-card` request keeps its lines, each unpriced.",
+          "items": {
+            "$ref": "#/$defs/CostLine"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "method": {
+          "description": "Uppercase HTTP method.",
+          "type": "string"
+        },
+        "unpriced": {
+          "description": "Why no line of the request has a price: `no-row` or `row-not-in-card`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "method",
+        "endpoint"
+      ],
+      "type": "object"
+    },
+    "CostUnavailable": {
+      "description": "Why a `cost` object has no amounts.",
+      "properties": {
+        "docs": {
+          "description": "The README section on cost estimates.",
+          "type": "string"
+        },
+        "message": {
+          "description": "The underlying cause, in words.",
+          "type": "string"
+        },
+        "reason": {
+          "description": "`fetching-off`, `fetch-failed`, `card-invalid`, or `not-cached`. A\nnewer release can add to the set.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason",
+        "message",
+        "docs"
+      ],
+      "type": "object"
+    },
     "DryRunAuth": {
       "description": "The `auth` object of a dry-run envelope, the credential a request would go\nout under, and of the error envelope of a request X refused over its\ncredential, the credential it went out under.",
       "properties": {
@@ -106,7 +301,7 @@
     },
     "NextStep": {
       "additionalProperties": false,
-      "description": "The `next_step` object carried by an error envelope.\n\nAt most one of `command` and `template` is present: a command is a\nverbatim invocation safe for a non-TTY caller, while a template is one the\ncaller finishes or decides on before running it. It carries angle-bracket\nplaceholders to fill in; under `confirm`, the invocation that destroys once\nit runs; or, on the status read after `xr media upload`, the resumed wait,\nto run once the credential works (after a 401 from X's API), once\n`TOKEN_URL` and any proxy in front of the token endpoint are fixed (after a\ntoken endpoint answer with a status outside 2xx, other than 404, 408, 429,\nor 5xx, whose body names none of the error codes of RFC 6749 section 5.2),\nor once the window passes (after a 429 with no reset). A step with neither\nnames an action that is not an `xr` invocation, with `docs` when a page\ncovers it: `enroll-app`, `wait-and-retry` except on that status read,\n`retry`, `fix-input`, `report-issue`, and `inspect-store` when the command\nthat failed is the one that reports on the store. A `fix-input` step can\ncarry an invocation: `webhooks listen` again on a free port; the invocation\nwith its input corrected, or `xr auth status`; the invocation with each\nvalue only the caller has left as a placeholder; `auth oauth2 --step 2`\nagain with its redirect URL left as `<redirect-url>`; and, after a 401 from\nX's API or such a token endpoint answer on that status read, the resumed\nwait.",
+      "description": "The `next_step` object carried by an error envelope.\n\nAt most one of `command` and `template` is present: a command is a\nverbatim invocation safe for a non-TTY caller, while a template is one the\ncaller finishes or decides on before running it. It carries angle-bracket\nplaceholders to fill in; under `confirm`, the invocation that destroys once\nit runs; or, on the status read after `xr media upload`, the resumed wait,\nto run once the credential works (after a 401 from X's API), once\n`TOKEN_URL` and any proxy in front of the token endpoint are fixed (after a\ntoken endpoint answer with a status outside 2xx, other than 404, 408, 429,\nor 5xx, whose body names none of the error codes of RFC 6749 section 5.2),\nor once the window passes (after a 429 with no reset). The step of a\nsign-in that could not record the app's owner takes the command that records\nit under `wait-and-retry` after a 429, a template when X named no reset, and\nunder `retry` after a failure that passes by itself. A step with neither\nnames an action that is not an `xr` invocation, with `docs` when a page\ncovers it: `enroll-app`, `wait-and-retry` except on that status read or that\nsign-in, `retry` except on that sign-in, `fix-input`, `report-issue`, and\n`inspect-store` when the command that failed is the one that reports on the\nstore. A `fix-input` step can\ncarry an invocation: `webhooks listen` again on a free port; the invocation\nwith its input corrected, or `xr auth status`; the invocation with each\nvalue only the caller has left as a placeholder; `auth oauth2 --step 2`\nagain with its redirect URL left as `<redirect-url>`; and, after a 401 from\nX's API or such a token endpoint answer on that status read, the resumed\nwait.",
       "properties": {
         "action": {
           "$ref": "#/$defs/NextAction",
@@ -139,6 +334,43 @@
       ],
       "type": "object"
     },
+    "OwnedRateWithheld": {
+      "description": "Why own-data reads lost the Owned Reads price, and what to do about it.",
+      "properties": {
+        "account": {
+          "description": "The username of the account whose data was read, when the store holds\nit.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "app": {
+          "description": "The app whose stored credential the reads went out under.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "message": {
+          "description": "What was withheld, and what only the caller can confirm.",
+          "type": "string"
+        },
+        "next_step": {
+          "$ref": "#/$defs/NextStep",
+          "description": "What to run or read."
+        },
+        "reason": {
+          "$ref": "#/$defs/WithheldReason",
+          "description": "What the record of the app's owner lacks."
+        }
+      },
+      "required": [
+        "reason",
+        "message",
+        "next_step"
+      ],
+      "type": "object"
+    },
     "Warning": {
       "additionalProperties": false,
       "description": "A diagnostic `xr` raised during a run, as a structured document carries it.\nIt did not end the run: a failure is the envelope itself.",
@@ -157,6 +389,21 @@
         "target"
       ],
       "type": "object"
+    },
+    "WithheldReason": {
+      "description": "What the record of an app's owner lacks. A newer release can add to the\nset.",
+      "oneOf": [
+        {
+          "const": "owner-unknown",
+          "description": "No record names an owner of the app.",
+          "type": "string"
+        },
+        {
+          "const": "not-owner",
+          "description": "The record names another account, or says the signed-in one answered\nthat it does not own the app.",
+          "type": "string"
+        }
+      ]
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -166,6 +413,17 @@
       "additionalProperties": true,
       "description": "Success envelope. The command's own keys sit at the top level, beside\n`status`.",
       "properties": {
+        "cost": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cost"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the run's requests bill, on the document a successful run\nwrites on stderr when it sent one. Stdout's document never\ncarries it."
+        },
         "status": {
           "const": "ok",
           "type": "string"
@@ -231,6 +489,17 @@
             "boolean",
             "null"
           ]
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cost"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The most the run's priced lines could cost. Absent from a refusal and\nfrom a command that would send nothing to X."
         },
         "endpoint": {
           "description": "Endpoint template the request would target, when no stored scheme\nserves it.",
@@ -441,6 +710,17 @@
             "null"
           ]
         },
+        "cost": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cost"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the run's requests bill, present when X billed one of them\nbefore the failure."
+        },
         "destination_status": {
           "description": "What a skill verb found at `install_dir` before it cloned: `absent`,\n`empty-dir`, `non-empty-dir`, or `file`.",
           "type": [
@@ -587,7 +867,7 @@
               "type": "null"
             }
           ],
-          "description": "What the caller should do next, when a recovery step exists.\n\n`action` is closed: `register-app`, `sign-in`, `select-app`,\n`inspect-store`, `enroll-app`, `show-help`, `resume-wait`,\n`wait-and-retry`, `retry`, `fix-input`, `report-issue`, `confirm`,\n`run-command`. A newer release can add an action, so treat one you\ndo not recognize as your default branch. A step carries either a\n`command`, runnable verbatim by a non-TTY caller, or a `template`\nthe caller finishes or decides on first, never both: a template\nholds angle-bracket placeholders only the caller can fill; under\n`confirm`, the invocation that destroys once it runs; or, on the status\nread after `xr media upload`, the resumed wait, to run once the\ncredential works (after a 401 from X's API), once `TOKEN_URL` and any\nproxy in front of the token endpoint are fixed (after a token endpoint\nanswer with a status outside 2xx, other than 404, 408, 429, or 5xx,\nwhose body names none of the error codes of RFC 6749 section 5.2), or\nonce the window passes (after a 429 with no reset). One whose recovery\nis not an `xr` invocation carries neither, and `docs` when a page\ncovers it: `enroll-app`, `wait-and-retry`, `retry`, `fix-input`,\n`report-issue`, and `inspect-store` when a store command is what\nfailed. After `xr media upload` finished, a `wait-and-retry` on the\nstatus read carries the resumed wait: a command that waits out the\nreset X named under `--wait-on-rate-limit`, or a template when X named\nnone or the media command was given `-H`. A `fix-input` step carries an\ninvocation: `listen` again on a free port, under `address-in-use`;\nunder `invalid-args`, the invocation with `-u`, `--auth`, or `-t`\nmoved after the command word it came before, and the `xr schema`\ninvocation that works for an old name or a scope word; under\n`auth-required` and `auth-method-mismatch`, the invocation rerun under\nthe `--auth` scheme the app holds; and `xr auth status`, under\n`token-store`. A step carries a template for: the `xr schema --path`\ninvocation with the segment that named nothing left as `<property>`,\nunder `invalid-args`; under `auth-required`, the command that stores\nthe secret `webhooks listen` lacks, `auth oauth2 --step 2` again with\nits redirect URL left as `<redirect-url>`, and the resumed wait after\na 401 on the status read after `xr media upload`, to run once the\ncredential works; under `forbidden`, `invalid-request`, and\n`api-error`, the resumed wait in a `fix-input` step that carries\n`docs`, when a token refresh on that status read got such a token\nendpoint answer, to run once `TOKEN_URL` and any proxy are fixed; under\n`auth-required` and `auth-method-mismatch`, the command that stores a\ncredential the endpoint accepts, each secret left as a placeholder, and\na `fix-input` or `select-app` rerun whose invocation held a `-H`\nheader; `resume-wait` when the media command was given `-H`; and\n`wait-and-retry` when X named no reset or under `-H`. Each `-H` header\nkeeps its name in a template and has its value left as `<value>`."
+          "description": "What the caller should do next, when a recovery step exists.\n\n`action` is closed: `register-app`, `sign-in`, `select-app`,\n`inspect-store`, `enroll-app`, `show-help`, `resume-wait`,\n`wait-and-retry`, `retry`, `fix-input`, `report-issue`, `confirm`,\n`run-command`. A newer release can add an action, so treat one you\ndo not recognize as your default branch. A step carries either a\n`command`, runnable verbatim by a non-TTY caller, or a `template`\nthe caller finishes or decides on first, never both: a template\nholds angle-bracket placeholders only the caller can fill; under\n`confirm`, the invocation that destroys once it runs; or, on the status\nread after `xr media upload`, the resumed wait, to run once the\ncredential works (after a 401 from X's API), once `TOKEN_URL` and any\nproxy in front of the token endpoint are fixed (after a token endpoint\nanswer with a status outside 2xx, other than 404, 408, 429, or 5xx,\nwhose body names none of the error codes of RFC 6749 section 5.2), or\nonce the window passes (after a 429 with no reset). One whose recovery\nis not an `xr` invocation carries neither, and `docs` when a page\ncovers it: `enroll-app`, `wait-and-retry`, `retry`, `fix-input`,\n`report-issue`, and `inspect-store` when a store command is what\nfailed. A sign-in that could not record the app's owner carries the\ncommand that records it: under `retry` after a failure that passes by\nitself, and under `wait-and-retry` after a 429, as a template when X\nnamed no reset. After `xr media upload` finished, a `wait-and-retry` on the\nstatus read carries the resumed wait: a command that waits out the\nreset X named under `--wait-on-rate-limit`, or a template when X named\nnone or the media command was given `-H`. A `fix-input` step carries an\ninvocation: `listen` again on a free port, under `address-in-use`;\nunder `invalid-args`, the invocation with `-u`, `--auth`, or `-t`\nmoved after the command word it came before, and the `xr schema`\ninvocation that works for an old name or a scope word; under\n`auth-required` and `auth-method-mismatch`, the invocation rerun under\nthe `--auth` scheme the app holds; and `xr auth status`, under\n`token-store`. A step carries a template for: the `xr schema --path`\ninvocation with the segment that named nothing left as `<property>`,\nunder `invalid-args`; under `auth-required`, the command that stores\nthe secret `webhooks listen` lacks, `auth oauth2 --step 2` again with\nits redirect URL left as `<redirect-url>`, and the resumed wait after\na 401 on the status read after `xr media upload`, to run once the\ncredential works; under `forbidden`, `invalid-request`, and\n`api-error`, the resumed wait in a `fix-input` step that carries\n`docs`, when a token refresh on that status read got such a token\nendpoint answer, to run once `TOKEN_URL` and any proxy are fixed; under\n`auth-required` and `auth-method-mismatch`, the command that stores a\ncredential the endpoint accepts, each secret left as a placeholder, and\na `fix-input` or `select-app` rerun whose invocation held a `-H`\nheader; `resume-wait` when the media command was given `-H`; and\n`wait-and-retry` when X named no reset or under `-H`. Each `-H` header\nkeeps its name in a template and has its value left as `<value>`."
         },
         "note_id": {
           "description": "Community Note `notes remove` targeted.",

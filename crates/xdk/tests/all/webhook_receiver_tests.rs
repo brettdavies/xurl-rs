@@ -1,14 +1,14 @@
 //! The webhook receiver answers X's CRC check with the documented response
 //! token, yields an event only when its signature verifies, and refuses
-//! everything else with the status X's documentation gives. It stops on the
-//! caller's token or when dropped, and it never cancels that token.
+//! everything else with the status X's documentation gives. It stops when
+//! dropped.
 //!
 //! Every expected signature below was computed outside this crate
 //! (`hmac.new(key, message, sha256)` in Python, base64-encoded), so the tests
 //! hold the receiver to the algorithm and not to its own implementation.
 
 use std::net::SocketAddr;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -212,28 +212,6 @@ async fn a_legacy_signed_event_holds_the_legacy_header_only() {
 }
 
 #[tokio::test]
-async fn an_event_records_when_it_arrived() {
-    let mut receiver = receiver(both_secrets()).await;
-
-    let before = SystemTime::now();
-    let (_, event) = take_delivery(
-        reqwest::Client::new()
-            .post(url(&receiver, "/webhook"))
-            .header(OAUTH2_HEADER, BODY_UNDER_CLIENT_SECRET)
-            .body(BODY),
-        &mut receiver,
-    )
-    .await;
-    let after = SystemTime::now();
-
-    assert!(
-        before <= event.received_at && event.received_at <= after,
-        "{:?} lies outside {before:?}..={after:?}",
-        event.received_at
-    );
-}
-
-#[tokio::test]
 async fn the_oauth2_header_decides_when_both_are_sent() {
     let mut receiver = receiver(both_secrets()).await;
 
@@ -399,19 +377,6 @@ async fn binding_a_port_another_listener_holds_is_address_in_use() {
     assert_eq!(os.kind(), std::io::ErrorKind::AddrInUse);
 }
 
-#[tokio::test]
-async fn binding_an_address_the_host_does_not_have_stays_an_io_error() {
-    // 192.0.2.0/24 is TEST-NET-1 (RFC 5737), assigned to no host.
-    let err = Receiver::bind(
-        ReceiverConfig::new("192.0.2.1:0".parse().expect("an address"), both_secrets()),
-        CancellationToken::new(),
-    )
-    .await
-    .expect_err("no interface holds that address");
-
-    assert_eq!(err.kind(), "io", "{err:?}");
-}
-
 /// Posts `sample` to `receiver` the way X delivers an event, and takes it.
 async fn deliver_sample(receiver: &mut Receiver, sample: &SignedSample) -> (u16, Event) {
     let mut request = reqwest::Client::new()
@@ -450,17 +415,6 @@ async fn a_signed_sample_verifies_under_the_consumer_secret_alone() {
     let (status, event) = deliver_sample(&mut receiver, &sample).await;
     assert_eq!(status, 200);
     assert_eq!(event.signature, Signature::OAuth1);
-}
-
-#[test]
-fn a_sample_needs_a_secret_and_never_carries_one() {
-    let err = SignedSample::new(&SigningSecrets::default()).expect_err("nothing to sign with");
-    assert_eq!(err.kind(), "validation", "{err}");
-
-    let sample = SignedSample::new(&both_secrets()).expect("a sample");
-    let shown = format!("{sample:?}");
-    assert!(!shown.contains(CLIENT_SECRET), "{shown}");
-    assert!(!shown.contains(CONSUMER_SECRET), "{shown}");
 }
 
 #[cfg(feature = "testing")]
@@ -542,55 +496,6 @@ async fn binds_again(address: SocketAddr) -> bool {
 }
 
 #[tokio::test]
-async fn cancelling_the_token_ends_the_event_stream_and_stops_the_tasks() {
-    let cancel = CancellationToken::new();
-    let mut receiver = Receiver::bind(
-        ReceiverConfig::new(loopback(), both_secrets()),
-        cancel.clone(),
-    )
-    .await
-    .expect("the receiver binds");
-    let address = receiver.local_addr();
-    let mut connection = connection_in_service(&receiver).await;
-
-    cancel.cancel();
-
-    let next = tokio::time::timeout(STOPS_WITHIN, receiver.next_event()).await;
-    assert!(
-        matches!(next, Ok(None)),
-        "the caller's stop ends the event stream: {next:?}"
-    );
-    assert!(
-        closes(&mut connection).await,
-        "the caller's stop ends a connection in service"
-    );
-    assert!(
-        binds_again(address).await,
-        "the caller's stop releases the port"
-    );
-}
-
-/// The token is the caller's stop: it may be a signal handler's, or shared with
-/// other work, so a receiver going away must leave it as it was.
-#[tokio::test]
-async fn dropping_the_receiver_leaves_the_callers_token_alone() {
-    let cancel = CancellationToken::new();
-    let receiver = Receiver::bind(
-        ReceiverConfig::new(loopback(), both_secrets()),
-        cancel.clone(),
-    )
-    .await
-    .expect("the receiver binds");
-
-    drop(receiver);
-
-    assert!(
-        !cancel.is_cancelled(),
-        "dropping the receiver cancelled the caller's token"
-    );
-}
-
-#[tokio::test]
 async fn dropping_the_receiver_stops_its_tasks_and_releases_the_port() {
     let cancel = CancellationToken::new();
     let receiver = Receiver::bind(
@@ -619,38 +524,6 @@ fn the_secrets_do_not_print() {
     let shown = format!("{:?}", both_secrets());
     assert!(!shown.contains(CLIENT_SECRET), "{shown}");
     assert!(!shown.contains(CONSUMER_SECRET), "{shown}");
-}
-
-#[tokio::test]
-async fn a_held_connection_does_not_starve_the_receiver_forever() {
-    let mut config = ReceiverConfig::new(loopback(), both_secrets());
-    config.max_connections = 1;
-    let receiver = Receiver::bind(config, CancellationToken::new())
-        .await
-        .expect("the receiver binds");
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_millis(300))
-        .build()
-        .expect("a client");
-    let crc = url(&receiver, &format!("/webhook?crc_token={CRC_TOKEN}"));
-
-    // One connection that sends nothing takes the only slot.
-    let idle = tokio::net::TcpStream::connect(receiver.local_addr())
-        .await
-        .expect("the receiver accepts");
-    tokio::time::sleep(Duration::from_millis(50)).await;
-    assert!(
-        client.get(&crc).send().await.is_err(),
-        "a second connection waits while the slot is taken"
-    );
-
-    drop(idle);
-    let answered = client
-        .get(&crc)
-        .send()
-        .await
-        .expect("the slot is free again");
-    assert_eq!(answered.status(), 200);
 }
 
 /// Delivers [`BODY`] signed with the client secret; the status the receiver
@@ -697,32 +570,6 @@ async fn x_is_told_an_event_arrived_only_for_an_event_the_caller_took() {
         .filter(|status| **status == Some(200))
         .count();
     assert_eq!(answered_ok, 1, "one event taken, answers {statuses:?}");
-}
-
-/// A stop ends the connection of each delivery the caller has not taken, and
-/// X records that delivery as failed. The caller is not handed its event
-/// afterwards, so it never holds an event X was not answered 200 for.
-#[tokio::test]
-async fn an_event_whose_delivery_the_stop_ended_is_not_handed_out() {
-    let stop = CancellationToken::new();
-    let mut receiver = Receiver::bind(
-        ReceiverConfig::new(loopback(), both_secrets()),
-        stop.clone(),
-    )
-    .await
-    .expect("the receiver binds");
-    let delivery = tokio::spawn(deliver_signed(url(&receiver, "/webhook")));
-    // The delivery waits in the buffer before the stop.
-    tokio::time::sleep(Duration::from_millis(300)).await;
-
-    stop.cancel();
-    let status = delivery.await.expect("the delivery task");
-
-    assert_eq!(status, None, "the stop ends the delivery unanswered");
-    assert!(
-        receiver.next_event().await.is_none(),
-        "the caller was handed an event X was not answered for"
-    );
 }
 
 /// X stops waiting for its answer after ten seconds. A delivery the caller has

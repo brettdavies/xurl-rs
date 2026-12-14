@@ -26,12 +26,13 @@ use xdk::api::{
     ChatMutedResult, Community, DeletedResult, DmBlockResult, DmEvent, DmSentResult,
     FollowingResult, HiddenResult, IngestRegion, LikedResult, List, ListMemberResult,
     ListUpdatedResult, Media, MediaAnalytics, MediaMetadataResult, MediaSubtitlesResult,
-    MutingResult, NewsStory, Note, NoteCreated, NoteEvaluation, PersonalizedTrend, PinnedResult,
-    Post, PostAnalytics, PostCount, PostDraft, PostDraftCreated, ProvisionedResult, RepostedResult,
-    ScheduledBroadcast, ScheduledCall, ScheduledCallCancelled, ScheduledCallRsvp,
+    MutingResult, NewsStory, Note, NoteCreated, NoteEvaluation, NotesQuota, PersonalizedTrend,
+    PinnedResult, Post, PostAnalytics, PostCount, PostDraft, PostDraftCreated, ProvisionedResult,
+    RepostedResult, ScheduledBroadcast, ScheduledCall, ScheduledCallCancelled, ScheduledCallRsvp,
     ScheduledCallUpdated, Space, StreamRule, StreamRuleCounts, StreamSource, StreamSourceCreated,
-    StreamSourceDeleted, StreamSourceKey, SubscribedResult, Trend, TrendLocation, UsageCreditsData,
-    UsageData, User, Webhook, WebhookReplayJob, WebhookStreamLink, WebhookValidation, XCall,
+    StreamSourceDeleted, StreamSourceKey, SubscribedResult, Thread, Trend, TrendLocation,
+    UsageCreditsData, UsageData, User, Webhook, WebhookReplayJob, WebhookStreamLink,
+    WebhookValidation, XCall,
 };
 
 /// Command-to-response-type mapping entry.
@@ -73,6 +74,11 @@ const SCHEMA_ENTRIES: &[SchemaEntry] = &[
         ],
         type_name: "ApiResponse<Vec<Post>>",
         schema: generate::<ApiResponse<Vec<Post>>>,
+    },
+    SchemaEntry {
+        commands: &["thread"],
+        type_name: "Thread",
+        schema: generate::<Thread>,
     },
     SchemaEntry {
         commands: &["whoami", "user"],
@@ -223,6 +229,11 @@ const SCHEMA_ENTRIES: &[SchemaEntry] = &[
         commands: &["notes written"],
         type_name: "ApiResponse<Vec<Note>>",
         schema: generate::<ApiResponse<Vec<Note>>>,
+    },
+    SchemaEntry {
+        commands: &["notes quota"],
+        type_name: "ApiResponse<NotesQuota>",
+        schema: generate::<ApiResponse<NotesQuota>>,
     },
     SchemaEntry {
         commands: &["drafts list"],

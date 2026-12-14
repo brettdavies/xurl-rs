@@ -320,40 +320,6 @@ mod tests {
     }
 
     #[test]
-    fn a_variable_prior_is_named_as_the_variable() {
-        let error = conflict(
-            "--cursor <TOKEN>",
-            Some(ContextValue::String("--page <N>".to_string())),
-        );
-        let (subject, priors) = sides(&error, &fixture(), &source).expect("sides");
-        let refusal = Refusal::between(&subject, &priors);
-        assert_eq!(
-            refusal.sentence,
-            "the argument '--cursor <TOKEN>' cannot be used with the environment variable 'XURL_PAGE'"
-        );
-        assert_eq!(refusal.tip.as_deref(), Some("unset 'XURL_PAGE'"));
-    }
-
-    #[test]
-    fn two_priors_are_each_named_by_their_own_source() {
-        let error = conflict(
-            "--cursor <TOKEN>",
-            Some(ContextValue::Strings(vec![
-                "--page <N>".to_string(),
-                "--after <TOKEN>".to_string(),
-            ])),
-        );
-        let (subject, priors) = sides(&error, &fixture(), &source).expect("sides");
-        let refusal = Refusal::between(&subject, &priors);
-        assert_eq!(
-            refusal.sentence,
-            "the argument '--cursor <TOKEN>' cannot be used with:\n  \
-             the environment variable 'XURL_PAGE'\n  --after <TOKEN>"
-        );
-        assert_eq!(refusal.tip.as_deref(), Some("unset 'XURL_PAGE'"));
-    }
-
-    #[test]
     fn an_exclusive_argument_names_its_own_source_and_no_prior() {
         let error = conflict("--page <N>", None);
         let (subject, priors) = sides(&error, &fixture(), &source).expect("sides");

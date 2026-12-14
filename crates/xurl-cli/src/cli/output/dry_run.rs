@@ -27,13 +27,15 @@ pub(super) struct Refusal<'a> {
 
 /// The summary's lines, in the order they print.
 ///
-/// A refusal arrives as `refusal`, apart from the context, so the error's
-/// own keys are never read as inputs. A context `reason` with no refusal
-/// beside it prints as it is.
+/// `quote` holds the lines on what the requests could cost. A refusal arrives
+/// as `refusal`, apart from the context, so the error's own keys are never
+/// read as inputs. A context `reason` with no refusal beside it prints as it
+/// is.
 pub(super) fn summary(
     would_succeed: bool,
     exit_code: i32,
     ctx: &Value,
+    quote: impl IntoIterator<Item = String>,
     refusal: Option<&Refusal>,
 ) -> Vec<String> {
     let mut lines = vec![match ctx.get("command").and_then(Value::as_str) {
@@ -58,6 +60,7 @@ pub(super) fn summary(
             lines.extend(refusal.advice.iter().cloned());
         }
     }
+    lines.extend(quote);
     if let Some(map) = ctx.as_object() {
         for (key, value) in map {
             if WORDED.contains(&key.as_str()) {
@@ -154,7 +157,7 @@ mod tests {
             "auth": {"scheme": "oauth2", "app": "myapp", "username": "alice", "token_expired": false},
         });
         assert_eq!(
-            summary(true, 0, &ctx, None),
+            summary(true, 0, &ctx, None, None),
             [
                 "Dry run of `post`: nothing was sent.",
                 "The real run would succeed, as far as an offline check can tell.",
@@ -172,7 +175,7 @@ mod tests {
             "auth": {"scheme": "app"},
         });
         assert_eq!(
-            summary(true, 0, &ctx, None),
+            summary(true, 0, &ctx, None, None),
             [
                 "Dry run of `webhooks-subscriptions-count`: nothing was sent.",
                 "The real run would succeed, as far as an offline check can tell.",
@@ -191,7 +194,7 @@ mod tests {
             advice: &advice,
         };
         assert_eq!(
-            summary(false, 1, &ctx, Some(&refusal)),
+            summary(false, 1, &ctx, None, Some(&refusal)),
             [
                 "Dry run of `bookmark-folders-add`: nothing was sent.",
                 "The real run would fail with exit code 1: The folder name is empty.",
@@ -210,7 +213,7 @@ mod tests {
             advice: &advice,
         };
         assert_eq!(
-            summary(false, 77, &ctx, Some(&refusal)),
+            summary(false, 77, &ctx, None, Some(&refusal)),
             [
                 "Dry run of `whoami`: nothing was sent.",
                 "The real run would fail with exit code 77: Auth Error: NoAuthMethod: no authentication method available",
@@ -224,7 +227,7 @@ mod tests {
         let ctx =
             json!({"method": "POST", "url": "/2/tweets", "invitees": ["783214", "2244994945"]});
         assert_eq!(
-            summary(true, 0, &ctx, None),
+            summary(true, 0, &ctx, None, None),
             [
                 "Dry run: nothing was sent.",
                 "The real run would succeed, as far as an offline check can tell.",
@@ -244,7 +247,7 @@ mod tests {
             "forward": {"url": "http://localhost:9/hook", "headers": ["X-Key"], "extra": {}},
         });
         assert_eq!(
-            summary(true, 0, &ctx, None),
+            summary(true, 0, &ctx, None, None),
             [
                 "Dry run of `post`: nothing was sent.",
                 "The real run would succeed, as far as an offline check can tell.",
@@ -261,7 +264,7 @@ mod tests {
     #[test]
     fn a_destructive_command_says_it_would_ask_first() {
         let ctx = json!({"command": "delete", "post_id": "1", "confirmation_required": true});
-        let lines = summary(true, 0, &ctx, None);
+        let lines = summary(true, 0, &ctx, None, None);
         assert_eq!(
             lines.last().map(String::as_str),
             Some("  the real run would stop to ask for confirmation; --force skips it")

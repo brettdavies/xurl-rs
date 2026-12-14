@@ -23,6 +23,7 @@ xr '/2/tweets/search/recent?query=from:jack'
 xr whoami
 xr post "hello"
 xr search "from:jack"
+xr thread 1234567890    # the conversation a post belongs to, as a reply tree
 xr like 1234567890
 xr follow @jack
 
@@ -127,22 +128,25 @@ Eight actions answer failures that are not about credentials. `show-help` rides 
 `invalid-url`, `invalid-method`, `invalid-path-param`, `unsupported-pagination`, `invalid-json`, `unknown-schema`):
 `command` is the `xr <command> --help` to read, the help of the nearest command when the word was mistyped. An
 `invalid-args` refusal with an environment variable on a side takes `fix-input` instead. `resume-wait` rides on reason
-`processing-timeout` (exit 1): a wait on media processing reached its deadline with the
-job still running. The upload is intact, the envelope names it in `media_id`, and `command` is the
-`xr media status <media_id> --wait=<secs>` that waits again for twice as long. It also rides on `network-error`,
-`server-error`, and `api-error` on a 408 when the request that failed was a status read after `xr media upload`
-finished: `retry` would send the file again, so the step waits again for as long as the wait that failed. Either way the
-step repeats the `--app`, `--auth`, and `-u` the media command ran under, so the read goes out under the same
-credential, and with `-H` it is a `template` that hides each header's value. `wait-and-retry` rides on reason
-`rate-limited` (exit 3) when the 429 named its reset. The envelope carries `retry_after_secs`, the seconds until the
-reset and zero once it has passed, and `retry_at`, the same moment in RFC 3339 UTC; the step carries `docs` and no
-command, because the request to send again is the caller's own. A 429 that names no reset carries neither key and no
-`next_step`, except on the status read after `xr media upload` finished: there the caller's own request is the upload,
-so a 429 carries `wait-and-retry` whether or not it named a reset, with the resumed wait as what to send again: when X
-named the reset, a command that waits it out under `--wait-on-rate-limit`, with the time left as
-`--rate-limit-max-wait`, and a `template` under `-H`; when X named none, a `template` to run once the window passes,
-under the upload's own `--wait-on-rate-limit`. `--wait-on-rate-limit` does the wait and one retry inside `xr` when it
-fits `--rate-limit-max-wait` (60 seconds unless set).
+`processing-timeout` (exit 1): a wait on media processing reached its deadline with the job still running. The upload is
+intact, the envelope names it in `media_id`, and `command` is the `xr media status <media_id> --wait=<secs>` that waits
+again for twice as long. It also rides on `network-error`, `server-error`, and `api-error` on a 408 when the request
+that failed was a status read after `xr media upload` finished: `retry` would send the file again, so the step waits
+again for as long as the wait that failed. Either way the step repeats the `--app`, `--auth`, and `-u` the media command
+ran under, so the read goes out under the same credential, and with `-H` it is a `template` that hides each header's
+value. `wait-and-retry` rides on reason `rate-limited` (exit 3) when the 429 named its reset. The envelope carries
+`retry_after_secs`, the seconds until the reset and zero once it has passed, and `retry_at`, the same moment in RFC 3339
+UTC; the step carries `docs` and no command, because the request to send again is the caller's own. A 429 that names no
+reset carries neither key and no `next_step`, except on the status read after `xr media upload` finished: there the
+caller's own request is the upload, so a 429 carries `wait-and-retry` whether or not it named a reset, with the resumed
+wait as what to send again: when X named the reset, a command that waits it out under `--wait-on-rate-limit`, with the
+time left as `--rate-limit-max-wait`, and a `template` under `-H`; when X named none, a `template` to run once the
+window passes, under the upload's own `--wait-on-rate-limit`. A sign-in that saved its credential and could not record
+the app's owner does the same with the command that records it (`once_it_passes` in
+`crates/xurl-cli/src/cli/commands/auth/owner.rs`): `wait-and-retry` on a 429, that command under `--wait-on-rate-limit`
+when X named its reset and a `template` when it named none, and `retry` on a 408, a 5xx, or a dropped connection; a
+lookup that finds no account takes a `template` instead. `--wait-on-rate-limit` does the wait and one retry inside `xr`
+when it fits `--rate-limit-max-wait` (60 seconds unless set).
 
 `retry` (`network-error`, `server-error`, `git-clone-failed`, and `api-error` on a 408) says nothing was wrong with the
 request. `fix-input` (`not-found`, `invalid-request`, `validation-failed`, `io`, `forbidden` for a token endpoint's 403,
@@ -184,7 +188,10 @@ string, sorted parameter list). PKCE is the standard `code_verifier`/`code_chall
 YAML at `~/.xurl/auth.yml`, the file Go `xurl` 1.3.0 and later use. `crates/xdk/src/store/layout.rs` owns the path. A
 library constructor opens the store wherever it sits and moves nothing (`locate_store`). `xr` moves a single-file store
 at `~/.xurl` into the directory on the first command that opens it (`adopt_directory_layout`), and `Diagnostics` prints
-the move in text output. Schema is documented in `crates/xdk/src/store/types.rs`. Migration logic lives in
+the move in text output. Schema is documented in `crates/xdk/src/store/types.rs`.
+The account that owns each app's developer app is recorded in `app-owners.yml` beside it
+(`crates/xdk/src/store/owners.rs`), never in `auth.yml`, since Go `xurl` drops keys it does not know when it rewrites
+that file. Migration logic lives in
 `crates/xdk/src/store/migration.rs` and runs on every load: older formats upgrade transparently and the upgraded file is
 written back. Multiple apps are stored under the same file with a per-app block.
 
@@ -205,7 +212,8 @@ when it is absent. A refresh replaces the token where it is stored: the key is t
 
 `OutputConfig` (`crates/xurl-cli/src/cli/output/mod.rs`) drives seven formats, selected with `--output`:
 
-- `text` (default): human-readable tables / formatted responses
+- `text` (default): human-readable tables / formatted responses. `xr thread` prints an indented tree instead
+  (`crates/xurl-cli/src/cli/output/thread.rs`), with the control characters in what X sent escaped.
 - `json`: pretty-printed JSON envelope
 - `jsonl` (alias `ndjson`): one JSON record per line; ideal for streaming + pipeline composition with `jaq`
 - `yaml` (alias `yml`), `csv`, `tsv`: tabular and config-friendly renderings of the same envelope
@@ -218,8 +226,17 @@ streams write more: `-s` prints one record per line on stdout, and `webhooks lis
 `tracing` event at WARN or ERROR never prints as a line of its own: `OutputConfig::keeps_warning`, the one place that
 decides how a warning renders, keeps it as `{message, target}`, each distinct pair once. A failed run's error envelope
 carries them as `warnings`. A run that exits 0, a dry run included, leaves stdout as it would be without the warning and
-closes stderr with `{"status":"ok","warnings":[...]}`, and writes nothing there when none fired. Text output prints a
-`warning:` line as each one fires, and `--quiet` changes neither form.
+closes stderr with one `{"status":"ok"}` document that carries `warnings` when any fired and `cost` when the run sent a
+request to X, and writes nothing there when it has neither. Text output prints a `warning:` line as each one fires, and
+`--quiet` changes neither form.
+
+`cost` is what a run's requests bill (`xdk::pricing`; README § "Cost Estimates"). `OutputConfig::cost`, a `Ledger` in
+`crates/xurl-cli/src/cli/output/cost.rs`, holds the run's `RequestLog`, which the runner sets on `Auth` so every client
+built from it records there. After dispatch the runner settles the ledger, loading the rate card only when the log holds
+a request, and then the closing document, the error envelope, or the text line takes the result. A dry run quotes
+instead: `DryRun::answer` takes one `Planned` per request, its credential and what it could bill. The card comes from
+`XURL_RATES_URL`, which only the binary's own path reads; an in-process run takes `RunHooks::rates_url`, which fetches
+nothing unless set.
 
 Text output is written for humans and the structured formats for agents, and the two need not match word for word: text
 carries prose and a help pointer, structured output carries stable fields to branch on. Every structured error carries a
@@ -238,8 +255,9 @@ Errors Carry a Step" in `crates/xurl-cli/README.md` gives every reason a row, an
 fixture shows. `action` is a closed set; `command` is runnable verbatim by a non-TTY caller, while `template` is one the
 caller finishes or decides on first: angle-bracket placeholders to fill; under `confirm`, the invocation that destroys
 once it runs; or, after a 401 or a 429 with no reset on the status read after `xr media upload`, the resumed wait to run
-once the credential works or the window passes. A new error picks an existing action where one fits, and does not ship
-without a step. Prefer additive envelope changes: add keys rather than renaming or retyping existing ones.
+once the credential works or the window passes; and, after a 429 with no reset on a sign-in's owner lookup, the command
+that records the owner. A new error picks an existing action where one fits, and does not ship without a step. Prefer
+additive envelope changes: add keys rather than renaming or retyping existing ones.
 
 A step that runs `xr` answers in the output format the failed run did. `NextStep` has no `Serialize`, and every envelope
 field that holds a step holds a `CarriedStep`, which only `OutputConfig::carry` makes: it puts the format after the
@@ -306,7 +324,7 @@ also generates the auth matrix from the vendored spec and fails the build if a d
 
 ### Adding a command family
 
-A family touches the surfaces below, about nine files across the two crates. Every surface a contributor could forget is
+A family touches the surfaces below, about ten files across the two crates. Every surface a contributor could forget is
 covered by a walk that reads the live declaration (clap's command tree, the schema registry, the alias table, or the
 declared endpoint list) and names what is missing, the likely cause, and the file to edit. Forget a surface, and a test
 says which one. No walk checks against a list written into the test, so adding a family means editing the surfaces,
@@ -315,6 +333,10 @@ never the tests.
 - **Endpoint declaration.** A `SHORTCUT_TEMPLATES` row in `crates/xdk/build.rs`: the constant name, the method, and the
   spec path. The build panics when the path is not in the vendored spec, and
   `crates/xdk/tests/all/auth_matrix_coverage.rs` fails when the generated auth matrix has no entry for it.
+- **Pricing row.** The endpoint, listed in `TABLE` in `crates/xdk/src/api/pricing/rows.rs` under the row X's pricing
+  page names for it, or under `Nothing` when the page lists none. `crates/xdk/tests/all/pricing_coverage.rs` fails for a
+  declared endpoint the table leaves out, for a row the fixture rate card does not hold, and for an Owned Reads endpoint
+  no declared read spells.
 - **Sign-in scopes.** Any OAuth2 scope the endpoint requires that `get_oauth2_scopes` in
   `crates/xdk/src/auth/oauth2.rs` does not request yet. `crates/xdk/tests/all/auth_tests.rs` fails for a shortcut whose
   endpoint needs a scope the sign-in leaves out, and for a requested scope the vendored spec does not declare.
@@ -338,31 +360,31 @@ never the tests.
   engagement, the social graph, DMs, or the family's own), and the variant on that group's line in `run_subcommand` in
   that file. The helpers an arm calls sit beside it too: input checks in `checks.rs`, single requests, dry runs, and
   confirmations in `sending.rs`, paged lists in `paging.rs`, and accounts in `accounts.rs`. A verb that acts on one
-  account or on a post from the caller's account goes through `act_from_me_on_user`,
-  `act_on_user` (`act_on_user_with` when other inputs ride along, as `lists members add` takes a list), or
-  `act_from_me_on_post`, and any other write from the caller's account through `act_from_me`. A paged list that belongs
-  to one user goes through `list_for_user`, or `list_owned_by` when the command's own inputs pick the list out, the
-  caller's own list from a path that names no user (`followers` without `--of`, `dms`) through `list_mine`, a list a
-  post owns (`likers`) through `list_for_post`, and any other list one request reads through `list_paged`. A verb that
-  sends one request hands its call to `send_or_report`, through `send_validated` when its inputs are checked first, or
-  `send_confirmed` when it destroys something, and `send_confirmed_to_account` puts the same confirmation in front of a
-  request that names one account. Both stop through `Confirm::gate`, which names in the refusal the app the request's
-  credential belongs to. One whose request names accounts goes through `send_to_accounts`, or `send_to_account` for one,
-  which every helper above that takes an account shares: an all-digit account is a numeric id and goes out as it is, and
-  every handle is looked up in one request. Each of those answers `--dry-run` with the credential its requests would go
-  out under. `crates/xurl-cli/tests/all/dispatch_guard.rs` fails when a group's arms and its routing line disagree,
+  account or on a post from the caller's account goes through `act_from_me_on_user`, `act_on_user` (`act_on_user_with`
+  when other inputs ride along, as `lists members add` takes a list), or `act_from_me_on_post`, and any other write from
+  the caller's account through `act_from_me`. A paged list that belongs to one user goes through `list_for_user`, or
+  `list_owned_by` when the command's own inputs pick the list out, the caller's own list from a path that names no user
+  (`followers` without `--of`, `dms`) through `list_mine`, a list a post owns (`likers`) through `list_for_post`, and
+  any other list one request reads through `list_paged`. A verb that sends one request hands its call to
+  `send_or_report`, through `send_validated` when its inputs are checked first, or `send_confirmed` when it destroys
+  something, and `send_confirmed_to_account` puts the same confirmation in front of a request that names one account.
+  Both stop through `Confirm::gate`, which names in the refusal the app the request's credential belongs to. One whose
+  request names accounts goes through `send_to_accounts`, or `send_to_account` for one, which every helper above that
+  takes an account shares: an all-digit account is a numeric id and goes out as it is, and every handle is looked up in
+  one request. Each of those answers `--dry-run` with the credential its requests would go out under and what they could
+  cost. `crates/xurl-cli/tests/all/dispatch_guard.rs` fails when a group's arms and its routing line disagree,
   `crates/xurl-cli/tests/all/dry_run_guard.rs` fails for a command that sends a request or changes stored state under
-  `--dry-run`, or whose dry run and real run disagree on the credential, and the dry-run golden fixtures pin the
-  envelope. `crates/xurl-cli/tests/all/confirmation_context_guard.rs` fails for a destructive command whose
-  `confirmation-required` refusal leaves out a key its dry run carries, or leaves the app of the dry run's `auth` out of
-  its `app` key or its `confirm` template. `crates/xurl-cli/tests/all/help_claims_guard.rs` fails for a command with
-  `--max-results` that ignores the global `--limit`, for one whose endpoint declares a page token in the vendored spec
-  but whose request drops `--cursor`, for one whose `-n` help states a larger page size than its request sends, and for
-  one whose dry run reports a page size its request does not send; a paged list through the list helpers passes all
-  four. A command with a post id argument checks it with `valid_post_id` before any other input, so a value that is
-  neither digits nor a post URL is refused as `invalid-post-id` before a request goes out (`post --clip` has its own
-  rule, `invalid-clip-post-id`); `crates/xurl-cli/tests/all/post_id_guard.rs` fails for a command that accepts one or
-  sends first. Every input a command validates is named in the refusal:
+  `--dry-run`, or whose dry run and real run disagree on the credential, or whose `cost` leaves out a request, and the
+  dry-run golden fixtures pin the envelope. `crates/xurl-cli/tests/all/confirmation_context_guard.rs` fails for a
+  destructive command whose `confirmation-required` refusal leaves out a key its dry run carries, or leaves the app of
+  the dry run's `auth` out of its `app` key or its `confirm` template. `crates/xurl-cli/tests/all/help_claims_guard.rs`
+  fails for a command with `--max-results` that ignores the global `--limit`, for one whose endpoint declares a page
+  token in the vendored spec but whose request drops `--cursor`, for one whose `-n` help states a larger page size than
+  its request sends, and for one whose dry run reports a page size its request does not send; a paged list through the
+  list helpers passes all four. A command with a post id argument checks it with `valid_post_id` before any other input,
+  so a value that is neither digits nor a post URL is refused as `invalid-post-id` before a request goes out (`post
+  --clip` has its own rule, `invalid-clip-post-id`); `crates/xurl-cli/tests/all/post_id_guard.rs` fails for a command
+  that accepts one or sends first. Every input a command validates is named in the refusal:
   `crates/xurl-cli/tests/all/validation_value_guard.rs` runs each command once per argument with a malformed value, for
   real and under `--dry-run`, and fails for a validation refusal that leaves that value out of `value`.
 - **Accepted auth.** A row in `crates/xurl-cli/src/cli/accepted_auth.rs` naming the endpoints the command's requests
@@ -464,14 +486,15 @@ The line between the crates holds on four rules; a change that crosses one belon
    combination: `cargo tree -p xdk-rs --all-features -i <crate>` is empty for each, and CI's `Consumer check` compiles
    an out-of-package embedder against the documented surface.
 2. **I/O.** The library returns data, URLs, and `tracing` events (targets `xdk::wire`, `xdk::media`, `xdk::vocabulary`,
-   `xdk::auth`, `xdk::store`, `xdk::config`, `xdk::webhooks`); it never writes to stdout or stderr and never opens a
-   browser. It reads the process environment in one place, `EnvOverrides::from_env`, which takes the client variables
-   (`CLIENT_ID`, `CLIENT_SECRET`, `REDIRECT_URI`, `AUTH_URL`, `TOKEN_URL`, `API_BASE_URL`, `INFO_URL`,
+   `xdk::auth`, `xdk::store`, `xdk::config`, `xdk::webhooks`, `xdk::pricing`); it never writes to stdout or stderr and
+   never opens a browser. It reads the process environment in one place, `EnvOverrides::from_env`, which takes the
+   client variables (`CLIENT_ID`, `CLIENT_SECRET`, `REDIRECT_URI`, `AUTH_URL`, `TOKEN_URL`, `API_BASE_URL`, `INFO_URL`,
    `XURL_BEARER_TOKEN`); `HOME`, `XURL_OUTPUT`, `XURL_JSON`, `XURL_JSONL`, `XURL_CURSOR`, `XURL_AFTER`,
-   `XURL_TOKEN_STORE`, `NO_COLOR`, `XURL_SKILL_HOME`, the skill hosts' config- and base-directory variables (named in
-   `crates/xurl-cli/src/cli/skill_install/skill.json`), and the `PATH` and `PATHEXT` that find a `webhooks listen`
-   program are read once, in `crates/xurl-cli/src/cli/env.rs`. Binding the loopback OAuth2 callback listener, binding
-   the webhook receiver, and reading or writing `~/.xurl/auth.yml` are network and file I/O, and belong to the library.
+   `XURL_TOKEN_STORE`, `NO_COLOR`, `XURL_SKILL_HOME`, `XURL_RATES_URL`, the skill hosts' config- and base-directory
+   variables (named in `crates/xurl-cli/src/cli/skill_install/skill.json`), and the `PATH` and `PATHEXT` that find a
+   `webhooks listen` program are read once, in `crates/xurl-cli/src/cli/env.rs`. Binding the loopback OAuth2 callback
+   listener, binding the webhook receiver, and reading or writing `~/.xurl/auth.yml` are network and file I/O, and
+   belong to the library.
 3. **Surface.** Every published module is one an embedder calls (`api`, `auth`, `config`, `error`, `store`, `webhooks`,
    and `testing` behind its feature). Machinery only `xr` reaches is `pub` and `#[doc(hidden)]`, with a comment naming
    the `xr` path that uses it. The CLI crate's `xurl` library target is doc-hidden and exists so its integration tests
@@ -527,7 +550,8 @@ scripts/hooks/pre-push                      # local CI mirror (fmt, clippy, next
                                             # private items, examples, the offline example run, TLS feature cells,
                                             # the docs.rs feature set, deny, shellcheck, Windows cross-clippy,
                                             # markdownlint, actionlint, the release scripts' bats suite when
-                                            # scripts/release/ changes; cargo-hack powerset when installed)
+                                            # scripts/release/ changes, the rate card scripts' bats suite when
+                                            # they or pricing/ change; cargo-hack powerset when installed)
 ```
 
 Each crate's integration tests build as two binaries, `tests/all/` and `tests/isolated/`. A new test file goes in
@@ -589,14 +613,15 @@ that prove the process read.
 Tests send nothing to X either. A config that names no endpoint falls back to `DEFAULT_API_BASE_URL` and
 `DEFAULT_TOKEN_URL`, so `common::offline()` (`crates/xdk/tests/support/offline.rs`, which both crates' tests include
 with `#[path]`) points the API, the token endpoint, and the authorize URL at `http://127.0.0.1:1`, where nothing
-listens, and a test names its mock's URL on top of it. `common::xr()` and its siblings set the same three variables on
-a spawn, which a test overrides with its own after them. `crates/xurl-cli/tests/all/offline_guard.rs` fails the suite,
-naming file and line, for an `EnvOverrides` built on a `default()` call, a `Client::builder()` with no `.base_url(` or
-with an OAuth2 credential and no `.token_url(`, `run_with_store_path` and a config built from the process, which read
-it, a spawn that removes an endpoint variable or sets one outside the loopback, and a production host or default
-constant named as an endpoint. Its `ALLOWLIST` names the tests that check a default and send nothing, and its `LIVE`
-list names the `#[ignore]`d probes that reach X on purpose (the TLS handshake and `live_smoke`); the guard fails when a
-`LIVE` test is not ignored.
+listens, and a test names its mock's URL on top of it. `common::xr()` and its siblings set the same three variables on a
+spawn, and `XURL_RATES_URL` to `off`, which a test overrides with its own after them.
+`crates/xurl-cli/tests/all/offline_guard.rs` fails the suite, naming file and line, for an `EnvOverrides` built on a
+`default()` call, a `Client::builder()` with no `.base_url(` or with an OAuth2 credential and no `.token_url(`, `run`,
+`run_with_store_path`, and a config built from the process, which read it, a spawn that removes an endpoint variable or
+`XURL_RATES_URL` or sets one outside the loopback (the rates URL may be `off`), and a production host or default
+constant, `DEFAULT_RATES_URL` included, named as an endpoint. Its `ALLOWLIST` names the tests that check a default and
+send nothing, and its `LIVE` list names the `#[ignore]`d probes that reach X on purpose (the TLS handshake and
+`live_smoke`); the guard fails when a `LIVE` test is not ignored.
 
 A test that awaits through a long loop and sends no request, such as a walk over every command or endpoint, can end with
 tokio's coop budget spent, and a `MockServer` dropped then never returns: its drop blocks on a tokio lock, whose wake
@@ -725,6 +750,39 @@ surface it touches. A refresh with none of those, as when X edits only prose, ad
 `xdk-rs` release already records the spec moving. Otherwise its `xdk-rs` block takes one `### Changed` bullet, since the
 public `API_SPEC_*` constants move with nothing else to explain them; its `xurl-rs` block stays empty, because `xr`
 reports none of them.
+
+### Rate card job
+
+`.github/workflows/x-rates-drift.yml` runs daily from `main`. It assembles `pricing/x-api-rates.json` from X's pricing
+page with `scripts/assemble-x-rates.sh`, and when the card differs it lands it on `main` through a GitHub App made for
+this job, then brings `dev` to the same card by an auto-merged pull request from `rates/x-api-rates-dev`. The pull
+request to `main` comes from `rates/x-api-rates` and merges only when `scripts/x-rates-gate.sh` passes it.
+`guard-release` and `guard-provenance` go red on that pull request, since it is not a release, and the App's bypass
+merges past them. While a `release/*` pull request to `main` is open the job opens nothing.
+
+The job needs the `rates` environment, which only `main` deploys to, holding the App's key in the
+`RATES_APP_PRIVATE_KEY` secret and its client id in the `RATES_APP_CLIENT_ID` variable. The App has Contents and Pull
+requests write and is installed on this repository alone.
+
+A red run's summary says which of these happened:
+
+- The pricing page could not be fetched. `main` keeps its card, and the next daily run tries again.
+- The assembler refused the page, naming the table or row it could not read, and `main` keeps its card. Reproduce it on
+  a saved copy of <https://docs.x.com/x-api/getting-started/pricing.md> with
+  `scripts/assemble-x-rates.sh page.md pricing/x-api-rates.json`, then fix the parser and
+  `scripts/tests/fixtures/x-pricing.md`.
+- The card failed the schema check in the `assemble` job, so the assembler and `pricing/x-api-rates.schema.json`
+  disagree. `main` keeps its card.
+- The gate refused the pull request to `main`, naming the condition, and left it open. The next run that finds the card
+  differs resets the branch and tries again.
+- A row was removed or renamed. The card landed on both branches, and the run names the rows, since anything that looks
+  a row up by name has to follow. A renamed row is followed, together, by the endpoint table in
+  `crates/xdk/src/api/pricing/rows.rs` that the coverage walk names and the fixture card
+  `crates/xdk/tests/fixtures/x-api-rates.json` that the walk reads.
+
+If the pull request to `dev` never opened or never merged, bring `main`'s card to `dev` in a pull request of your own.
+The job opens it only while `main`'s card differs from the page, and `scripts/release/drift.sh` refuses to cut a release
+while `dev` lacks `main`'s card.
 
 ## Known differences from the Go original
 

@@ -28,12 +28,12 @@ use xdk::api::response::types::{
     DmBlockResult, DmEvent, DmSentResult, FollowingResult, HiddenResult, IngestRegion, LikedResult,
     List, ListMemberResult, ListUpdatedResult, Media, MediaAnalytics, MediaMetadataResult,
     MediaSubtitlesResult, MediaUploadResponse, MutingResult, NewsStory, Note, NoteCreated,
-    NoteEvaluation, PersonalizedTrend, PinnedResult, Post, PostAnalytics, PostCount, PostDraft,
-    PostDraftCreated, ProvisionedResult, RepostedResult, ScheduledBroadcast, ScheduledCall,
-    ScheduledCallCancelled, ScheduledCallRsvp, ScheduledCallUpdated, Space, StreamRule,
-    StreamRuleCounts, StreamSource, StreamSourceCreated, StreamSourceDeleted, StreamSourceKey,
-    SubscribedResult, Trend, TrendLocation, UsageCreditsData, UsageData, User, Webhook,
-    WebhookReplayJob, WebhookStreamLink, WebhookValidation, XCall,
+    NoteEvaluation, NotesQuota, PersonalizedTrend, PinnedResult, Post, PostAnalytics, PostCount,
+    PostDraft, PostDraftCreated, ProvisionedResult, RepostedResult, ScheduledBroadcast,
+    ScheduledCall, ScheduledCallCancelled, ScheduledCallRsvp, ScheduledCallUpdated, Space,
+    StreamRule, StreamRuleCounts, StreamSource, StreamSourceCreated, StreamSourceDeleted,
+    StreamSourceKey, SubscribedResult, Trend, TrendLocation, UsageCreditsData, UsageData, User,
+    Webhook, WebhookReplayJob, WebhookStreamLink, WebhookValidation, XCall,
 };
 
 /// The directory of response types, read as source by the alias guards below.
@@ -69,6 +69,26 @@ fn spec_post_list() {
     assert_eq!(resp.data[0].id, "1346889436626259968");
     assert!(resp.meta.is_some());
     assert_eq!(resp.meta.unwrap().result_count, Some(2));
+}
+
+#[test]
+fn spec_thread_replies() {
+    let examples = load_examples();
+    let resp: ApiResponse<Vec<Post>> =
+        serde_json::from_value(examples["thread_replies"].clone()).unwrap();
+    let parents: Vec<_> = resp
+        .data
+        .iter()
+        .flat_map(|post| post.referenced_posts.iter().flatten())
+        .map(|reference| (reference.r#type.as_str(), reference.id.as_str()))
+        .collect();
+    assert_eq!(
+        parents,
+        [
+            ("replied_to", "1346889436626259969"),
+            ("replied_to", "1346889436626259968"),
+        ]
+    );
 }
 
 #[test]
@@ -310,6 +330,9 @@ fn spec_notes() {
         serde_json::from_value(examples["notes_written"].clone()).unwrap();
     let info = written.data[0].info.as_ref().expect("the note's info");
     assert_eq!(info.post_id.as_deref(), Some("1585341984679469056"));
+    let quota: ApiResponse<NotesQuota> =
+        serde_json::from_value(examples["notes_quota"].clone()).unwrap();
+    assert_eq!(quota.data.remaining_quota, 7);
 }
 
 #[test]
@@ -984,6 +1007,11 @@ fn every_fixture_is_exercised_by_a_validation_test() {
 const FIXTURE_ENDPOINTS: &[(&str, Endpoint, ReplyKind)] = &[
     ("post_single", endpoints::READ_POST, ReplyKind::Success),
     ("post_list", endpoints::SEARCH_POSTS, ReplyKind::Success),
+    (
+        "thread_replies",
+        endpoints::SEARCH_POSTS,
+        ReplyKind::Success,
+    ),
     ("post_lookup", endpoints::READ_POSTS, ReplyKind::Success),
     (
         "post_counts",
@@ -1051,6 +1079,11 @@ const FIXTURE_ENDPOINTS: &[(&str, Endpoint, ReplyKind)] = &[
     (
         "notes_written",
         endpoints::GET_NOTES_WRITTEN,
+        ReplyKind::Success,
+    ),
+    (
+        "notes_quota",
+        endpoints::GET_NOTES_QUOTA,
         ReplyKind::Success,
     ),
     (
