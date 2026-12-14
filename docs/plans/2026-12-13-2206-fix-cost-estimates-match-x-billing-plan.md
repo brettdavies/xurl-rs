@@ -352,11 +352,13 @@ Non-goals, considered and not built:
   library also answers whether an owner write could land, writing nothing. Every `--owner` command asks before its first
   lookup and its first store change, and `xr auth oauth2 --owner` asks before the sign-in's first request or saved flow.
   Each refuses with the store-write reason and step below, so an owner that cannot be recorded costs no lookup, no
-  half-applied `apps update`, and no sign-in to repeat. A dry run asks too, and answers `would_succeed: false` with that
-  refusal, as a store write the token store would refuse does (`AGENTS.md` § "Output formats"). R8's "the store can hold
-  an owners file" is the same answer. The CLI resolves the account, asks, and renders. The library holds the facts and
-  the file (`AGENTS.md` § "Where a change goes", rules 2 and 4). A file that does not parse holds no records and raises
-  one `tracing` warning naming the path and the parse error, which renders as a `warning:` line or a `warnings` entry
+  half-applied `apps update`, and no sign-in to repeat. On `apps update` the app check comes first: an app the store
+  does not hold is refused as a write that names no owner refuses it, since no write would produce the app. A store that
+  did not load is refused ahead of that check. A dry run asks too, and answers `would_succeed: false` with that refusal,
+  as a store write the token store would refuse does (`AGENTS.md` § "Output formats"). R8's "the store can hold an
+  owners file" is the same answer. The CLI resolves the account, asks, and renders. The library holds the facts and the
+  file (`AGENTS.md` § "Where a change goes", rules 2 and 4). A file that does not parse holds no records and raises one
+  `tracing` warning naming the path and the parse error, which renders as a `warning:` line or a `warnings` entry
   (`OutputConfig::keeps_warning`), so owners that vanish come with their cause. A write that cannot land returns the
   store-write error the token store's own writes return, naming the path, and its CLI refusal takes the same reason and
   step as a store write the directory refuses (README § "Token store could not be written"). Governs R6, R7, R8, R9.

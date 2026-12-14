@@ -1,7 +1,7 @@
 //! `--owner`, the recorded owner of an app's developer app, and what an
 //! own-data read says when no owner is recorded.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use assert_cmd::Command;
@@ -358,6 +358,40 @@ async fn an_owner_that_cannot_be_recorded_is_refused_by_name() {
         "{nothing:?}"
     );
     assert_eq!(world.sent().await, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn apps_update_with_an_owner_names_a_missing_app_before_a_store_it_cannot_write() {
+    let world = World::new().await;
+    let answered = |store: &Path, change: &[&str]| -> Value {
+        let output = world
+            .xr()
+            .env("XURL_TOKEN_STORE", store)
+            .args(["--output", "json", "auth", "apps", "update", "ghost"])
+            .args(change)
+            .output()
+            .expect("xr runs");
+        let document = if output.status.success() {
+            &output.stdout
+        } else {
+            &output.stderr
+        };
+        serde_json::from_slice(document).expect("one document")
+    };
+    // No write creates a directory for a store that is not named `auth.yml`.
+    let unwritable = world.dir.path().join("missing").join("store.yml");
+    let unloadable = world.dir.path().join("broken.yml");
+    std::fs::write(&unloadable, ":::: not yaml [\n").expect("a store that does not parse");
+
+    let refused = answered(&unwritable, &["--owner", "42"]);
+    assert_eq!(refused["reason"], "token-store", "{refused}");
+    assert_eq!(refused, answered(&unwritable, &["--client-id", "NEW"]));
+    let rehearsed = answered(&unwritable, &["--owner", "42", "--dry-run"]);
+    assert_eq!(rehearsed["message"], refused["message"], "{rehearsed}");
+
+    let refused = answered(&unloadable, &["--owner", "42"]);
+    assert_eq!(refused["next_step"]["action"], "inspect-store", "{refused}");
+    assert_eq!(refused, answered(&unloadable, &["--client-id", "NEW"]));
 }
 
 #[tokio::test]

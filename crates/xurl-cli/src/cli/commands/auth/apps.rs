@@ -272,15 +272,20 @@ pub(super) async fn update(
 }
 
 /// What `--owner` needs of the app `name` beyond the change itself: the store
-/// holds it, the owners file can be written, and it has a developer app key
-/// for the record to bind to, which a new client id given beside it is.
+/// holds it, the store and the owners file can be written, and it has a
+/// developer app key for the record to bind to, which a new client id given
+/// beside it is.
 fn refuse_unless_recordable(
     auth: &Auth,
     name: &str,
     client_id: Option<&str>,
 ) -> xdk::error::Result<()> {
+    // A store that did not load holds no apps, so only one that loaded can
+    // answer that it has no app `name`.
+    if !auth.token_store.load_failed() {
+        auth.token_store.refuse_if_app_missing(name)?;
+    }
     auth.token_store.refuse_unless_writable()?;
-    auth.token_store.refuse_if_app_missing(name)?;
     auth.app_owners().refuse_unless_writable()?;
     if client_id.is_none_or(str::is_empty) {
         owner::keys_of(&auth.token_store, name)?;
