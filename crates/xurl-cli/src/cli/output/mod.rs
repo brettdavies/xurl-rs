@@ -487,23 +487,23 @@ impl OutputConfig {
         }
     }
 
-    /// The error of a sign-in that saved its login and could not change the
-    /// owner record: the failure's own reason and exit code, saying what is
-    /// saved, with `step` to record the owner once the cause is fixed. A
-    /// `refusal` of the saved credential answers with its own step, and names
-    /// the credential.
+    /// The error of a sign-in that saved its credential and could not change
+    /// the owner record: the failure's own reason and exit code, its message
+    /// ending in `saved`, with `step` to record the owner once the cause is
+    /// fixed. A `refusal` of a stored credential answers with its own step,
+    /// and names the credential.
     pub(crate) fn print_owner_unrecorded(
         &self,
         err: &mut dyn Write,
         error: &Error,
         exit_code: i32,
-        unrecorded: &str,
+        saved: &str,
         step: crate::cli::hints::NextStep,
         refusal: Option<(crate::cli::hints::Hint, DryRunAuth)>,
     ) {
         let mut body = error_body(error, exit_code);
         let cause = body.message.take().unwrap_or_default();
-        body.message = Some(format!("{}. {unrecorded}", cause.trim_end_matches('.')));
+        body.message = Some(format!("{}. {saved}", cause.trim_end_matches('.')));
         if let Some((hint, auth)) = refusal {
             body.auth = Some(auth);
             body.next_step = Some(self.carry(hint.next_step.clone()));

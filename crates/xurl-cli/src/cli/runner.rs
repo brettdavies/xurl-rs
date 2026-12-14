@@ -553,7 +553,7 @@ async fn run_inner(
             error,
             step,
             refused,
-            clearing,
+            sentence,
         }) => {
             let code = error.exit_code();
             let refusal = refused.and_then(|credential| {
@@ -571,12 +571,7 @@ async fn run_inner(
                 );
                 Some((hint, auth))
             });
-            let unrecorded = if clearing {
-                "The login is saved; the recorded owner is not cleared."
-            } else {
-                "The login is saved; the owner is not recorded."
-            };
-            out.print_owner_unrecorded(stderr, &error, code, unrecorded, *step, refusal);
+            out.print_owner_unrecorded(stderr, &error, code, &sentence, *step, refusal);
             code
         }
         Err(Failure::Rejected { error, credential }) => {

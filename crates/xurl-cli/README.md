@@ -954,9 +954,10 @@ credential is saved. A typed `--step 1` takes no `--owner`: the refusal's step i
 account owns the app. The answer defaults to no, and a no is remembered for that account and app. It does not ask under
 `--no-interactive` or `--quiet`, when stdin or stderr is not a terminal, or when the sign-in names a username.
 
-When a sign-in saves its credential and cannot record the owner, the error says the login is saved, and its step records
-the owner with `xr auth apps update`, never by signing in again. The exception is an `xr auth oauth1` pair X refuses
-with a 401 at that lookup: the error names it in `auth`, and the step stores the pair again.
+When a sign-in saves its credential and cannot record the owner, the error says what is saved (the login, or the OAuth1
+pair), and its step records the owner with `xr auth apps update`. The exception is a stored credential X refuses with a
+401 at that lookup, which the record step would only repeat: the error names it in `auth`, and the step signs that login
+in again or stores that pair again.
 
 The record is kept in `app-owners.yml` beside the token store, so a tool that rewrites `auth.yml` leaves it alone. It
 holds the account's id and a hash of the app's client id and consumer key, so an app given new credentials needs its

@@ -250,20 +250,28 @@ fn record_step(
     }
 }
 
-/// A sign-in's `failure` to change the owner record, saying the login is
-/// saved. `keeps_refusal` passes on the credential X refused, whose own step
-/// then answers the run.
-fn unrecorded(failure: Failure, step: NextStep, clearing: bool, keeps_refusal: bool) -> Failure {
+/// A sign-in's `failure` to change the owner record, naming what it `saved`.
+/// A refusal of a stored credential is passed on, since `step` would repeat
+/// the lookup under it; a client built from a token names no app, and `step`
+/// does not go out under its token.
+fn unrecorded(failure: Failure, step: NextStep, saved: &str, clearing: bool) -> Failure {
     let (error, refused) = match failure {
         Failure::Error(error) => (error, None),
-        Failure::Rejected { error, credential } => (error, keeps_refusal.then_some(credential)),
+        Failure::Rejected { error, credential } => {
+            (error, credential.app.is_some().then_some(credential))
+        }
         other => return other,
+    };
+    let unchanged = if clearing {
+        "the recorded owner is not cleared"
+    } else {
+        "the owner is not recorded"
     };
     Failure::OwnerUnrecorded {
         error,
         step: Box::new(step),
         refused,
-        clearing,
+        sentence: format!("The {saved} is saved; {unchanged}."),
     }
 }
 
@@ -339,7 +347,7 @@ pub(super) async fn record_for_login(
     .await;
     match changed {
         Ok(change) => Ok((change, login.app)),
-        Err(failure) => Err(unrecorded(failure, step, clearing, false)),
+        Err(failure) => Err(unrecorded(failure, step, "login", clearing)),
     }
 }
 
@@ -390,7 +398,7 @@ pub(super) async fn record_for_pair(
         Ok(OwnerChange::Recorded(owner))
     }
     .await;
-    changed.map_err(|failure| unrecorded(failure, step, clearing, true))
+    changed.map_err(|failure| unrecorded(failure, step, "OAuth1 pair", clearing))
 }
 
 /// The id a numeric or handle `arg` names, under the run's own credential

@@ -81,11 +81,11 @@ pub(crate) enum Failure {
         error: Error,
         /// The command that records it.
         step: Box<NextStep>,
-        /// The `OAuth1` pair X refused at the owner lookup, whose own step
-        /// then answers the run in place of `step`.
+        /// The stored credential X refused at the owner lookup, whose own
+        /// step then answers the run in place of `step`.
         refused: Option<Box<AuthPreflight>>,
-        /// Whether `--owner ""` asked to forget the owner.
-        clearing: bool,
+        /// What the sign-in saved and what it left unchanged.
+        sentence: String,
     },
     /// The handler wrote the envelope itself; only the exit code remains.
     Emitted {

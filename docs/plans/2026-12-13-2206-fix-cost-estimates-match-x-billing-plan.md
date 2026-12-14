@@ -660,18 +660,19 @@ Waits on: PR1, merge order only. PR2 builds on U1's per-line pricing in `estimat
      `--client-id` given with it fingerprints the new key. Report `owner` (KTD12) in the success document and the
      dry-run context, and in text one line naming the account and app, as the yes answer's line does (KTD4). A sign-in
      that saved its credential and then fails to resolve or record the owner ends at that failure's exit code and
-     reason, with a `message` that says the login is saved and the owner is not recorded, so a caller fixes the cause
-     and runs `xr auth apps update` instead of signing in again. A dry run reports an ACCOUNT that needs a lookup as
-     given and quotes that lookup, as `planned_my_id` and `planned_for_accounts` in `accounts.rs` do, so its quote is
-     not lower than the real run's cost. The `oauth1` handler in `signin.rs` is synchronous today and becomes async for
-     the lookup `me` may need.
-     On a sign-in, `""` forgets the recorded owner once the credential is saved, reports `owner_cleared: true`, and
-     asks nothing. The step of a failed record names the account without guessing: the id when the store holds it, `me`
-     when a `GET /2/users/me` naming no scheme or login would go out under the saved credential, and a `template` with
-     `<user-id>` otherwise. Under `xr auth oauth1`, a 401 at that lookup refuses the pair just saved, so the envelope
-     carries `auth` and the step that stores the pair again. A real write that gives an app a new client id or a new
-     consumer key, leaves its recorded owner behind (U3), and was given no `--owner`, warns once, naming the app and
-     `xr auth apps update <app> --owner <me|id>`.
+     reason, with a `message` that says the login, or under `xr auth oauth1` the OAuth1 pair, is saved and the owner is
+     not recorded, so a caller fixes the cause and runs `xr auth apps update` instead of signing in again. A dry run
+     reports an ACCOUNT that needs a lookup as given and quotes that lookup, as `planned_my_id` and
+     `planned_for_accounts` in `accounts.rs` do, so its quote is not lower than the real run's cost. The `oauth1`
+     handler in `signin.rs` is synchronous today and becomes async for the lookup `me` may need. On a sign-in, `""`
+     forgets the recorded owner once the credential is saved, reports `owner_cleared: true`, and asks nothing. The step
+     of a failed record names the account without guessing: the id when the store holds it, `me` when a `GET
+     /2/users/me` naming no scheme or login would go out under the saved credential, and a `template` with `<user-id>`
+     otherwise. A 401 on an owner lookup sent under a stored credential, a handle lookup included, refuses that
+     credential, so the envelope carries `auth` and `rejected_hint`'s step: the record step would repeat the lookup
+     under it. The lookup an unnamed sign-in repeats goes out under the token itself and keeps the record step. A real
+     write that gives an app a new client id or a new consumer key, leaves its recorded owner behind (U3), and was given
+     no `--owner`, warns once, naming the app and `xr auth apps update <app> --owner <me|id>`.
   3. Ask the question per KTD4 and R8 at the end of a successful `oauth2` sign-in, through a function that takes whether
      the run can prompt and the reader the answer comes from, so tests script the answer: `confirm_destructive` reads
      the process's stdin directly. The account it asks about is the login holding the access token the sign-in returned
@@ -742,8 +743,9 @@ Waits on: PR1, merge order only. PR2 builds on U1's per-line pricing in `estimat
   - `--owner ""` on `xr auth oauth2 --step 2` and `xr auth oauth1` saves the credential, clears the record, and reports
     `owner_cleared`, as does each dry run without writing.
   - A sign-in with `--owner me` whose lookup the mock answers 503 and whose store holds no id carries `--owner me` when
-    the saved credential is the one `me` goes out under, and `<user-id>` beside another login. `xr auth oauth1 --owner
-    me` answered 401 carries `auth` and the template that stores the pair.
+    the saved credential is the one `me` goes out under, and `<user-id>` beside another login. A lookup answered 401
+    under a stored login or pair carries `auth` and the step that gets it again, and the unnamed sign-in's second
+    lookup, refused, keeps the record step with no `auth`.
   - `xr auth apps update work --client-id NEW` over a record for both of the app's keys warns once; the same client id,
     a new secret, `--owner` beside the change, and a dry run warn of nothing. So does `xr auth oauth1` for another
     consumer key and for the same one.

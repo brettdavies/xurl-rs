@@ -1135,9 +1135,72 @@ async fn a_pair_x_refuses_at_the_owner_lookup_is_named_and_stored_again() {
         "{ran:?}"
     );
     assert!(
-        failed["message"].as_str().is_some_and(
-            |message| message.ends_with("The login is saved; the owner is not recorded.")
-        ),
+        failed["message"].as_str().is_some_and(|message| {
+            message.ends_with("The OAuth1 pair is saved; the owner is not recorded.")
+        }),
+        "{ran:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_login_x_refuses_at_the_owner_lookup_is_named_and_signed_in_again() {
+    let world = World::new().await;
+    world.answer_token().await;
+    world
+        .answer("GET", "/2/users/me", 401, unauthorized())
+        .await;
+    world
+        .answer("GET", "/2/users/by", 401, unauthorized())
+        .await;
+
+    let by_me = world.complete_sign_in(&["work-login", "--owner", "me"]);
+    let by_handle = world.complete_sign_in(&["work-login", "--owner", "@jack"]);
+
+    for (ran, refused) in [(&by_me, "work-login"), (&by_handle, "alice")] {
+        let failed = ran.closing();
+        assert_eq!(failed["reason"], "auth-required", "{ran:?}");
+        assert_eq!(
+            failed["auth"],
+            json!({"app": APP, "scheme": "oauth2", "username": refused}),
+            "{ran:?}"
+        );
+        assert_eq!(failed["next_step"]["action"], "sign-in", "{ran:?}");
+        assert!(
+            failed["next_step"]["command"]
+                .as_str()
+                .is_some_and(|command| command.contains(&format!("oauth2 {refused} "))
+                    && command.contains("--app work")),
+            "{ran:?}"
+        );
+        assert!(
+            failed["message"].as_str().is_some_and(
+                |message| message.ends_with("The login is saved; the owner is not recorded.")
+            ),
+            "{ran:?}"
+        );
+    }
+}
+
+/// The lookup an unnamed sign-in repeats goes out under the token itself, not
+/// a stored credential, so there is none to name.
+#[tokio::test]
+async fn an_unnamed_sign_in_x_refuses_twice_keeps_the_step_that_records_the_owner() {
+    let world = World::new().await;
+    world.answer_token().await;
+    world
+        .answer("GET", "/2/users/me", 401, unauthorized())
+        .await;
+
+    let ran = world.complete_sign_in(&["--owner", "me"]);
+
+    let failed = ran.closing();
+    assert!(failed.get("auth").is_none(), "{ran:?}");
+    assert_eq!(
+        failed["next_step"],
+        json!({
+            "action": "fix-input",
+            "template": "xr --output json auth apps update work --owner <user-id>",
+        }),
         "{ran:?}"
     );
 }
@@ -1215,6 +1278,12 @@ async fn the_step_records_me_when_apps_update_would_resolve_the_saved_login() {
     beside_a_login.answer("GET", "/2/users/me", 503, down).await;
     let ran = sign_in_with_a_pair(&beside_a_login, &["--owner", "me"]);
     assert_eq!(ran.closing()["next_step"], update_by_id, "{ran:?}");
+    assert!(
+        ran.closing()["message"].as_str().is_some_and(|message| {
+            message.ends_with("The OAuth1 pair is saved; the owner is not recorded.")
+        }),
+        "{ran:?}"
+    );
 }
 
 /// `work` with an `OAuth1` pair beside its login, and account 42 recorded as
