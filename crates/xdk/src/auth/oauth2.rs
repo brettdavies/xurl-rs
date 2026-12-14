@@ -64,9 +64,17 @@ pub fn get_oauth2_scopes() -> Vec<&'static str> {
     ]
 }
 
+/// The scope `name` asks for: `media.write` is a deprecated name for `media`.
+pub(super) fn canonical_scope(name: &str) -> &str {
+    match name {
+        "media.write" => "media",
+        name => name,
+    }
+}
+
 /// Narrows a sign-in to `requested`, in the order [`get_oauth2_scopes`] lists
-/// them, with [`OFFLINE_ACCESS`] added. `media.write` is a deprecated spelling
-/// of `media`: it narrows to `media`.
+/// them, with [`OFFLINE_ACCESS`] added. `media.write` is a deprecated name for
+/// `media`: it narrows to `media`.
 ///
 /// # Errors
 ///
@@ -77,10 +85,7 @@ pub fn narrow_oauth2_scopes<S: AsRef<str>>(requested: &[S]) -> Result<Vec<&'stat
     let known = get_oauth2_scopes();
     let requested: Vec<&str> = requested
         .iter()
-        .map(|name| match name.as_ref() {
-            "media.write" => "media",
-            name => name,
-        })
+        .map(|name| canonical_scope(name.as_ref()))
         .collect();
     let unknown: Vec<&str> = requested
         .iter()
