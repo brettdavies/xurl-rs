@@ -760,7 +760,7 @@ pub(super) async fn oauth1(
         out.print_message(stdout, &success);
     }
     let client = make_client(cfg, auth)?;
-    let change = owner::record_for_pair(&client, &app, &named).await?;
+    let change = owner::record_for_pair(&client, cfg, &app, &named).await?;
     if text {
         out.info(stderr, &change.line(&app));
     } else {

@@ -19,10 +19,11 @@ use super::super::{
 };
 use super::StoredAccountEntry;
 use crate::cli::CommonFlags;
+use crate::cli::classify::ROOT_COMMAND;
 use crate::cli::envelope::{ErrorBody, Reason};
 use crate::cli::failure::{CommandResult, Failure};
-use crate::cli::hints::{NextStep, quote_app_name, shell_word};
-use crate::cli::output::{OutputConfig, printable};
+use crate::cli::hints::{NextAction, NextStep, OWNER_DOCS, quote_app_name, shell_word};
+use crate::cli::output::{OutputConfig, printable, retry_times};
 
 /// What `--owner` names.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -253,11 +254,57 @@ fn record_step(
     }
 }
 
+/// `step` under the action and page of an `error` that passes by itself, and
+/// unchanged for any other. A 429 takes the shape of the status read after an
+/// upload: the invocation waits out a reset X named, and is a template to run
+/// once the window passes when X named none, under the run's own `max_wait`.
+fn once_it_passes(step: NextStep, error: &Error, max_wait: Option<Duration>) -> NextStep {
+    let docs = error.docs_url().map(str::to_string);
+    if error.next_action() == Some(NextAction::Retry) {
+        return NextStep {
+            action: NextAction::Retry,
+            docs,
+            ..step
+        };
+    }
+    let Error::Api {
+        status: 429,
+        reset_at,
+        ..
+    } = error
+    else {
+        return step;
+    };
+    let wait = match reset_at {
+        Some(reset_at) => Some(retry_times(*reset_at).0),
+        None => max_wait.map(|wait| wait.as_secs()),
+    };
+    let mut invocation = step.display_invocation().unwrap_or_default().to_string();
+    if let Some(secs) = wait {
+        let waiting = format!("{ROOT_COMMAND} --wait-on-rate-limit --rate-limit-max-wait={secs}");
+        invocation = invocation.replacen(ROOT_COMMAND, &waiting, 1);
+    }
+    let runnable = reset_at.is_some() && step.command.is_some();
+    NextStep {
+        action: NextAction::WaitAndRetry,
+        command: runnable.then(|| invocation.clone()),
+        template: (!runnable).then_some(invocation),
+        docs,
+    }
+}
+
 /// A sign-in's `failure` to change the owner record, naming what it `saved`.
 /// A refusal of a stored credential is passed on, since `step` would repeat
 /// the lookup under it; a client built from a token names no app, and `step`
 /// does not go out under its token.
-fn unrecorded(failure: Failure, step: NextStep, app: &str, saved: &str, clearing: bool) -> Failure {
+fn unrecorded(
+    failure: Failure,
+    step: NextStep,
+    app: &str,
+    saved: &str,
+    clearing: bool,
+    max_wait: Option<Duration>,
+) -> Failure {
     let (error, refused) = match failure {
         Failure::Error(error) => (error, None),
         Failure::Rejected { error, credential } => {
@@ -266,10 +313,13 @@ fn unrecorded(failure: Failure, step: NextStep, app: &str, saved: &str, clearing
         other => return other,
     };
     // A step that repeats a value X finds no account for fails the same way.
-    let step = if error.kind() == "not-found" {
-        NextStep::fix_input_template(update_command(app, "<handle-or-user-id>"))
+    let step = if matches!(error, Error::AccountNotFound { .. }) {
+        NextStep {
+            docs: Some(OWNER_DOCS.to_string()),
+            ..NextStep::fix_input_template(update_command(app, "<handle-or-user-id>"))
+        }
     } else {
-        step
+        once_it_passes(step, &error, max_wait)
     };
     let unchanged = if clearing {
         "the recorded owner is not cleared"
@@ -356,7 +406,14 @@ pub(super) async fn record_for_login(
     .await;
     match changed {
         Ok(change) => Ok((change, login.app)),
-        Err(failure) => Err(unrecorded(failure, step, &login.app, "login", clearing)),
+        Err(failure) => Err(unrecorded(
+            failure,
+            step,
+            &login.app,
+            "login",
+            clearing,
+            cfg.rate_limit_max_wait,
+        )),
     }
 }
 
@@ -364,6 +421,7 @@ pub(super) async fn record_for_login(
 /// where `me` is that pair's account.
 pub(super) async fn record_for_pair(
     client: &Client,
+    cfg: &Config,
     app: &str,
     named: &Named,
 ) -> CommandResult<OwnerChange> {
@@ -407,7 +465,10 @@ pub(super) async fn record_for_pair(
         Ok(OwnerChange::Recorded(owner))
     }
     .await;
-    changed.map_err(|failure| unrecorded(failure, step, app, "OAuth1 pair", clearing))
+    changed.map_err(|failure| {
+        let max_wait = cfg.rate_limit_max_wait;
+        unrecorded(failure, step, app, "OAuth1 pair", clearing, max_wait)
+    })
 }
 
 /// The id a numeric or handle `arg` names, under the run's own credential

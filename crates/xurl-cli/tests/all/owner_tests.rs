@@ -15,6 +15,7 @@ use crate::common;
 
 const CARD: &str = include_str!("../../../xdk/tests/fixtures/x-api-rates.json");
 const APP: &str = "work";
+const ERROR_DOCS: &str = "https://docs.x.com/x-api/fundamentals/response-codes-and-errors";
 
 const OWNER_DOCS: &str = "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#owned-reads-and-the-app-owner";
 
@@ -504,8 +505,9 @@ async fn a_sign_in_whose_owner_lookup_fails_keeps_the_login_and_says_so() {
     assert_eq!(
         failed["next_step"],
         json!({
-            "action": "fix-input",
+            "action": "retry",
             "template": "xr --output json auth apps update work --owner <user-id>",
+            "docs": ERROR_DOCS,
         }),
         "{ran:?}"
     );
@@ -597,8 +599,9 @@ async fn an_unnamed_sign_in_whose_lookups_both_fail_ends_at_that_failure() {
     assert_eq!(
         failed["next_step"],
         json!({
-            "action": "fix-input",
+            "action": "retry",
             "template": "xr --output json auth apps update work --owner <user-id>",
+            "docs": ERROR_DOCS,
         }),
         "{ran:?}"
     );
@@ -1139,7 +1142,7 @@ async fn a_dry_run_of_an_empty_owner_says_it_would_forget_the_record() {
 }
 
 #[tokio::test]
-async fn a_sign_in_whose_owner_handle_has_no_account_asks_for_another_value() {
+async fn a_sign_in_repeats_its_owner_handle_unless_the_lookup_finds_no_account() {
     let world = World::new().await;
     world.answer_token().await;
     world.answer_me("42", "alice").await;
@@ -1160,9 +1163,79 @@ async fn a_sign_in_whose_owner_handle_has_no_account_asks_for_another_value() {
             json!({
                 "action": "fix-input",
                 "template": "xr --output json auth apps update work --owner <handle-or-user-id>",
+                "docs": OWNER_DOCS,
             }),
             "{ran:?}"
         );
+    }
+
+    // An HTTP 404 has the same `reason` and says nothing about the handle.
+    for (status, action) in [(404, "fix-input"), (503, "retry")] {
+        let world = World::new().await;
+        world.answer_token().await;
+        world.answer_me("42", "alice").await;
+        let failure = json!({"title": "Failed", "status": status});
+        world.answer("GET", "/2/users/by", status, failure).await;
+
+        let failed = world.complete_sign_in(&["--owner", "@alice"]).closing();
+
+        assert_eq!(failed["next_step"]["action"], action, "{failed}");
+        assert_eq!(
+            failed["next_step"]["command"], "xr --output json auth apps update work --owner @alice",
+            "{failed}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_rate_limited_owner_lookup_waits_and_retries_in_the_shape_of_a_resumed_upload() {
+    let limited = json!({"title": "Too Many Requests", "status": 429});
+
+    let world = World::new().await;
+    world.answer_token().await;
+    world.answer_me("42", "alice").await;
+    Mock::given(method("GET"))
+        .and(path("/2/users/by"))
+        .respond_with(
+            ResponseTemplate::new(429)
+                .insert_header("x-rate-limit-reset", (now() + 600).to_string().as_str())
+                .set_body_json(limited.clone()),
+        )
+        .mount(&world.api)
+        .await;
+    let failed = world.complete_sign_in(&["--owner", "@alice"]).closing();
+    let step = &failed["next_step"];
+    assert_eq!(step["action"], "wait-and-retry", "{failed}");
+    assert!(step["docs"].is_string(), "{failed}");
+    let left: u64 = step["command"]
+        .as_str()
+        .and_then(|command| {
+            command.strip_prefix("xr --output json --wait-on-rate-limit --rate-limit-max-wait=")
+        })
+        .and_then(|rest| rest.strip_suffix(" auth apps update work --owner @alice"))
+        .and_then(|secs| secs.parse().ok())
+        .unwrap_or_else(|| panic!("the command waits out the reset: {failed}"));
+    assert!((590..=600).contains(&left), "{failed}");
+
+    let flags = ["--wait-on-rate-limit", "--rate-limit-max-wait=5"];
+    let world = World::new().await;
+    world.answer("GET", "/2/users/by", 429, limited).await;
+    let pair = sign_in_with_a_pair(&world, &["--owner", "@alice"]);
+    let waiting = sign_in_with_a_pair(&world, &[&["--owner", "@alice"], &flags[..]].concat());
+    for (ran, template) in [
+        (
+            pair,
+            "xr --output json auth apps update work --owner @alice",
+        ),
+        (
+            waiting,
+            "xr --output json --wait-on-rate-limit --rate-limit-max-wait=5 auth apps update work --owner @alice",
+        ),
+    ] {
+        let failed = ran.closing();
+        assert_eq!(failed["next_step"]["action"], "wait-and-retry", "{ran:?}");
+        assert_eq!(failed["next_step"]["template"], template, "{ran:?}");
+        assert!(failed["next_step"]["command"].is_null(), "{ran:?}");
     }
 }
 
@@ -1310,11 +1383,13 @@ async fn recorded_by_the_step(world: &World, ran: &Ran, id: &str) -> Value {
 async fn the_step_records_me_when_apps_update_would_resolve_the_saved_login() {
     let down = json!({"title": "Service Unavailable", "detail": "no"});
     let update_me = json!({
-        "action": "fix-input",
+        "action": "retry",
+        "docs": ERROR_DOCS,
         "command": "xr --output json auth apps update work --owner me",
     });
     let update_by_id = json!({
-        "action": "fix-input",
+        "action": "retry",
+        "docs": ERROR_DOCS,
         "template": "xr --output json auth apps update work --owner <user-id>",
     });
 
