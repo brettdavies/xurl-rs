@@ -256,6 +256,88 @@ fn a_decline_is_kept_for_its_account_until_that_account_is_recorded() {
     assert!(!recorded);
 }
 
+#[test]
+fn a_write_keeps_what_was_written_since_the_file_was_read() {
+    let tmp = TempDir::new().expect("tempdir");
+    let file = store_file(&tmp);
+    seed(&file, "CLIENT-ID", None);
+    let keys = keys(&file);
+    let held = || AppOwners::beside(&file);
+
+    let mut read_before_the_record = held();
+    record(&file, "42");
+    read_before_the_record
+        .decline(APP, &keys, "7")
+        .expect("decline");
+    let after_a_decline = held().owner(APP, &keys).map(str::to_string);
+
+    let mut read_before_the_decline = held();
+    held().decline(APP, &keys, "8").expect("decline");
+    read_before_the_decline
+        .set_owner(APP, &keys, "42")
+        .expect("record");
+    let after_a_record = held().declined(APP, &keys, "8");
+
+    held().clear_owner(APP).expect("clear");
+    let mut read_before_the_second_record = held();
+    record(&file, "42");
+    read_before_the_second_record
+        .clear_owner(APP)
+        .expect("clear");
+
+    assert_eq!(after_a_decline.as_deref(), Some("42"));
+    assert!(after_a_record);
+    assert_eq!(held().owner(APP, &keys), None);
+}
+
+#[tokio::test]
+async fn an_account_that_said_no_reads_as_not_the_owner() {
+    let tmp = TempDir::new().expect("tempdir");
+    let file = store_file(&tmp);
+    seed(&file, "CLIENT-ID", Some("CONSUMER"));
+    let keys = keys(&file);
+    let decline = |user_id: &str| {
+        AppOwners::beside(&file)
+            .decline(APP, &keys, user_id)
+            .expect("decline");
+    };
+
+    decline("7");
+    let another_said_no = owner_under(&file, WireScheme::OAuth2).await;
+    decline("42");
+
+    assert_eq!(another_said_no, AppOwner::Unknown);
+    assert_eq!(
+        (
+            owner_under(&file, WireScheme::OAuth2).await,
+            owner_under(&file, WireScheme::OAuth1).await,
+        ),
+        (AppOwner::Another, AppOwner::Another)
+    );
+}
+
+#[test]
+fn a_record_is_left_behind_when_either_scheme_stops_finding_it() {
+    let tmp = TempDir::new().expect("tempdir");
+    let file = store_file(&tmp);
+    let held = |client_id: &str, consumer_key: Option<&str>| {
+        seed(&file, client_id, consumer_key);
+        keys(&file)
+    };
+    let new_client = held("NEW-CLIENT", Some("CONSUMER"));
+    let new_consumer = held("CLIENT-ID", Some("OTHER-CONSUMER"));
+    let without_a_pair = held("CLIENT-ID", None);
+    let both = held("CLIENT-ID", Some("CONSUMER"));
+    record(&file, "42");
+    let owners = AppOwners::beside(&file);
+
+    assert!(owners.left_behind(APP, &both, &new_client));
+    assert!(owners.left_behind(APP, &both, &new_consumer));
+    assert!(!owners.left_behind(APP, &both, &both));
+    assert!(!owners.left_behind(APP, &without_a_pair, &both));
+    assert!(!owners.left_behind("another-app", &both, &new_client));
+}
+
 #[tokio::test]
 async fn an_auth_answers_from_the_owner_it_wrote() {
     let tmp = TempDir::new().expect("tempdir");

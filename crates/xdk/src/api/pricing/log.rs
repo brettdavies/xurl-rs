@@ -59,7 +59,8 @@ pub struct UnconfirmedOwner {
 pub enum UnconfirmedReason {
     /// No record names an owner of the developer app.
     OwnerUnknown,
-    /// The record names another account.
+    /// The record names another account, or says this one answered that it
+    /// does not own the app.
     NotOwner,
 }
 

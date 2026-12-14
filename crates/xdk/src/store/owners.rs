@@ -29,9 +29,11 @@ use super::{App, STORE_TARGET};
 pub enum AppOwner {
     /// The record names the account.
     Confirmed,
-    /// No record names an owner of that developer app.
+    /// No record names an owner of that developer app, and the account has not
+    /// answered that it does not own it.
     Unknown,
-    /// The record names another account.
+    /// The record names another account, or says this one answered that it
+    /// does not own the app.
     Another,
 }
 
@@ -39,6 +41,7 @@ pub enum AppOwner {
 /// `client_id` its `OAuth2` logins are issued under, and the `OAuth1`
 /// consumer key its access pair signs with.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct AppKeys {
     /// SHA-256 of the `client_id`, in hex.
     pub client_id: Option<String>,
@@ -152,8 +155,22 @@ impl AppOwners {
         match self.owner(app, keys) {
             Some(owner) if owner == user_id => AppOwner::Confirmed,
             Some(_) => AppOwner::Another,
+            None if self.declined(app, keys, user_id) => AppOwner::Another,
             None => AppOwner::Unknown,
         }
+    }
+
+    /// Whether the recorded owner of `app` applied to a request signed with
+    /// one of `before`'s keys and no longer does under `after`'s.
+    // `xr auth apps update` and `xr auth oauth1` warn on it after a write.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn left_behind(&self, app: &str, before: &AppKeys, after: &AppKeys) -> bool {
+        let applies =
+            |keys: &AppKeys, scheme| self.owner(app, &keys.clone().signing(scheme)).is_some();
+        [WireScheme::OAuth1, WireScheme::OAuth2]
+            .into_iter()
+            .any(|scheme| applies(before, scheme) && !applies(after, scheme))
     }
 
     /// Whether `user_id` answered that it does not own that developer app.
@@ -169,6 +186,7 @@ impl AppOwners {
     ///
     /// The store-write error the token store's writes return.
     pub fn set_owner(&mut self, app: &str, keys: &AppKeys, user_id: &str) -> Result<()> {
+        self.refresh();
         let mut declined = self
             .record(app, keys)
             .map(|record| record.declined.clone())
@@ -194,6 +212,7 @@ impl AppOwners {
     ///
     /// The store-write error the token store's writes return.
     pub fn clear_owner(&mut self, app: &str) -> Result<()> {
+        self.refresh();
         if self
             .apps
             .get(app)
@@ -214,6 +233,7 @@ impl AppOwners {
     ///
     /// The store-write error the token store's writes return.
     pub fn decline(&mut self, app: &str, keys: &AppKeys, user_id: &str) -> Result<()> {
+        self.refresh();
         let mut record = self.record(app, keys).cloned().unwrap_or_else(|| Record {
             client_id_sha256: keys.client_id.clone(),
             consumer_key_sha256: keys.consumer_key.clone(),
@@ -246,6 +266,15 @@ impl AppOwners {
         }
         let target = resolve(&self.path);
         probe_temp_file(&target).map_err(|e| self.write_refused(no_temp_file(&target, e)))
+    }
+
+    /// Takes the records the file holds now, so a write keeps what another
+    /// process wrote since this view read it. A file that cannot be read or
+    /// parsed leaves the view as it is.
+    fn refresh(&mut self) {
+        if let Ok(apps) = parse(&self.path) {
+            self.apps = apps;
+        }
     }
 
     fn record(&self, app: &str, keys: &AppKeys) -> Option<&Record> {
@@ -295,8 +324,17 @@ impl AppOwners {
     }
 }
 
-/// The records `path` holds.
+/// The records `path` holds, none when it cannot be read or parsed, which
+/// warns.
 fn read(path: &Path) -> BTreeMap<String, Record> {
+    parse(path).unwrap_or_else(|cause| {
+        warn_unused(path, &cause);
+        BTreeMap::new()
+    })
+}
+
+/// The records `path` holds, or why it cannot be read or parsed.
+fn parse(path: &Path) -> std::result::Result<BTreeMap<String, Record>, String> {
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
         // A directory that is a file holds no owners file either.
@@ -306,20 +344,13 @@ fn read(path: &Path) -> BTreeMap<String, Record> {
                 io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
             ) =>
         {
-            return BTreeMap::new();
+            return Ok(BTreeMap::new());
         }
-        Err(e) => {
-            warn_unused(path, &e.to_string());
-            return BTreeMap::new();
-        }
+        Err(e) => return Err(e.to_string()),
     };
-    match crate::yaml::from_str_without_snippet::<OwnersFile>(&text) {
-        Ok(file) => file.apps,
-        Err(e) => {
-            warn_unused(path, &e.to_string());
-            BTreeMap::new()
-        }
-    }
+    crate::yaml::from_str_without_snippet::<OwnersFile>(&text)
+        .map(|file| file.apps)
+        .map_err(|e| e.to_string())
 }
 
 fn warn_unused(path: &Path, cause: &str) {
