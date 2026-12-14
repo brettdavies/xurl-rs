@@ -4,6 +4,7 @@ use xdk::api::AuthPreflight;
 use xdk::error::Error;
 
 use crate::cli::envelope::Reason;
+use crate::cli::hints::NextStep;
 
 /// Why a handler returned early, as the runner sees it.
 ///
@@ -70,6 +71,16 @@ pub(crate) enum Failure {
         media_id: String,
         /// The deadline of the wait that ended.
         waited: std::time::Duration,
+    },
+    /// A sign-in that saved its login and then could not record the owner
+    /// `--owner` named. The runner renders `error` as [`Failure::Error`]
+    /// would, says the login is saved, and gives `step`, which records the
+    /// owner without signing in again.
+    OwnerUnrecorded {
+        /// Why the owner is not recorded.
+        error: Error,
+        /// The command that records it.
+        step: Box<NextStep>,
     },
     /// The handler wrote the envelope itself; only the exit code remains.
     Emitted {

@@ -1,7 +1,7 @@
 args: ["auth", "apps", "update", "--help"]
 store: empty
 exit_code: 0
-stdout_len: 7957
+stdout_len: 8891
 stderr_len: 0
 --- stdout ---
 Update credentials for an existing app
@@ -24,6 +24,13 @@ Options:
 
       --redirect-uri <REDIRECT_URI>
           `OAuth2` redirect URI (https or http on loopback); empty string clears
+
+      --owner <ACCOUNT>
+          Record which account owns the app's developer app
+          
+          X prices a read at its Owned Reads price, a fraction of the normal read price, only when both hold: the read is of the signed-in account's own data (posts, mentions, likes, bookmarks, followers, following, lists, blocks, mutes), and that account owns the developer app. No X API reports the owner, so xr prices those reads at the normal rate until told. ACCOUNT is `me`, the account of the app's default login or else of its OAuth1 pair, a numeric user id, or a handle. An empty string forgets the owner.
+          
+          See https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#owned-reads-and-the-app-owner
 
   -h, --help
           Print help (see a summary with '-h')
@@ -181,6 +188,10 @@ Examples:
     xr auth apps update my-app --redirect-uri ""
   Rotate from a file, JSON envelope:
     xr auth apps update my-app --client-secret-file client-secret.txt --output json
+  Record that the signed-in account owns the developer app:
+    xr auth apps update my-app --owner me
+  Forget the recorded owner (pass empty string):
+    xr auth apps update my-app --owner ""
 
 --- stderr ---
 

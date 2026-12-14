@@ -33,6 +33,8 @@ Examples:
     xr auth oauth2 --scopes tweet.read,users.read
   Same, headless:
     xr auth oauth2 --no-browser --step 1 --scopes tweet.read,users.read --output json
+  Sign in and record that the account owns the developer app:
+    xr auth oauth2 --owner me
 ";
 
 /// `xr auth oauth1` — non-interactive OAuth1 setup.
@@ -48,6 +50,10 @@ Examples:
       --consumer-secret-file consumer-secret.txt \\
       --access-token-file access-token.txt \\
       --token-secret-file token-secret.txt --output json
+  Record that the pair's account owns the developer app:
+    xr auth oauth1 --consumer-key CK --consumer-secret-file consumer-secret.txt \\
+      --access-token-file access-token.txt --token-secret-file token-secret.txt \\
+      --owner me
 ";
 
 /// `xr auth app` — bearer-token configuration.
@@ -138,6 +144,10 @@ Examples:
     xr auth apps update my-app --redirect-uri \"\"
   Rotate from a file, JSON envelope:
     xr auth apps update my-app --client-secret-file client-secret.txt --output json
+  Record that the signed-in account owns the developer app:
+    xr auth apps update my-app --owner me
+  Forget the recorded owner (pass empty string):
+    xr auth apps update my-app --owner \"\"
 ";
 
 /// `xr auth apps remove` — destructive op; advertise non-interactive shape.
@@ -194,6 +204,25 @@ Examples:
   Clear the stored URI (empty string):
     xr auth apps redirect-uri set my-app \"\"
 ";
+
+/// What `--owner` records, as each command that takes it explains it.
+/// `$values` says what ACCOUNT can be. No price is named: the rate card is the
+/// one source of amounts, and help is static.
+macro_rules! owner_help {
+    ($values:literal) => {
+        concat!(
+            "Record which account owns the app's developer app\n\n",
+            "X prices a read at its Owned Reads price, a fraction of the normal read \
+             price, only when both hold: the read is of the signed-in account's own data \
+             (posts, mentions, likes, bookmarks, followers, following, lists, blocks, \
+             mutes), and that account owns the developer app. No X API reports the \
+             owner, so xr prices those reads at the normal rate until told. ",
+            $values,
+            "\n\nSee https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/\
+             README.md#owned-reads-and-the-app-owner"
+        )
+    };
+}
 
 /// A required secret's two sources, exactly one of which is given: the plain
 /// flag, or its file twin that keeps the value out of argv.
@@ -252,6 +281,16 @@ pub enum AuthCommands {
         /// Username to label the saved token (bypasses `/2/users/me` lookup when supplied)
         #[arg(value_name = "USERNAME")]
         username: Option<String>,
+        /// What `--owner` names, as given.
+        #[arg(
+            long,
+            value_name = "ACCOUNT",
+            help = "Record which account owns the app's developer app",
+            long_help = owner_help!(
+                "ACCOUNT is `me`, the account that signs in, a numeric user id, or a handle."
+            )
+        )]
+        owner: Option<String>,
     },
     /// Configure `OAuth1` authentication
     #[command(
@@ -282,6 +321,16 @@ pub enum AuthCommands {
         /// File holding the token secret; '-' reads it from stdin
         #[arg(long = "token-secret-file", value_name = "PATH")]
         token_secret_file: Option<String>,
+        /// What `--owner` names, as given.
+        #[arg(
+            long,
+            value_name = "ACCOUNT",
+            help = "Record which account owns the app's developer app",
+            long_help = owner_help!(
+                "ACCOUNT is `me`, the pair's account, a numeric user id, or a handle."
+            )
+        )]
+        owner: Option<String>,
     },
     /// Configure app-auth (bearer token)
     #[command(
@@ -380,6 +429,18 @@ pub enum AppCommands {
         /// `OAuth2` redirect URI (https or http on loopback); empty string clears
         #[arg(long = "redirect-uri")]
         redirect_uri: Option<String>,
+        /// What `--owner` names, as given.
+        #[arg(
+            long,
+            value_name = "ACCOUNT",
+            help = "Record which account owns the app's developer app",
+            long_help = owner_help!(
+                "ACCOUNT is `me`, the account of the app's default login or else of its \
+                 OAuth1 pair, a numeric user id, or a handle. An empty string forgets the \
+                 owner."
+            )
+        )]
+        owner: Option<String>,
     },
     /// Remove a registered app
     #[command(after_help = APPS_REMOVE_HELP)]

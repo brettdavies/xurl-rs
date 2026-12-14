@@ -1,7 +1,7 @@
 args: ["auth", "oauth2", "--help"]
 store: empty
 exit_code: 0
-stdout_len: 9616
+stdout_len: 10374
 stderr_len: 0
 --- stdout ---
 Configure `OAuth2` authentication
@@ -34,6 +34,13 @@ Options:
           Request only these comma-separated scopes, plus offline.access (default: every scope)
           
           A sign-in asks for every scope `xr` can use unless this names a subset. `offline.access` is always added, because without a refresh token the login ends within hours. A name X does not define is rejected with the list of valid ones. Step 2 of the headless flow takes the scopes step 1 saved, so the flag belongs on step 1.
+
+      --owner <ACCOUNT>
+          Record which account owns the app's developer app
+          
+          X prices a read at its Owned Reads price, a fraction of the normal read price, only when both hold: the read is of the signed-in account's own data (posts, mentions, likes, bookmarks, followers, following, lists, blocks, mutes), and that account owns the developer app. No X API reports the owner, so xr prices those reads at the normal rate until told. ACCOUNT is `me`, the account that signs in, a numeric user id, or a handle.
+          
+          See https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#owned-reads-and-the-app-owner
 
   -h, --help
           Print help (see a summary with '-h')
@@ -197,6 +204,8 @@ Examples:
     xr auth oauth2 --scopes tweet.read,users.read
   Same, headless:
     xr auth oauth2 --no-browser --step 1 --scopes tweet.read,users.read --output json
+  Sign in and record that the account owns the developer app:
+    xr auth oauth2 --owner me
 
 --- stderr ---
 

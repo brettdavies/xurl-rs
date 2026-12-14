@@ -58,6 +58,13 @@ pub fn owned_include_endpoints() -> &'static [Endpoint] {
     &OWNED_INCLUDES
 }
 
+/// The rows the owned price is compared with in `xr`'s sign-in question.
+#[doc(hidden)]
+#[must_use]
+pub fn owned_comparison_rows() -> [&'static str; 2] {
+    [POSTS, USERS]
+}
+
 /// What one endpoint bills.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Bills {

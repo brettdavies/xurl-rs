@@ -28,7 +28,7 @@ pub use loader::{
 };
 pub(crate) use log::Answer;
 pub use log::{RequestLog, RequestUnits, UnconfirmedOwner, UnconfirmedReason, UnitLine};
-pub use rows::{endpoint_rows, owned_include_endpoints};
+pub use rows::{endpoint_rows, owned_comparison_rows, owned_include_endpoints};
 
 /// Target of the event a rate card cache that cannot be written emits.
 pub const PRICING_TARGET: &str = "xdk::pricing";

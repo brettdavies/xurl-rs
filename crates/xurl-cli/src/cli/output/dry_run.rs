@@ -27,7 +27,7 @@ pub(super) struct Refusal<'a> {
 
 /// The summary's lines, in the order they print.
 ///
-/// `quote` is the sentence on what the requests could cost. A refusal arrives
+/// `quote` holds the lines on what the requests could cost. A refusal arrives
 /// as `refusal`, apart from the context, so the error's own keys are never
 /// read as inputs. A context `reason` with no refusal beside it prints as it
 /// is.
@@ -35,7 +35,7 @@ pub(super) fn summary(
     would_succeed: bool,
     exit_code: i32,
     ctx: &Value,
-    quote: Option<String>,
+    quote: impl IntoIterator<Item = String>,
     refusal: Option<&Refusal>,
 ) -> Vec<String> {
     let mut lines = vec![match ctx.get("command").and_then(Value::as_str) {

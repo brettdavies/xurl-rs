@@ -11,6 +11,17 @@
           "description": "`USD`. Every amount is a decimal string with the fewest decimals that\nare exact, and at least three, such as `\"0.200\"`.",
           "type": "string"
         },
+        "owned_rate_withheld": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OwnedRateWithheld"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Present when a read of the signed-in account's own data took the normal\nrate, because that account is not the recorded owner of its app's\ndeveloper app."
+        },
         "rates": {
           "anyOf": [
             {
@@ -323,6 +334,43 @@
       ],
       "type": "object"
     },
+    "OwnedRateWithheld": {
+      "description": "Why own-data reads lost the Owned Reads price, and what to do about it.",
+      "properties": {
+        "account": {
+          "description": "The username of the account whose data was read, when the store holds\nit.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "app": {
+          "description": "The app whose stored credential the reads went out under.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "message": {
+          "description": "What was withheld, and what only the caller can confirm.",
+          "type": "string"
+        },
+        "next_step": {
+          "$ref": "#/$defs/NextStep",
+          "description": "What to run or read."
+        },
+        "reason": {
+          "$ref": "#/$defs/WithheldReason",
+          "description": "What the record of the app's owner lacks."
+        }
+      },
+      "required": [
+        "reason",
+        "message",
+        "next_step"
+      ],
+      "type": "object"
+    },
     "Warning": {
       "additionalProperties": false,
       "description": "A diagnostic `xr` raised during a run, as a structured document carries it.\nIt did not end the run: a failure is the envelope itself.",
@@ -341,6 +389,21 @@
         "target"
       ],
       "type": "object"
+    },
+    "WithheldReason": {
+      "description": "What the record of an app's owner lacks. A newer release can add to the\nset.",
+      "oneOf": [
+        {
+          "const": "owner-unknown",
+          "description": "No record names an owner of the app.",
+          "type": "string"
+        },
+        {
+          "const": "not-owner",
+          "description": "The record names another account.",
+          "type": "string"
+        }
+      ]
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

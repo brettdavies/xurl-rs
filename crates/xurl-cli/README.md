@@ -632,6 +632,7 @@ xr auth oauth2                                 # Opens browser
 xr auth oauth2 alice                           # Skip /2/users/me; save under "alice"
 xr auth oauth2 --app myapp alice               # Same, against a specific app
 xr auth oauth2 --scopes tweet.read,users.read  # Request only these scopes
+xr auth oauth2 --owner me                      # Record that the account owns the developer app
 ```
 
 A sign-in requests every scope `xr` can use. `--scopes` narrows it to a comma-separated subset; `offline.access` is
@@ -652,6 +653,10 @@ op read 'op://<vault>/<item>/token_secret' | xr auth oauth1 \
   --access-token-file access-token.txt \
   --token-secret-file -
 ```
+
+`xr auth oauth1` and `xr auth oauth2` take `--owner ACCOUNT`, which records the account that owns the app's developer
+app, so reads of that account's own data are priced at X's Owned Reads price (see
+[Owned reads and the app owner](#owned-reads-and-the-app-owner)).
 
 ### Bearer Token (App-Only)
 
@@ -692,6 +697,7 @@ Update credentials or the stored redirect URI on an existing app:
 ```bash
 xr auth apps update prod --client-id NEW_ID --client-secret-file client-secret.txt
 xr auth apps update prod --redirect-uri http://localhost:8080/callback
+xr auth apps update prod --owner me    # who owns the developer app; "" forgets it
 ```
 
 The `REDIRECT_URI` environment variable still overrides the stored app value at runtime, so `auth apps update
@@ -724,7 +730,8 @@ instead of the credential-less default.
 
 ### Token Store Location
 
-Credentials live in `~/.xurl/auth.yml`, the file Go `xurl` 1.3.0 and later use, so the two tools share one store.
+Credentials live in `~/.xurl/auth.yml`, the file Go `xurl` 1.3.0 and later use, so the two tools share one store. The
+owner recorded for each app is kept beside it in `app-owners.yml`, which only `xr` reads and writes.
 
 A store kept as a single file at `~/.xurl`, which is where `xr` 4.3.0 and earlier and Go `xurl` before 1.3.0 put it, is
 moved into that directory by the first command that opens it. In text output the command reports the move on stderr
@@ -915,9 +922,61 @@ xr --output json post "see example.com"
   served.
 - `unavailable`: present in place of `total` and `rates`, with `reason` (`fetching-off`, `fetch-failed`, `card-invalid`,
   or `not-cached`; a newer release can add to the set), `message`, and `docs`.
+- `owned_rate_withheld`: present when a read of your own data took the normal rate for want of a recorded owner (see
+  [Owned reads and the app owner](#owned-reads-and-the-app-owner)).
 
-A stream (`-s` and the streaming endpoints) reports no cost. A sign-in's dry run quotes the account lookup the
-real sign-in sends: one request for an interactive or `--step 2` sign-in with no username, and none otherwise.
+A stream (`-s` and the streaming endpoints) reports no cost. A sign-in's dry run quotes the most the real sign-in can
+send: the account lookup of an interactive or `--step 2` sign-in with no username, plus the lookup `--owner` can need.
+That is one for a handle, and one for `me`, which goes out only when the sign-in names a username or its own lookup
+fails.
+
+#### Owned reads and the app owner
+
+X prices a read at its Owned Reads price, a fraction of the normal read price, only when both hold:
+
+- the read is of the signed-in account's own data: its posts, mentions, likes, bookmarks, followers, following, lists,
+  blocks, or mutes;
+- that account owns the developer app the request goes out under.
+
+[X's pricing page](https://docs.x.com/x-api/getting-started/pricing) names the price and the endpoints. No X API says
+which account owns a developer app, so `xr` prices those reads at the normal rate until you say:
+
+```bash
+xr auth apps update my-app --owner me      # the app's default login, or else its OAuth1 pair
+xr auth apps update my-app --owner @jack   # or a numeric user id
+xr auth apps update my-app --owner ""      # forget the recorded owner
+xr auth oauth2 --owner me                  # record it as you sign in
+```
+
+`--owner` works on `xr auth oauth1` too. An `xr auth oauth2` sign-in at a terminal also asks once whether the account
+owns the app. The answer defaults to no, and a no is remembered for that account and app. It does not ask under
+`--no-interactive` or `--quiet`, when stdin or stderr is not a terminal, or when the sign-in names a username.
+
+The record is kept in `app-owners.yml` beside the token store, so a tool that rewrites `auth.yml` leaves it alone. It
+holds the account's id and a hash of the app's client id and consumer key, so an app given new credentials needs its
+owner recorded again. `xr auth status` shows each app's owner.
+
+A read of your own data that took the normal rate for want of a record says so. `cost` carries:
+
+```json
+{
+  "owned_rate_withheld": {
+    "reason": "owner-unknown",
+    "app": "my-app",
+    "account": "jack",
+    "message": "X gives the Owned Reads price only when the signed-in account owns the developer app; xr does not know whether @jack owns \"my-app\".",
+    "next_step": {"action": "fix-input", "template": "xr --output json auth apps update my-app --owner me"}
+  }
+}
+```
+
+- `reason`: `owner-unknown` when no owner is recorded, with the command that records one as a `template`, since only you
+  know whether the account owns the app; `not-owner` when another account is recorded, with `docs`. A newer release can
+  add to the set.
+
+Text output prints a `tip:` line with the same facts under the estimate. If another account owns the app, create a
+developer app of your own in the [X developer portal](https://developer.x.com/en/portal/dashboard) to read your own data
+at the owned price.
 
 #### The rate card
 

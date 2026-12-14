@@ -8319,6 +8319,7 @@ _arguments "${_arguments_options[@]}" : \
 '--step=[Step of the no-browser flow\: 1 (generate auth URL) or 2 (complete exchange)]:STEP:_default' \
 '--auth-url=[Redirect URL from browser (step 2). Use '\''-'\'' to read from stdin (recommended on shared machines)]:AUTH_URL:_default' \
 '*--scopes=[Request only these comma-separated scopes, plus offline.access (default\: every scope)]:SCOPES:_default' \
+'--owner=[Record which account owns the app'\''s developer app]:ACCOUNT:_default' \
 '-v+[Print request and response lines, and a note for each key X sent in its legacy post vocabulary]::VERBOSE:(true false)' \
 '--verbose=[Print request and response lines, and a note for each key X sent in its legacy post vocabulary]::VERBOSE:(true false)' \
 '--app=[Use a specific registered app (overrides default). A name the store does not hold is refused]:APP:_default' \
@@ -8361,6 +8362,7 @@ _arguments "${_arguments_options[@]}" : \
 '--access-token-file=[File holding the access token; '\''-'\'' reads it from stdin]:PATH:_default' \
 '--token-secret=[Token secret]:TOKEN_SECRET:_default' \
 '--token-secret-file=[File holding the token secret; '\''-'\'' reads it from stdin]:PATH:_default' \
+'--owner=[Record which account owns the app'\''s developer app]:ACCOUNT:_default' \
 '-v+[Print request and response lines, and a note for each key X sent in its legacy post vocabulary]::VERBOSE:(true false)' \
 '--verbose=[Print request and response lines, and a note for each key X sent in its legacy post vocabulary]::VERBOSE:(true false)' \
 '--app=[Use a specific registered app (overrides default). A name the store does not hold is refused]:APP:_default' \
@@ -8589,6 +8591,7 @@ _arguments "${_arguments_options[@]}" : \
 '--client-secret=[\`OAuth2\` client secret]:CLIENT_SECRET:_default' \
 '(--client-secret)--client-secret-file=[File holding the \`OAuth2\` client secret; '\''-'\'' reads it from stdin]:PATH:_default' \
 '--redirect-uri=[\`OAuth2\` redirect URI (https or http on loopback); empty string clears]:REDIRECT_URI:_default' \
+'--owner=[Record which account owns the app'\''s developer app]:ACCOUNT:_default' \
 '-v+[Print request and response lines, and a note for each key X sent in its legacy post vocabulary]::VERBOSE:(true false)' \
 '--verbose=[Print request and response lines, and a note for each key X sent in its legacy post vocabulary]::VERBOSE:(true false)' \
 '--app=[Use a specific registered app (overrides default). A name the store does not hold is refused]:APP:_default' \

@@ -453,9 +453,10 @@ async fn run_inner(
     // single-file store is moved into its directory here, on the first
     // command that opens it, and the renderer prints the move.
     let auth = tracing::subscriber::with_default(Diagnostics::new(out.clone()), || {
-        let store_path = xdk::store::adopt_directory_layout(store_path);
-        out.cost.keep_beside(&store_path);
-        Auth::new_with_store_path_and_overrides(&cfg, &store_path, overrides)
+        let opened = xdk::store::adopt_directory_layout(store_path);
+        out.cost.keep_beside(&opened);
+        Auth::new_with_store_path_and_overrides(&cfg, &opened, overrides)
+            .with_configured_store_path(store_path)
     })
     .with_request_log(out.cost.log());
 
@@ -505,7 +506,7 @@ async fn run_inner(
     // The card is loaded once the run's requests are known and before any
     // document below is written, since loading it can raise a warning.
     out.cost
-        .settle(dispatched.is_err())
+        .settle(dispatched.is_err(), &out)
         .with_subscriber(Diagnostics::new(out.clone()))
         .await;
     let code = match dispatched {
@@ -546,6 +547,11 @@ async fn run_inner(
                 crate::cli::hints::resume_after_upload_hint(&error, &media_id, waited, &media)
                     .or_else(|| recovery.hint(&error));
             out.print_error_after_upload(stderr, &error, code, hint.as_ref(), &media_id);
+            code
+        }
+        Err(Failure::OwnerUnrecorded { error, step }) => {
+            let code = error.exit_code();
+            out.print_owner_unrecorded(stderr, &error, code, *step);
             code
         }
         Err(Failure::Rejected { error, credential }) => {
