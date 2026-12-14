@@ -886,3 +886,9 @@ No unit sends a request to X. Every test uses `common::offline()` and a loopback
   the step's action for a failure that passes by itself among them, but for the three spellings of the `--owner`
   placeholder, a failed record's message opening with the body X answered with, and an OAuth1 sign-in's 401 step
   dropping `--owner`.
+- 2026-12-14: `verify-token-store` ran on PR #753's head `c6cdaa23`, the check the Verification Contract gives
+  xurl-rs-prime: all three models in sync, 174 of 174 runs matching their configs (store-writers 50, layout-move 62,
+  headless-sign-in 62). PR #755 changes no store write, lock, move, or sign-in step the models follow, so they were not
+  run again for it.
+- 2026-12-14: merged to `dev` by xurl-rs-prime: #752 as `6c22fcfd` and #753 as `16dd64ca`, as one stack, then #755 as
+  `eae71190`.
