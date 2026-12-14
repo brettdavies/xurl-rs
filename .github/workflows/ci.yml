@@ -445,7 +445,7 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: cargo semver-checks
         if: steps.baseline.outputs.tag != ''
-        uses: obi1kenobi/cargo-semver-checks-action@6b69fcf40e9b5fb17adeb57e4b6ecd020649a239 # v2.9
+        uses: obi1kenobi/cargo-semver-checks-action@ca1782ea2c032f531b2c3fc696c447fa4962536d # v2.10
         with:
           package: xdk-rs
           baseline-rev: ${{ steps.baseline.outputs.tag }}
