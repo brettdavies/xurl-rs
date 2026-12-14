@@ -376,7 +376,7 @@ pub struct Cost {
     /// `USD`. Every amount is a decimal string with the fewest decimals that
     /// are exact, and at least three, such as `"0.200"`.
     pub currency: String,
-    /// The sum of the priced requests. Absent when no rate card is loaded.
+    /// The sum of the priced lines. Absent when no rate card is loaded.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total: Option<String>,
     /// One entry per request, in the order sent.
@@ -403,7 +403,7 @@ pub struct CostRequest {
     /// had not already been billed for. Absent when `unpriced` is present.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lines: Option<Vec<CostLine>>,
-    /// Why no row prices the request: `no-row` or `row-not-in-card`.
+    /// Why no line of the request has a price: `no-row` or `row-not-in-card`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unpriced: Option<String>,
 }
@@ -418,9 +418,14 @@ pub struct CostLine {
     pub unit: String,
     /// How many resources or requests the line bills.
     pub count: u64,
-    /// `count` times the row's price. Absent when no rate card is loaded.
+    /// `count` times the row's price. Absent when no rate card is loaded, or
+    /// when `unpriced` is present.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub amount: Option<String>,
+    /// Why this line has no price while the rest of its request has one:
+    /// `row-not-in-card`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unpriced: Option<String>,
 }
 
 /// The rate card the amounts of a `cost` object come from.

@@ -30,7 +30,7 @@
           "type": "array"
         },
         "total": {
-          "description": "The sum of the priced requests. Absent when no rate card is loaded.",
+          "description": "The sum of the priced lines. Absent when no rate card is loaded.",
           "type": [
             "string",
             "null"
@@ -59,7 +59,7 @@
       "description": "One pricing row a request bills.",
       "properties": {
         "amount": {
-          "description": "`count` times the row's price. Absent when no rate card is loaded.",
+          "description": "`count` times the row's price. Absent when no rate card is loaded, or\nwhen `unpriced` is present.",
           "type": [
             "string",
             "null"
@@ -78,6 +78,13 @@
         "unit": {
           "description": "What the row is billed by: `resource` or `request`.",
           "type": "string"
+        },
+        "unpriced": {
+          "description": "Why this line has no price while the rest of its request has one:\n`row-not-in-card`.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -141,7 +148,7 @@
           "type": "string"
         },
         "unpriced": {
-          "description": "Why no row prices the request: `no-row` or `row-not-in-card`.",
+          "description": "Why no line of the request has a price: `no-row` or `row-not-in-card`.",
           "type": [
             "string",
             "null"

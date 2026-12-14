@@ -29,7 +29,8 @@ pub struct PricedRequest {
     /// One line per row billed; empty when the request bills nothing or
     /// [`Self::unpriced`] says why it has no price.
     pub lines: Vec<PricedLine>,
-    /// Why the request has no price.
+    /// Why the request has no price: no row covers it, or the card lacks
+    /// every row it bills.
     pub unpriced: Option<Unpriced>,
 }
 
@@ -44,8 +45,10 @@ pub struct PricedLine {
     /// How many of that unit.
     pub count: u64,
     /// `count` times the row's price, in millionths of a dollar; `None`
-    /// without a rate card.
+    /// without a rate card, or when [`Self::unpriced`] says why.
     pub amount_micros: Option<u64>,
+    /// Why the line has no price while the rest of its request has one.
+    pub unpriced: Option<Unpriced>,
 }
 
 /// Why a request has no price.
@@ -99,9 +102,7 @@ fn price(request: &RequestUnits, card: Option<&RateCard>) -> PricedRequest {
     };
     let mut lines: Vec<PricedLine> = Vec::new();
     for line in billed {
-        let Some(line) = price_line(line, &request.endpoint, card) else {
-            return priced(Vec::new(), Some(Unpriced::RowNotInCard));
-        };
+        let line = price_line(line, &request.endpoint, card);
         match lines.iter_mut().find(|held| held.row == line.row) {
             Some(held) => {
                 held.count += line.count;
@@ -113,28 +114,30 @@ fn price(request: &RequestUnits, card: Option<&RateCard>) -> PricedRequest {
             None => lines.push(line),
         }
     }
+    if !lines.is_empty() && lines.iter().all(|line| line.unpriced.is_some()) {
+        return priced(Vec::new(), Some(Unpriced::RowNotInCard));
+    }
     priced(lines, None)
 }
 
-/// `None` when a card is loaded and lacks the line's row.
-fn price_line(line: &UnitLine, endpoint: &str, card: Option<&RateCard>) -> Option<PricedLine> {
+/// The line with its price; without one when a loaded card lacks its row.
+fn price_line(line: &UnitLine, endpoint: &str, card: Option<&RateCard>) -> PricedLine {
     let mut row = line.row;
-    let amount_micros = match card {
-        None => None,
-        Some(card) => {
-            let price = if line.own_data && card.is_owned_endpoint(endpoint) {
-                row = OWNED_READS;
-                card.owned_price_micros()
-            } else {
-                card.rate(row)?.price_micros
-            };
-            Some(price.saturating_mul(line.count))
+    let price = card.map(|card| {
+        if line.own_data && card.is_owned_endpoint(endpoint) {
+            row = OWNED_READS;
+            Some(card.owned_price_micros())
+        } else {
+            card.rate(row).map(|rate| rate.price_micros)
         }
-    };
-    Some(PricedLine {
+    });
+    PricedLine {
         row,
         unit: line.unit,
         count: line.count,
-        amount_micros,
-    })
+        amount_micros: price
+            .flatten()
+            .map(|price| price.saturating_mul(line.count)),
+        unpriced: matches!(price, Some(None)).then_some(Unpriced::RowNotInCard),
+    }
 }

@@ -138,6 +138,7 @@ fn request(priced: PricedRequest) -> CostRequest {
                 unit: line.unit.as_str().to_string(),
                 count: line.count,
                 amount: line.amount_micros.map(dollars),
+                unpriced: line.unpriced.map(|why| why.as_str().to_string()),
             })
             .collect()
     });
@@ -218,7 +219,8 @@ fn explained(unavailable: &RateCardUnavailable) -> String {
     format!("{}; {hint}", unavailable.message)
 }
 
-/// What qualifies a total: requests it leaves out, and a card past its age.
+/// What qualifies a total: requests and resources it leaves out, and a card
+/// past its age.
 fn caveats(cost: &Cost) -> String {
     let mut caveats = String::new();
     let unpriced = cost
@@ -228,6 +230,16 @@ fn caveats(cost: &Cost) -> String {
         .count();
     if unpriced > 0 {
         caveats.push_str(&format!(", {unpriced} unpriced"));
+    }
+    let resources: u64 = cost
+        .requests
+        .iter()
+        .flat_map(|r| r.lines.iter().flatten())
+        .filter(|line| line.unpriced.is_some())
+        .map(|line| line.count)
+        .sum();
+    if resources > 0 {
+        caveats.push_str(&format!(", {} unpriced", counted(resources, "resource")));
     }
     if let Some(rates) = cost
         .rates

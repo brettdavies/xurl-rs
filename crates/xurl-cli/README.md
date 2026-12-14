@@ -854,8 +854,10 @@ xr --output json auth status | jq '.apps[] | select(.default) | .name'
 ### Cost Estimates
 
 X bills its API by use. Every request `xr` sends to it gets an estimate from X's published rates, and a run that sends
-several reports each one and their total. An estimate is an upper bound across runs: X bills a resource once a day
-however many runs read it, and `xr` knows only about its own run.
+several reports each one and their total. A read is billed per resource it returns, the objects its `includes` carries
+among them: `xr` counts each user, post, poll, and place once per run, and each media object on its own. An estimate is
+an upper bound across runs: X bills a resource once a day however many runs read it, and `xr` knows only about its own
+run.
 
 Text output prints one line on stderr, silent under `--quiet`:
 
@@ -863,7 +865,8 @@ Text output prints one line on stderr, silent under `--quiet`:
 cost: ~$0.025 for 2 requests (est., X rates as of 2026-12-12)
 ```
 
-A request with no price adds `, 1 unpriced`, and a card that a refresh could not replace adds `, rates 2 days old`.
+A request with no price adds `, 1 unpriced`, resources whose own row has no price add `, 4 resources unpriced`, and a
+card that a refresh could not replace adds `, rates 2 days old`.
 When none of the requests has a price the line reads `cost: not priced, 1 request (no price in X rates as of
 2026-12-12)`. With no rate card it reads `cost: not priced, 2 requests (rate card unavailable: <message>)`, and when
 fetching is turned off there is no line.
@@ -898,12 +901,14 @@ xr --output json post "see example.com"
 - `basis`: `estimate` after requests were sent, counted from what X returned; `quote` on a dry run, the most the
   requests could cost.
 - `currency`: `USD`. Every amount is a decimal string with at least three decimals.
-- `total`: the sum of the priced requests, absent when no rate card is loaded.
+- `total`: the sum of the priced lines, absent when no rate card is loaded.
 - `requests`: one entry per request in the order sent, with its `method`, its `endpoint`, and `lines`, one for each
   pricing row it bills. `lines` is empty when X bills nothing for the request: X answered outside 2xx, or a read
   returned nothing the run had not already been billed for. A request with no price carries `unpriced` instead: `no-row`
-  when no pricing row covers its endpoint, or `row-not-in-card` when the loaded card lacks the row, which a newer `xr`
-  resolves.
+  when no pricing row covers its endpoint, or `row-not-in-card` when the loaded card lacks every row it bills, which a
+  newer `xr` resolves. A line can be unpriced by itself: a line for media, polls, or places carries
+  `unpriced: "row-not-in-card"` and no `amount` until X's pricing page lists its row, and the next card refresh prices it
+  with no upgrade. The request's other lines keep their amounts.
 - `rates`: the card's `as_of` and `source`, its `age_secs`, and `stale: true` when a refresh failed and an older card
   served.
 - `unavailable`: present in place of `total` and `rates`, with `reason` (`fetching-off`, `fetch-failed`, `card-invalid`,
