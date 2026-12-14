@@ -235,25 +235,26 @@ Non-goals, considered and not built:
   `--owner` on it is refused as `validation`. Governs R9.
 - KTD3. **The flag sits on `xr auth apps update`, `xr auth oauth2`, and `xr auth oauth1`.** `xr auth app` stores a
   bearer token, which acts as no user, so it has no account to own anything. `xr auth apps add` runs before any sign-in,
-  when `me` and a handle have no credential to resolve them under. On `xr auth apps update`, `me` resolves as `xr whoami
-  --app NAME` does: the stored id when the store holds it, else one `/2/users/me` lookup, through `resolve_my_user_id`
-  in `crates/xurl-cli/src/cli/commands/accounts.rs`. On a sign-in, `me` is the credential that sign-in stored and no
-  other, which `resolve_my_user_id` cannot name: its `-u` branch (`my_id_call`) looks the login's label up as a handle
-  at `/2/users/by/username/`, and with no `-u` or `--auth` its lookup goes out under the app's default login. On `xr
-  auth oauth2`, `me` is the login the sign-in saved: its stored id, else one `get_me` sent under that login's key. On
-  `xr auth oauth1`, `me` is the pair it stored: its stored id, else one `get_me` sent under `--auth oauth1`. A sign-in
-  whose own lookup failed stores its token in the unnamed slot, which no key selects, so `me` is asked once more under
-  the access token the sign-in returned, on a client built from that token: the id X answers is recorded, and a failure
-  ends the run as a failed owner record does (U5). A handle resolves through the shared account lookup every command
-  uses (`resolve_account_id` in the same file), and an all-digit value is an id as it is. Each lookup bills like any
-  request and shows in `cost`. The record stores the id alone (Scope Boundaries). On `xr auth apps update`, `me` is the
-  account of the login `xr whoami --app NAME` would use, the app's default login or, with none, its OAuth1 pair, and the
-  success document names the account it resolved, so a caller sees which one was recorded. A value that is none of the
-  three is refused before any request as `validation` with the existing `invalid-username` rule and the value in
-  `value`. `--owner` counts as a change on `xr auth apps update`, so `--owner` alone passes the `no-app-changes` check,
-  and that rule's sentence in `crates/xurl-cli/src/cli/output/validation.rs` names `--owner` beside the other four
-  flags. An app with neither a client id nor a consumer key is refused as `validation` with the rule
-  `no-user-credential`, naming the app, with a `fix-input` step whose `docs` is the README subsection. Governs R6, R7.
+  when `me` and a handle have no credential to resolve them under. On `xr auth apps update`, `me` resolves as
+  `xr whoami --app NAME` does: the stored id when the store holds it, else one `/2/users/me` lookup, through
+  `resolve_my_user_id` in `crates/xurl-cli/src/cli/commands/accounts.rs`. On a sign-in, `me` is the credential that
+  sign-in stored and no other, which `resolve_my_user_id` cannot name: its `-u` branch (`my_id_call`) looks the login's
+  label up as a handle at `/2/users/by/username/`, and with no `-u` or `--auth` its lookup goes out under the app's
+  default login. On `xr auth oauth2`, `me` is the login the sign-in saved: its stored id, else one `get_me` sent under
+  that login's key. On `xr auth oauth1`, `me` is the pair it stored: its stored id, else one `get_me` sent under
+  `--auth oauth1`. A sign-in whose own lookup failed stores its token in the unnamed slot, which no key selects, so `me`
+  is asked once more under the access token the sign-in returned, on a client built from that token: the id X answers is
+  recorded, and a failure ends the run as a failed owner record does (U5). A handle resolves through the shared account
+  lookup every command uses (`resolve_account_id` in the same file), and an all-digit value is an id as it is. Each
+  lookup bills like any request and shows in `cost`. The record stores the id alone (Scope Boundaries). On
+  `xr auth apps update`, `me` is the account of the login `xr whoami --app NAME` would use, the app's default login or,
+  with none, its OAuth1 pair, and the success document names the account it resolved, so a caller sees which one was
+  recorded. A value that is none of the three is refused before any request as `validation` with the existing
+  `invalid-username` rule and the value in `value`. `--owner` counts as a change on `xr auth apps update`, so `--owner`
+  alone passes the `no-app-changes` check, and that rule's sentence in `crates/xurl-cli/src/cli/output/validation.rs`
+  names `--owner` beside the other four flags. An app with neither a client id nor a consumer key is refused as
+  `validation` with the rule `no-user-credential`, naming the app, with a `fix-input` step whose `docs` is the README
+  subsection. Governs R6, R7.
 - KTD4. **The question is asked at `xr auth oauth2` alone, under the prompt rule destructive commands use.** That rule
   is `--no-interactive` unset, `--quiet` unset, and stdin and stderr both terminals (`is_interactive` in
   `crates/xurl-cli/src/cli/commands/sending.rs`, shared rather than copied). `xr auth oauth1` learns no account id
@@ -566,8 +567,8 @@ Waits on: PR1, merge order only. PR2 builds on U1's per-line pricing in `estimat
   5. Rewrite `the_signed_in_users_own_reads_take_the_owned_price_once_their_id_is_known` in `pricing_estimate_tests.rs`,
      which asserts the owned price with no owner recorded, to record the owner first.
   6. `AppOwners::left_behind(app, before, after)`, doc-hidden, says whether a write that changed an app's keys left its
-     recorded owner behind, key by key: the record applied to a request signed with an old key and does not to one signed
-     with the new one. `xr auth apps update` and `xr auth oauth1` call it.
+     recorded owner behind, key by key: the record applied to a request signed with an old key and does not to one
+     signed with the new one. `xr auth apps update` and `xr auth oauth1` call it.
 - **Patterns to follow:** `loader.rs`'s tolerant read and atomic write; `account_names.rs` for an id-keyed store fact.
 - **Test scenarios:**
   - Covers AE2. A store whose app has no record: an owned-endpoint read of the account's own id yields `own_data` false
@@ -668,14 +669,14 @@ Waits on: PR1, merge order only. PR2 builds on U1's per-line pricing in `estimat
      `planned_for_accounts` in `accounts.rs` do, so its quote is not lower than the real run's cost. The `oauth1`
      handler in `signin.rs` is synchronous today and becomes async for the lookup `me` may need. On a sign-in, `""`
      forgets the recorded owner once the credential is saved, reports `owner_cleared: true`, and asks nothing. The step
-     of a failed record names the account without guessing: the id when the store holds it, `me` when a `GET
-     /2/users/me` naming no scheme or login would go out under the saved credential, and a `template` with `<user-id>`
-     otherwise. A lookup that finds no account (`not-found`) takes a `template` with `<handle-or-user-id>`, since the
-     value as given would fail again. A 401 on an owner lookup sent under a stored credential, a handle lookup included,
-     refuses that credential, so the envelope carries `auth` and `rejected_hint`'s step: the record step would repeat
-     the lookup under it. The lookup an unnamed sign-in repeats goes out under the token itself and keeps the record
-     step. A real write that gives an app a new client id or a new consumer key, leaves its recorded owner behind (U3),
-     and was given no `--owner`, warns once, naming the app and `xr auth apps update <app> --owner <me|id>`.
+     of a failed record names the account without guessing: the id when the store holds it, `me` when a
+     `GET /2/users/me` naming no scheme or login would go out under the saved credential, and a `template` with
+     `<user-id>` otherwise. A lookup that finds no account (`not-found`) takes a `template` with `<handle-or-user-id>`,
+     since the value as given would fail again. A 401 on an owner lookup sent under a stored credential, a handle lookup
+     included, refuses that credential, so the envelope carries `auth` and `rejected_hint`'s step: the record step would
+     repeat the lookup under it. The lookup an unnamed sign-in repeats goes out under the token itself and keeps the
+     record step. A real write that gives an app a new client id or a new consumer key, leaves its recorded owner behind
+     (U3), and was given no `--owner`, warns once, naming the app and `xr auth apps update <app> --owner <me|id>`.
   3. Ask the question per KTD4 and R8 at the end of a successful `oauth2` sign-in, through a function that takes whether
      the run can prompt and the reader the answer comes from, so tests script the answer: `confirm_destructive` reads
      the process's stdin directly. The account it asks about is the login holding the access token the sign-in returned
@@ -839,10 +840,10 @@ No unit sends a request to X. Every test uses `common::offline()` and a loopback
   (KTD14); the `not-owner` tip prints on every such estimate, as Brett directed. The fourth became AE6.
 - 2026-12-13: `/plan-eng-review` round 1 started, on Opus, effort high, as its own process from a clone of the commit
   that adds this line.
-- 2026-12-13: `/plan-eng-review` round 1 ended, having reviewed `92c6ac73` (`claude-opus-5-5` only, 838 s, 87 turns,
-  run inline with no outside voice): 14 findings, 2 critical, its changes taken as written after the author checked
-  each code name it cites. The critical findings: `--owner me` on a sign-in resolved through `resolve_my_user_id`, whose
-  `-u` branch looks the login's label up as a handle and whose bare lookup goes out under the default login, so it could
+- 2026-12-13: `/plan-eng-review` round 1 ended, having reviewed `92c6ac73` (`claude-opus-5-5` only, 838 s, 87 turns, run
+  inline with no outside voice): 14 findings, 2 critical, its changes taken as written after the author checked each
+  code name it cites. The critical findings: `--owner me` on a sign-in resolved through `resolve_my_user_id`, whose `-u`
+  branch looks the login's label up as a handle and whose bare lookup goes out under the default login, so it could
   record another account; `me` is now the credential the sign-in stored (KTD3). And a fingerprint of one key let a
   replaced OAuth1 pair keep the owner; the record now fingerprints every key the entry holds and a read checks the key
   its scheme signs with (KTD2). Also folded in: a write check before any lookup, store change, or sign-in (KTD10); the
@@ -851,9 +852,9 @@ No unit sends a request to X. Every test uses `common::offline()` and a loopback
   `me` resolves to it (KTD5); the store commands becoming async; `Ledger` taking `OutputConfig` (KTD9); the quote
   pricing owned includes (U4); a failed fetch keeping the ETag, and only visible-ASCII ETags stored (KTD8); a `--json`
   test for the nested step, which `rerun_walk.rs` cannot see. Its three open questions the author settled under Scope
-  Boundaries: the text no-browser step 2 is not asked, as R8 says of every run not at a terminal, with `--owner` and
-  the tip covering it; an entry mixing two developer apps cannot be told locally; the shared-directory and `CLIENT_ID`
-  cases fall back to the normal rate.
+  Boundaries: the text no-browser step 2 is not asked, as R8 says of every run not at a terminal, with `--owner` and the
+  tip covering it; an entry mixing two developer apps cannot be told locally; the shared-directory and `CLIENT_ID` cases
+  fall back to the normal rate.
 - 2026-12-14: PR #752 (U1, U2) round 1 started on `00ce1c61`: `/compound-engineering:ce-code-review`, `/devex-review` of
   the `unpriced` key and rows in `cost`, and a plain security audit of the `ETag` handling, each its own
   `claude-opus-5-5` process at effort high from a throwaway clone of the pushed head.
@@ -873,3 +874,6 @@ No unit sends a request to X. Every test uses `common::offline()` and a loopback
   with an IO error that text output gives no hint for; an unknown `--owner` handle takes a step with no invocation; a
   failed record's message opens with the body X answered with; and a bad `--owner` value takes the `invalid-username`
   sentence.
+- 2026-12-14: PR #755 (a fix to U5's record step) round 1 started on `2fa184ca`: `/compound-engineering:ce-code-review`
+  and `/devex-review` of the step a sign-in hands back when the owner lookup finds no account, each its own
+  `claude-opus-5-5` process at effort high from a throwaway clone.
