@@ -402,7 +402,10 @@ async fn a_card_lacking_the_requests_row_leaves_it_unpriced() {
     let cost = &structured.closing()["cost"];
     assert_eq!(cost["total"], "0.000");
     assert_eq!(cost["requests"][0]["unpriced"], "row-not-in-card");
-    assert_eq!(cost["requests"][0].get("lines"), None);
+    assert_eq!(
+        cost["requests"][0]["lines"],
+        json!([{"row": "Post: Create", "unit": "request", "count": 1, "unpriced": "row-not-in-card"}])
+    );
     assert_eq!(
         spoken.stderr,
         "cost: not priced, 1 request (no price in X rates as of 2026-12-12)\n"
@@ -723,4 +726,165 @@ async fn a_thread_reports_one_cost_entry_for_each_request_it_sent() {
         "{err}"
     );
     assert_eq!(received(&world.api).await, 3);
+}
+
+/// Ten posts with four media the fixture card prices no row for.
+fn search_page_with_media() -> Value {
+    let data: Vec<Value> = (0..10)
+        .map(|post| json!({"id": format!("9{post}"), "text": "hello"}))
+        .collect();
+    let media: Vec<Value> = (0..4)
+        .map(|item| json!({"media_key": format!("3_{item}"), "type": "photo"}))
+        .collect();
+    json!({"data": data, "includes": {"media": media}})
+}
+
+#[tokio::test]
+async fn a_line_without_a_row_says_so_and_the_request_keeps_its_price() {
+    let world = World::priced().await;
+    world
+        .answer(
+            "GET",
+            "/2/tweets/search/recent",
+            200,
+            search_page_with_media(),
+        )
+        .await;
+
+    let structured = run(world.xr(), &["--output", "json", "search", "rust"]);
+    let spoken = run(world.xr(), &["search", "rust"]);
+
+    let cost = &structured.closing()["cost"];
+    assert_eq!(cost["total"], "0.050");
+    assert_eq!(cost["requests"][0].get("unpriced"), None, "{cost}");
+    assert_eq!(
+        lines(cost),
+        [[
+            line("Posts: Read", 10, "0.050"),
+            ("Media: Read".to_string(), 4, None),
+        ]]
+    );
+    assert_eq!(cost["requests"][0]["lines"][0].get("unpriced"), None);
+    assert_eq!(
+        cost["requests"][0]["lines"][1]["unpriced"],
+        "row-not-in-card"
+    );
+    assert!(
+        spoken.stderr.ends_with(", 4 resources unpriced\n"),
+        "{}",
+        spoken.stderr
+    );
+}
+
+#[tokio::test]
+async fn unpriced_requests_are_counted_before_unpriced_resources() {
+    let mut card: Value = serde_json::from_str(CARD).expect("the fixture card");
+    card["writes"]
+        .as_array_mut()
+        .expect("writes")
+        .retain(|row| row["row"] != "User Interaction: Create");
+    let world = World::serving(ResponseTemplate::new(200).set_body_json(card)).await;
+    world.answer_me().await;
+    let media: Vec<Value> = (0..4)
+        .map(|item| json!({"media_key": format!("3_{item}"), "type": "photo"}))
+        .collect();
+    let bob = json!({
+        "data": [{"id": "7", "name": "Bob", "username": "bob"}],
+        "includes": {"media": media},
+    });
+    world.answer("GET", "/2/users/by", 200, bob).await;
+    let following = json!({"data": {"following": true, "pending_follow": false}});
+    world
+        .answer("POST", "/2/users/42/following", 200, following)
+        .await;
+    assert_eq!(run(world.xr(), &["whoami"]).code, Some(0));
+
+    let spoken = run(world.xr(), &["follow", "@bob"]);
+
+    assert!(
+        spoken
+            .stderr
+            .ends_with(", 1 request unpriced, 4 resources unpriced\n"),
+        "{}",
+        spoken.stderr
+    );
+}
+
+#[tokio::test]
+async fn the_resources_of_a_wholly_unpriced_request_are_counted() {
+    let mut card: Value = serde_json::from_str(CARD).expect("the fixture card");
+    card["reads"]
+        .as_array_mut()
+        .expect("reads")
+        .retain(|row| row["row"] != "User: Read");
+    let world = World::serving(ResponseTemplate::new(200).set_body_json(card)).await;
+    world.answer_me().await;
+    let media: Vec<Value> = (0..4)
+        .map(|item| json!({"media_key": format!("3_{item}"), "type": "photo"}))
+        .collect();
+    let bob = json!({
+        "data": [{"id": "7", "name": "Bob", "username": "bob"}],
+        "includes": {"media": media},
+    });
+    world.answer("GET", "/2/users/by", 200, bob).await;
+    let following = json!({"data": {"following": true, "pending_follow": false}});
+    world
+        .answer("POST", "/2/users/42/following", 200, following)
+        .await;
+    assert_eq!(run(world.xr(), &["whoami"]).code, Some(0));
+
+    let spoken = run(world.xr(), &["follow", "@bob"]);
+
+    assert!(
+        spoken
+            .stderr
+            .ends_with(", 1 request unpriced, 5 resources unpriced\n"),
+        "{}",
+        spoken.stderr
+    );
+}
+
+#[tokio::test]
+async fn a_dry_runs_sentence_names_the_resources_it_could_not_price() {
+    let world = World::priced().await;
+    world.cache_card(0);
+
+    let spoken = run(
+        world.xr(),
+        &[
+            "--dry-run",
+            "/2/tweets/search/recent?query=rust&max_results=10&expansions=attachments.media_keys",
+        ],
+    );
+
+    assert!(
+        spoken
+            .stdout
+            .contains("Would cost ~$0.050 for 1 request, 40 resources unpriced."),
+        "{}",
+        spoken.stdout
+    );
+}
+
+#[tokio::test]
+async fn a_quote_past_the_largest_count_saturates() {
+    let world = World::priced().await;
+    world.cache_card(0);
+
+    let spoken = run(
+        world.xr(),
+        &[
+            "--dry-run",
+            "/2/tweets/search/recent?query=rust&max_results=18446744073709551615&expansions=attachments.media_keys,attachments.poll_ids",
+        ],
+    );
+
+    assert_eq!(spoken.code, Some(0), "{}", spoken.stderr);
+    assert!(
+        spoken
+            .stdout
+            .contains("18446744073709551615 resources unpriced."),
+        "{}",
+        spoken.stdout
+    );
 }

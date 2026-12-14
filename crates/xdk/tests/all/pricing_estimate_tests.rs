@@ -593,7 +593,12 @@ async fn a_row_the_card_lacks_leaves_the_request_unpriced_and_no_card_prices_not
     let no_card = price_units(&units, None);
 
     assert_eq!(unpriced.requests[0].unpriced, Some(Unpriced::RowNotInCard));
-    assert_eq!(lines(&unpriced.requests[0]), []);
+    assert_eq!(lines(&unpriced.requests[0]), [("Posts: Read", 1, None)]);
+    let only = unpriced.requests[0].lines.first();
+    assert_eq!(
+        only.and_then(|line| line.unpriced),
+        Some(Unpriced::RowNotInCard)
+    );
     assert_eq!(unpriced.total_micros, Some(0));
     assert_eq!(lines(&no_card.requests[0]), [("Posts: Read", 1, None)]);
     assert_eq!(no_card.total_micros, None);
@@ -685,4 +690,161 @@ async fn a_raw_path_two_templates_fit_equally_keeps_its_path_and_has_no_price() 
 
     assert_eq!(request.endpoint, "/2/broadcasts/scheduled/chat");
     assert_eq!(request.unpriced, Some(Unpriced::NoRow));
+}
+
+fn media(keys: &[&str]) -> serde_json::Value {
+    keys.iter()
+        .map(|key| serde_json::json!({"media_key": key, "type": "photo"}))
+        .collect()
+}
+
+#[tokio::test]
+async fn media_the_card_lacks_are_counted_unpriced_and_their_posts_keep_their_price() {
+    let data: Vec<_> = (0..10)
+        .map(|post| serde_json::json!({"id": format!("9{post}"), "text": "hello"}))
+        .collect();
+    let server = answering(
+        "GET",
+        "/2/tweets/search/recent",
+        200,
+        serde_json::json!({"data": data, "includes": {"media": media(&["3_1", "3_2", "3_3", "3_4"])}}),
+    )
+    .await;
+    let (client, log) = app_client(&server);
+
+    client
+        .search_posts("rust", 10)
+        .send()
+        .await
+        .expect("search");
+    let estimate = priced(&log);
+    let request = &estimate.requests[0];
+
+    assert_eq!(
+        lines(request),
+        [("Posts: Read", 10, Some(50_000)), ("Media: Read", 4, None),]
+    );
+    assert_eq!(request.unpriced, None);
+    assert_eq!(request.lines[0].unpriced, None);
+    assert_eq!(request.lines[1].unpriced, Some(Unpriced::RowNotInCard));
+    assert_eq!(estimate.total_micros, Some(50_000));
+}
+
+#[tokio::test]
+async fn a_media_object_counts_once_under_its_media_key() {
+    let server = MockServer::start().await;
+    for data in ["1", "2"] {
+        Mock::given(method("GET"))
+            .and(path("/2/tweets/search/recent"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "data": posts(&[data]),
+                "includes": {"media": media(&["3_1", "3_2"])},
+            })))
+            .up_to_n_times(1)
+            .mount(&server)
+            .await;
+    }
+    let (client, log) = app_client(&server);
+
+    for _ in 0..2 {
+        client
+            .search_posts("rust", 10)
+            .send()
+            .await
+            .expect("search");
+    }
+    let sent = log.take();
+
+    assert_eq!(rows(&sent[0]), [("Posts: Read", 1), ("Media: Read", 2)]);
+    assert_eq!(rows(&sent[1]), [("Posts: Read", 1)]);
+}
+
+#[tokio::test]
+async fn a_media_object_without_a_key_is_counted() {
+    let server = answering(
+        "GET",
+        "/2/tweets/search/recent",
+        200,
+        serde_json::json!({
+            "data": posts(&["1"]),
+            "includes": {"media": [{"type": "photo"}, {"type": "video"}]},
+        }),
+    )
+    .await;
+    let (client, log) = app_client(&server);
+
+    client
+        .search_posts("rust", 10)
+        .send()
+        .await
+        .expect("search");
+
+    assert_eq!(
+        rows(&log.take()[0]),
+        [("Posts: Read", 1), ("Media: Read", 2)]
+    );
+}
+
+#[tokio::test]
+async fn included_polls_and_places_are_counted_under_their_own_rows() {
+    let server = answering(
+        "GET",
+        "/2/tweets/search/recent",
+        200,
+        serde_json::json!({
+            "data": posts(&["1"]),
+            "includes": {
+                "polls": [{"id": "7", "options": []}],
+                "places": [{"id": "abc", "full_name": "Somewhere"}],
+            },
+        }),
+    )
+    .await;
+    let (client, log) = app_client(&server);
+
+    client
+        .search_posts("rust", 10)
+        .send()
+        .await
+        .expect("search");
+
+    assert_eq!(
+        rows(&log.take()[0]),
+        [("Posts: Read", 1), ("Poll: Read", 1), ("Place: Read", 1)]
+    );
+}
+
+#[tokio::test]
+async fn a_quote_counts_the_most_media_polls_and_places_its_expansions_could_add() {
+    let server = MockServer::start().await;
+    let (client, _) = app_client(&server);
+    let options = raw(
+        "GET",
+        format!(
+            "{}/2/tweets/search/recent?query=rust&max_results=10&expansions=attachments.media_keys,attachments.poll_ids,geo.place_id",
+            server.uri()
+        ),
+    );
+
+    let quote = client.quote(&options).await.expect("quote");
+    let estimate = price_units(std::slice::from_ref(&quote), Some(&card()));
+
+    assert_eq!(
+        rows(&quote),
+        [
+            ("Posts: Read", 10),
+            ("Media: Read", 40),
+            ("Poll: Read", 10),
+            ("Place: Read", 10),
+        ]
+    );
+    assert_eq!(
+        lines(&estimate.requests[0]),
+        [
+            ("Posts: Read", 10, Some(50_000)),
+            ("Media: Read", 40, None),
+            ("Poll: Read", 10, None),
+            ("Place: Read", 10, None),
+        ]
+    );
 }

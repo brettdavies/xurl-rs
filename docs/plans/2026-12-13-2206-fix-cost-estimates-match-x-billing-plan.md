@@ -78,7 +78,7 @@ at the normal rate, which X staff say bill at $0.001 on three endpoints.
   row, once per run, alongside the users and posts it already counts.
 - R2. A line whose row the loaded rate card lacks carries `unpriced: "row-not-in-card"` and no amount, while the
   request's other lines keep their amounts and the total sums the priced lines; a request none of whose lines is priced
-  stays unpriced as a whole, as it is on `dev`.
+  also carries `unpriced` itself, and keeps those lines with their counts.
 
 **The owned rate**
 
@@ -457,17 +457,18 @@ Own this app? [y/N]
   1. Add the three rows and read `includes.media`, `includes.polls`, and `includes.places` in `Entries::count`, deduping
      media on `media_key`.
   2. Price lines one at a time in `price()`. A missing row yields a line with `unpriced` and no amount, and the request
-     is unpriced as a whole only when it has lines and none of them is priced. A request with no lines, such as one X
-     answered outside 2xx, stays priced with empty `lines`, as it is on `dev`.
+     is unpriced as a whole only when it has lines and none of them is priced; it keeps those lines. A request with no
+     lines, such as one X answered outside 2xx, stays priced with empty `lines`.
   3. Add the quote's media, poll, and place expansions in `quote.rs`: `attachments.media_keys` adds up to 4 media per
      resource, `attachments.poll_ids` 1 poll, and `geo.place_id` 1 place, each under its own row, and the comment that
      says they are not billed goes.
-  4. Carry `unpriced` on `CostLine`. `caveats()` appends `, N resources unpriced` for the resources on unpriced lines,
-     after the existing count of unpriced requests.
+  4. Carry `unpriced` on `CostLine`. `caveats()` names each count's unit: `, N request unpriced` for the requests with
+     no price, then `, N resource unpriced` for the resources on every unpriced line, those of a wholly unpriced request
+     included, each plural when N is not 1. A line billed per request is a write and counts as no resource.
   5. Update the README's `total` and `requests` bullets, and add the media sentence. The `requests` bullet's
      `row-not-in-card`, "which a newer `xr` resolves", gains the line-level case: a line for media, a poll, or a place
      carries it until X's pricing page lists that row, and the next card refresh prices it with no upgrade. The text
-     paragraph names the new caveat beside `, 1 unpriced`.
+     paragraph names the new caveat beside `, 1 request unpriced`.
 - **Patterns to follow:** `add_resources` and `unseen` in `log.rs`; the existing `Unpriced` words.
 - **Test scenarios:**
   - Covers AE4. A search answer with 10 posts and 4 media, priced with the fixture card: a priced `Posts: Read` line, a
@@ -478,11 +479,14 @@ Own this app? [y/N]
   - A search quote with `max_results=10` and `expansions=attachments.media_keys,attachments.poll_ids,geo.place_id`
     carries `Media: Read` 40, `Poll: Read` 10, and `Place: Read` 10, each unpriced with the fixture card, beside its
     priced `Posts: Read` line.
-  - A request whose only line lacks its row stays unpriced as a whole, with `lines` absent and
-    `unpriced: "row-not-in-card"`.
+  - A request whose only line lacks its row carries `unpriced: "row-not-in-card"` itself and keeps that line, with its
+    count, unpriced and with no amount.
   - Text output for AE4 ends `, 4 resources unpriced`. JSON carries `unpriced` on the line and nowhere on the request.
-  - A run with one wholly unpriced request and one request with an unpriced media line prints
-    `, 1 unpriced, 4 resources unpriced`, in that order, and the dry run's quote sentence carries the same caveats.
+  - A run with one wholly unpriced write and one request with an unpriced media line prints
+    `, 1 request unpriced, 4 resources unpriced`, in that order, and the dry run's quote sentence carries the same
+    caveats.
+  - A run with one wholly unpriced read of 1 user and 4 media prints `, 1 request unpriced, 5 resources unpriced`.
+  - A dry run whose quote leaves anything out says `Would cost ~$X`, without `at most`.
 - **Verification:** the estimate tests and the cost output goldens pass, `schema/` matches the regenerated envelope
   schema, and `pricing_coverage.rs` still passes, since it reads `TABLE` rows only.
 
@@ -814,3 +818,10 @@ No unit sends a request to X. Every test uses `common::offline()` and a loopback
   Boundaries: the text no-browser step 2 is not asked, as R8 says of every run not at a terminal, with `--owner` and
   the tip covering it; an entry mixing two developer apps cannot be told locally; the shared-directory and `CLIENT_ID`
   cases fall back to the normal rate.
+- 2026-12-14: PR #752 (U1, U2) round 1 started on `00ce1c61`: `/compound-engineering:ce-code-review`, `/devex-review` of
+  the `unpriced` key and rows in `cost`, and a plain security audit of the `ETag` handling, each its own
+  `claude-opus-5-5` process at effort high from a throwaway clone of the pushed head.
+- 2026-12-14: PR #752 round 1 ended, having reviewed `6b8f5b5c` on `claude-opus-5-5` only:
+  `/compound-engineering:ce-code-review` "Ready with fixes", two P3; the security audit "approve", two P3;
+  `/devex-review` 7/10, four findings without a priority. No P0 or P1, so there is no second round. All are fixed in
+  `c92b1252`, the two that change wording this plan states among them (R2, U1), as xurl-rs-prime ruled.

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use xdk::api::pricing::{
-    LoadedRateCard, PricedRequest, RateCardUnavailable, RequestLog, RequestUnits,
+    LoadedRateCard, PricedRequest, RateCardUnavailable, RateUnit, RequestLog, RequestUnits,
     UnavailableReason, cached_rate_card, load_rate_card, price_units,
 };
 
@@ -129,7 +129,8 @@ fn priced(
 }
 
 fn request(priced: PricedRequest) -> CostRequest {
-    let lines = priced.unpriced.is_none().then(|| {
+    // An empty list says X bills nothing, so a request no row covers has none.
+    let lines = (priced.unpriced.is_none() || !priced.lines.is_empty()).then(|| {
         priced
             .lines
             .into_iter()
@@ -138,6 +139,7 @@ fn request(priced: PricedRequest) -> CostRequest {
                 unit: line.unit.as_str().to_string(),
                 count: line.count,
                 amount: line.amount_micros.map(dollars),
+                unpriced: line.unpriced.map(|why| why.as_str().to_string()),
             })
             .collect()
     });
@@ -185,10 +187,17 @@ pub(super) fn quote_sentence(cost: &Cost) -> Option<String> {
         Some(_) if none_priced(cost) => Some(format!(
             "The cost is unknown for {requests}: the rate card has no price."
         )),
-        Some(total) => Some(format!(
-            "Would cost at most ~${total} for {requests}{}.",
-            caveats(cost)
-        )),
+        Some(total) => {
+            // The amount is a ceiling only when it leaves nothing out.
+            let ceiling = match left_out(cost) {
+                (0, 0) => "at most ",
+                _ => "",
+            };
+            Some(format!(
+                "Would cost {ceiling}~${total} for {requests}{}.",
+                caveats(cost)
+            ))
+        }
         None => unavailable_cause(cost).map(|cause| {
             format!("The cost is unknown for {requests} (rate card unavailable: {cause}).")
         }),
@@ -218,16 +227,37 @@ fn explained(unavailable: &RateCardUnavailable) -> String {
     format!("{}; {hint}", unavailable.message)
 }
 
-/// What qualifies a total: requests it leaves out, and a card past its age.
-fn caveats(cost: &Cost) -> String {
-    let mut caveats = String::new();
-    let unpriced = cost
+/// The requests with no price, and the resources on unpriced lines. A line
+/// billed per request is a write, and no resource.
+fn left_out(cost: &Cost) -> (usize, u64) {
+    let requests = cost
         .requests
         .iter()
         .filter(|r| r.unpriced.is_some())
         .count();
+    let resources = cost
+        .requests
+        .iter()
+        .flat_map(|r| r.lines.iter().flatten())
+        .filter(|line| line.unpriced.is_some() && line.unit == RateUnit::Resource.as_str())
+        .map(|line| line.count)
+        .fold(0, u64::saturating_add);
+    (requests, resources)
+}
+
+/// What qualifies a total: requests and resources it leaves out, and a card
+/// past its age.
+fn caveats(cost: &Cost) -> String {
+    let mut caveats = String::new();
+    let (unpriced, resources) = left_out(cost);
     if unpriced > 0 {
-        caveats.push_str(&format!(", {unpriced} unpriced"));
+        caveats.push_str(&format!(
+            ", {} unpriced",
+            counted(unpriced as u64, "request")
+        ));
+    }
+    if resources > 0 {
+        caveats.push_str(&format!(", {} unpriced", counted(resources, "resource")));
     }
     if let Some(rates) = cost
         .rates

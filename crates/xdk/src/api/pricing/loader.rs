@@ -1,8 +1,9 @@
 //! Fetching the rate card and keeping it in a cache file.
 //!
-//! The cache holds the card with the time it was fetched, the last failed
-//! fetch with its time and cause, so a host that drops packets costs one
-//! timeout an hour and not one per load, and the URL both came from.
+//! The cache holds the card with the time it was fetched and the `ETag` it
+//! came with, the last failed fetch with its time and cause, so a host that
+//! drops packets costs one timeout an hour and not one per load, and the URL
+//! both came from.
 
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -52,6 +53,8 @@ struct CacheFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     card: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    etag: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     failure: Option<Failure>,
 }
 
@@ -67,13 +70,22 @@ struct Held {
     loaded: LoadedRateCard,
     fetched_at: u64,
     raw: Value,
+    etag: Option<String>,
+}
+
+/// A card as of now: downloaded, or held and confirmed unchanged.
+struct Fresh {
+    card: RateCard,
+    raw: Value,
+    etag: Option<String>,
 }
 
 /// Returns the rate card at `url`, keeping it in `cache_path`.
 ///
 /// A card fetched from `url` within [`RATE_CARD_MAX_AGE`] serves without a
 /// request, and what was cached from another URL is dropped. Otherwise the card is fetched, with no redirect followed, and
-/// cached. A fetch that fails leaves an older cached card serving as stale,
+/// cached; a card that came with an `ETag` is asked for with it, and a `304
+/// Not Modified` renews its age. A fetch that fails leaves an older cached card serving as stale,
 /// and no load sends a request for an hour after it. `url` of `None` turns
 /// fetching off. A cache that cannot be written is a warning on
 /// [`PRICING_TARGET`], and the fetched card still serves.
@@ -114,14 +126,15 @@ pub async fn load_rate_card(
                 message: failure.cause.clone(),
             });
     }
-    match fetch(url, user_agent).await {
-        Ok((card, raw)) => {
+    match fetch(url, user_agent, held.as_ref()).await {
+        Ok(Fresh { card, raw, etag }) => {
             write_cache(
                 cache_path,
                 &CacheFile {
                     url: Some(url.to_string()),
                     fetched_at: Some(now),
                     card: Some(raw),
+                    etag,
                     failure: None,
                 },
             );
@@ -138,6 +151,7 @@ pub async fn load_rate_card(
                     url: Some(url.to_string()),
                     fetched_at: held.as_ref().map(|held| held.fetched_at),
                     card: held.as_ref().map(|held| held.raw.clone()),
+                    etag: held.as_ref().and_then(|held| held.etag.clone()),
                     failure: Some(Failure {
                         at: now,
                         reason: unavailable.reason,
@@ -193,6 +207,11 @@ fn held_card(cache: &CacheFile, now: u64) -> Option<Held> {
         },
         fetched_at,
         raw,
+        // A value no header can carry would fail every fetch before it is sent.
+        etag: cache
+            .etag
+            .clone()
+            .filter(|tag| reqwest::header::HeaderValue::from_str(tag).is_ok()),
     })
 }
 
@@ -233,19 +252,36 @@ fn unsent(error: reqwest::Error) -> RateCardUnavailable {
     }
 }
 
-async fn fetch(url: &str, user_agent: &str) -> Result<(RateCard, Value), RateCardUnavailable> {
+/// Fetches the card at `url`, asking whether `held` is still the card when it
+/// came with an `ETag`.
+async fn fetch(
+    url: &str,
+    user_agent: &str,
+    held: Option<&Held>,
+) -> Result<Fresh, RateCardUnavailable> {
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(FETCH_TIMEOUT)
         .build()
         .map_err(unsent)?;
-    let mut response = client
+    let mut request = client
         .get(url)
-        .header(reqwest::header::USER_AGENT, user_agent)
-        .send()
-        .await
-        .map_err(unsent)?;
+        .header(reqwest::header::USER_AGENT, user_agent);
+    let revalidating = held.and_then(|held| Some((held.etag.as_deref()?, held)));
+    if let Some((etag, _)) = revalidating {
+        request = request.header(reqwest::header::IF_NONE_MATCH, etag);
+    }
+    let mut response = request.send().await.map_err(unsent)?;
     let status = response.status();
+    if status == reqwest::StatusCode::NOT_MODIFIED
+        && let Some((etag, held)) = revalidating
+    {
+        return Ok(Fresh {
+            card: held.loaded.card.clone(),
+            raw: held.raw.clone(),
+            etag: Some(etag.to_string()),
+        });
+    }
     if !status.is_success() {
         let unfollowed = if status.is_redirection() {
             ", and redirects are not followed"
@@ -257,6 +293,12 @@ async fn fetch(url: &str, user_agent: &str) -> Result<(RateCard, Value), RateCar
             status.as_u16()
         )));
     }
+    // A value that is not visible ASCII cannot be sent back.
+    let etag = response
+        .headers()
+        .get(reqwest::header::ETAG)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string);
     let mut body = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(unsent)? {
         if body.len() + chunk.len() > RATE_CARD_MAX_BYTES {
@@ -266,5 +308,5 @@ async fn fetch(url: &str, user_agent: &str) -> Result<(RateCard, Value), RateCar
     }
     let card = RateCard::parse(&body)?;
     let raw = serde_json::from_slice(&body).map_err(|e| fetch_failed(e.to_string()))?;
-    Ok((card, raw))
+    Ok(Fresh { card, raw, etag })
 }

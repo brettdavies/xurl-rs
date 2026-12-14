@@ -10,7 +10,10 @@ use crate::api::request::RequestTarget;
 use super::card::RateUnit;
 use super::links::holds_link;
 use super::quote::quote_units;
-use super::rows::{Bills, INCLUDED_POSTS, INCLUDED_USERS, post_row};
+use super::rows::{
+    Bills, INCLUDED_MEDIA, INCLUDED_PLACES, INCLUDED_POLLS, INCLUDED_POSTS, INCLUDED_USERS,
+    post_row,
+};
 use super::target::Target;
 
 /// What one request bills, before any price is applied.
@@ -61,6 +64,18 @@ struct Entries {
     /// post and a user can share an id.
     counted: HashSet<(&'static str, String)>,
 }
+
+/// Each array of a response's `includes`, with the row its items take and the
+/// key that names one. Raw answers keep X's `tweets`; typed ones are read as
+/// `posts`.
+const INCLUDES: [(&str, &str, &str); 6] = [
+    ("users", INCLUDED_USERS, "id"),
+    ("posts", INCLUDED_POSTS, "id"),
+    ("tweets", INCLUDED_POSTS, "id"),
+    ("media", INCLUDED_MEDIA, "media_key"),
+    ("polls", INCLUDED_POLLS, "id"),
+    ("places", INCLUDED_PLACES, "id"),
+];
 
 /// What X answered a request with.
 pub(crate) struct Answer<'a> {
@@ -134,40 +149,25 @@ impl RequestLog {
 }
 
 impl Entries {
-    /// The lines a read's answer bills: its `data` under `row`, and the users
-    /// and posts it included under theirs.
+    /// The lines a read's answer bills: its `data` under `row`, and what it
+    /// included under each of theirs.
     fn count(&mut self, row: &'static str, own_data: bool, body: Option<&Value>) -> Vec<UnitLine> {
         let mut lines = Vec::new();
         let Some(body) = body else {
             return lines;
         };
-        add_resources(
-            &mut lines,
-            row,
-            self.unseen(row, body.get("data")),
-            own_data,
-        );
-        let included = |name: &str| body.get("includes").and_then(|all| all.get(name));
-        add_resources(
-            &mut lines,
-            INCLUDED_USERS,
-            self.unseen(INCLUDED_USERS, included("users")),
-            false,
-        );
-        // Raw answers keep X's `tweets`; typed ones are read as `posts`.
-        for name in ["posts", "tweets"] {
-            add_resources(
-                &mut lines,
-                INCLUDED_POSTS,
-                self.unseen(INCLUDED_POSTS, included(name)),
-                false,
-            );
+        let data = self.unseen(row, "id", body.get("data"));
+        add_resources(&mut lines, row, data, own_data);
+        for (name, under, key) in INCLUDES {
+            let resources = body.get("includes").and_then(|all| all.get(name));
+            add_resources(&mut lines, under, self.unseen(under, key, resources), false);
         }
         lines
     }
 
-    /// How many of `resources`, one or an array of them, are new under `row`.
-    fn unseen(&mut self, row: &'static str, resources: Option<&Value>) -> u64 {
+    /// How many of `resources`, one or an array of them, are new under `row`,
+    /// telling them apart by their `key`.
+    fn unseen(&mut self, row: &'static str, key: &str, resources: Option<&Value>) -> u64 {
         let items: &[Value] = match resources {
             Some(Value::Array(items)) => items,
             Some(item @ Value::Object(_)) => std::slice::from_ref(item),
@@ -175,7 +175,7 @@ impl Entries {
         };
         let new = items
             .iter()
-            .filter(|item| match item.get("id").and_then(Value::as_str) {
+            .filter(|item| match item.get(key).and_then(Value::as_str) {
                 Some(id) => self.counted.insert((row, id.to_string())),
                 None => true,
             })
@@ -208,7 +208,7 @@ pub(super) fn add_resources(
         .iter_mut()
         .find(|line| line.row == row && line.own_data == own_data);
     match same {
-        Some(line) => line.count += count,
+        Some(line) => line.count = line.count.saturating_add(count),
         None => lines.push(UnitLine {
             row,
             unit: RateUnit::Resource,

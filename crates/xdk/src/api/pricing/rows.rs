@@ -10,6 +10,9 @@ use super::card::RateUnit;
 
 const POSTS: &str = "Posts: Read";
 const USERS: &str = "User: Read";
+const MEDIA: &str = "Media: Read";
+const POLLS: &str = "Poll: Read";
+const PLACES: &str = "Place: Read";
 const FOLLOWS: &str = "Following/Followers: Read";
 const MUTES: &str = "Mute: Read";
 const BLOCKS: &str = "Block: Read";
@@ -63,6 +66,9 @@ pub(super) const fn post_row(holds_link: bool, is_reply: bool) -> &'static str {
 /// The rows the resources under a response's `includes` take.
 pub(super) const INCLUDED_USERS: &str = USERS;
 pub(super) const INCLUDED_POSTS: &str = POSTS;
+pub(super) const INCLUDED_MEDIA: &str = MEDIA;
+pub(super) const INCLUDED_POLLS: &str = POLLS;
+pub(super) const INCLUDED_PLACES: &str = PLACES;
 
 use Bills::{List, Lookup, Nothing, Post, Request};
 

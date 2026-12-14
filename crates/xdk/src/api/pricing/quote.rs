@@ -2,7 +2,9 @@
 //! write, and the most a read could return.
 
 use super::log::{RequestUnits, add_resources, one_request, post_row_of};
-use super::rows::{Bills, INCLUDED_POSTS, INCLUDED_USERS};
+use super::rows::{
+    Bills, INCLUDED_MEDIA, INCLUDED_PLACES, INCLUDED_POLLS, INCLUDED_POSTS, INCLUDED_USERS,
+};
 use super::target::Target;
 
 /// The page a list that names no `max_results` is taken to return.
@@ -63,7 +65,7 @@ fn page(query: &[(String, String)]) -> u64 {
 }
 
 /// The row and the most resources per returned one that each billed expansion
-/// the request asks for can add. Media, polls, and places are not billed.
+/// the request asks for can add.
 fn expansions(query: &[(String, String)]) -> impl Iterator<Item = (&'static str, u64)> {
     value(query, "expansions")
         .unwrap_or_default()
@@ -78,6 +80,9 @@ fn expansions(query: &[(String, String)]) -> impl Iterator<Item = (&'static str,
             "edit_history_post_ids" | "edit_history_tweet_ids" => Some((INCLUDED_POSTS, 5)),
             // A post carries at most four media.
             "attachments.media_source_tweet" => Some((INCLUDED_POSTS, 4)),
+            "attachments.media_keys" => Some((INCLUDED_MEDIA, 4)),
+            "attachments.poll_ids" => Some((INCLUDED_POLLS, 1)),
+            "geo.place_id" => Some((INCLUDED_PLACES, 1)),
             "author_id"
             | "in_reply_to_user_id"
             | "sender_id"
