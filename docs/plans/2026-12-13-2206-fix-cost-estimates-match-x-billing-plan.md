@@ -858,3 +858,9 @@ No unit sends a request to X. Every test uses `common::offline()` and a loopback
 - 2026-12-14: PR #753 (U3 to U5) round 1 started on `6967b8f8`: `/compound-engineering:ce-code-review`, `/devex-review`
   of `--owner`, the sign-in question, `owned_rate_withheld`, and the `owner` keys, and a plain security audit of the
   owners file and the sign-in changes, each its own `claude-opus-5-5` process at effort high from a throwaway clone.
+- 2026-12-14: PR #753 round 1 ended, having reviewed `84a88027` on `claude-opus-5-5` only:
+  `/compound-engineering:ce-code-review` "Ready with fixes", two P3; the security audit fine to merge, two P3;
+  `/devex-review` 7/10, nine findings without a priority. No P0 or P1, so there is no second round. As xurl-rs-prime
+  ruled, all are fixed in `dc88ff28` and `ab2fb626` but three, which stay: the first sign-in question quotes no amount
+  (KTD14), `auth status` reads "not recorded" for an app that can hold no owner, and a write follows a link at
+  `app-owners.yml` as it does for `auth.yml`.
