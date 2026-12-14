@@ -670,11 +670,12 @@ Waits on: PR1, merge order only. PR2 builds on U1's per-line pricing in `estimat
      forgets the recorded owner once the credential is saved, reports `owner_cleared: true`, and asks nothing. The step
      of a failed record names the account without guessing: the id when the store holds it, `me` when a `GET
      /2/users/me` naming no scheme or login would go out under the saved credential, and a `template` with `<user-id>`
-     otherwise. A 401 on an owner lookup sent under a stored credential, a handle lookup included, refuses that
-     credential, so the envelope carries `auth` and `rejected_hint`'s step: the record step would repeat the lookup
-     under it. The lookup an unnamed sign-in repeats goes out under the token itself and keeps the record step. A real
-     write that gives an app a new client id or a new consumer key, leaves its recorded owner behind (U3), and was given
-     no `--owner`, warns once, naming the app and `xr auth apps update <app> --owner <me|id>`.
+     otherwise. A lookup that finds no account (`not-found`) takes a `template` with `<handle-or-user-id>`, since the
+     value as given would fail again. A 401 on an owner lookup sent under a stored credential, a handle lookup included,
+     refuses that credential, so the envelope carries `auth` and `rejected_hint`'s step: the record step would repeat
+     the lookup under it. The lookup an unnamed sign-in repeats goes out under the token itself and keeps the record
+     step. A real write that gives an app a new client id or a new consumer key, leaves its recorded owner behind (U3),
+     and was given no `--owner`, warns once, naming the app and `xr auth apps update <app> --owner <me|id>`.
   3. Ask the question per KTD4 and R8 at the end of a successful `oauth2` sign-in, through a function that takes whether
      the run can prompt and the reader the answer comes from, so tests script the answer: `confirm_destructive` reads
      the process's stdin directly. The account it asks about is the login holding the access token the sign-in returned
@@ -747,7 +748,8 @@ Waits on: PR1, merge order only. PR2 builds on U1's per-line pricing in `estimat
   - A sign-in with `--owner me` whose lookup the mock answers 503 and whose store holds no id carries `--owner me` when
     the saved credential is the one `me` goes out under, and `<user-id>` beside another login. A lookup answered 401
     under a stored login or pair carries `auth` and the step that gets it again, and the unnamed sign-in's second
-    lookup, refused, keeps the record step with no `auth`.
+    lookup, refused, keeps the record step with no `auth`. A handle X finds no account for takes the
+    `<handle-or-user-id>` template under both sign-ins.
   - `xr auth apps update work --client-id NEW` over a record for both of the app's keys warns once; the same client id,
     a new secret, `--owner` beside the change, and a dry run warn of nothing. So does `xr auth oauth1` for another
     consumer key and for the same one.

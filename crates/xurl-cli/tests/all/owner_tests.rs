@@ -1138,6 +1138,34 @@ async fn a_dry_run_of_an_empty_owner_says_it_would_forget_the_record() {
     );
 }
 
+#[tokio::test]
+async fn a_sign_in_whose_owner_handle_has_no_account_asks_for_another_value() {
+    let world = World::new().await;
+    world.answer_token().await;
+    world.answer_me("42", "alice").await;
+    let unknown = json!({"errors": [{
+        "type": "https://api.twitter.com/2/problems/resource-not-found",
+        "value": "ghost",
+    }]});
+    world.answer("GET", "/2/users/by", 200, unknown).await;
+
+    let by_login = world.complete_sign_in(&["--owner", "@ghost"]);
+    let by_pair = sign_in_with_a_pair(&world, &["--owner", "@ghost"]);
+
+    for ran in [by_login, by_pair] {
+        let failed = ran.closing();
+        assert_eq!(failed["reason"], "not-found", "{ran:?}");
+        assert_eq!(
+            failed["next_step"],
+            json!({
+                "action": "fix-input",
+                "template": "xr --output json auth apps update work --owner <handle-or-user-id>",
+            }),
+            "{ran:?}"
+        );
+    }
+}
+
 fn unauthorized() -> Value {
     json!({"title": "Unauthorized", "status": 401, "detail": "Unauthorized"})
 }

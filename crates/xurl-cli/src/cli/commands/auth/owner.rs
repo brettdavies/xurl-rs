@@ -225,6 +225,14 @@ async fn me_asks_under(
     )
 }
 
+/// The command that records `owner` for `app`.
+fn update_command(app: &str, owner: &str) -> String {
+    format!(
+        "xr auth apps update {} --owner {owner}",
+        quote_app_name(app)
+    )
+}
+
 /// The step that records the owner a sign-in could not: `value` as given,
 /// or for `me` the account's id, since `me` under `apps update` can be another
 /// login's. A sign-in that stored no id takes `me` when `me_resolves` to what
@@ -236,12 +244,7 @@ fn record_step(
     user_id: Option<&str>,
     me_resolves: bool,
 ) -> NextStep {
-    let update = |owner: &str| {
-        format!(
-            "xr auth apps update {} --owner {owner}",
-            quote_app_name(app)
-        )
-    };
+    let update = |owner: &str| update_command(app, owner);
     match (arg, user_id) {
         (OwnerArg::Me, Some(id)) => NextStep::fix_input_with(update(id)),
         (OwnerArg::Me, None) if me_resolves => NextStep::fix_input_with(update("me")),
@@ -254,13 +257,19 @@ fn record_step(
 /// A refusal of a stored credential is passed on, since `step` would repeat
 /// the lookup under it; a client built from a token names no app, and `step`
 /// does not go out under its token.
-fn unrecorded(failure: Failure, step: NextStep, saved: &str, clearing: bool) -> Failure {
+fn unrecorded(failure: Failure, step: NextStep, app: &str, saved: &str, clearing: bool) -> Failure {
     let (error, refused) = match failure {
         Failure::Error(error) => (error, None),
         Failure::Rejected { error, credential } => {
             (error, credential.app.is_some().then_some(credential))
         }
         other => return other,
+    };
+    // A step that repeats a value X finds no account for fails the same way.
+    let step = if error.kind() == "not-found" {
+        NextStep::fix_input_template(update_command(app, "<handle-or-user-id>"))
+    } else {
+        step
     };
     let unchanged = if clearing {
         "the recorded owner is not cleared"
@@ -347,7 +356,7 @@ pub(super) async fn record_for_login(
     .await;
     match changed {
         Ok(change) => Ok((change, login.app)),
-        Err(failure) => Err(unrecorded(failure, step, "login", clearing)),
+        Err(failure) => Err(unrecorded(failure, step, &login.app, "login", clearing)),
     }
 }
 
@@ -398,7 +407,7 @@ pub(super) async fn record_for_pair(
         Ok(OwnerChange::Recorded(owner))
     }
     .await;
-    changed.map_err(|failure| unrecorded(failure, step, "OAuth1 pair", clearing))
+    changed.map_err(|failure| unrecorded(failure, step, app, "OAuth1 pair", clearing))
 }
 
 /// The id a numeric or handle `arg` names, under the run's own credential
