@@ -1204,6 +1204,19 @@ pub fn general_hint(error: &Error, help: &str) -> Option<Hint> {
             next_step: NextStep::fix_input(docs.map(str::to_string)),
         });
     }
+    if let Error::Validation {
+        rule: "no-user-credential",
+        ..
+    } = error
+    {
+        return Some(Hint {
+            text_lines: with_docs_line(
+                "Give the app a client id or a consumer key first.".to_string(),
+                Some(OWNER_DOCS),
+            ),
+            next_step: NextStep::fix_input(Some(OWNER_DOCS.to_string())),
+        });
+    }
     let docs = error.docs_url().map(str::to_string);
     match error.next_action()? {
         NextAction::Retry => Some(Hint {

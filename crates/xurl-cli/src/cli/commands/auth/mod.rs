@@ -6,7 +6,7 @@ use serde::Serialize;
 use super::{GlobalFlags, Run, destructive_dry_run_context, gate_destructive};
 use crate::cli::failure::{CommandResult, Failure};
 use crate::cli::hints::REGISTER_APP_TEMPLATE;
-use crate::cli::output::OutputConfig;
+use crate::cli::output::{OutputConfig, printable};
 use crate::cli::{AppCommands, AuthCommands};
 use xdk::auth::Auth;
 use xdk::config::{self, ResolveSource};
@@ -122,8 +122,8 @@ impl StoredAccountEntry {
     pub(super) fn text_as_owner(&self) -> String {
         let id = self.user_id.as_deref().unwrap_or_default();
         match &self.username {
-            Some(username) => format!("@{username} ({id})"),
-            None => id.to_string(),
+            Some(username) => printable(&format!("@{username} ({id})")),
+            None => printable(&format!("account {id}")),
         }
     }
 

@@ -421,7 +421,8 @@ pub struct OwnedRateWithheld {
 pub enum WithheldReason {
     /// No record names an owner of the app.
     OwnerUnknown,
-    /// The record names another account.
+    /// The record names another account, or says the signed-in one answered
+    /// that it does not own the app.
     NotOwner,
 }
 

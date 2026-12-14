@@ -1,7 +1,7 @@
 args: ["auth", "oauth1", "--help"]
 store: empty
 exit_code: 0
-stdout_len: 9299
+stdout_len: 9334
 stderr_len: 0
 --- stdout ---
 Configure `OAuth1` authentication
@@ -33,7 +33,7 @@ Options:
       --owner <ACCOUNT>
           Record which account owns the app's developer app
           
-          X prices a read at its Owned Reads price, a fraction of the normal read price, only when both hold: the read is of the signed-in account's own data (posts, mentions, likes, bookmarks, followers, following, lists, blocks, mutes), and that account owns the developer app. No X API reports the owner, so xr prices those reads at the normal rate until told. ACCOUNT is `me`, the pair's account, a numeric user id, or a handle.
+          X prices a read at its Owned Reads price, a fraction of the normal read price, only when both hold: the read is of the signed-in account's own data (posts, mentions, likes, bookmarks, followers, following, lists, blocks, mutes), and that account owns the developer app. No X API reports the owner, so xr prices those reads at the normal rate until told. ACCOUNT is `me`, the pair's account, a numeric user id, or a handle. An empty string forgets the owner.
           
           See https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#owned-reads-and-the-app-owner
 

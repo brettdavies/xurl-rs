@@ -10,7 +10,7 @@ use xdk::api::pricing::{
     owned_comparison_rows, price_units,
 };
 
-use super::OutputConfig;
+use super::{OutputConfig, printable};
 use crate::cli::envelope::{
     Cost, CostLine, CostRates, CostRequest, CostUnavailable, OwnedRateWithheld, WithheldReason,
 };
@@ -178,7 +178,7 @@ fn withheld(note: &UnconfirmedOwner, out: &OutputConfig) -> OwnedRateWithheld {
     let (reason, message, step) = match note.reason {
         UnconfirmedReason::NotOwner => (
             WithheldReason::NotOwner,
-            format!("{lead}; {quoted} is recorded as another account's, not {who}'s."),
+            format!("{lead}; {quoted} is recorded as not owned by {who}."),
             NextStep::fix_input(Some(OWNER_DOCS.to_string())),
         ),
         _ => {
@@ -214,15 +214,15 @@ pub(super) fn tip_line(cost: &Cost) -> Option<String> {
         .app
         .as_deref()
         .map_or_else(|| "the app".to_string(), |app| format!("app \"{app}\""));
+    let who = withheld.account.as_deref().map_or_else(
+        || "the signed-in account".to_string(),
+        |username| format!("@{username}"),
+    );
     let next = match (withheld.reason, withheld.next_step.display_invocation()) {
         (WithheldReason::OwnerUnknown, Some(command)) => {
-            let who = withheld.account.as_deref().map_or_else(
-                || "the signed-in account".to_string(),
-                |username| format!("@{username}"),
-            );
             format!("xr does not know who owns {app}. If {who} owns it: {command}")
         }
-        _ => format!("{app} is recorded as another account's. See {OWNER_DOCS}"),
+        _ => format!("{app} is recorded as not owned by {who}. See {OWNER_DOCS}"),
     };
     Some(printable(&format!(
         "tip: own-data reads priced at the normal rate: {next}"
@@ -378,13 +378,6 @@ fn caveats(cost: &Cost) -> String {
 fn counted(count: u64, noun: &str) -> String {
     let plural = if count == 1 { "" } else { "s" };
     format!("{count} {noun}{plural}")
-}
-
-/// `text` from the rate card or a failed fetch, safe to print on a terminal.
-fn printable(text: &str) -> String {
-    text.chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect()
 }
 
 #[cfg(test)]

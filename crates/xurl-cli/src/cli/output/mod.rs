@@ -54,6 +54,14 @@ const DECLINED_MESSAGE: &str = "cancelled at the prompt";
 const CONFIRMATION_REQUIRED: &str = "confirmation required";
 const CONFIRMATION_HOW: &str = "pass --force or run interactively";
 
+/// `text` that came from outside `xr`, such as a name X sent or the rate
+/// card, with its control characters blanked so a terminal line holds them.
+pub(crate) fn printable(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
+}
+
 /// Output format for machine/human consumption.
 #[derive(Clone, Debug, ValueEnum, PartialEq, Eq)]
 pub enum OutputFormat {
@@ -479,22 +487,29 @@ impl OutputConfig {
         }
     }
 
-    /// The error of a sign-in that saved its login and could not record the
-    /// owner: the failure's own reason and exit code, saying what is saved,
-    /// with `step` to record the owner once the cause is fixed.
+    /// The error of a sign-in that saved its login and could not change the
+    /// owner record: the failure's own reason and exit code, saying what is
+    /// saved, with `step` to record the owner once the cause is fixed. A
+    /// `refusal` of the saved credential answers with its own step, and names
+    /// the credential.
     pub(crate) fn print_owner_unrecorded(
         &self,
         err: &mut dyn Write,
         error: &Error,
         exit_code: i32,
+        unrecorded: &str,
         step: crate::cli::hints::NextStep,
+        refusal: Option<(crate::cli::hints::Hint, DryRunAuth)>,
     ) {
         let mut body = error_body(error, exit_code);
         let cause = body.message.take().unwrap_or_default();
-        body.message = Some(format!(
-            "{}. The login is saved; the owner is not recorded.",
-            cause.trim_end_matches('.')
-        ));
+        body.message = Some(format!("{}. {unrecorded}", cause.trim_end_matches('.')));
+        if let Some((hint, auth)) = refusal {
+            body.auth = Some(auth);
+            body.next_step = Some(self.carry(hint.next_step.clone()));
+            self.emit_body_with_hint(err, body, &hint);
+            return;
+        }
         let step = self.carry(step);
         let shown = step.display_invocation().map(str::to_string);
         body.next_step = Some(step);

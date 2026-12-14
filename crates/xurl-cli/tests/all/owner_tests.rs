@@ -16,6 +16,19 @@ use crate::common;
 const CARD: &str = include_str!("../../../xdk/tests/fixtures/x-api-rates.json");
 const APP: &str = "work";
 
+const OWNER_DOCS: &str = "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#owned-reads-and-the-app-owner";
+
+const PAIR: [&str; 8] = [
+    "--consumer-key",
+    "CK",
+    "--consumer-secret",
+    "CS",
+    "--access-token",
+    "AT",
+    "--token-secret",
+    "TS",
+];
+
 /// A mock X API with the rate card on it, and a store whose app `work` holds
 /// one live `OAuth2` login, `alice`, identified as account 42.
 struct World {
@@ -327,6 +340,11 @@ async fn an_owner_that_cannot_be_recorded_is_refused_by_name() {
     let refused = no_credential.closing();
     assert_eq!(refused["rule"], "no-user-credential", "{no_credential:?}");
     assert_eq!(refused["value"], "bare", "{no_credential:?}");
+    assert_eq!(
+        refused["next_step"],
+        json!({"action": "fix-input", "docs": OWNER_DOCS}),
+        "{no_credential:?}"
+    );
     assert_eq!(
         not_a_handle.closing()["rule"],
         "invalid-username",
@@ -742,10 +760,46 @@ async fn an_owner_at_step_one_is_refused_and_without_a_step_is_carried_to_step_t
     assert_eq!(typed.code, Some(2), "{typed:?}");
     let refused = typed.closing();
     assert_eq!(refused["reason"], "invalid-args", "{typed:?}");
+    let step = "xr --output json auth oauth2 --no-browser --owner me";
     assert_eq!(
         refused["next_step"],
-        json!({"action": "fix-input", "command": "xr --output json auth oauth2 --step 1"}),
+        json!({"action": "fix-input", "command": step}),
         "{typed:?}"
+    );
+    let followed = world.run(&step.split(' ').skip(1).collect::<Vec<_>>());
+    assert_eq!(followed.code, Some(0), "{followed:?}");
+    assert!(
+        followed.document()["instructions"]
+            .as_str()
+            .is_some_and(|instructions| instructions.contains("--owner me")),
+        "{followed:?}"
+    );
+    for spelled in [
+        &["--step=1", "--owner", "me"][..],
+        &["--no-browser", "--step", "1", "--owner", "me"],
+    ] {
+        let args = [&["--output", "json", "auth", "oauth2"][..], spelled].concat();
+        assert_eq!(
+            world.run(&args).closing()["next_step"]["command"],
+            step,
+            "{spelled:?}"
+        );
+    }
+    let rehearsed = world.run(&[
+        "--output",
+        "json",
+        "--dry-run",
+        "auth",
+        "oauth2",
+        "--step",
+        "1",
+        "--owner",
+        "me",
+    ]);
+    assert_eq!(
+        rehearsed.document()["next_step"]["command"],
+        "xr --output json --dry-run auth oauth2 --no-browser --owner me",
+        "{rehearsed:?}"
     );
     let instructions = carried.document()["instructions"]
         .as_str()
@@ -855,7 +909,40 @@ async fn another_recorded_owner_points_at_the_docs_and_names_no_command() {
     assert!(!step.contains_key("template") && !step.contains_key("command"));
     assert!(
         text.stderr
-            .contains("app \"work\" is recorded as another account's. See https://"),
+            .contains("app \"work\" is recorded as not owned by @alice. See https://"),
+        "{text:?}"
+    );
+}
+
+#[tokio::test]
+async fn an_account_that_said_no_is_told_the_app_is_not_its_own() {
+    let world = World::new().await;
+    world.answer_bookmarks("42").await;
+    let store = world.open_store();
+    let keys = AppKeys::of(store.get_app(APP).expect("the app"));
+    AppOwners::beside(&world.store())
+        .decline(APP, &keys, "42")
+        .expect("answer no");
+
+    let structured = world.run(&["--output", "json", "bookmarks"]);
+    let text = world.run(&["bookmarks"]);
+
+    let withheld = structured.closing()["cost"]["owned_rate_withheld"].clone();
+    assert_eq!(withheld["reason"], "not-owner", "{structured:?}");
+    assert_eq!(
+        withheld["next_step"],
+        json!({"action": "fix-input", "docs": OWNER_DOCS}),
+        "{structured:?}"
+    );
+    assert!(
+        withheld["message"].as_str().is_some_and(
+            |message| message.ends_with("\"work\" is recorded as not owned by @alice.")
+        ),
+        "{structured:?}"
+    );
+    assert!(
+        text.stderr
+            .contains("app \"work\" is recorded as not owned by @alice. See https://"),
         "{text:?}"
     );
 }
@@ -893,5 +980,353 @@ async fn an_owners_file_that_does_not_parse_holds_no_owner_and_warns_once() {
     assert_eq!(
         closing["cost"]["owned_rate_withheld"]["reason"], "owner-unknown",
         "{ran:?}"
+    );
+}
+
+#[tokio::test]
+async fn status_names_an_owner_with_no_handle_by_its_account_id() {
+    let world = World::new().await;
+    world.record_owner(APP, "77");
+
+    let ran = world.run(&["auth", "status"]);
+
+    assert!(ran.stdout.contains("owner: account 77"), "{ran:?}");
+}
+
+#[tokio::test]
+async fn an_owner_line_reaches_the_terminal_without_control_characters() {
+    let world = World::new().await;
+    world
+        .open_store()
+        .set_oauth2_account_for_app(APP, "alice", "42", Some("al\u{1b}[2Jice"), None)
+        .expect("a hostile username");
+
+    let recorded = world.run(&["auth", "apps", "update", APP, "--owner", "me"]);
+    let status = world.run(&["auth", "status"]);
+
+    assert_eq!(recorded.code, Some(0), "{recorded:?}");
+    for (stream, mark) in [(&recorded.stderr, "Recorded "), (&status.stdout, "owner: ")] {
+        let line = stream
+            .lines()
+            .find(|line| line.contains(mark))
+            .unwrap_or_else(|| panic!("no {mark} line in {stream:?}"));
+        assert!(!line.contains('\u{1b}'), "{line:?}");
+    }
+}
+
+/// `xr auth oauth1` into `app` work with `args` after the pair.
+fn sign_in_with_a_pair(world: &World, args: &[&str]) -> Ran {
+    let command = ["--output", "json", "--app", APP, "auth", "oauth1"];
+    world.run(&[&command[..], &PAIR, args].concat())
+}
+
+#[tokio::test]
+async fn an_empty_owner_on_a_sign_in_forgets_the_record_and_asks_nothing() {
+    let world = World::new().await;
+    world.answer_token().await;
+
+    world.record_owner(APP, "99");
+    let oauth2 = world.complete_sign_in(&["work-login", "--owner", ""]);
+    let after_oauth2 = world.owner_of(APP);
+    world.record_owner(APP, "99");
+    let oauth1 = sign_in_with_a_pair(&world, &["--owner", ""]);
+    let after_oauth1 = world.owner_of(APP);
+    let carried = world.run(&[
+        "--output",
+        "json",
+        "auth",
+        "oauth2",
+        "--no-browser",
+        "--owner",
+        "",
+    ]);
+
+    for ran in [&oauth2, &oauth1] {
+        assert_eq!(ran.code, Some(0), "{ran:?}");
+        assert_eq!(ran.document()["owner_cleared"], true, "{ran:?}");
+        assert!(ran.document().get("owner").is_none(), "{ran:?}");
+        assert!(!ran.stderr.contains("Own this app?"), "{ran:?}");
+    }
+    assert_eq!((after_oauth2, after_oauth1), (None, None));
+    assert!(
+        carried.document()["instructions"]
+            .as_str()
+            .is_some_and(|instructions| instructions.contains("--owner ''")),
+        "{carried:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_dry_run_of_an_empty_owner_says_it_would_forget_the_record() {
+    let world = World::new().await;
+    let redirect = world.saved_flow();
+    world.record_owner(APP, "99");
+    let before = std::fs::read(world.owners_file()).expect("the record");
+
+    let oauth2 = world.run(&[
+        "--output",
+        "json",
+        "--dry-run",
+        "auth",
+        "oauth2",
+        "--step",
+        "2",
+        "--auth-url",
+        redirect,
+        "--owner",
+        "",
+    ]);
+    let oauth1 = world.run(
+        &[
+            &[
+                "--output",
+                "json",
+                "--dry-run",
+                "--app",
+                APP,
+                "auth",
+                "oauth1",
+            ][..],
+            &PAIR,
+            &["--owner", ""],
+        ]
+        .concat(),
+    );
+
+    for ran in [&oauth2, &oauth1] {
+        assert_eq!(ran.code, Some(0), "{ran:?}");
+        assert_eq!(ran.document()["owner_cleared"], true, "{ran:?}");
+        assert!(ran.document().get("owner").is_none(), "{ran:?}");
+    }
+    assert_eq!(
+        std::fs::read(world.owners_file()).expect("the record"),
+        before
+    );
+}
+
+fn unauthorized() -> Value {
+    json!({"title": "Unauthorized", "status": 401, "detail": "Unauthorized"})
+}
+
+#[tokio::test]
+async fn a_pair_x_refuses_at_the_owner_lookup_is_named_and_stored_again() {
+    let world = World::new().await;
+    world
+        .answer("GET", "/2/users/me", 401, unauthorized())
+        .await;
+
+    let ran = sign_in_with_a_pair(&world, &["--owner", "me"]);
+
+    let failed = ran.closing();
+    assert_eq!(failed["reason"], "auth-required", "{ran:?}");
+    assert_eq!(
+        failed["auth"],
+        json!({"app": APP, "scheme": "oauth1"}),
+        "{ran:?}"
+    );
+    assert_eq!(
+        failed["next_step"],
+        json!({
+            "action": "fix-input",
+            "template": "xr --output json auth oauth1 --app work --consumer-key <consumer-key> \
+                         --consumer-secret-file <path> --access-token-file <path> \
+                         --token-secret-file <path>",
+        }),
+        "{ran:?}"
+    );
+    assert!(
+        failed["message"].as_str().is_some_and(
+            |message| message.ends_with("The login is saved; the owner is not recorded.")
+        ),
+        "{ran:?}"
+    );
+}
+
+#[tokio::test]
+async fn apps_update_names_the_login_x_refuses_at_the_owner_lookup() {
+    let world = World::new().await;
+    let mut store = world.open_store();
+    store
+        .clear_oauth2_token_for_app(APP, "alice")
+        .expect("drop the identified login");
+    store
+        .save_oauth2_token_for_app(APP, "bob", "BOB-ACCESS", "REFRESH", now() + 3600)
+        .expect("a login with no id");
+    world
+        .answer("GET", "/2/users/me", 401, unauthorized())
+        .await;
+
+    let ran = world.run(&[
+        "--output", "json", "auth", "apps", "update", APP, "--owner", "me",
+    ]);
+
+    let failed = ran.closing();
+    assert_eq!(failed["auth"]["scheme"], "oauth2", "{ran:?}");
+    assert_eq!(failed["auth"]["app"], APP, "{ran:?}");
+    assert_eq!(failed["next_step"]["action"], "sign-in", "{ran:?}");
+}
+
+/// What a sign-in whose owner lookup X failed hands back, then what running
+/// that step records.
+async fn recorded_by_the_step(world: &World, ran: &Ran, id: &str) -> Value {
+    let step = ran.closing()["next_step"].clone();
+    if let Some(command) = step["command"].as_str() {
+        world.api.reset().await;
+        world.answer("GET", "/card.json", 200, card()).await;
+        world.answer_me(id, "newcomer").await;
+        let followed = world.run(&command.split(' ').skip(1).collect::<Vec<_>>());
+        assert_eq!(followed.code, Some(0), "{followed:?}");
+        assert_eq!(world.owner_of(APP).as_deref(), Some(id), "{followed:?}");
+    }
+    step
+}
+
+#[tokio::test]
+async fn the_step_records_me_when_apps_update_would_resolve_the_saved_login() {
+    let down = json!({"title": "Service Unavailable", "detail": "no"});
+    let update_me = json!({
+        "action": "fix-input",
+        "command": "xr --output json auth apps update work --owner me",
+    });
+    let update_by_id = json!({
+        "action": "fix-input",
+        "template": "xr --output json auth apps update work --owner <user-id>",
+    });
+
+    let named = World::new().await;
+    named
+        .open_store()
+        .clear_oauth2_token_for_app(APP, "alice")
+        .expect("leave no other login");
+    named.answer_token().await;
+    named.answer("GET", "/2/users/me", 503, down.clone()).await;
+    let ran = named.complete_sign_in(&["work-login", "--owner", "me"]);
+    assert_eq!(recorded_by_the_step(&named, &ran, "77").await, update_me);
+
+    let pair = World::new().await;
+    pair.open_store()
+        .clear_oauth2_token_for_app(APP, "alice")
+        .expect("leave no login");
+    pair.answer("GET", "/2/users/me", 503, down.clone()).await;
+    let ran = sign_in_with_a_pair(&pair, &["--owner", "me"]);
+    assert_eq!(recorded_by_the_step(&pair, &ran, "7").await, update_me);
+
+    let beside_a_login = World::new().await;
+    beside_a_login.answer("GET", "/2/users/me", 503, down).await;
+    let ran = sign_in_with_a_pair(&beside_a_login, &["--owner", "me"]);
+    assert_eq!(ran.closing()["next_step"], update_by_id, "{ran:?}");
+}
+
+/// `work` with an `OAuth1` pair beside its login, and account 42 recorded as
+/// the owner of both keys.
+async fn owned_under_both_keys() -> World {
+    let world = World::new().await;
+    world
+        .open_store()
+        .save_oauth1_tokens_for_app(APP, "AT", "TS", "CK", "CS")
+        .expect("save the pair");
+    world.record_owner(APP, "42");
+    world
+}
+
+/// The warnings a run's closing document carries.
+fn warnings(ran: &Ran) -> Vec<Value> {
+    serde_json::from_str::<Value>(&ran.stderr)
+        .ok()
+        .and_then(|closing| closing["warnings"].as_array().cloned())
+        .unwrap_or_default()
+}
+
+#[tokio::test]
+async fn a_change_of_key_that_leaves_the_owner_behind_warns_once() {
+    let update = ["--output", "json", "auth", "apps", "update", APP];
+    let new_client = ["--client-id", "NEW-CLIENT"];
+
+    let world = owned_under_both_keys().await;
+    let changed = world.run(&[&update[..], &new_client].concat());
+
+    assert_eq!(changed.code, Some(0), "{changed:?}");
+    assert_eq!(
+        warnings(&changed),
+        [json!({
+            "message": "the recorded owner of \"work\" no longer applies to its new client id. \
+                        Record it again: xr auth apps update work --owner <me|id>",
+            "target": "xr",
+        })],
+        "{changed:?}"
+    );
+
+    let world = owned_under_both_keys().await;
+    let text = world.run(&["auth", "apps", "update", APP, "--client-id", "NEW-CLIENT"]);
+    assert!(
+        text.stderr
+            .contains("the recorded owner of \"work\" no longer applies"),
+        "{text:?}"
+    );
+
+    let world = owned_under_both_keys().await;
+    let pair = sign_in_with_a_pair(&world, &[]);
+    assert_eq!(warnings(&pair).len(), 0, "the same consumer key: {pair:?}");
+    let other_pair = world.run(&[
+        "--output",
+        "json",
+        "--app",
+        APP,
+        "auth",
+        "oauth1",
+        "--consumer-key",
+        "OTHER-CK",
+        "--consumer-secret",
+        "CS",
+        "--access-token",
+        "AT",
+        "--token-secret",
+        "TS",
+    ]);
+    assert_eq!(warnings(&other_pair).len(), 1, "{other_pair:?}");
+    assert!(
+        warnings(&other_pair)[0]["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("its new consumer key")),
+        "{other_pair:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_change_that_keeps_or_records_the_owner_warns_of_nothing() {
+    let update = ["--output", "json", "auth", "apps", "update", APP];
+    for args in [
+        &["--client-id", "CLIENT-ID"][..],
+        &["--client-secret", "OTHER-SECRET"],
+        &["--client-id", "NEW-CLIENT", "--owner", "42"],
+        &["--client-id", "NEW-CLIENT", "--owner", ""],
+    ] {
+        let world = owned_under_both_keys().await;
+
+        let ran = world.run(&[&update[..], args].concat());
+
+        assert_eq!(ran.code, Some(0), "{ran:?}");
+        assert_eq!(warnings(&ran).len(), 0, "{args:?}: {ran:?}");
+    }
+
+    let world = owned_under_both_keys().await;
+    let rehearsed = world.run(&[
+        "--output",
+        "json",
+        "--dry-run",
+        "auth",
+        "apps",
+        "update",
+        APP,
+        "--client-id",
+        "NEW-CLIENT",
+    ]);
+    assert!(
+        !rehearsed.stdout.contains("no longer applies"),
+        "{rehearsed:?}"
+    );
+    assert!(
+        !rehearsed.stderr.contains("no longer applies"),
+        "{rehearsed:?}"
     );
 }

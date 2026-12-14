@@ -218,18 +218,38 @@ fn a_yes_whose_write_fails_warns_and_names_the_owners_file() {
 
 #[test]
 fn an_owner_value_names_an_account_or_is_refused() {
-    let parsed = |value: &str, clears: bool| OwnerArg::parse(value, clears).ok();
+    let parsed = |value: &str| OwnerArg::parse(value).ok();
 
-    assert_eq!(parsed("me", false), Some(OwnerArg::Me));
+    assert_eq!(parsed("me"), Some(OwnerArg::Me));
     assert_eq!(
-        parsed("2244994945", false),
+        parsed("2244994945"),
         Some(OwnerArg::Id("2244994945".to_string()))
     );
-    assert_eq!(
-        parsed("@jack", false),
-        Some(OwnerArg::Handle("@jack".to_string()))
+    assert_eq!(parsed("@jack"), Some(OwnerArg::Handle("@jack".to_string())));
+    assert_eq!(parsed(""), Some(OwnerArg::Clear));
+    assert_eq!(parsed("not a handle!"), None);
+}
+
+#[test]
+fn a_username_with_control_characters_reaches_the_terminal_without_them() {
+    let world = World::new();
+    let hostile = "al\u{1b}[2Jice";
+
+    let (_, declined) = asked(
+        &mut world.owners(),
+        world.question("42", hostile),
+        true,
+        "n\n",
     );
-    assert_eq!(parsed("", true), Some(OwnerArg::Clear));
-    assert_eq!(parsed("", false), None);
-    assert_eq!(parsed("not a handle!", true), None);
+    let (recorded, accepted) = asked(
+        &mut world.owners(),
+        world.question("7", hostile),
+        true,
+        "y\n",
+    );
+
+    assert!(recorded);
+    for text in [declined, accepted] {
+        assert!(!text.contains('\u{1b}'), "{text:?}");
+    }
 }

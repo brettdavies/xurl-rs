@@ -549,9 +549,34 @@ async fn run_inner(
             out.print_error_after_upload(stderr, &error, code, hint.as_ref(), &media_id);
             code
         }
-        Err(Failure::OwnerUnrecorded { error, step }) => {
+        Err(Failure::OwnerUnrecorded {
+            error,
+            step,
+            refused,
+            clearing,
+        }) => {
             let code = error.exit_code();
-            out.print_owner_unrecorded(stderr, &error, code, *step);
+            let refusal = refused.and_then(|credential| {
+                let hint = crate::cli::credential_step::rejected_hint(
+                    &snapshot,
+                    &error,
+                    &credential,
+                    &invocation,
+                    structured,
+                )?;
+                let auth = crate::cli::envelope::DryRunAuth::sent_under(
+                    credential.scheme.as_wire(),
+                    credential.app,
+                    credential.username,
+                );
+                Some((hint, auth))
+            });
+            let unrecorded = if clearing {
+                "The login is saved; the recorded owner is not cleared."
+            } else {
+                "The login is saved; the owner is not recorded."
+            };
+            out.print_owner_unrecorded(stderr, &error, code, unrecorded, *step, refusal);
             code
         }
         Err(Failure::Rejected { error, credential }) => {

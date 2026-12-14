@@ -6,6 +6,7 @@ use std::io::{BufRead, Write};
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use xdk::api::auth_matrix::WireScheme;
 use xdk::api::pricing::RequestUnits;
 use xdk::api::{self, Call, Client, shortcuts};
 use xdk::auth::{Auth, OAuth2Credential};
@@ -21,7 +22,7 @@ use crate::cli::CommonFlags;
 use crate::cli::envelope::{ErrorBody, Reason};
 use crate::cli::failure::{CommandResult, Failure};
 use crate::cli::hints::{NextStep, quote_app_name, shell_word};
-use crate::cli::output::OutputConfig;
+use crate::cli::output::{OutputConfig, printable};
 
 /// What `--owner` names.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,15 +33,15 @@ pub(super) enum OwnerArg {
     Id(String),
     /// A handle, with or without `@`.
     Handle(String),
-    /// `""`, which forgets the recorded owner. `apps update` alone takes it.
+    /// `""`, which forgets the recorded owner.
     Clear,
 }
 
 impl OwnerArg {
     /// Reads `value`, refusing one that names no account before any request.
-    pub(super) fn parse(value: &str, clears: bool) -> std::result::Result<Self, Invalid> {
+    pub(super) fn parse(value: &str) -> std::result::Result<Self, Invalid> {
         match value {
-            "" if clears => Ok(Self::Clear),
+            "" => Ok(Self::Clear),
             "me" => Ok(Self::Me),
             id if shortcuts::is_user_id_form(id) => Ok(Self::Id(id.to_string())),
             handle => {
@@ -118,6 +119,39 @@ pub(super) fn keys_of(store: &TokenStore, app: &str) -> Result<AppKeys> {
         .ok_or_else(|| Invalid::naming("no-user-credential", app).into())
 }
 
+/// The developer app keys `app` holds now, none when the store lacks it.
+pub(super) fn keys_now(store: &TokenStore, app: &str) -> AppKeys {
+    store.get_app(app).map(AppKeys::of).unwrap_or_default()
+}
+
+/// Warns when a write that gave `app` a new `changed` left its recorded owner
+/// behind `before`, the keys it held until then.
+pub(super) fn warn_if_left_behind(
+    auth: &Auth,
+    app: &str,
+    before: &AppKeys,
+    changed: &str,
+    out: &OutputConfig,
+    stderr: &mut dyn Write,
+) {
+    let after = keys_now(&auth.token_store, app);
+    if !auth.app_owners().left_behind(app, before, &after) {
+        return;
+    }
+    let message = format!(
+        "the recorded owner of \"{app}\" no longer applies to its new {changed}. Record it again: \
+         xr auth apps update {} --owner <me|id>",
+        quote_app_name(app)
+    );
+    out.warning(stderr, &printable(&message));
+}
+
+/// Forgets the recorded owner of `app`.
+pub(super) fn clear(auth: &mut Auth, app: &str) -> Result<OwnerChange> {
+    auth.update_app_owners(|owners| owners.clear_owner(app))?;
+    Ok(OwnerChange::Cleared)
+}
+
 /// Records `user_id` as the owner of `app`'s developer app.
 pub(super) fn record(auth: &mut Auth, app: &str, user_id: &str) -> Result<StoredAccountEntry> {
     let keys = keys_of(&auth.token_store, app)?;
@@ -127,13 +161,17 @@ pub(super) fn record(auth: &mut Auth, app: &str, user_id: &str) -> Result<Stored
 
 /// The line text output prints once an owner is recorded.
 pub(super) fn recorded_line(owner: &StoredAccountEntry, app: &str) -> String {
-    format!("Recorded {} as the owner of \"{app}\".", called(owner))
+    format!(
+        "Recorded {} as the owner of \"{}\".",
+        called(owner),
+        printable(app)
+    )
 }
 
 /// How text names the account: its handle, or its id.
 pub(super) fn called(account: &StoredAccountEntry) -> String {
     match (&account.username, &account.user_id) {
-        (Some(username), _) => format!("@{username}"),
+        (Some(username), _) => printable(&format!("@{username}")),
         (None, Some(id)) => format!("account {id}"),
         (None, None) => "this account".to_string(),
     }
@@ -146,10 +184,58 @@ pub(super) struct Named {
     pub(super) given: String,
 }
 
+/// What `--owner` did to an app's record.
+pub(super) enum OwnerChange {
+    Recorded(StoredAccountEntry),
+    Cleared,
+}
+
+impl OwnerChange {
+    /// The line text output prints for it.
+    pub(super) fn line(&self, app: &str) -> String {
+        match self {
+            Self::Recorded(owner) => recorded_line(owner, app),
+            Self::Cleared => format!("Cleared the recorded owner of \"{}\".", printable(app)),
+        }
+    }
+
+    /// Adds the key a success document carries for it.
+    pub(super) fn add_to(&self, document: &mut Value) {
+        match self {
+            Self::Recorded(owner) => document["owner"] = json!(owner),
+            Self::Cleared => document["owner_cleared"] = json!(true),
+        }
+    }
+}
+
+/// Whether `xr auth apps update app --owner me` would ask under the
+/// credential a sign-in just stored under `scheme` as `login`: a
+/// `GET /2/users/me` naming no scheme or login goes out under it.
+async fn me_asks_under(
+    client: &Client,
+    app: &str,
+    scheme: WireScheme,
+    login: Option<&str>,
+) -> bool {
+    matches!(
+        client.get_me().stored_credential().await,
+        Ok(Some(found)) if found.scheme == scheme
+            && found.app.as_deref() == Some(app)
+            && found.username.as_deref() == login
+    )
+}
+
 /// The step that records the owner a sign-in could not: `value` as given,
 /// or for `me` the account's id, since `me` under `apps update` can be another
-/// login's.
-fn record_step(app: &str, value: &str, arg: &OwnerArg, user_id: Option<&str>) -> NextStep {
+/// login's. A sign-in that stored no id takes `me` when `me_resolves` to what
+/// it saved, and leaves the id to the caller when not.
+fn record_step(
+    app: &str,
+    value: &str,
+    arg: &OwnerArg,
+    user_id: Option<&str>,
+    me_resolves: bool,
+) -> NextStep {
     let update = |owner: &str| {
         format!(
             "xr auth apps update {} --owner {owner}",
@@ -158,19 +244,26 @@ fn record_step(app: &str, value: &str, arg: &OwnerArg, user_id: Option<&str>) ->
     };
     match (arg, user_id) {
         (OwnerArg::Me, Some(id)) => NextStep::fix_input_with(update(id)),
+        (OwnerArg::Me, None) if me_resolves => NextStep::fix_input_with(update("me")),
         (OwnerArg::Me, None) => NextStep::fix_input_template(update("<user-id>")),
         _ => NextStep::fix_input_with(update(&shell_word(value))),
     }
 }
 
-/// A sign-in's `failure` to record the owner, saying the login is saved.
-fn unrecorded(failure: Failure, step: NextStep) -> Failure {
-    match failure {
-        Failure::Error(error) | Failure::Rejected { error, .. } => Failure::OwnerUnrecorded {
-            error,
-            step: Box::new(step),
-        },
-        other => other,
+/// A sign-in's `failure` to change the owner record, saying the login is
+/// saved. `keeps_refusal` passes on the credential X refused, whose own step
+/// then answers the run.
+fn unrecorded(failure: Failure, step: NextStep, clearing: bool, keeps_refusal: bool) -> Failure {
+    let (error, refused) = match failure {
+        Failure::Error(error) => (error, None),
+        Failure::Rejected { error, credential } => (error, keeps_refusal.then_some(credential)),
+        other => return other,
+    };
+    Failure::OwnerUnrecorded {
+        error,
+        step: Box::new(step),
+        refused,
+        clearing,
     }
 }
 
@@ -204,16 +297,27 @@ pub(super) async fn record_for_login(
     out: &OutputConfig,
     access_token: &str,
     named: &Named,
-) -> CommandResult<(StoredAccountEntry, String)> {
+) -> CommandResult<(OwnerChange, String)> {
     let login = saved_login(&client.auth().await?.token_store, access_token)
         .ok_or_else(|| Error::auth("the sign-in's login is not in the token store"))?;
+    let me_resolves = match (&named.arg, &login.user_id, &login.name) {
+        (OwnerArg::Me, None, Some(name)) => {
+            me_asks_under(client, &login.app, WireScheme::OAuth2, Some(name)).await
+        }
+        _ => false,
+    };
     let step = record_step(
         &login.app,
         &named.given,
         &named.arg,
         login.user_id.as_deref(),
+        me_resolves,
     );
-    let recorded: CommandResult<StoredAccountEntry> = async {
+    let clearing = named.arg == OwnerArg::Clear;
+    let changed: CommandResult<OwnerChange> = async {
+        if clearing {
+            return Ok(clear(&mut *client.auth().await?, &login.app)?);
+        }
         let user_id = match &named.arg {
             OwnerArg::Me => match (&login.user_id, &login.name) {
                 (Some(id), _) => id.clone(),
@@ -229,12 +333,13 @@ pub(super) async fn record_for_login(
             },
             other => account_id(client, other).await?,
         };
-        Ok(record(&mut *client.auth().await?, &login.app, &user_id)?)
+        let owner = record(&mut *client.auth().await?, &login.app, &user_id)?;
+        Ok(OwnerChange::Recorded(owner))
     }
     .await;
-    match recorded {
-        Ok(owner) => Ok((owner, login.app)),
-        Err(failure) => Err(unrecorded(failure, step)),
+    match changed {
+        Ok(change) => Ok((change, login.app)),
+        Err(failure) => Err(unrecorded(failure, step, clearing, false)),
     }
 }
 
@@ -244,7 +349,7 @@ pub(super) async fn record_for_pair(
     client: &Client,
     app: &str,
     named: &Named,
-) -> CommandResult<StoredAccountEntry> {
+) -> CommandResult<OwnerChange> {
     let pair_id = client
         .auth()
         .await?
@@ -252,8 +357,21 @@ pub(super) async fn record_for_pair(
         .get_oauth1_tokens_for_app(app)
         .and_then(|token| token.oauth1.as_ref())
         .and_then(|pair| pair.user_id.clone());
-    let step = record_step(app, &named.given, &named.arg, pair_id.as_deref());
-    let recorded: CommandResult<StoredAccountEntry> = async {
+    let me_resolves = named.arg == OwnerArg::Me
+        && pair_id.is_none()
+        && me_asks_under(client, app, WireScheme::OAuth1, None).await;
+    let step = record_step(
+        app,
+        &named.given,
+        &named.arg,
+        pair_id.as_deref(),
+        me_resolves,
+    );
+    let clearing = named.arg == OwnerArg::Clear;
+    let changed: CommandResult<OwnerChange> = async {
+        if clearing {
+            return Ok(clear(&mut *client.auth().await?, app)?);
+        }
         let user_id = match &named.arg {
             OwnerArg::Me => match &pair_id {
                 Some(id) => id.clone(),
@@ -268,10 +386,11 @@ pub(super) async fn record_for_pair(
             },
             other => account_id(client, other).await?,
         };
-        Ok(record(&mut *client.auth().await?, app, &user_id)?)
+        let owner = record(&mut *client.auth().await?, app, &user_id)?;
+        Ok(OwnerChange::Recorded(owner))
     }
     .await;
-    recorded.map_err(|failure| unrecorded(failure, step))
+    changed.map_err(|failure| unrecorded(failure, step, clearing, true))
 }
 
 /// The id a numeric or handle `arg` names, under the run's own credential
@@ -325,17 +444,18 @@ pub(super) fn ask(
         return None;
     }
     let who = called(&account);
-    let command = format!(
+    let shown = printable(&app);
+    let command = printable(&format!(
         "xr auth apps update {} --owner {named_as}",
         quote_app_name(&app)
-    );
+    ));
     let price = match prices {
         Some((owned, normal)) => format!("at {owned} per resource, not {normal},"),
         None => "at its Owned Reads price, a fraction of the normal price,".to_string(),
     };
     let _ = write!(
         stderr,
-        "Does {who} own the X developer app \"{app}\"?\n  \
+        "Does {who} own the X developer app \"{shown}\"?\n  \
          - X bills reads of your own posts, likes, followers, and lists {price} only when the \
          signed-in account owns the app.\n  \
          - No X API says who owns an app, so xr prices those reads at the normal rate until you \
@@ -367,7 +487,7 @@ pub(super) fn ask(
     match owners.decline(&app, &keys, &user_id) {
         Ok(()) => out.info(
             stderr,
-            &format!("xr will not ask {who} about \"{app}\" again. To change it: {command}"),
+            &format!("xr will not ask {who} about \"{shown}\" again. To change it: {command}"),
         ),
         Err(error) => out.warning(stderr, &format!("the answer is not kept: {error}")),
     }
@@ -384,27 +504,33 @@ fn plain_flags() -> CommonFlags {
     }
 }
 
-/// What a dry run shows as `owner` for `named`, with the lookup the real run
+/// Puts in a dry run's `ctx` what `named` would do: `owner_cleared` under
+/// `""`, else the `owner` it would record, returning the lookup the real run
 /// would send to learn the id. `me_id` is the id `me` already stands for, and
 /// `me_lookup` the request that learns it when none is stored and the
 /// command's own requests do not answer it. `under_stored_credential` says the
 /// lookup goes out under a credential already in the store, so one that is
 /// missing refuses the run as it refuses the real one.
 pub(super) async fn planned(
+    ctx: &mut Value,
     client: &Client,
     named: &Named,
     me_id: Option<String>,
     me_lookup: Option<Call<api::ApiResponse<api::User>>>,
     under_stored_credential: bool,
-) -> Result<(Value, Option<RequestUnits>)> {
+) -> Result<Option<RequestUnits>> {
+    if named.arg == OwnerArg::Clear {
+        ctx["owner_cleared"] = json!(true);
+        return Ok(None);
+    }
     let id = match &named.arg {
         OwnerArg::Id(id) => Some(id.clone()),
         OwnerArg::Me => me_id,
         OwnerArg::Handle(_) | OwnerArg::Clear => None,
     };
     if let Some(id) = id {
-        let account = account_entry(&client.auth().await?.token_store, &id);
-        return Ok((json!(account), None));
+        ctx["owner"] = json!(account_entry(&client.auth().await?.token_store, &id));
+        return Ok(None);
     }
     let quote = match &named.arg {
         OwnerArg::Handle(handle) => match account_lookup_call(client, handle, &plain_flags()) {
@@ -426,15 +552,17 @@ pub(super) async fn planned(
             None => None,
         },
     };
-    Ok((json!({"given": named.given}), quote))
+    ctx["owner"] = json!({"given": named.given});
+    Ok(quote)
 }
 
 /// The refusal of `--owner` beside a typed `--step 1`, whose fixed sentence
-/// cannot carry the flag into step 2. The step runs `invocation` without it.
+/// cannot carry the flag into step 2. The step runs `invocation` under
+/// `--no-browser` instead, whose step 2 command does.
 pub(super) fn belongs_on_step_two(invocation: &[String], out: &OutputConfig) -> ErrorBody {
-    let next_step = out.carry(NextStep::fix_input_with(without_owner(invocation)));
+    let next_step = out.carry(NextStep::fix_input_with(under_no_browser(invocation)));
     let message = format!(
-        "--owner goes on --step 2, where the sign-in completes. Run: {}",
+        "--owner rides into step 2 under --no-browser, not under a typed --step 1. Run: {}",
         next_step.display_invocation().unwrap_or_default()
     );
     ErrorBody {
@@ -446,14 +574,22 @@ pub(super) fn belongs_on_step_two(invocation: &[String], out: &OutputConfig) -> 
     }
 }
 
-/// `invocation` without `--owner` and its value.
-fn without_owner(invocation: &[String]) -> String {
+/// `invocation` with `--no-browser` in place of its `--step`.
+fn under_no_browser(invocation: &[String]) -> String {
+    let browserless = invocation
+        .iter()
+        .any(|arg| arg == "--no-browser" || arg.starts_with("--no-browser="));
     let mut words = vec!["xr".to_string()];
     let mut args = invocation.iter().skip(1);
     while let Some(arg) = args.next() {
-        if arg == "--owner" {
-            args.next();
-        } else if !arg.starts_with("--owner=") {
+        if arg == "--step" || arg.starts_with("--step=") {
+            if arg == "--step" {
+                args.next();
+            }
+            if !browserless {
+                words.push("--no-browser".to_string());
+            }
+        } else {
             words.push(shell_word(arg));
         }
     }

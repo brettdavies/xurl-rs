@@ -6,7 +6,7 @@ use std::io::{IsTerminal, Write};
 use serde_json::json;
 
 use super::super::{is_interactive, make_client, with_flags};
-use super::owner::{self, Named, OwnerArg};
+use super::owner::{self, Named, OwnerArg, OwnerChange};
 use super::secret::{self, SecretArg};
 use super::{AuthCtx, AuthGlobalFlags, StoredAccountEntry, rehearsed};
 use crate::cli::CommonFlags;
@@ -92,7 +92,7 @@ pub(super) async fn oauth2(
             Failure::refused(error)
         });
     }
-    let named = match named_owner(owner, false) {
+    let named = match named_owner(owner) {
         Ok(named) => named,
         Err(error) => return Err(refused_input(dry_run, dry_run_ctx(), error)),
     };
@@ -334,8 +334,8 @@ struct SignedIn<'a> {
     with_status: bool,
 }
 
-/// Records the owner `--owner` names, or asks who owns the app, and prints
-/// what the sign-in ends with.
+/// Changes the owner record as `--owner` says, or asks who owns the app, and
+/// prints what the sign-in ends with.
 async fn report_sign_in(
     signed_in: SignedIn<'_>,
     flags: AuthGlobalFlags,
@@ -364,21 +364,24 @@ async fn report_sign_in(
     if text {
         print_success(stdout);
     }
-    let recorded = match &named {
+    let changed = match &named {
         Some(named) => {
-            let (account, app) =
+            let (change, app) =
                 owner::record_for_login(client, cfg, out, &access_token, named).await?;
-            out.info(stderr, &owner::recorded_line(&account, &app));
-            Some(account)
+            out.info(stderr, &change.line(&app));
+            Some(change)
         }
-        None => ask_who_owns(client, &access_token, flags, out, stderr).await,
+        None => ask_who_owns(client, &access_token, flags, out, stderr)
+            .await
+            .map(OwnerChange::Recorded),
     };
     if !text {
-        match recorded {
-            Some(account) => out.print_success(
-                stdout,
-                &json!({"message": OAUTH2_SUCCESS, "owner": account}),
-            ),
+        match changed {
+            Some(change) => {
+                let mut document = json!({"message": OAUTH2_SUCCESS});
+                change.add_to(&mut document);
+                out.print_success(stdout, &document);
+            }
             None => print_success(stdout),
         }
     }
@@ -431,15 +434,11 @@ async fn ask_who_owns(
 }
 
 /// `--owner`'s value read into the account it names, `None` without the flag.
-/// `clears` says whether an empty value forgets the owner.
-pub(super) fn named_owner(
-    given: Option<String>,
-    clears: bool,
-) -> std::result::Result<Option<Named>, Error> {
+pub(super) fn named_owner(given: Option<String>) -> std::result::Result<Option<Named>, Error> {
     let Some(given) = given else {
         return Ok(None);
     };
-    let arg = OwnerArg::parse(&given, clears)?;
+    let arg = OwnerArg::parse(&given)?;
     Ok(Some(Named { arg, given }))
 }
 
@@ -572,9 +571,7 @@ async fn dry_run_answer(
         if let Some(label) = label {
             me_lookup = me_lookup.username(label);
         }
-        let (account, lookup) =
-            owner::planned(&client, named, None, Some(me_lookup), false).await?;
-        ctx["owner"] = account;
+        let lookup = owner::planned(&mut ctx, &client, named, None, Some(me_lookup), false).await?;
         quoted.extend(lookup.filter(|_| exchanges_a_code));
     }
     out.cost.quote(&quoted, out).await;
@@ -696,7 +693,7 @@ pub(super) async fn oauth1(
             .map_err(|e| e.report("xr auth oauth1", out, stderr))?
             .map(Option::unwrap_or_default);
     let mut ctx = json!({"command": "auth-oauth1"});
-    let named = match named_owner(given, false) {
+    let named = match named_owner(given) {
         Ok(named) => named,
         Err(error) => return Err(refused_input(dry_run, ctx, error)),
     };
@@ -743,34 +740,33 @@ pub(super) async fn oauth1(
             trace: false,
         };
         let me_lookup = with_flags(client.get_me(), &under_the_pair, None);
-        let (account, lookup) =
-            owner::planned(&client, named, None, Some(me_lookup), false).await?;
-        ctx["owner"] = account;
+        let lookup = owner::planned(&mut ctx, &client, named, None, Some(me_lookup), false).await?;
         let quoted: Vec<_> = lookup.into_iter().collect();
         out.cost.quote(&quoted, out).await;
         out.print_dry_run(stdout, true, 0, &ctx);
         return Ok(());
     }
+    let app = auth.token_store.get_active_app_name(&candidate).to_string();
+    let before = owner::keys_now(&auth.token_store, &app);
     save(&mut auth.token_store)?;
     let success = format!("\x1b[32m{OAUTH1_SUCCESS}\x1b[0m");
     let Some(named) = named else {
         out.print_message(stdout, &success);
+        owner::warn_if_left_behind(&auth, &app, &before, "consumer key", out, stderr);
         return Ok(());
     };
     let text = !out.format.is_structured();
     if text {
         out.print_message(stdout, &success);
     }
-    let app = auth.token_store.get_active_app_name(&candidate).to_string();
     let client = make_client(cfg, auth)?;
-    let account = owner::record_for_pair(&client, &app, &named).await?;
+    let change = owner::record_for_pair(&client, &app, &named).await?;
     if text {
-        out.info(stderr, &owner::recorded_line(&account, &app));
+        out.info(stderr, &change.line(&app));
     } else {
-        out.print_success(
-            stdout,
-            &json!({"message": OAUTH1_SUCCESS, "owner": account}),
-        );
+        let mut document = json!({"message": OAUTH1_SUCCESS});
+        change.add_to(&mut document);
+        out.print_success(stdout, &document);
     }
     Ok(())
 }

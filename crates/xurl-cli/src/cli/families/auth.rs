@@ -287,7 +287,8 @@ pub enum AuthCommands {
             value_name = "ACCOUNT",
             help = "Record which account owns the app's developer app",
             long_help = owner_help!(
-                "ACCOUNT is `me`, the account that signs in, a numeric user id, or a handle."
+                "ACCOUNT is `me`, the account that signs in, a numeric user id, or a handle. \
+                 An empty string forgets the owner."
             )
         )]
         owner: Option<String>,
@@ -327,7 +328,8 @@ pub enum AuthCommands {
             value_name = "ACCOUNT",
             help = "Record which account owns the app's developer app",
             long_help = owner_help!(
-                "ACCOUNT is `me`, the pair's account, a numeric user id, or a handle."
+                "ACCOUNT is `me`, the pair's account, a numeric user id, or a handle. An empty \
+                 string forgets the owner."
             )
         )]
         owner: Option<String>,

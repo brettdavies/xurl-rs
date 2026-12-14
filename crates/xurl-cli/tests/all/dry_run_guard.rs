@@ -241,6 +241,25 @@ fn a_dry_run_sends_nothing_and_stores_nothing() {
     );
 }
 
+/// The guard's store check counts the owners file, so a dry run that wrote
+/// only there would fail [`a_dry_run_sends_nothing_and_stores_nothing`].
+#[tokio::test]
+async fn the_guard_sees_a_run_that_writes_only_the_owners_file() {
+    let seed = Seed::of(every_kind_with_the_login_expired);
+    let server = MockServer::start().await;
+    let args = [SAMPLE.to_string(), "--owner".to_string(), "42".to_string()];
+
+    let ran = run_xr(&server.uri(), &seed, "auth apps update", &args, false).await;
+
+    assert_eq!(
+        ran.code,
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    assert!(ran.store_changed);
+}
+
 /// The scheme a request went out under, read from its `Authorization`
 /// header and the token values the seeds store.
 fn scheme_sent(headers: &[(String, String)]) -> Option<&'static str> {

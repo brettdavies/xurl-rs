@@ -400,7 +400,7 @@
         },
         {
           "const": "not-owner",
-          "description": "The record names another account.",
+          "description": "The record names another account, or says the signed-in one answered\nthat it does not own the app.",
           "type": "string"
         }
       ]

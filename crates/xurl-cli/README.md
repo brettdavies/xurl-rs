@@ -948,13 +948,22 @@ xr auth apps update my-app --owner ""      # forget the recorded owner
 xr auth oauth2 --owner me                  # record it as you sign in
 ```
 
-`--owner` works on `xr auth oauth1` too. An `xr auth oauth2` sign-in at a terminal also asks once whether the account
-owns the app. The answer defaults to no, and a no is remembered for that account and app. It does not ask under
+`--owner` works on `xr auth oauth1` too, and `--owner ""` on either sign-in forgets the recorded owner once the
+credential is saved. A typed `--step 1` takes no `--owner`: the refusal's step is the same invocation under
+`--no-browser`, whose step-2 command carries it. An `xr auth oauth2` sign-in at a terminal also asks once whether the
+account owns the app. The answer defaults to no, and a no is remembered for that account and app. It does not ask under
 `--no-interactive` or `--quiet`, when stdin or stderr is not a terminal, or when the sign-in names a username.
+
+When a sign-in saves its credential and cannot record the owner, the error says the login is saved, and its step records
+the owner with `xr auth apps update`, never by signing in again. The exception is an `xr auth oauth1` pair X refuses
+with a 401 at that lookup: the error names it in `auth`, and the step stores the pair again.
 
 The record is kept in `app-owners.yml` beside the token store, so a tool that rewrites `auth.yml` leaves it alone. It
 holds the account's id and a hash of the app's client id and consumer key, so an app given new credentials needs its
-owner recorded again. `xr auth status` shows each app's owner.
+owner recorded again: `xr auth apps update --client-id`, and `xr auth oauth1` with another consumer key, warn when they
+leave a recorded owner behind, unless the same command names one. `--owner` needs an app with a client id or a consumer
+key, which `xr auth apps update NAME --client-id ID --client-secret-file PATH` gives one. `xr auth status` shows each
+app's owner.
 
 A read of your own data that took the normal rate for want of a record says so. `cost` carries:
 
@@ -971,8 +980,8 @@ A read of your own data that took the normal rate for want of a record says so. 
 ```
 
 - `reason`: `owner-unknown` when no owner is recorded, with the command that records one as a `template`, since only you
-  know whether the account owns the app; `not-owner` when another account is recorded, with `docs`. A newer release can
-  add to the set.
+  know whether the account owns the app; `not-owner` when another account is recorded, or the account answered the
+  sign-in question with no, with `docs`. A newer release can add to the set.
 
 Text output prints a `tip:` line with the same facts under the estimate. If another account owns the app, create a
 developer app of your own in the [X developer portal](https://developer.x.com/en/portal/dashboard) to read your own data

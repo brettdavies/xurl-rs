@@ -6,13 +6,12 @@ use std::io::Write;
 use serde_json::json;
 
 use super::super::{make_client, resolve_my_user_id};
-use super::owner::{self, OwnerArg};
+use super::owner::{self, OwnerArg, OwnerChange};
 use super::secret::{self, SecretArg, SecretError};
 use super::signin::{named_owner, refused_input};
 use super::{
-    AuthCtx, RedirectUriGetResponse, RedirectUriSetResponse, StoredAccountEntry,
-    build_app_status_entries, env_bearer_app, gate_destructive, print_no_apps_registered,
-    rehearsed, rehearsed_asking,
+    AuthCtx, RedirectUriGetResponse, RedirectUriSetResponse, build_app_status_entries,
+    env_bearer_app, gate_destructive, print_no_apps_registered, rehearsed, rehearsed_asking,
 };
 use crate::cli::CommonFlags;
 use crate::cli::failure::{CommandResult, Failure};
@@ -140,12 +139,6 @@ pub(super) struct UpdateArgs {
     pub(super) owner: Option<String>,
 }
 
-/// What a finished `apps update` did to the app's recorded owner.
-enum OwnerChange {
-    Recorded(StoredAccountEntry),
-    Cleared,
-}
-
 pub(super) async fn update(
     args: UpdateArgs,
     mut auth: Auth,
@@ -176,7 +169,7 @@ pub(super) async fn update(
         "has_redirect_uri": redirect_uri.is_some(),
     });
     refuse_redirect_uri(redirect_uri.as_deref(), dry_run, &ctx)?;
-    let named = match named_owner(given, true) {
+    let named = match named_owner(given) {
         Ok(named) => named,
         Err(error) => return Err(refused_input(dry_run, ctx, error)),
     };
@@ -214,8 +207,10 @@ pub(super) async fn update(
         if dry_run {
             out.print_dry_run(stdout, true, 0, &ctx);
         } else {
+            let before = owner::keys_now(&auth.token_store, &name);
             change(&mut auth.token_store)?;
             out.print_ok_message(stdout, &format!("\x1b[32m{updated}\x1b[0m"));
+            owner::warn_if_left_behind(&auth, &name, &before, "client id", out, stderr);
         }
         return Ok(());
     };
@@ -226,8 +221,7 @@ pub(super) async fn update(
             return Ok(());
         }
         change(&mut auth.token_store)?;
-        auth.update_app_owners(|owners| owners.clear_owner(&name))?;
-        OwnerChange::Cleared
+        owner::clear(&mut auth, &name)?
     } else {
         // `me` and a handle resolve under this app, whatever `--app` said.
         auth.with_app_name(&name);
@@ -238,12 +232,11 @@ pub(super) async fn update(
                 Ok(Some(found)) => found.user_id,
                 _ => None,
             };
-            let (account, lookup) =
-                match owner::planned(&client, &named, me_id, Some(me), true).await {
-                    Ok(planned) => planned,
+            let lookup =
+                match owner::planned(&mut ctx, &client, &named, me_id, Some(me), true).await {
+                    Ok(lookup) => lookup,
                     Err(error) => return Err(Failure::DryRunRefusal { ctx, error }),
                 };
-            ctx["owner"] = account;
             let quoted: Vec<_> = lookup.into_iter().collect();
             out.cost.quote(&quoted, out).await;
             out.print_dry_run(stdout, true, 0, &ctx);
@@ -267,16 +260,8 @@ pub(super) async fn update(
         OwnerChange::Recorded(owner::record(&mut auth, &name, &user_id)?)
     };
     let mut document = json!({"message": updated});
-    let line = match &owner_change {
-        OwnerChange::Recorded(account) => {
-            document["owner"] = json!(account);
-            owner::recorded_line(account, &name)
-        }
-        OwnerChange::Cleared => {
-            document["owner_cleared"] = json!(true);
-            format!("Cleared the recorded owner of \"{name}\".")
-        }
-    };
+    owner_change.add_to(&mut document);
+    let line = owner_change.line(&name);
     if out.format.is_structured() {
         out.print_success(stdout, &document);
     } else {
