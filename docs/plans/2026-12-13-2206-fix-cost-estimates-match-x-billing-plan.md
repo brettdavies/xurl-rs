@@ -1,0 +1,530 @@
+---
+title: Cost Estimates Match X Billing - Plan
+type: fix
+date: 2026-12-13
+artifact_contract: ce-unified-plan/v1
+product_contract_source: ce-plan-bootstrap
+execution: code
+---
+
+# Cost Estimates Match X Billing - Plan
+
+**Target repo:** brettdavies/xurl-rs. **Base:** `dev` at `94b1b8e7`, which holds the unreleased cost estimates from
+`docs/plans/2026-12-12-1700-feat-thread-and-cost-estimates-plan.md`. Billing facts come from X's pricing page fetched
+2026-12-13 and the X staff posts cited under Sources.
+
+---
+
+## Goal Capsule
+
+- **Objective:** an `xr` user's cost estimate counts every resource X bills a read for, gives the $0.001 owned rate only
+  where X would, and says plainly when it charged the normal rate because it does not know who owns the app.
+- **Means:** count the expanded media, polls, and places with prices per line (KTD6), record each app's owner in a file
+  of `xr`'s beside the token store (KTD1, KTD2), and revalidate the rate card with its ETag (KTD8).
+- **Authority:** the Requirements win on behavior, the KTDs on mechanism, and a unit overrides neither. `AGENTS.md` §
+  "Where a change goes", § "Command grammar", § "Output formats", § "Auth paths", § "Token store", and § "Adding a
+  command family" bind every unit. Brett decides any change to scope.
+- **Stop conditions:** stop and report to xurl-rs-prime when a unit would need a live X request; when it would rename,
+  retype, or remove a key `xr` 4.10.0 or `xdk-rs` 0.11.0 shipped; or when X's pricing page gains rows for media, polls,
+  or places under names KTD6 did not pick.
+- **Execution profile:** two stacked PRs on `dev` (PR1 and PR2 under Implementation Units), built by agent slots
+  (KTD11).
+- **Who finishes:** slots build and review each PR. xurl-rs-prime merges reviewed green `dev` PRs. Brett decides when
+  the release that ships the cost estimates goes out, and both PRs land before it.
+
+---
+
+## Product Contract
+
+### Summary
+
+Estimates count every object X bills inside a response's `includes`: users and posts as today, plus media, polls, and
+places. A line X's pricing page has no price for is shown unpriced, and the rest of the request keeps its price. The
+owned rate applies only when the signed-in account is the recorded owner of the app, and on three endpoints it also
+covers the expanded objects. Each app's owner is recorded with `--owner` on `xr auth apps update`, `xr auth oauth2`, or
+`xr auth oauth1`, or by a yes at an interactive `xr auth oauth2` sign-in. Until it is recorded, own-data reads take the
+normal rate, and every such estimate says so and how to change it. The rate card refresh every 8 hours sends the cached
+card's ETag, so an unchanged card is not downloaded again.
+
+### Problem Frame
+
+The cost estimates on `dev` predate two billing changes. Since 2026-11-22, X bills every object in `includes` at its
+resource's rate, media, polls, and places included, and each media object separately. The estimator counts only users
+and posts. X also gives the Owned Reads price of $0.001 only when the signed-in account owns the developer app, and no X
+API says who owns an app. The estimator gives the owned price whenever the path's `{id}` is the signed-in account, so it
+estimates too low when someone signs in to an app another account owns. It also prices expanded objects on owned reads
+at the normal rate, which X staff say bill at $0.001 on three endpoints.
+
+### Key Decisions
+
+- **Unpriced until X lists the row.** Media, polls, and places are counted but carry no amount until X's page, and so
+  the rate card, lists their rows. (session-settled: user-directed — chosen over pricing them at $0.005 from X's forum
+  post: the card is the one source of prices.) Governs R1, R2.
+- **Owner recorded by flag and by question.** Both a flag and a question at sign-in record the owner. (session-settled:
+  user-directed — chosen over a flag alone or a question alone: agents need the flag, people meet the question.) Governs
+  R6, R7, R8.
+- **Normal rate until the owner is known.** An own-data read takes the normal rate while the owner is unknown or another
+  account, and the estimate says so every time. (session-settled: user-directed — chosen over the owned rate whenever
+  the account matches: an estimate must never come out low.) Governs R3, R5.
+- **ETag on the 8-hour refresh.** The refresh stays every 8 hours and revalidates with the ETag. (session-settled:
+  user-directed — chosen over a commit-SHA check or no change: one header and one status, nothing more for a 3 KB file.)
+  Governs R12.
+
+### Requirements
+
+**Counting what X bills**
+
+- R1. A read's estimate counts each media object, poll, and place in its response's `includes` under that resource's
+  row, once per run, alongside the users and posts it already counts.
+- R2. A line whose row the loaded rate card lacks carries `unpriced: "row-not-in-card"` and no amount, while the
+  request's other lines keep their amounts and the total sums the priced lines; a request none of whose lines is priced
+  stays unpriced as a whole, as it is on `dev`.
+
+**The owned rate**
+
+- R3. A read of the signed-in account's own `{id}` on an endpoint the rate card lists under Owned Reads takes the owned
+  price only when that account is the recorded owner of the app whose credential the request used.
+- R4. On such a read of `GET /2/users/{id}/tweets`, `GET /2/users/{id}/mentions`, or `GET /2/users/{id}/liked_tweets`,
+  the objects in `includes` take the owned price too.
+- R5. When R3 fails only because the owner is unknown or is another account, the read takes the normal rate and the
+  estimate says so: text output prints a `tip:` line under the cost line, and the structured `cost` object carries
+  `owned_rate_withheld` (KTD9). A dry run's quote says the same.
+
+**Recording the owner**
+
+- R6. `xr auth apps update NAME --owner <ACCOUNT>` records the owner of app NAME, where ACCOUNT is `me`, a handle with
+  or without `@`, or a numeric user id; `--owner ""` clears it.
+- R7. `xr auth oauth2` and `xr auth oauth1` take `--owner <ACCOUNT>` with the same values, where `me` is the account
+  signing in, so a sign-in without a terminal can record the owner.
+- R8. An `xr auth oauth2` sign-in asks once whether the account owns the app, with three short bullets on why, when all
+  of these hold: the run can prompt, it is not a dry run, it learned the account's id, the app has no recorded owner,
+  that account has not answered no for the app, and `--owner` was not given. A yes records the account as owner. A no is
+  remembered for that account, and a later sign-in by another account asks again.
+- R9. The owner survives Go `xurl` rewriting `~/.xurl/auth.yml`, applies only to the developer app it was recorded for,
+  and `xr auth status` shows each app's recorded owner.
+- R10. Under `--dry-run`, a command given `--owner` records nothing and reports the owner it would record, and the
+  sign-in asks no question.
+- R11. The `--help` of each command that takes `--owner` explains X's owner rule in full: the owned price, the two
+  conditions, that no X API reports the owner, and that `xr` prices at the normal rate until told.
+
+**The rate card refresh**
+
+- R12. A cached card older than 8 hours is revalidated with the ETag it was served with, and a `304 Not Modified` renews
+  the card's age without downloading it again.
+
+### Acceptance Examples
+
+- AE1. **Covers R3, R5.**
+  - **Given:** app `work` has no recorded owner, and `@brett` is signed in to it.
+  - **When:** `xr timeline --output json` reads `GET /2/users/{id}/timelines/reverse_chronological`, which is not an
+    Owned Reads endpoint.
+  - **Then:** the posts take the normal rate and `cost` carries no `owned_rate_withheld`, because the owned rate never
+    applied.
+- AE2. **Covers R3, R5.**
+  - **Given:** the same store.
+  - **When:** `xr bookmarks --output json` reads `GET /2/users/{id}/bookmarks` with `{id}` set to `@brett`'s id.
+  - **Then:** the posts take `Posts: Read`, and `cost.owned_rate_withheld` has `reason: "owner-unknown"`, `app: "work"`,
+    and a `next_step` whose `template` is `xr --output json auth apps update work --owner me`. Text output prints the
+    cost line, then a `tip:` line naming the same command.
+- AE3. **Covers R3, R4.**
+  - **Given:** `@brett` is the recorded owner of `work`.
+  - **When:** a raw `xr '/2/users/<id>/tweets?expansions=author_id,attachments.media_keys'` with `@brett`'s id returns
+    10 posts, 1 user, and 4 media.
+  - **Then:** all 15 resources take the owned price on one `Owned Reads` line, and no line is unpriced, since the owned
+    price comes from the card's `owned_reads` entry.
+- AE4. **Covers R1, R2.**
+  - **Given:** the card lists no media row, and no owner applies.
+  - **When:** a search returns 10 posts and 4 media.
+  - **Then:** the request has a `Posts: Read` line with its amount and a `Media: Read` line with `count: 4`,
+    `unpriced: "row-not-in-card"`, and no amount. The total is the posts' amount, and the text line ends
+    `, 4 resources unpriced`.
+- AE5. **Covers R8.**
+  - **Given:** a terminal, app `work` with no recorded owner.
+  - **When:** `@alice` completes `xr auth oauth2 --app work` and answers no.
+  - **Then:** nothing is recorded as owner, `@alice`'s no is remembered, and her next sign-in to `work` does not ask.
+    `@brett` signing in to `work` later is asked.
+
+### Scope Boundaries
+
+Non-goals, considered and not built:
+
+- **Stream and webhook pricing.** X has not said whether payload expansions bill (topic 281439). An answer from X would
+  change this.
+- **X's once-a-day billing across runs.** An estimate stays an upper bound across runs. A daily ledger shared between
+  runs would change this.
+- **A rate card inside the binary.** The cached and fetched card stays the one source. A loader that is often offline at
+  first run would change this.
+- **A lock on the owners file.** Two sign-ins finishing at the same moment could drop one answer. The cost is a repeated
+  question or a normal-rate estimate that says how to fix it, both visible at once. Reports of lost answers would change
+  this.
+- **`--owner` on `xr auth apps add`.** Before a sign-in, `me` and a handle have nothing to resolve them with (KTD3).
+  `xr auth apps update` covers the same need a step later.
+- **Checking the owner against X.** No X API reports an app's owner, so `xr` records what the caller says.
+- **Caching another account's handle as the owner.** The record holds the owner's id alone. `AGENTS.md` § "Token store"
+  never caches another user's handle, because a handle can pass to another account.
+
+### Deferred to Follow-Up Work
+
+- **Media, poll, and place rows once X lists them.** When the daily rates job's summary shows `added:` rows for them, a
+  person checks the names against KTD6. Matching names need no change. Others need the constants in
+  `crates/xdk/src/api/pricing/rows.rs` respelled.
+
+### Sources
+
+- X pricing page, fetched 2026-12-13: <https://docs.x.com/x-api/getting-started/pricing.md> (Owned Reads table and its
+  owner condition).
+- devcommunity.x.com topic 279110, "[Inform] X API PPU - Expansions Update" (2026-10-23): `includes` bill from
+  2026-11-22 at post $0.005, user $0.010, media, poll, and place $0.005.
+- devcommunity.x.com topic 279443, X staff reply 2026-10-28: each media object bills separately, the owner condition,
+  and the owned price for expanded objects on `/tweets`, `/mentions`, and `/liked_tweets`.
+- Go `xurl` `store/tokens.go` (xdevplatform/xurl): `App` holds only `client_id`, `client_secret`, `redirect_uri`,
+  `default_user`, `oauth2_tokens`, `oauth1_token`, and `bearer_token`. The store unmarshals into those structs and
+  marshals them back, so any other key is dropped on its next write.
+- `raw.githubusercontent.com` answers each card with an `ETag` and answers a matching `If-None-Match` with `304` and an
+  empty body (checked 2026-12-13).
+
+---
+
+## Planning Contract
+
+### Key Technical Decisions
+
+- KTD1. **The owner lives in `app-owners.yml` beside the store, not in `auth.yml`.** Go `xurl` 1.3.0 and later share
+  `~/.xurl/auth.yml` and drop every key their structs lack on each write (Sources), so an owner field there would vanish
+  the next time Go `xurl` saved. The file sits beside the configured store path, the way the rate card cache does, and
+  `xdk::store` owns it, since it is store data an embedder can read (`AGENTS.md` § "Where a change goes", rule 2). A
+  store whose directory does not exist yet, or a single-file store `xr` has not moved, has no owners file: owners read
+  as unknown, and a write that cannot land is an error naming the path. (session-settled: user-approved — chosen over a
+  field in the app's `auth.yml` entry: Brett confirmed the fallback for the case research found.) Governs R9.
+- KTD2. **A record binds to the developer app, not just the app's name.** Each record carries a SHA-256 fingerprint of
+  the app's `client_id`, or of its OAuth1 consumer key when it has no client id. A fingerprint that no longer matches
+  the app reads as no record. An app entry pointed at another developer app (`xr auth apps update --client-id`), or
+  removed and added again for another one, so never carries an owner across and never estimates low. The fingerprint
+  copies no credential into a second file. An app with neither value has no user credential to own data with, and
+  `--owner` on it is refused as `validation`. Governs R9.
+- KTD3. **The flag sits on `xr auth apps update`, `xr auth oauth2`, and `xr auth oauth1`.** `xr auth app` stores a
+  bearer token, which acts as no user, so it has no account to own anything. `xr auth apps add` runs before any sign-in,
+  when `me` and a handle have no credential to resolve them under. `me` resolves as `xr whoami --app NAME` does: the
+  stored id when the store holds it, else one `/2/users/me` lookup, through `resolve_my_user_id` in
+  `crates/xurl-cli/src/cli/commands/accounts.rs`. A handle resolves through the shared account lookup every command uses
+  (`send_to_account`), and an all-digit value is an id as it is. Each lookup bills like any request and shows in `cost`.
+  The record stores the id alone (Scope Boundaries). Governs R6, R7.
+- KTD4. **The question is asked at `xr auth oauth2` alone, under the prompt rule destructive commands use.** That rule
+  is `--no-interactive` unset, `--quiet` unset, and stdin and stderr both terminals
+  (`crates/xurl-cli/src/cli/commands/sending.rs`). `xr auth oauth1` learns no account id without a billed lookup, so it
+  has no account to bind an answer to. A `xr auth oauth2 NAME` sign-in skips the lookup the same way and is not asked.
+  The default answer is no, so Enter records a no. An unreadable answer, or end of input, records nothing. The question
+  writes to stderr, so stdout stays the sign-in's result in every format. Governs R8.
+- KTD5. **The owner condition travels as data from the library to the CLI.** `AuthPreflight` gains the app-owner status
+  of the credential's account: confirmed owner, owner unknown, or another account's app. `reads_own_data` in
+  `crates/xdk/src/api/pricing/client.rs` returns that three-way answer instead of a bool. `UnitLine::own_data` stays
+  true only for a confirmed owner, so `price_line` in `estimate.rs` keeps its one condition. `RequestUnits` and
+  `PricedRequest` gain an optional unconfirmed-owner reason, which `PricedRequest` keeps only when the card lists the
+  endpoint under Owned Reads, since only then did the caller lose the saving. All of it is additive on
+  `#[non_exhaustive]` types, none of which `xdk-rs` 0.11.0 shipped. Governs R3, R5.
+- KTD6. **Each line is priced on its own, and the new rows follow the page's pattern.** The new rows are `Media: Read`,
+  `Poll: Read`, and `Place: Read`, after `Posts: Read`, `User: Read`, and `List: Read` on X's page. `PricedLine` gains
+  `unpriced: Option<Unpriced>`, and `price()` in `estimate.rs` no longer drops a request's lines when one row is
+  missing. Media dedupe on `media_key`, the key X gives media objects. Polls and places dedupe on `id`, under their own
+  rows, in the run-wide `counted` set `Entries` already holds. Governs R1, R2.
+- KTD7. **Expanded objects take the owned rate through a fixed endpoint list in `rows.rs`.** The pricing page does not
+  state this rule, so the card cannot carry it. `OWNED_INCLUDES` names `GET_USER_POSTS`, `GET_MENTIONS`, and
+  `GET_LIKED_POSTS`, with a comment citing topic 279443. `Entries::count` marks an include line as own data when the
+  request is a confirmed owned read of one of them. `price_line` then prices that line at the owned rate under the
+  card's `owned_reads` entry, which prices media there even before the card lists `Media: Read`. Governs R4.
+- KTD8. **The ETag rides in the existing cache file.** `CacheFile` in `crates/xdk/src/api/pricing/loader.rs` gains
+  `etag`. A refresh sends `If-None-Match` only when this build reads the held card. A `304` rewrites the cache with
+  `fetched_at` set to now, the same card and ETag, and no failure, and serves at age zero. `fetch` checks for `304`
+  before its redirect refusal, since `304` is a 3xx status. A `200` stores the new ETag, or none when the answer carries
+  none. Governs R12.
+- KTD9. **`cost.owned_rate_withheld` is one object, additive on `Cost`.** Its fields are `reason` (closed set
+  `owner-unknown`, `not-owner`), `app`, `account` (the signed-in username when the store holds it), `message`, and
+  `next_step`. For `owner-unknown` the step is `fix-input` with a `template`, `xr auth apps update <app> --owner me`:
+  recording it asserts a fact only the person knows, so it is never a `command`, as the `confirm` template never is. For
+  `not-owner` the step is `fix-input` with `docs` alone, the README section on creating a developer app of your own. The
+  step is a `CarriedStep` made by `OutputConfig::carry`, so it takes the run's format spelling (`AGENTS.md` § "Output
+  formats"). The object appears once per `cost` when any request lost the owned rate. `CostLine` gains `unpriced`.
+  Governs R2, R5.
+- KTD10. **The answers and flags write through one library call.** `xdk::store` exposes the owners file with reads by
+  app and fingerprint and writes of an owner, a cleared owner, and a declined account, each through the store's
+  `write_atomically`. A record holds the fingerprint, the owner's id or none, and the ids of accounts that answered no.
+  The CLI resolves the account, asks, and renders. The library holds the facts and the file (`AGENTS.md` § "Where a
+  change goes", rules 2 and 4). Governs R6, R7, R8, R9.
+- KTD11. **Two stacked PRs.** PR1 holds the counting and refresh changes, which need no owner. PR2 holds the owner
+  record and everything that reads it. (session-settled: user-approved — chosen over one PR: Brett confirmed "a short
+  plan, then slots", ending in two stacked PRs.)
+
+### High-Level Technical Design
+
+Which rate an own-data read takes, per request (KTD5, KTD7):
+
+```mermaid
+flowchart TB
+  A[Read answered] --> B{path id equals the credential's user_id?}
+  B -->|no| N[Normal rate, no note]
+  B -->|yes| C{card lists the endpoint under Owned Reads?}
+  C -->|no| N
+  C -->|yes| D{app record's fingerprint matches the app?}
+  D -->|no| U[Normal rate, note: owner-unknown]
+  D -->|yes| E{recorded owner}
+  E -->|none| U
+  E -->|another account| X[Normal rate, note: not-owner]
+  E -->|this account| O[Owned rate on data]
+  O --> F{endpoint in OWNED_INCLUDES?}
+  F -->|yes| G[Owned rate on includes too]
+  F -->|no| H[Includes at their own rows]
+```
+
+When `xr auth oauth2` asks (KTD4):
+
+```mermaid
+flowchart TB
+  S[Sign-in saved the token] --> A{--owner given?}
+  A -->|yes| R[Resolve and record; no question]
+  A -->|no| B{dry run, or the run cannot prompt?}
+  B -->|yes| Q[No question]
+  B -->|no| C{account id learned?}
+  C -->|no| Q
+  C -->|yes| D{owner recorded for this developer app?}
+  D -->|yes| Q
+  D -->|no| E{this account answered no before?}
+  E -->|yes| Q
+  E -->|no| K[Ask on stderr, default no]
+  K -->|y| Y[Record owner]
+  K -->|n or Enter| Z[Remember this account's no]
+  K -->|end of input| Q
+```
+
+The question reads, as direction for wording:
+
+```text
+Does @brett own the X developer app "work"?
+  - X bills reads of your own posts, likes, followers, and lists at $0.001 per resource, not $0.005 to $0.010, only when the signed-in account owns the app.
+  - No X API says who owns an app, so xr prices those reads at the normal rate until you say.
+  - Change it any time: xr auth apps update work --owner me
+Own this app? [y/N]
+```
+
+---
+
+## Implementation Units
+
+### PR1: Count every billed resource, revalidate the card
+
+### U1. Count media, polls, and places, and price each line on its own
+
+- **Goal:** estimates count every object in `includes`, and a line without a price leaves the rest of its request
+  priced.
+- **Requirements:** R1, R2; KTD6, KTD9 (the `CostLine.unpriced` key).
+- **Dependencies:** none.
+- **Files:**
+  - `crates/xdk/src/api/pricing/rows.rs` (the three row constants and their `INCLUDED_*` names)
+  - `crates/xdk/src/api/pricing/log.rs` (`Entries::count`, a dedupe key per row)
+  - `crates/xdk/src/api/pricing/estimate.rs` (`PricedLine::unpriced`, `price()`)
+  - `crates/xurl-cli/src/cli/envelope.rs` (`CostLine.unpriced`)
+  - `crates/xurl-cli/src/cli/output/cost.rs` (`request()`, `caveats()`)
+  - `crates/xurl-cli/README.md` § "Cost Estimates"
+  - `schema/` (regenerated)
+  - tests: `crates/xdk/tests/all/pricing_estimate_tests.rs`, `crates/xurl-cli/tests/all/` (the cost output tests beside
+    the existing ones)
+- **Approach:**
+  1. Add the three rows and read `includes.media`, `includes.polls`, and `includes.places` in `Entries::count`, deduping
+     media on `media_key`.
+  2. Price lines one at a time in `price()`. A missing row yields a line with `unpriced` and no amount, and the request
+     is unpriced as a whole only when no line is priced.
+  3. Carry `unpriced` on `CostLine`. `caveats()` appends `, N resources unpriced` for the resources on unpriced lines,
+     after the existing count of unpriced requests.
+  4. Update the README's `total` and `requests` bullets, and add the media sentence.
+- **Patterns to follow:** `add_resources` and `unseen` in `log.rs`; the existing `Unpriced` words.
+- **Test scenarios:**
+  - Covers AE4. A search answer with 10 posts and 4 media, priced with the fixture card: a priced `Posts: Read` line, a
+    `Media: Read` line of count 4 with `unpriced` and no amount, and a total equal to the posts' amount.
+  - Two requests in one run return the same `media_key`: the second counts 0 media.
+  - A media object without `media_key` is counted, as an object without `id` is today.
+  - A poll and a place in `includes` count under `Poll: Read` and `Place: Read`.
+  - A request whose only line lacks its row stays unpriced as a whole, with `lines` absent and
+    `unpriced: "row-not-in-card"`.
+  - Text output for AE4 ends `, 4 resources unpriced`. JSON carries `unpriced` on the line and nowhere on the request.
+- **Verification:** the estimate tests and the cost output goldens pass, `schema/` matches the regenerated envelope
+  schema, and `pricing_coverage.rs` still passes, since it reads `TABLE` rows only.
+
+### U2. Revalidate the rate card with its ETag
+
+- **Goal:** a stale card costs one conditional request, and an unchanged card is not downloaded again.
+- **Requirements:** R12; KTD8.
+- **Dependencies:** none.
+- **Files:** `crates/xdk/src/api/pricing/loader.rs`; `crates/xdk/tests/all/pricing_loader_tests.rs`.
+- **Approach:**
+  1. Add `etag` to `CacheFile`. `held_card` exposes it with the card.
+  2. `fetch` takes the held ETag, sends `If-None-Match` when there is one, and returns a not-modified outcome on `304`
+     before the 3xx refusal.
+  3. `load_rate_card` rewrites the cache on that outcome and serves the held card at age zero.
+- **Patterns to follow:** the existing `write_cache` calls, which rebuild the whole file.
+- **Test scenarios:**
+  - A stale cache with an ETag: the mock sees `If-None-Match` with that value and answers `304`. The load serves the
+    held card with age zero and `stale` false, and the cache's `fetched_at` moves to now.
+  - A `200` with an `ETag` header stores it, and the next stale load sends it.
+  - A `200` without an `ETag` header clears the stored one, and the next stale load sends a plain GET.
+  - A cache from another URL sends no `If-None-Match`, since it is dropped first.
+  - A held card this build cannot parse sends no `If-None-Match`.
+  - A `304` answer to a request that sent no ETag is still refused as a fetch failure, as any other 3xx is.
+- **Verification:** the loader tests pass against the mock, and no test reaches a host outside the loopback
+  (`offline_guard.rs`).
+
+### PR2: Record the app owner and price owned reads by it
+
+Waits on: PR1, merge order only. PR2 builds on U1's per-line pricing in `estimate.rs`. Brett directed two stacked PRs
+(KTD11).
+
+### U3. Store each app's owner in the library
+
+- **Goal:** `xdk` reads and writes each app's owner record and reports, for a request's credential, whether its account
+  owns the app.
+- **Requirements:** R3, R9; KTD1, KTD2, KTD5, KTD10.
+- **Dependencies:** none within PR2.
+- **Files:**
+  - `crates/xdk/src/store/owners.rs` (new), declared and re-exported in `crates/xdk/src/store/mod.rs`
+  - `crates/xdk/src/store/layout.rs` (the file name beside `AUTH_FILE_NAME`)
+  - `crates/xdk/src/api/request/auth_header.rs` (`AuthPreflight` gains the owner status; the credentials snapshot reads
+    the record)
+  - `crates/xdk/src/api/pricing/client.rs` (`reads_own_data` returns the three-way answer)
+  - `crates/xdk/src/api/pricing/log.rs`, `crates/xdk/src/api/pricing/quote.rs`, `crates/xdk/src/api/pricing/estimate.rs`
+    (the unconfirmed-owner reason on `RequestUnits` and `PricedRequest`)
+  - tests: `crates/xdk/tests/all/` (a new `store_owners_tests.rs`, declared in `main.rs`),
+    `crates/xdk/tests/all/pricing_estimate_tests.rs`
+- **Approach:**
+  1. Write `owners.rs` as KTD10 describes. A file that is missing or does not parse holds no records, and a write
+     creates the store directory as `write_cache` does.
+  2. Compute the fingerprint from the app entry the store holds at read time.
+  3. Load the record for the active app with the credentials snapshot and fill the new `AuthPreflight` field.
+  4. Thread the three-way answer through `record` and `quote_units`, setting `own_data` only for a confirmed owner
+     (KTD5).
+- **Patterns to follow:** `loader.rs`'s tolerant read and atomic write; `account_names.rs` for an id-keyed store fact.
+- **Test scenarios:**
+  - Covers AE2. A store whose app has no record: an owned-endpoint read of the account's own id yields `own_data` false
+    and the reason `owner-unknown`, and its posts price at `Posts: Read`.
+  - A record naming another id yields `not-owner` and the normal rate.
+  - A record naming the account's id yields the owned rate and no reason.
+  - A record whose fingerprint was taken from another `client_id` reads as no record.
+  - An app with only an OAuth1 pair fingerprints on its consumer key.
+  - A read of another user's id carries no reason whatever the record says.
+  - An owned-endpoint read when the card does not list the endpoint carries no reason in `PricedRequest`.
+  - The owners file holds no client id or consumer key in clear.
+  - A store path whose directory is a regular file reads as no records, and a write returns an error naming the path.
+- **Verification:** the store and pricing tests pass, `cargo semver-checks` against `xdk-rs` 0.11.0 reports additions
+  only, and the `verify-token-store` skill's run of the TLA+ models passes after this unit's change under
+  `crates/xdk/src/store/`.
+
+### U4. Price expanded objects on true owned reads at the owned rate
+
+- **Goal:** on the three endpoints X names, a confirmed owner's expanded objects take $0.001.
+- **Requirements:** R4; KTD7.
+- **Dependencies:** U3.
+- **Files:** `crates/xdk/src/api/pricing/rows.rs` (`OWNED_INCLUDES`); `crates/xdk/src/api/pricing/log.rs`
+  (`Entries::count` takes the endpoint); `crates/xdk/tests/all/pricing_estimate_tests.rs`.
+- **Approach:** `Entries::count` sets `own_data` on include lines when the request's own-data answer is a confirmed
+  owner and its endpoint is in `OWNED_INCLUDES`. `price_line` needs no change.
+- **Patterns to follow:** the `TABLE` endpoint constants in `rows.rs`.
+- **Test scenarios:**
+  - Covers AE3. A confirmed owner's `GET /2/users/{id}/tweets` answer with 10 posts, 1 user, and 4 media yields one
+    `Owned Reads` line of count 15, all priced, with no unpriced line.
+  - A confirmed owner's `GET /2/users/{id}/bookmarks` with included users prices the posts at the owned rate and the
+    users at `User: Read`.
+  - An unknown owner's `/tweets` answer prices data and includes at their own rows.
+- **Verification:** the estimate tests pass. A test fails, naming the constant, when an `OWNED_INCLUDES` endpoint is not
+  in the fixture card's Owned Reads list.
+
+### U5. Record the owner from the CLI and say when the owned rate was withheld
+
+- **Goal:** a person or an agent can record an app's owner, sees it in `xr auth status`, and every estimate that
+  withheld the owned rate says so and how to change it.
+- **Requirements:** R5, R6, R7, R8, R9 (the status key), R10, R11; KTD3, KTD4, KTD9.
+- **Dependencies:** U3, U4.
+- **Files:**
+  - `crates/xurl-cli/src/cli/families/auth.rs` (`--owner` on `AppCommands::Update`, `AuthCommands::Oauth2`,
+    `AuthCommands::Oauth1`, with help text per R11)
+  - `crates/xurl-cli/src/cli/commands/auth/apps.rs`, `crates/xurl-cli/src/cli/commands/auth/signin.rs` (resolve, record,
+    ask; dry-run context)
+  - `crates/xurl-cli/src/cli/commands/auth/mod.rs` (`AppStatusEntry` gains `owner`)
+  - `crates/xurl-cli/src/cli/envelope.rs` (`Cost.owned_rate_withheld`)
+  - `crates/xurl-cli/src/cli/output/cost.rs` (the object, the `tip:` line)
+  - `crates/xurl-cli/src/cli/hints.rs` (the docs anchors)
+  - `crates/xurl-cli/tests/common/invoke.rs` (`store_changed` also compares the owners file)
+  - `crates/xurl-cli/README.md` (§ "Cost Estimates", the auth sections), `AGENTS.md` § "Token store" (one sentence
+    naming `app-owners.yml`)
+  - `crates/xurl-cli/tests/fixtures/` goldens for the three help pages and the cost outputs; `schema/`; `completions/`
+  - tests: `crates/xurl-cli/tests/all/` beside the auth and cost tests
+- **Approach:**
+  1. Add `--owner <ACCOUNT>` to the three commands. On `oauth2` it applies where the sign-in completes: the interactive
+     flow or `--step 2`. On `--step 1` it is refused as `invalid-args` with a step naming `--step 2`.
+  2. Resolve ACCOUNT per KTD3 after the credential is saved, and record it through U3's writer. Report `owner` (the id,
+     with the stored username when the store holds one) in the success document and the dry-run context.
+  3. Ask the question per KTD4 and R8 at the end of a successful `oauth2` sign-in.
+  4. Build `owned_rate_withheld` in `priced()` from the first request carrying a reason, with the account from that
+     request's credential. Print the `tip:` line under the cost line in text, silent under `--quiet` as the cost line
+     is.
+  5. Add `owner` to each `xr auth status` app entry, absent when none is recorded.
+  6. Widen `store_changed` to the owners file, so `dry_run_guard.rs` fails for a dry run that writes it.
+- **Patterns to follow:** `--redirect-uri ""` clearing on `apps update`; `confirm_destructive` in `sending.rs` for the
+  prompt rule and its stdin read; `Confirm::gate`'s template-never-command step.
+- **Test scenarios:**
+  - Covers AE2. A run against the mock, with a scratch store holding `work` with no owner, prints the `tip:` line in
+    text and carries `owned_rate_withheld` with `reason`, `app`, and a `template` step in JSON. Its `--dry-run` quote
+    carries the same object.
+  - A `not-owner` estimate carries a step with `docs` and no `template`.
+  - `xr auth apps update work --owner 2244994945` records the id without any request, and `xr auth status --output json`
+    shows it.
+  - `xr auth apps update work --owner me` with the id stored sends no request. With it missing, the run sends one
+    `/2/users/me` to the mock, and `cost` shows it.
+  - `xr auth apps update work --owner @jack` sends one handle lookup and records the id X answered.
+  - `xr auth apps update work --owner ""` clears the record.
+  - `--owner` on an app with neither client id nor consumer key is refused as `validation`, naming the app.
+  - `xr auth oauth1 ... --owner me` records the pair's account after one lookup.
+  - Each `--owner` command under `--dry-run` leaves the store and the owners file unchanged and reports `owner`. The
+    widened guard catches a deliberate write.
+  - Covers AE5. The question logic, driven through the prompt seam with a scripted answer: a no records the account
+    under `declined`, the same account's next sign-in is not asked, and another account is.
+  - A yes records the owner, and an end of input records nothing.
+  - A sign-in with stdin not a terminal, or with `--no-interactive`, or with `--quiet`, asks nothing.
+  - `xr auth oauth2 --step 1 --owner me` is refused as `invalid-args`.
+  - The help goldens for the three commands carry the R11 text.
+- **Verification:** the goldens move only for the three help pages, the cost outputs, and `auth status`, each re-blessed
+  per `AGENTS.md`. The guards that walk commands pass: `dry_run_guard.rs`, `validation_value_guard.rs`, `rerun_walk.rs`,
+  and `next_step_tests.rs`. Completions and `schema/` are regenerated, and a manual run under a scratch
+  `XURL_TOKEN_STORE` against a loopback mock shows the question and the tip.
+
+---
+
+## Verification Contract
+
+| Gate               | Command                                                                                                     | Applies to            |
+| ------------------ | ----------------------------------------------------------------------------------------------------------- | --------------------- |
+| Tests              | `cargo nextest run --workspace`                                                                             | every unit            |
+| Doc tests          | `cargo test --doc --workspace`                                                                              | U3 (new public items) |
+| Lint               | `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`                                | every unit            |
+| Local CI mirror    | `scripts/hooks/pre-push`                                                                                    | each PR before review |
+| Goldens            | `XURL_GOLDEN_BLESS=1 cargo test -p xurl-rs --test all golden_tests::`, only for the fixtures U1 and U5 name | U1, U5                |
+| Response schemas   | `scripts/generate-response-schemas.sh`, then `schema_tests::`                                               | U1, U5                |
+| Completions        | `scripts/generate-completions.sh`                                                                           | U5                    |
+| Public API         | `cargo semver-checks` for `xdk-rs` against 0.11.0, additions only                                           | U3                    |
+| Token store models | the `verify-token-store` skill                                                                              | U3                    |
+
+No unit sends a request to X. Every test uses `common::offline()` and a loopback mock, and every manual run sets
+`XURL_TOKEN_STORE` to a scratch path.
+
+---
+
+## Definition of Done
+
+- R1 to R12 hold, each shown by a test the unit names, and AE1 to AE5 pass as written.
+- Both PRs are merged to `dev` before the release that ships the cost estimates.
+- Each new test was seen failing against the code before its fix.
+- `owned_rate_withheld`, `CostLine.unpriced`, the `auth status` `owner` key, and the `--owner` flags are documented in
+  the README, and `AGENTS.md` § "Token store" names `app-owners.yml`.
+- No code from a dropped approach remains in either diff.
+
+---
+
+## Review log
+
+- 2026-12-13: plan written.
