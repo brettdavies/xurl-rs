@@ -175,6 +175,18 @@ Non-goals, considered and not built:
   `xr auth apps update <app> --owner me`, which is refused with an error naming the path, so the estimate stays at the
   normal rate until the store moves into the directory layout. The refusal shows at once and the estimate is never low.
   Reports of such stores would change this.
+- **The question on a text no-browser step 2.** The step-2 command that step 1 prints pipes the redirect URL on stdin
+  (`--auth-url -`), so stdin is not a terminal and the run asks nothing, as R8 says of every run that is not at a
+  terminal. `--owner` given at step 1 rides into that command (KTD13), and the first own-data estimate after carries the
+  `owner-unknown` tip. Reports that headless users never record an owner would change this.
+- **Telling apart an app entry that mixes two developer apps.** An entry holding a `client_id` from one developer app
+  and an OAuth1 consumer key from another, when its owner is recorded, has both keys fingerprinted under that owner. No
+  local check can tell, and no X API reports a key's developer app. Such an API would change this.
+- **One owners file per store in a shared directory.** Two stores at non-default paths in one directory share
+  `app-owners.yml`, keyed by app name. An app named alike in both shares one record, which the fingerprint (KTD2)
+  refuses wherever the keys differ, so the estimate falls back to the normal rate, never below it.
+- **A fingerprint that follows `CLIENT_ID`.** The variable fills an empty stored client id, so the fingerprint can
+  differ between runs with and without it. The owner then reads as unknown, which errs to the normal rate.
 
 ### Deferred to Follow-Up Work
 
@@ -210,48 +222,67 @@ Non-goals, considered and not built:
   as unknown, and a write that cannot land is an error naming the path. (session-settled: user-approved — chosen over a
   field in the app's `auth.yml` entry: Brett confirmed the fallback for the case research found.) Governs R9.
 - KTD2. **A record binds to the developer app, not just the app's name.** Each record carries a SHA-256 fingerprint of
-  the app's `client_id`, or of its OAuth1 consumer key when it has no client id. A fingerprint that no longer matches
-  the app reads as no record. An app entry pointed at another developer app (`xr auth apps update --client-id`), or
-  removed and added again for another one, so never carries an owner across and never estimates low. The fingerprint
+  every key the app entry holds when the record is written: its `client_id`, which its OAuth2 logins are issued under,
+  and its OAuth1 consumer key, which its access pair signs with. A read compares the fingerprint of the key its own
+  scheme uses, the `client_id`'s for an OAuth2 read and the consumer key's for an OAuth1 read. A record with no
+  fingerprint for that key, or one that no longer matches it, reads as no record. An app entry pointed at another
+  developer app (`xr auth apps update --client-id`), handed another developer app's OAuth1 pair
+  (`xr auth oauth1 --consumer-key`), or removed and added again for another one, so never carries an owner across to the
+  changed key and never estimates low, while reads under the unchanged key keep it. A key added after the record was
+  written reads as no record until the owner is recorded again, which the `owner-unknown` tip names. The fingerprint
   copies no credential into a second file. An app with neither value has no user credential to own data with, and
   `--owner` on it is refused as `validation`. Governs R9.
 - KTD3. **The flag sits on `xr auth apps update`, `xr auth oauth2`, and `xr auth oauth1`.** `xr auth app` stores a
   bearer token, which acts as no user, so it has no account to own anything. `xr auth apps add` runs before any sign-in,
-  when `me` and a handle have no credential to resolve them under. `me` resolves as `xr whoami --app NAME` does: the
-  stored id when the store holds it, else one `/2/users/me` lookup, through `resolve_my_user_id` in
-  `crates/xurl-cli/src/cli/commands/accounts.rs`. A handle resolves through the shared account lookup every command uses
-  (`resolve_account_id` in the same file), and an all-digit value is an id as it is. Each lookup bills like any request
-  and shows in `cost`. The record stores the id alone (Scope Boundaries). On `xr auth apps update`, `me` is the account
-  of the login `xr whoami --app NAME` would use, the app's default login or, with none, its OAuth1 pair, and the success
-  document names the account it resolved, so a caller sees which one was recorded. A value that is none of the three is
-  refused before any request as `validation` with the existing `invalid-username` rule and the value in `value`.
-  `--owner` counts as a change on `xr auth apps update`, so `--owner` alone passes the `no-app-changes` check, and that
-  rule's sentence in `crates/xurl-cli/src/cli/output/validation.rs` names `--owner` beside the other four flags. An app
-  with neither a client id nor a consumer key is refused as `validation` with the rule `no-user-credential`, naming the
-  app. Governs R6, R7.
+  when `me` and a handle have no credential to resolve them under. On `xr auth apps update`, `me` resolves as
+  `xr whoami --app NAME` does: the stored id when the store holds it, else one `/2/users/me` lookup, through
+  `resolve_my_user_id` in `crates/xurl-cli/src/cli/commands/accounts.rs`. On a sign-in, `me` is the credential that
+  sign-in stored and no other, which `resolve_my_user_id` cannot name: its `-u` branch (`my_id_call`) looks the login's
+  label up as a handle at `/2/users/by/username/`, and with no `-u` or `--auth` its lookup goes out under the app's
+  default login. On `xr auth oauth2`, `me` is the login the sign-in saved: its stored id, else one `get_me` sent under
+  that login's key. On `xr auth oauth1`, `me` is the pair it stored: its stored id, else one `get_me` sent under
+  `--auth oauth1`. A sign-in whose own lookup failed stores its token in the unnamed slot, which no key selects, so the
+  owner is not recorded and the run ends as a failed owner record does (U5). A handle resolves through the shared
+  account lookup every command uses (`resolve_account_id` in the same file), and an all-digit value is an id as it is.
+  Each lookup bills like any request and shows in `cost`. The record stores the id alone (Scope Boundaries). On
+  `xr auth apps update`, `me` is the account of the login `xr whoami --app NAME` would use, the app's default login or,
+  with none, its OAuth1 pair, and the success document names the account it resolved, so a caller sees which one was
+  recorded. A value that is none of the three is refused before any request as `validation` with the existing
+  `invalid-username` rule and the value in `value`. `--owner` counts as a change on `xr auth apps update`, so `--owner`
+  alone passes the `no-app-changes` check, and that rule's sentence in `crates/xurl-cli/src/cli/output/validation.rs`
+  names `--owner` beside the other four flags. An app with neither a client id nor a consumer key is refused as
+  `validation` with the rule `no-user-credential`, naming the app. Governs R6, R7.
 - KTD4. **The question is asked at `xr auth oauth2` alone, under the prompt rule destructive commands use.** That rule
-  is `--no-interactive` unset, `--quiet` unset, and stdin and stderr both terminals
-  (`crates/xurl-cli/src/cli/commands/sending.rs`). `xr auth oauth1` learns no account id without a billed lookup, so it
-  has no account to bind an answer to. A `xr auth oauth2 NAME` sign-in skips the lookup the same way and is not asked.
-  The default answer is no, so Enter records a no. An unreadable answer, or end of input, records nothing. The question
-  writes to stderr, so stdout stays the sign-in's result in every format. It is asked wherever the sign-in completes:
-  the interactive flow and a `--step 2` run at a terminal. A `--step 2 --auth-url -` run reads the URL from stdin, so
-  stdin is not a terminal and the run asks nothing. After an answer, one line on stderr says what happened, silent under
-  `--quiet`: `Recorded @brett as the owner of "work".` for a yes, and for a no
-  `xr will not ask @brett about "work" again. To change it: xr auth apps update work --owner me`. The success document
-  carries `owner` (KTD12) when the run recorded one, by `--owner` or by a yes. A yes whose write fails prints a
-  `warning:` naming the owners file and the store-write cause, and the sign-in still exits 0, since the caller asked for
-  the sign-in and the question was `xr`'s. Governs R8.
+  is `--no-interactive` unset, `--quiet` unset, and stdin and stderr both terminals (`is_interactive` in
+  `crates/xurl-cli/src/cli/commands/sending.rs`, shared rather than copied). `xr auth oauth1` learns no account id
+  without a billed lookup, so it has no account to bind an answer to. A `xr auth oauth2 NAME` sign-in skips the lookup
+  the same way and is not asked. `Client::oauth2_flow` and `Client::remote_oauth2_step2` return only the access token,
+  so the account is read back from the store: the app's login holding that token, with the `user_id` and
+  `account_username` the sign-in's lookup stored on it. A login saved under NAME, or in the unnamed slot after a failed
+  lookup, holds no id, and the run asks nothing. The default answer is no, so Enter records a no. An unreadable answer,
+  or end of input, records nothing. The question writes to stderr, so stdout stays the sign-in's result in every format.
+  It is asked wherever the sign-in completes: the interactive flow and a `--step 2` run at a terminal. A
+  `--step 2 --auth-url -` run reads the URL from stdin, so stdin is not a terminal and the run asks nothing. After an
+  answer, one line on stderr says what happened, silent under `--quiet`: `Recorded @brett as the owner of "work".` for a
+  yes, and for a no `xr will not ask @brett about "work" again. To change it: xr auth apps update work --owner me`. The
+  success document carries `owner` (KTD12) when the run recorded one, by `--owner` or by a yes. A yes whose write fails
+  prints a `warning:` naming the owners file and the store-write cause, and the sign-in still exits 0, since the caller
+  asked for the sign-in and the question was `xr`'s. Governs R8.
 - KTD5. **The owner condition travels as data from the library to the CLI.** `AuthPreflight` gains the app-owner status
   of the credential's account: confirmed owner, owner unknown, or another account's app. `reads_own_data` in
   `crates/xdk/src/api/pricing/client.rs` returns that three-way answer instead of a bool. `UnitLine::own_data` stays
   true only for a confirmed owner, so `price_line` in `estimate.rs` keeps its one condition. `RequestUnits` and
   `PricedRequest` gain an optional unconfirmed-owner note, which `PricedRequest` keeps only when the card lists the
-  endpoint under Owned Reads, since only then did the caller lose the saving. The note holds the reason, the
-  credential's app, and the account's stored username when the store holds one, read from `AuthPreflight` when the
-  request is recorded or quoted: the CLI's pricing sees only the units, so the note is where KTD9's `app` and `account`
-  come from. All of it is additive on `#[non_exhaustive]` types: `AuthPreflight` shipped in `xdk-rs` 0.11.0, so its new
-  field is an addition, and the pricing types have not shipped. Governs R3, R5.
+  endpoint under Owned Reads, since only then did the caller lose the saving. Without a loaded card nothing is priced,
+  so no note is kept and no estimate says the owned rate was withheld. The note holds the reason, the credential's app,
+  the account's id, the account's stored username when the store holds one, and whether `me` on `xr auth apps update`
+  would resolve to that account from what the store holds: the credential a `GET /2/users/me` with no `-u` or `--auth`
+  goes out under is the request's own, or stores the same id. A credential that stores no id answers no. All of it is
+  read from `AuthPreflight` and the app entry when the request is recorded or quoted: the CLI's pricing sees only the
+  units, so the note is where KTD9's `app`, `account`, and ACCOUNT come from. A client built from credentials has no
+  store and so no records: its own-data reads take the normal rate under an `owner-unknown` note with no app, and `xr`
+  builds no such client. All of it is additive on `#[non_exhaustive]` types: `AuthPreflight` shipped in `xdk-rs` 0.11.0,
+  so its new field is an addition, and the pricing types have not shipped. Governs R3, R5.
 - KTD6. **Each line is priced on its own, and the new rows follow the page's pattern.** The new rows are `Media: Read`,
   `Poll: Read`, and `Place: Read`, after `Posts: Read`, `User: Read`, and `List: Read` on X's page. `PricedLine` gains
   `unpriced: Option<Unpriced>`, and `price()` in `estimate.rs` keeps a request's other lines when one row is missing.
@@ -259,14 +290,19 @@ Non-goals, considered and not built:
   the run-wide `counted` set `Entries` already holds. Governs R1, R2.
 - KTD7. **Expanded objects take the owned rate through a fixed endpoint list in `rows.rs`.** The pricing page does not
   state this rule, so the card cannot carry it. `OWNED_INCLUDES` names `GET_USER_POSTS`, `GET_MENTIONS`, and
-  `GET_LIKED_POSTS`, with a comment citing topic 279443. `Entries::count` marks an include line as own data when the
-  request is a confirmed owned read of one of them. `price_line` then prices that line at the owned rate under the
-  card's `owned_reads` entry, which prices media there even before the card lists `Media: Read`. Governs R4.
+  `GET_LIKED_POSTS`, with a comment citing topic 279443. `Entries::count` and `quote_units` in `quote.rs` mark an
+  include line as own data when the request is a confirmed owned read of one of them, so a dry run's quote and a read
+  whose body was lost, both priced through `quote_units`, price includes as the answered read does. `price_line` then
+  prices that line at the owned rate under the card's `owned_reads` entry, which prices media there even before the card
+  lists `Media: Read`. Governs R4.
 - KTD8. **The ETag rides in the existing cache file.** `CacheFile` in `crates/xdk/src/api/pricing/loader.rs` gains
   `etag`. A refresh sends `If-None-Match` only when this build reads the held card. A `304` rewrites the cache with
   `fetched_at` set to now, the same card and ETag, and no failure, and serves at age zero. `fetch` checks for `304`
   before its redirect refusal, since `304` is a 3xx status. A `200` stores the new ETag, or none when the answer carries
-  none. Governs R12.
+  none. A failed fetch keeps the held card's ETag beside the card, as it keeps the card, so one offline refresh does not
+  cost the next one a full download. An ETag is stored only when it is visible ASCII (`HeaderValue::to_str` succeeds),
+  and any other is stored as none: a value `reqwest` refuses to send would fail every later refresh as a request that
+  cannot be built, so the card would never refresh again. Governs R12.
 - KTD9. **`cost.owned_rate_withheld` is one object, additive on `Cost`.** Its fields are `reason` (closed set
   `owner-unknown`, `not-owner`), `app`, `account` (the signed-in username when the store holds it), `message`, and
   `next_step`. The two reasons are an enum of their own, not members of `envelope::Reason`, which names failures and
@@ -277,13 +313,16 @@ Non-goals, considered and not built:
   when `me` on `xr auth apps update` (KTD3) resolves to the account whose read lost the owned rate, and that account's
   numeric id otherwise, as when the read ran under `-u` for a login that is not the app's default, or under the OAuth1
   pair of an app whose default login is another account. A `me` there would record the wrong account and make later
-  estimates low. The id is always known, since the owned rate applies only when the path's id is the credential's. Its
+  estimates low. The id is always known, since the owned rate applies only when the path's id is the credential's, and
+  the note says whether `me` would resolve to it (KTD5), so a default login that stores no id gives the id. Its
   `message` says what was withheld and what only the caller can confirm, for example `X gives the Owned Reads price only
   when the signed-in account owns the developer app; xr does not know whether @brett owns "work".` For `not-owner` the
   step is `fix-input` with `docs` alone, the same subsection, which explains creating a developer app of your own at X's
   developer console. The step is a `CarriedStep` made by `OutputConfig::carry`, so it takes the run's format spelling
-  (`AGENTS.md` § "Output formats"). The object appears once per `cost` when any request lost the owned rate. `CostLine`
-  gains `unpriced`. Governs R2, R5.
+  (`AGENTS.md` § "Output formats"). `priced()` builds the object inside `Ledger::settle` and `Ledger::quote`, which
+  cannot reach `carry` today, so both take the run's `OutputConfig`: the runner's call and the dry runs' calls in
+  `sending.rs` and `signin.rs` already hold it. The object appears once per `cost` when any request lost the owned rate.
+  `CostLine` gains `unpriced`. Governs R2, R5.
 
   Text output carries the same facts in one `tip:` line, printed wherever text prints the estimate: under the cost line
   that closes a successful run, under the cost line of a failed run's error output (`emit_error_envelope_as` in
@@ -299,13 +338,23 @@ Non-goals, considered and not built:
   The text form's command is the step's, carried for the text run.
 - KTD10. **The answers and flags write through one library call.** `xdk::store` exposes the owners file with reads by
   app and fingerprint and writes of an owner, a cleared owner, and a declined account, each through the store's
-  `write_atomically`. A record holds the fingerprint, the owner's id or none, and the ids of accounts that answered no.
-  The CLI resolves the account, asks, and renders. The library holds the facts and the file (`AGENTS.md` § "Where a
-  change goes", rules 2 and 4). A file that does not parse holds no records and raises one `tracing` warning naming the
-  path and the parse error, which renders as a `warning:` line or a `warnings` entry (`OutputConfig::keeps_warning`), so
-  owners that vanish come with their cause. A write that cannot land returns the store-write error the token store's own
-  writes return, naming the path, and its CLI refusal takes the same reason and step as a store write the directory
-  refuses (README § "Token store could not be written"). Governs R6, R7, R8, R9.
+  `write_atomically`. A record holds the fingerprints (KTD2), the owner's id or none, and the ids of accounts that
+  answered no. The file is read once per `Auth`, the first time a credential's owner status is asked, and the copy is
+  held there for the run, so the run's requests, each of which reads its credential two or three times, do not each read
+  the file, and a file that does not parse warns once. The copy is a private field of `Auth`: `TokenStore` gains no
+  field, since its fields are all public and it is not `#[non_exhaustive]`, so a new one breaks `xdk-rs` semver. A write
+  made through the same `Auth` replaces the copy, so the copy and the file agree within a run. The library also answers
+  whether an owner write could land, writing nothing. Every `--owner` command asks before its first lookup and its first
+  store change, and `xr auth oauth2 --owner` asks before the sign-in's first request or saved flow. Each refuses with
+  the store-write reason and step below, so an owner that cannot be recorded costs no lookup, no half-applied
+  `apps update`, and no sign-in to repeat. A dry run asks too, and answers `would_succeed: false` with that refusal, as
+  a store write the token store would refuse does (`AGENTS.md` § "Output formats"). R8's "the store can hold an owners
+  file" is the same answer. The CLI resolves the account, asks, and renders. The library holds the facts and the file
+  (`AGENTS.md` § "Where a change goes", rules 2 and 4). A file that does not parse holds no records and raises one
+  `tracing` warning naming the path and the parse error, which renders as a `warning:` line or a `warnings` entry
+  (`OutputConfig::keeps_warning`), so owners that vanish come with their cause. A write that cannot land returns the
+  store-write error the token store's own writes return, naming the path, and its CLI refusal takes the same reason and
+  step as a store write the directory refuses (README § "Token store could not be written"). Governs R6, R7, R8, R9.
 - KTD11. **Two stacked PRs.** PR1 holds the counting and refresh changes, which need no owner. PR2 holds the owner
   record and everything that reads it. (session-settled: user-approved — chosen over one PR: Brett confirmed "a short
   plan, then slots", ending in two stacked PRs.)
@@ -339,7 +388,7 @@ flowchart TB
   B -->|no| N[Normal rate, no note]
   B -->|yes| C{card lists the endpoint under Owned Reads?}
   C -->|no| N
-  C -->|yes| D{app record's fingerprint matches the app?}
+  C -->|yes| D{record fingerprints the key this scheme signs with?}
   D -->|no| U[Normal rate, note: owner-unknown]
   D -->|yes| E{recorded owner}
   E -->|none| U
@@ -448,6 +497,8 @@ Own this app? [y/N]
   2. `fetch` takes the held ETag, sends `If-None-Match` when there is one, and returns a not-modified outcome on `304`
      before the 3xx refusal.
   3. `load_rate_card` rewrites the cache on that outcome and serves the held card at age zero.
+  4. The failure branch's `write_cache` keeps the held ETag with the held card, and a `200` stores its `ETag` only when
+     `HeaderValue::to_str` reads it (KTD8).
 - **Patterns to follow:** the existing `write_cache` calls, which rebuild the whole file.
 - **Test scenarios:**
   - A stale cache with an ETag: the mock sees `If-None-Match` with that value and answers `304`. The load serves the
@@ -457,6 +508,9 @@ Own this app? [y/N]
   - A cache from another URL sends no `If-None-Match`, since it is dropped first.
   - A held card this build cannot parse sends no `If-None-Match`.
   - A `304` answer to a request that sent no ETag is still refused as a fetch failure, as any other 3xx is.
+  - A stale cache with an ETag whose refresh fails keeps that ETag, and the load after the hold sends it.
+  - A `200` whose `ETag` holds a byte outside visible ASCII stores none, and the next stale load sends a plain GET and
+    gets a fresh card instead of failing as a request that cannot be built.
 - **Verification:** the loader tests pass against the mock, and no test reaches a host outside the loopback
   (`offline_guard.rs`).
 
@@ -474,8 +528,9 @@ Waits on: PR1, merge order only. PR2 builds on U1's per-line pricing in `estimat
 - **Files:**
   - `crates/xdk/src/store/owners.rs` (new), declared and re-exported in `crates/xdk/src/store/mod.rs`
   - `crates/xdk/src/store/layout.rs` (the file name beside `AUTH_FILE_NAME`)
-  - `crates/xdk/src/api/request/auth_header.rs` (`AuthPreflight` gains the owner status; the credentials snapshot reads
-    the record)
+  - `crates/xdk/src/auth/mod.rs` (`Auth` holds the owners file's copy, read once, and makes the owner writes, KTD10)
+  - `crates/xdk/src/api/request/auth_header.rs` and `crates/xdk/src/api/request/source.rs` (`AuthPreflight` gains the
+    owner status, read from that copy for the credential's scheme)
   - `crates/xdk/src/api/pricing/client.rs` (`reads_own_data` returns the three-way answer)
   - `crates/xdk/src/api/pricing/log.rs`, `crates/xdk/src/api/pricing/quote.rs`, `crates/xdk/src/api/pricing/estimate.rs`
     (the unconfirmed-owner note on `RequestUnits` and `PricedRequest`)
@@ -488,10 +543,13 @@ Waits on: PR1, merge order only. PR2 builds on U1's per-line pricing in `estimat
      still a file (a link `xr` leaves in place) gives `~/.xurl/app-owners.yml`, which cannot land, as KTD1 requires. The
      resolved path would give `~/app-owners.yml` in the home directory. A configured path with any other file name, an
      `XURL_TOKEN_STORE` file or the test harness's `<tmp>/.xurl`, gets the file beside it.
-  2. Compute the fingerprint from the app entry the store holds at read time.
-  3. Load the record for the active app with the credentials snapshot and fill the new `AuthPreflight` field.
+  2. Compute the fingerprints from the app entry the store holds: at write time, of every key the entry holds; at read
+     time, of the key the credential's scheme uses (KTD2).
+  3. Read the owners file once per `Auth`, on the first owner question, and answer from that copy in `stored_credential`
+     (KTD10). Add the check that says whether an owner write could land.
   4. Thread the three-way answer through `record` and `quote_units`, setting `own_data` only for a confirmed owner
-     (KTD5).
+     (KTD5). Build the note with the account's id and whether `me` would resolve to it, and drop it in `price()` when no
+     card is loaded.
   5. Rewrite `the_signed_in_users_own_reads_take_the_owned_price_once_their_id_is_known` in `pricing_estimate_tests.rs`,
      which asserts the owned price with no owner recorded, to record the owner first.
 - **Patterns to follow:** `loader.rs`'s tolerant read and atomic write; `account_names.rs` for an id-keyed store fact.
@@ -502,6 +560,18 @@ Waits on: PR1, merge order only. PR2 builds on U1's per-line pricing in `estimat
   - A record naming the account's id yields the owned rate and no reason.
   - A record whose fingerprint was taken from another `client_id` reads as no record.
   - An app with only an OAuth1 pair fingerprints on its consumer key.
+  - A record written while the app held a `client_id` and a consumer key, after the OAuth1 pair is replaced by one with
+    another consumer key: an OAuth1 own-data read reads as no record and takes the normal rate with `owner-unknown`, and
+    an OAuth2 own-data read keeps the owned rate. A record written before the app held a consumer key reads as no record
+    for an OAuth1 read.
+  - An owners file that does not parse, read by a client that answers and records two own-data reads, raises one
+    warning.
+  - Without a loaded card, a read that would carry `owner-unknown` keeps no note in `PricedRequest`.
+  - A note's `me` answer is yes for the app's default login holding the account's id, and no for a `-u` login that is
+    not the default, and for a default login that stores no id.
+  - A client built from credentials prices an own-data read at the normal rate with an `owner-unknown` note and no app.
+  - The write check answers no for a store path whose directory is a regular file, and yes for a store whose directory
+    does not exist yet.
   - A read of another user's id carries no reason whatever the record says.
   - Covers AE1. An owned-endpoint read when the card does not list the endpoint carries no reason in `PricedRequest`.
   - A note carries the credential's app and stored username beside its reason.
@@ -509,7 +579,7 @@ Waits on: PR1, merge order only. PR2 builds on U1's per-line pricing in `estimat
   - A store path whose directory is a regular file reads as no records, and a write returns an error naming the path.
   - A store configured at a path not named `auth.yml` writes and reads its records beside that file.
 - **Verification:** the store and pricing tests pass, and `cargo semver-checks` against `xdk-rs` 0.11.0 reports
-  additions only.
+  additions only, which a field on `TokenStore` would not.
 
 ### U4. Price expanded objects on true owned reads at the owned rate
 
@@ -517,9 +587,11 @@ Waits on: PR1, merge order only. PR2 builds on U1's per-line pricing in `estimat
 - **Requirements:** R4; KTD7.
 - **Dependencies:** U3.
 - **Files:** `crates/xdk/src/api/pricing/rows.rs` (`OWNED_INCLUDES`); `crates/xdk/src/api/pricing/log.rs`
-  (`Entries::count` takes the endpoint); `crates/xdk/tests/all/pricing_estimate_tests.rs`.
-- **Approach:** `Entries::count` sets `own_data` on include lines when the request's own-data answer is a confirmed
-  owner and its endpoint is in `OWNED_INCLUDES`. `price_line` needs no change.
+  (`Entries::count` takes the endpoint); `crates/xdk/src/api/pricing/quote.rs` (`quote_units`' expansion lines);
+  `crates/xdk/tests/all/pricing_estimate_tests.rs`.
+- **Approach:** `Entries::count` and `quote_units` set `own_data` on include lines when the request's own-data answer is
+  a confirmed owner and its endpoint is in `OWNED_INCLUDES`, through one predicate in `rows.rs` both call. `price_line`
+  needs no change.
 - **Patterns to follow:** the `TABLE` endpoint constants in `rows.rs`.
 - **Test scenarios:**
   - Covers AE3. A confirmed owner's `GET /2/users/{id}/tweets` answer with 10 posts, 1 user, and 4 media yields one
@@ -527,6 +599,9 @@ Waits on: PR1, merge order only. PR2 builds on U1's per-line pricing in `estimat
   - A confirmed owner's `GET /2/users/{id}/bookmarks` with included users prices the posts at the owned rate and the
     users at `User: Read`.
   - An unknown owner's `/tweets` answer prices data and includes at their own rows.
+  - A confirmed owner's quote of `GET /2/users/{id}/tweets` with `max_results=10` and
+    `expansions=author_id,attachments.media_keys` carries one `Owned Reads` line of count 60, as AE3's answered read
+    puts its includes there.
 - **Verification:** the estimate tests pass. A test fails, naming the constant, when an `OWNED_INCLUDES` endpoint is not
   in the fixture card's Owned Reads list.
 
@@ -543,7 +618,10 @@ Waits on: PR1, merge order only. PR2 builds on U1's per-line pricing in `estimat
     `no-user-credential` rule)
   - `crates/xurl-cli/src/cli/commands/auth/apps.rs`, `crates/xurl-cli/src/cli/commands/auth/signin.rs` (resolve, record,
     ask; dry-run context)
-  - `crates/xurl-cli/src/cli/commands/auth/mod.rs` (`AppStatusEntry` gains `owner`)
+  - `crates/xurl-cli/src/cli/commands/auth/mod.rs` (`AppStatusEntry` gains `owner`; `store_command` becomes async, and
+    its comment that sign-in is the one auth command that talks to X goes)
+  - `crates/xurl-cli/src/cli/commands/sending.rs` (`is_interactive` shared with the question, KTD4)
+  - `crates/xurl-cli/src/cli/runner.rs` (`Ledger::settle` takes the run's `OutputConfig`, KTD9)
   - `crates/xurl-cli/src/cli/envelope.rs` (`Cost.owned_rate_withheld`)
   - `crates/xurl-cli/src/cli/output/cost.rs` (the object, the `tip:` line), `crates/xurl-cli/src/cli/output/mod.rs` (the
     `tip:` line at the three places text prints an estimate, KTD9)
@@ -560,20 +638,26 @@ Waits on: PR1, merge order only. PR2 builds on U1's per-line pricing in `estimat
   1. Add `--owner <ACCOUNT>` to the three commands. On `oauth2` it applies where the sign-in completes: the interactive
      flow or `--step 2`. The no-browser flow's first step carries it into the step-2 command, and a typed `--step 1`
      refuses it (KTD13).
-  2. Resolve ACCOUNT per KTD3 after the credential is saved, and record it through U3's writer. Report `owner` (KTD12)
-     in the success document and the dry-run context, and in text one line naming the account and app, as the yes
-     answer's line does (KTD4). A sign-in that saved its credential and then fails to resolve or record the owner ends
-     at that failure's exit code and reason, with a `message` that says the login is saved and the owner is not
-     recorded, so a caller fixes the cause and runs `xr auth apps update` instead of signing in again. A dry run reports
-     an ACCOUNT that needs a lookup as given and quotes that lookup, as `planned_my_id` and `planned_for_accounts` in
-     `accounts.rs` do, so its quote is not lower than the real run's cost. The `oauth1` handler in `signin.rs` is
-     synchronous today and becomes async for the lookup `me` may need.
+  2. Before any lookup, store change, or sign-in request, ask U3's write check and refuse as KTD10 says. Resolve ACCOUNT
+     per KTD3 after the credential is saved, under the credential that sign-in stored, and record it through U3's
+     writer. On `xr auth apps update` the resolution runs on a client built for app NAME, so `store_command`,
+     `run_app_command`, and `update` become async, and the owner is written after the store's own change, so a
+     `--client-id` given with it fingerprints the new key. Report `owner` (KTD12) in the success document and the
+     dry-run context, and in text one line naming the account and app, as the yes answer's line does (KTD4). A sign-in
+     that saved its credential and then fails to resolve or record the owner ends at that failure's exit code and
+     reason, with a `message` that says the login is saved and the owner is not recorded, so a caller fixes the cause
+     and runs `xr auth apps update` instead of signing in again. A dry run reports an ACCOUNT that needs a lookup as
+     given and quotes that lookup, as `planned_my_id` and `planned_for_accounts` in `accounts.rs` do, so its quote is
+     not lower than the real run's cost. The `oauth1` handler in `signin.rs` is synchronous today and becomes async for
+     the lookup `me` may need.
   3. Ask the question per KTD4 and R8 at the end of a successful `oauth2` sign-in, through a function that takes whether
      the run can prompt and the reader the answer comes from, so tests script the answer: `confirm_destructive` reads
-     the process's stdin directly.
+     the process's stdin directly. The account it asks about is the login holding the access token the sign-in returned
+     (KTD4).
   4. Build `owned_rate_withheld` in `priced()` from the first request carrying a note, with the app and account that
-     note holds (KTD5), and the step's ACCOUNT per KTD9. Print the `tip:` line at the three places KTD9 names, silent
-     under `--quiet` as the cost line is.
+     note holds (KTD5), and the step's ACCOUNT per KTD9, carried with the `OutputConfig` that `Ledger::settle` and
+     `Ledger::quote` now take. Print the `tip:` line at the three places KTD9 names, silent under `--quiet` as the cost
+     line is.
   5. Add `owner` to each `xr auth status` app entry, absent when none is recorded, and its text line (KTD12).
   6. Widen `store_changed` to the owners file, so `dry_run_guard.rs` fails for a dry run that writes it.
 - **Patterns to follow:** `--redirect-uri ""` clearing on `apps update`; `confirm_destructive` in `sending.rs` for the
@@ -601,13 +685,26 @@ Waits on: PR1, merge order only. PR2 builds on U1's per-line pricing in `estimat
     the value in `value`. `xr auth apps update work` with no flag names `--owner` in its `no-app-changes` sentence.
   - `xr auth apps update work --client-id NEW --owner 2244994945` records the owner under the new client id's
     fingerprint, so `xr auth status` shows it.
-  - `xr auth oauth2 --step 2 ... --owner me` against a store whose owners file cannot be written saves the login and
-    exits with the store-write reason and a `message` that says the login is saved. A yes to the question against the
-    same store prints a `warning:` and exits 0.
+  - `xr auth oauth2 --step 2 ... --owner me` against a store that can hold no owners file is refused with the
+    store-write reason before the code is exchanged, and saves no login. `xr auth apps update work --owner @jack` and
+    `xr auth apps update work --client-id NEW --owner 2244994945` against that store send nothing and leave the store
+    unchanged, and their dry runs answer `would_succeed: false` with the same reason.
+  - `xr auth oauth2 --step 2 ... --owner me` whose `/2/users/me` the mock answers 503 saves the login and exits with
+    that failure's reason and a `message` that says the login is saved and the owner is not recorded.
+  - The step 3 function, given a yes and an owners write that fails after the check passed, prints a `warning:` naming
+    the owners file and returns success.
+  - `xr auth oauth2 work-login --no-browser --step 2 ... --owner me`, whose login stores no id, sends `/2/users/me`
+    under login `work-login`, never `/2/users/by/username/work-login`, and records the id X answered.
+  - A sign-in whose own `/2/users/me` failed, so its token went to the unnamed slot, is not asked the question, and with
+    `--owner me` it ends as a failed owner record does.
+  - An `owner-unknown` read under an app whose default login stores no id carries a template with the account's numeric
+    id. Under `--json`, the template reads `xr --json auth apps update ...`, since `rerun_walk.rs` reads only a
+    document's top-level `next_step` and so never sees this one.
   - An owners file that does not parse reads as no records and the run carries one warning naming its path.
   - `xr auth status` text prints `owner: not recorded` for an app with no record and `owner: @brett (<id>)` for one with
     a record whose id the store holds a username for.
-  - `xr auth oauth1 ... --owner me` records the pair's account after one lookup.
+  - `xr auth oauth1 ... --owner me` on an app whose default OAuth2 login is another account records the pair's account
+    after one `/2/users/me` sent under `--auth oauth1`.
   - Each `--owner` command under `--dry-run` leaves the store and the owners file unchanged and reports `owner`. The
     widened guard catches a deliberate write. A dry run of `--owner @jack` quotes the handle lookup.
   - Covers AE5. The question logic, driven through the step 3 function with a scripted answer: a no records the account
@@ -623,10 +720,12 @@ Waits on: PR1, merge order only. PR2 builds on U1's per-line pricing in `estimat
     amount.
 - **Verification:** the goldens move only for the three help pages, the cost outputs, and `auth status`, each re-blessed
   per `AGENTS.md`. The guards that walk commands pass: `dry_run_guard.rs`, `validation_value_guard.rs`, `rerun_walk.rs`,
-  and `next_step_tests.rs`. Completions and `schema/` are regenerated. A manual run of the built `xr` under a scratch
-  `XURL_TOKEN_STORE` against a loopback mock, at a terminal, shows the question and its answer line, the `tip:` line
-  after an own-data read, the `tip:` line gone after `xr auth apps update work --owner me`, the `auth status` owner
-  line, and the step-2 command an `xr auth oauth2 --no-browser --owner me` prints; the PR body quotes that output.
+  and `next_step_tests.rs`. `rerun_walk.rs` reads only a document's top-level `next_step`, so the run's format on
+  `cost.owned_rate_withheld.next_step` is held by the `--json` test above, not by that walk. Completions and `schema/`
+  are regenerated. A manual run of the built `xr` under a scratch `XURL_TOKEN_STORE` against a loopback mock, at a
+  terminal, shows the question and its answer line, the `tip:` line after an own-data read, the `tip:` line gone after
+  `xr auth apps update work --owner me`, the `auth status` owner line, and the step-2 command an
+  `xr auth oauth2 --no-browser --owner me` prints; the PR body quotes that output.
 
 ---
 
@@ -663,6 +762,8 @@ No unit sends a request to X. Every test uses `common::offline()` and a loopback
 - The README's `#### Owned reads and the app owner` subsection exists, states X's owner rule, shows `--owner` on all
   three commands, and is the page `not-owner` and the `--owner` help point at, held by a `next_step_tests.rs` test.
 - The PR2 body quotes the manual run U5's verification names, from the built binary, not a test's output.
+- An `--owner` command whose owner cannot be recorded sends no request and changes no stored state (KTD10), and no
+  record survives a change to the key its read signs with (KTD2).
 - No code from a dropped approach remains in either diff.
 
 ---
@@ -698,3 +799,18 @@ No unit sends a request to X. Every test uses `common::offline()` and a loopback
   (KTD14); the `not-owner` tip prints on every such estimate, as Brett directed. The fourth became AE6.
 - 2026-12-13: `/plan-eng-review` round 1 started, on Opus, effort high, as its own process from a clone of the commit
   that adds this line.
+- 2026-12-13: `/plan-eng-review` round 1 ended, having reviewed `92c6ac73` (`claude-opus-5-5` only, 838 s, 87 turns,
+  run inline with no outside voice): 14 findings, 2 critical, its changes taken as written after the author checked
+  each code name it cites. The critical findings: `--owner me` on a sign-in resolved through `resolve_my_user_id`, whose
+  `-u` branch looks the login's label up as a handle and whose bare lookup goes out under the default login, so it could
+  record another account; `me` is now the credential the sign-in stored (KTD3). And a fingerprint of one key let a
+  replaced OAuth1 pair keep the owner; the record now fingerprints every key the entry holds and a read checks the key
+  its scheme signs with (KTD2). Also folded in: a write check before any lookup, store change, or sign-in (KTD10); the
+  owners file read once per `Auth` and held off `TokenStore`, whose public fields make a new one a semver break; the
+  sign-in's account read back from the login holding its token (KTD4); the note carrying the account's id and whether
+  `me` resolves to it (KTD5); the store commands becoming async; `Ledger` taking `OutputConfig` (KTD9); the quote
+  pricing owned includes (U4); a failed fetch keeping the ETag, and only visible-ASCII ETags stored (KTD8); a `--json`
+  test for the nested step, which `rerun_walk.rs` cannot see. Its three open questions the author settled under Scope
+  Boundaries: the text no-browser step 2 is not asked, as R8 says of every run not at a terminal, with `--owner` and
+  the tip covering it; an entry mixing two developer apps cannot be told locally; the shared-directory and `CLIENT_ID`
+  cases fall back to the normal rate.
