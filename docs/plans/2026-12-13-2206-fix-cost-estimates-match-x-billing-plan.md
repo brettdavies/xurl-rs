@@ -814,3 +814,6 @@ No unit sends a request to X. Every test uses `common::offline()` and a loopback
   Boundaries: the text no-browser step 2 is not asked, as R8 says of every run not at a terminal, with `--owner` and
   the tip covering it; an entry mixing two developer apps cannot be told locally; the shared-directory and `CLIENT_ID`
   cases fall back to the normal rate.
+- 2026-12-14: PR #752 (U1, U2) round 1 started on `00ce1c61`: `/compound-engineering:ce-code-review`, `/devex-review` of
+  the `unpriced` key and rows in `cost`, and a plain security audit of the `ETag` handling, each its own
+  `claude-opus-5-5` process at effort high from a throwaway clone of the pushed head.
