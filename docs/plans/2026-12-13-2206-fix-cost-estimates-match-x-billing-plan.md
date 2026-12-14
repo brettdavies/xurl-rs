@@ -241,10 +241,11 @@ Non-goals, considered and not built:
   label up as a handle at `/2/users/by/username/`, and with no `-u` or `--auth` its lookup goes out under the app's
   default login. On `xr auth oauth2`, `me` is the login the sign-in saved: its stored id, else one `get_me` sent under
   that login's key. On `xr auth oauth1`, `me` is the pair it stored: its stored id, else one `get_me` sent under
-  `--auth oauth1`. A sign-in whose own lookup failed stores its token in the unnamed slot, which no key selects, so the
-  owner is not recorded and the run ends as a failed owner record does (U5). A handle resolves through the shared
-  account lookup every command uses (`resolve_account_id` in the same file), and an all-digit value is an id as it is.
-  Each lookup bills like any request and shows in `cost`. The record stores the id alone (Scope Boundaries). On
+  `--auth oauth1`. A sign-in whose own lookup failed stores its token in the unnamed slot, which no key selects, so `me`
+  is asked once more under the access token the sign-in returned, on a client built from that token: the id X answers is
+  recorded, and a failure ends the run as a failed owner record does (U5). A handle resolves through the shared account
+  lookup every command uses (`resolve_account_id` in the same file), and an all-digit value is an id as it is. Each
+  lookup bills like any request and shows in `cost`. The record stores the id alone (Scope Boundaries). On
   `xr auth apps update`, `me` is the account of the login `xr whoami --app NAME` would use, the app's default login or,
   with none, its OAuth1 pair, and the success document names the account it resolved, so a caller sees which one was
   recorded. A value that is none of the three is refused before any request as `validation` with the existing
@@ -279,10 +280,11 @@ Non-goals, considered and not built:
   would resolve to that account from what the store holds: the credential a `GET /2/users/me` with no `-u` or `--auth`
   goes out under is the request's own, or stores the same id. A credential that stores no id answers no. All of it is
   read from `AuthPreflight` and the app entry when the request is recorded or quoted: the CLI's pricing sees only the
-  units, so the note is where KTD9's `app`, `account`, and ACCOUNT come from. A client built from credentials has no
-  store and so no records: its own-data reads take the normal rate under an `owner-unknown` note with no app, and `xr`
-  builds no such client. All of it is additive on `#[non_exhaustive]` types: `AuthPreflight` shipped in `xdk-rs` 0.11.0,
-  so its new field is an addition, and the pricing types have not shipped. Governs R3, R5.
+  units, so the note is where KTD9's `app`, `account`, and ACCOUNT come from. A client built from credentials holds no
+  account id, so it cannot tell a read of its own data: its reads take the normal rate with no note. `xr` builds one
+  only for the lookup KTD3 describes, which reads no user's own data. All of it is additive on `#[non_exhaustive]`
+  types: `AuthPreflight` shipped in `xdk-rs` 0.11.0, so its new field is an addition, and the pricing types have not
+  shipped. Governs R3, R5.
 - KTD6. **Each line is priced on its own, and the new rows follow the page's pattern.** The new rows are `Media: Read`,
   `Poll: Read`, and `Place: Read`, after `Posts: Read`, `User: Read`, and `List: Read` on X's page. `PricedLine` gains
   `unpriced: Option<Unpriced>`, and `price()` in `estimate.rs` keeps a request's other lines when one row is missing.
@@ -573,7 +575,7 @@ Waits on: PR1, merge order only. PR2 builds on U1's per-line pricing in `estimat
   - Without a loaded card, a read that would carry `owner-unknown` keeps no note in `PricedRequest`.
   - A note's `me` answer is yes for the app's default login holding the account's id, and no for a `-u` login that is
     not the default, and for a default login that stores no id.
-  - A client built from credentials prices an own-data read at the normal rate with an `owner-unknown` note and no app.
+  - A client built from credentials prices an own-data read at the normal rate with no note.
   - The write check answers no for a store path whose directory is a regular file, and yes for a store whose directory
     does not exist yet.
   - A read of another user's id carries no reason whatever the record says.
@@ -699,8 +701,9 @@ Waits on: PR1, merge order only. PR2 builds on U1's per-line pricing in `estimat
     the owners file and returns success.
   - `xr auth oauth2 work-login --no-browser --step 2 ... --owner me`, whose login stores no id, sends `/2/users/me`
     under login `work-login`, never `/2/users/by/username/work-login`, and records the id X answered.
-  - A sign-in whose own `/2/users/me` failed, so its token went to the unnamed slot, is not asked the question, and with
-    `--owner me` it ends as a failed owner record does.
+  - A sign-in whose own `/2/users/me` failed, so its token went to the unnamed slot, is not asked the question. With
+    `--owner me` it looks the account up once more under the new token: an answer is recorded, and a failure ends as a
+    failed owner record does.
   - An `owner-unknown` read under an app whose default login stores no id carries a template with the account's numeric
     id. Under `--json`, the template reads `xr --json auth apps update ...`, since `rerun_walk.rs` reads only a
     document's top-level `next_step` and so never sees this one.
