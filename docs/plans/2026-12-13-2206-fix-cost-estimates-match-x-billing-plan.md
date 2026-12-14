@@ -880,3 +880,9 @@ No unit sends a request to X. Every test uses `common::offline()` and a loopback
 - 2026-12-14: PR #755 (a fix to U5's record step) round 1 started on `2fa184ca`: `/compound-engineering:ce-code-review`
   and `/devex-review` of the step a sign-in hands back when the owner lookup finds no account, each its own
   `claude-opus-5-5` process at effort high from a throwaway clone.
+- 2026-12-14: PR #755 round 1 ended, having reviewed `836fd0a5` on `claude-opus-5-5` only:
+  `/compound-engineering:ce-code-review` "Ready with fixes", one P3 and a test gap; `/devex-review` five points without
+  a priority. No P0 or P1, so there is no second round. As xurl-rs-prime ruled, the findings are fixed in `1b657da4`,
+  the step's action for a failure that passes by itself among them, but for the three spellings of the `--owner`
+  placeholder, a failed record's message opening with the body X answered with, and an OAuth1 sign-in's 401 step
+  dropping `--owner`.
