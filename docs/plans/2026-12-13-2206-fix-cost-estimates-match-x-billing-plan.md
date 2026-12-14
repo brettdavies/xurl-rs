@@ -821,3 +821,7 @@ No unit sends a request to X. Every test uses `common::offline()` and a loopback
 - 2026-12-14: PR #752 (U1, U2) round 1 started on `00ce1c61`: `/compound-engineering:ce-code-review`, `/devex-review` of
   the `unpriced` key and rows in `cost`, and a plain security audit of the `ETag` handling, each its own
   `claude-opus-5-5` process at effort high from a throwaway clone of the pushed head.
+- 2026-12-14: PR #752 round 1 ended, having reviewed `6b8f5b5c` on `claude-opus-5-5` only:
+  `/compound-engineering:ce-code-review` "Ready with fixes", two P3; the security audit "approve", two P3;
+  `/devex-review` 7/10, four findings without a priority. No P0 or P1, so there is no second round. All are fixed in
+  `c92b1252`, the two that change wording this plan states among them (R2, U1), as xurl-rs-prime ruled.
