@@ -109,6 +109,7 @@ fn hermetic<C: EnvBuilder>(cmd: &mut C, store: &Path) {
         cmd.remove(std::ffi::OsStr::new(key));
     }
     cmd.set("XURL_TOKEN_STORE", store.as_os_str());
+    cmd.set("XURL_RATES_URL", std::ffi::OsStr::new("off"));
     for (key, value) in offline::ENDPOINT_VARS {
         cmd.set(key, std::ffi::OsStr::new(value));
     }

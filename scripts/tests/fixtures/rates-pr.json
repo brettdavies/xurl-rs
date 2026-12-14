@@ -1,0 +1,9 @@
+{
+  "author": { "is_bot": true, "login": "app/xurl-rs-rates" },
+  "files": [
+    { "path": "pricing/x-api-rates.json", "additions": 2, "deletions": 2, "changeType": "MODIFIED" }
+  ],
+  "headRefName": "rates/x-api-rates",
+  "headRefOid": "0123456789abcdef0123456789abcdef01234567",
+  "headRepository": { "id": "R_kgDOExample", "name": "xurl-rs", "nameWithOwner": "brettdavies/xurl-rs" }
+}

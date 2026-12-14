@@ -16,14 +16,20 @@ pub mod oauth2;
 #[doc(hidden)]
 pub mod pending;
 mod token_endpoint;
+pub(crate) use token_endpoint::cause_chain;
 
 pub(crate) use credentials::DirectCredentials;
 use credentials::REDACTED;
 pub use credentials::{BoxError, OAuth1Credential, OAuth2Credential, OnTokenRefreshed};
 
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use crate::api::auth_matrix::WireScheme;
+use crate::api::pricing::{Answer, RequestLog};
 use crate::config::Config;
 use crate::error::{Error, Result};
-use crate::store::{OAuth1Token, OAuth2Token, TokenStore};
+use crate::store::{AppKeys, AppOwner, AppOwners, OAuth1Token, OAuth2Token, TokenStore};
 
 /// Manages authentication for X API requests.
 ///
@@ -67,8 +73,17 @@ pub struct Auth {
     redirect_uri_override: Option<String>,
     /// The `XURL_BEARER_TOKEN` value supplied at construction.
     bearer_token_override: Option<String>,
+    /// Where the `/2/users/me` lookups record what they bill, when the caller
+    /// handed one in; a `Client` built on this `Auth` records there too.
+    request_log: Option<RequestLog>,
     /// The scopes a sign-in requests, when the caller narrowed them.
     oauth2_scopes: Option<Vec<&'static str>>,
+    /// The token store's path as the caller named it, which the owners file
+    /// sits beside.
+    owners_beside: PathBuf,
+    /// The owners file, read on the first question about an app's owner, so
+    /// a run's requests read it once.
+    owners: OnceLock<AppOwners>,
 }
 
 crate::assert_send_sync!(Auth);
@@ -137,8 +152,9 @@ impl Auth {
     /// nothing is moved. Credentials are resolved: env vars -> active app.
     #[must_use]
     pub fn new(cfg: &Config) -> Self {
-        let store_path = crate::store::locate_store(&Config::default_store_path());
-        Self::new_with_store_path(cfg, &store_path)
+        let configured = Config::default_store_path();
+        let store_path = crate::store::locate_store(&configured);
+        Self::new_with_store_path(cfg, &store_path).with_configured_store_path(&configured)
     }
 
     /// Creates a new `Auth` object backed by an explicit token-store path.
@@ -216,7 +232,10 @@ impl Auth {
             client_app,
             redirect_uri_override: overrides.redirect_uri.clone(),
             bearer_token_override: overrides.bearer_token.clone(),
+            request_log: None,
             oauth2_scopes: None,
+            owners_beside: store_path.to_path_buf(),
+            owners: OnceLock::new(),
         }
     }
 
@@ -609,10 +628,19 @@ impl Auth {
             .await
             .map_err(|e| Error::auth_with_cause("NetworkError", &e).with_source(e))?;
 
-        let body: serde_json::Value = resp
+        let succeeded = resp.status().is_success();
+        let body: Result<serde_json::Value> = resp
             .json()
             .await
-            .map_err(|e| Error::auth_with_cause("JSONDeserializationError", &e).with_source(e))?;
+            .map_err(|e| Error::auth_with_cause("JSONDeserializationError", &e).with_source(e));
+        if let Some(log) = &self.request_log {
+            let answer = Answer {
+                succeeded,
+                body: body.as_ref().ok(),
+            };
+            log.record_lookup(&self.config.info_url, &self.config.api_base_url, &answer);
+        }
+        let body = body?;
 
         let field = |name: &str| {
             body.get("data")
@@ -629,6 +657,74 @@ impl Auth {
             user_id: field("id"),
             name: field("name"),
         })
+    }
+
+    /// Records what the sign-in and refresh lookups bill into `log`. A
+    /// [`Client`](crate::api::Client) built on this `Auth` records its
+    /// requests there too.
+    #[must_use]
+    pub fn with_request_log(mut self, log: RequestLog) -> Self {
+        self.request_log = Some(log);
+        self
+    }
+
+    /// The log this `Auth` was handed.
+    pub(crate) const fn request_log(&self) -> Option<&RequestLog> {
+        self.request_log.as_ref()
+    }
+
+    /// Names the token store's path as configured, before [`locate_store`] or
+    /// [`adopt_directory_layout`] resolved it, so the owners file sits beside
+    /// it. Without this call it sits beside the path the `Auth` was built
+    /// with.
+    ///
+    /// [`locate_store`]: crate::store::locate_store
+    /// [`adopt_directory_layout`]: crate::store::adopt_directory_layout
+    // `xr` calls it in `crates/xurl-cli/src/cli/runner.rs`, after it moves a
+    // single-file store into its directory.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn with_configured_store_path(mut self, store_path: &Path) -> Self {
+        self.owners_beside = store_path.to_path_buf();
+        self.owners = OnceLock::new();
+        self
+    }
+
+    /// The owners file beside the token store, read once per `Auth`.
+    #[must_use]
+    pub fn app_owners(&self) -> &AppOwners {
+        self.owners
+            .get_or_init(|| AppOwners::beside(&self.owners_beside))
+    }
+
+    /// Runs `change` on the owners file, whose writes this `Auth` then
+    /// answers from.
+    ///
+    /// # Errors
+    ///
+    /// The error `change` returns.
+    pub fn update_app_owners<T>(
+        &mut self,
+        change: impl FnOnce(&mut AppOwners) -> Result<T>,
+    ) -> Result<T> {
+        let mut owners = self
+            .owners
+            .take()
+            .unwrap_or_else(|| AppOwners::beside(&self.owners_beside));
+        let changed = change(&mut owners);
+        self.owners = OnceLock::from(owners);
+        changed
+    }
+
+    /// Whether `user_id` owns the developer app a request under `scheme`
+    /// signs with.
+    pub(crate) fn app_owner(&self, scheme: WireScheme, user_id: &str) -> AppOwner {
+        let app = self.token_store.get_active_app_name(&self.app_name);
+        let Some(entry) = self.token_store.get_app(app) else {
+            return AppOwner::Unknown;
+        };
+        let keys = AppKeys::of(entry).signing(scheme);
+        self.app_owners().status(app, &keys, user_id)
     }
 
     /// Replaces the token store (used in integration tests).
@@ -650,6 +746,8 @@ impl Auth {
         if !self.client_secret_from_env {
             self.client_secret = new_app.client_secret.clone();
         }
+        self.owners_beside.clone_from(&token_store.file_path);
+        self.owners = OnceLock::new();
         self.token_store = token_store;
         self
     }

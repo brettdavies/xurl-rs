@@ -1182,6 +1182,27 @@ No run meets it, and no critical path does either: the shortest is 148 s. The go
 in the CI speed plan), which this reading leaves out. At the time of the reading `gh cache list` shows all six warm
 entries on `dev` and on `main`.
 
+### U11: second verdict reading
+
+Read at 2026-12-10 08:25 UTC (KTD13), on U10's last green pull request run and the next two green pull request runs
+whose diff runs the Rust jobs, each green on its first attempt. `Release scripts` skips its cache step on all three, so
+20 jobs restore a dependency cache.
+
+| Run         | PR and head     | Dependency cache    | Verdict | Critical path | Queue | Slowest job                                                 |
+| ----------- | --------------- | ------------------- | ------- | ------------- | ----- | ----------------------------------------------------------- |
+| 48479568770 | #743, `fca9f59` | all 20 jobs full    | 182 s   | 114 s         | 68 s  | `ci / Tests (3/4)`, 105 s                                   |
+| 48501172269 | #744, `cb70faa` | all 20 jobs partial | 331 s   | 200 s         | 131 s | `ci / Tests (3/4)`, 192 s                                   |
+| 48501900429 | #745, `3dfb34f` | all 20 jobs full    | 172 s   | 120 s         | 52 s  | `Windows program target` and `ci / Tests (4/4)`, 115 s each |
+
+PR #744 changes `Cargo.lock`, which moves every cache key, so each of its jobs restores the entry saved for the lock
+file before it. Median verdict: 182 s, against the 2-minute goal, U4's median of 284 s, and the 297 s baseline. No run meets
+the goal. The shortest critical path, #743's 114 s, is under 2 minutes, and #745's is 120 s. The goal also counts the
+pre-push hook (KD5 in the CI speed plan), which this reading leaves out. At the time of the reading `gh cache list`
+shows all six warm entries on `dev` and on `main`.
+
+Decision (Brett, 2026-12-10, per KTD13): the 182 s median is where this plan ends. The CI plan's tier units stay
+dropped, and no further CI work follows from this reading.
+
 ## Engineering Review
 
 `/plan-eng-review` round 1, on Opus, over this plan at `d7a04d3`. `origin/dev` is the same commit, and its code equals
@@ -2218,6 +2239,11 @@ None.
 - 2026-12-01: the U9 review ended on `eb4910a` (`claude-opus-5-5` only, 32 turns, about 11 minutes): ready to merge,
   with no findings, so no P0 and no P1. It matched the moved module body to `hints/tests.rs` token for token. Its note
   that `http_client_guard` reads only `crates/xdk/src` is corrected in KTD6.
+- 2026-12-09: U10 (#743) `/compound-engineering:ce-code-review` round 1 started on `1c846d7`, as its own Opus process
+  on a clone of that head.
+- 2026-12-09: the U10 review ended on `1c846d7` (`claude-opus-5-5` only, 36 turns, about 4 minutes): ready to merge,
+  with no P0 and no P1. Its one finding, a P3, is that the PR title used `refactor(cli)` where KTD15 gives U10
+  `test(cli)`. It is settled by retitling the PR to `test(cli)`, KTD15's type.
 
 ## GSTACK REVIEW REPORT
 

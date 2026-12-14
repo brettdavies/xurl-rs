@@ -30,8 +30,9 @@ use xdk::api::{
     Post, PostAnalytics, PostCount, PostDraft, PostDraftCreated, ProvisionedResult, RepostedResult,
     ScheduledBroadcast, ScheduledCall, ScheduledCallCancelled, ScheduledCallRsvp,
     ScheduledCallUpdated, Space, StreamRule, StreamRuleCounts, StreamSource, StreamSourceCreated,
-    StreamSourceDeleted, StreamSourceKey, SubscribedResult, Trend, TrendLocation, UsageCreditsData,
-    UsageData, User, Webhook, WebhookReplayJob, WebhookStreamLink, WebhookValidation, XCall,
+    StreamSourceDeleted, StreamSourceKey, SubscribedResult, Thread, Trend, TrendLocation,
+    UsageCreditsData, UsageData, User, Webhook, WebhookReplayJob, WebhookStreamLink,
+    WebhookValidation, XCall,
 };
 
 /// Command-to-response-type mapping entry.
@@ -73,6 +74,11 @@ const SCHEMA_ENTRIES: &[SchemaEntry] = &[
         ],
         type_name: "ApiResponse<Vec<Post>>",
         schema: generate::<ApiResponse<Vec<Post>>>,
+    },
+    SchemaEntry {
+        commands: &["thread"],
+        type_name: "Thread",
+        schema: generate::<Thread>,
     },
     SchemaEntry {
         commands: &["whoami", "user"],

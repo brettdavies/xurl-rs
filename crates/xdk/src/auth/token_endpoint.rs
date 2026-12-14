@@ -286,7 +286,7 @@ fn broke_off(error: Error, grant: Grant) -> Error {
 
 /// `error` and every error under it, joined, so a message keeps the cause a
 /// top-level transport error leaves out.
-fn cause_chain(error: &dyn std::error::Error) -> String {
+pub(crate) fn cause_chain(error: &dyn std::error::Error) -> String {
     let mut chain = error.to_string();
     let mut next = error.source();
     while let Some(inner) = next {

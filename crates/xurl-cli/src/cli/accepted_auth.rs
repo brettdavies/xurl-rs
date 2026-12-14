@@ -250,6 +250,7 @@ pub const ROWS: &[Row] = &[
     row("stream rules count", &[ep::GET_STREAM_RULE_COUNTS]),
     row("stream rules list", &[ep::GET_STREAM_RULES]),
     row("stream rules remove", &[ep::UPDATE_STREAM_RULES]),
+    row("thread", &[ep::READ_POST, ep::SEARCH_POSTS]),
     row("timeline", &[ep::GET_ME, ep::GET_TIMELINE]),
     row("trends locations", &[ep::GET_TREND_LOCATIONS]),
     row("trends personal", &[ep::GET_PERSONALIZED_TRENDS]),

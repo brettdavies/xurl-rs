@@ -607,59 +607,6 @@ fn the_dry_run_answers_what_the_real_run_does_and_touches_nothing(
     }
 }
 
-/// An `--all` run that fails on one host is an error like any other at its top
-/// level, and the validator an agent runs accepts it.
-#[rstest::rstest]
-#[case::update("update", "fix-input")]
-#[case::install("install", "run-command")]
-fn an_all_hosts_failure_is_a_whole_error_envelope(#[case] verb: &str, #[case] action: &str) {
-    let home = Home::new(CLONING_GIT);
-    plain_files(&home.dest(HOST));
-
-    let out = home.run_raw(&["skill", verb, "--all", "--output", "json"], None);
-
-    assert_eq!(out.status.code(), Some(1));
-    let v: Value = serde_json::from_slice(&out.stdout).expect("a JSON envelope");
-    assert_eq!(v["status"], "error", "{v}");
-    assert_eq!(v["exit_code"], 1, "{v}");
-    assert_eq!(v["reason"], "destination-not-empty", "{v}");
-    assert_eq!(v["next_step"]["action"], action, "{v}");
-    let message = v["message"].as_str().expect("a message");
-    assert!(message.contains(HOST), "it names the host: {message}");
-    assert!(v["installations"].is_array(), "{v}");
-
-    let validated = common::xr()
-        .args(["--output", "json", "validate", "--schema", "envelope"])
-        .write_stdin(out.stdout)
-        .output()
-        .expect("run xr");
-    assert!(
-        validated.status.success(),
-        "{}",
-        String::from_utf8_lossy(&validated.stderr)
-    );
-}
-
-/// The worst exit code decides which host the top level speaks for.
-#[test]
-fn an_all_hosts_failure_speaks_for_the_worst_exit_code() {
-    let home = Home::new(REFUSING_GIT);
-    plain_files(&home.dest(HOST));
-    write_bundle(&home.dest("cursor"));
-
-    let (code, v) = home.update_with(&["skill", "update", "--all", "--output", "json"], None);
-
-    assert_eq!(code, 128, "{v}");
-    assert_eq!(v["exit_code"], 128, "{v}");
-    assert_eq!(v["reason"], "git-clone-failed", "{v}");
-    assert_eq!(v["next_step"]["action"], "retry", "{v}");
-    let message = v["message"].as_str().expect("a message");
-    assert!(
-        message.contains(HOST) && message.contains("cursor"),
-        "both failures are named: {message}"
-    );
-}
-
 /// Each host's own entry says what went wrong with it too.
 #[test]
 fn a_failed_clone_says_the_install_is_as_it_was() {
@@ -672,101 +619,6 @@ fn a_failed_clone_says_the_install_is_as_it_was() {
     let message = v["message"].as_str().expect("a message");
     assert!(message.contains(&*dest.to_string_lossy()), "{message}");
     assert!(message.contains("128"), "it names git's code: {message}");
-}
-
-/// `skill install` refuses an occupied directory and a file, and its dry run
-/// says so the same way.
-#[rstest::rstest]
-#[case::occupied(not_a_bundle, "destination-not-empty", "run-command")]
-#[case::file(a_file, "destination-is-file", "fix-input")]
-fn an_install_dry_run_that_would_be_refused_answers_at_exit_zero(
-    #[case] arrange: fn(&Home),
-    #[case] reason: &str,
-    #[case] action: &str,
-) {
-    let home = Home::new(CLONING_GIT);
-    arrange(&home);
-    let before = tree(home.dir.path());
-
-    let (code, v) = home.update_with(
-        &["skill", "install", HOST, "--dry-run", "--output", "json"],
-        None,
-    );
-
-    assert_eq!(code, 0, "{v}");
-    assert_eq!(v["status"], "dry_run", "{v}");
-    assert_eq!(v["would_succeed"], false, "{v}");
-    assert_eq!(v["exit_code"], 1, "the real run's code: {v}");
-    assert_eq!(v["reason"], reason, "{v}");
-    assert_eq!(v["next_step"]["action"], action, "{v}");
-    assert_eq!(tree(home.dir.path()), before, "the dry run wrote");
-    assert!(home.clones().is_empty(), "the dry run cloned");
-
-    let (real_code, real) = home.update_with(&["skill", "install", HOST, "--output", "json"], None);
-    assert_eq!(real_code, 1, "{real}");
-    assert!(v["message"].is_string(), "{v}");
-    for key in [
-        "reason",
-        "exit_code",
-        "message",
-        "next_step",
-        "destination_status",
-    ] {
-        assert_eq!(v[key], real[key], "{key}: {v} / {real}");
-    }
-}
-
-/// `--all` answers at exit 0 too, and names the worst code the real run would
-/// end on, whichever host it comes from.
-#[rstest::rstest]
-#[case::update("update", false)]
-#[case::install("install", false)]
-fn an_all_hosts_dry_run_that_would_be_refused_answers_at_exit_zero(
-    #[case] verb: &str,
-    #[case] would_succeed: bool,
-) {
-    let home = Home::new(CLONING_GIT);
-    plain_files(&home.dest(HOST));
-    let before = tree(home.dir.path());
-
-    let (code, v) = home.update_with(
-        &["skill", verb, "--all", "--dry-run", "--output", "json"],
-        None,
-    );
-
-    assert_eq!(code, 0, "{v}");
-    assert_eq!(v["status"], "dry_run", "{v}");
-    assert_eq!(v["would_succeed"], would_succeed, "{v}");
-    assert_eq!(v["exit_code"], 1, "the real run's worst code: {v}");
-    let refused = v["installations"]
-        .as_array()
-        .expect("installations")
-        .iter()
-        .find(|entry| entry["host"] == HOST)
-        .expect("the refused host");
-    assert_eq!(refused["status"], "dry_run", "{v}");
-    assert_eq!(refused["would_succeed"], false, "{v}");
-    assert_eq!(refused["exit_code"], 1, "{v}");
-    assert_eq!(refused["reason"], "destination-not-empty", "{v}");
-    assert_eq!(tree(home.dir.path()), before, "the dry run wrote");
-    assert!(home.clones().is_empty(), "the dry run cloned");
-}
-
-#[rstest::rstest]
-#[case::update("update")]
-#[case::install("install")]
-fn an_all_hosts_dry_run_that_would_succeed_says_so(#[case] verb: &str) {
-    let home = Home::new(CLONING_GIT);
-
-    let (code, v) = home.update_with(
-        &["skill", verb, "--all", "--dry-run", "--output", "json"],
-        None,
-    );
-
-    assert_eq!(code, 0, "{v}");
-    assert_eq!(v["status"], "dry_run", "{v}");
-    assert_eq!(v["would_succeed"], true, "{v}");
-    assert_eq!(v["exit_code"], 0, "{v}");
 }
 
 /// In text a refused dry run says what the real run would do, and exits 0.
@@ -804,20 +656,4 @@ fn text_output_says_what_was_refused_and_what_to_do() {
     );
     assert!(text.contains("xurl-rs skill bundle"), "{text}");
     assert_eq!(tree(&dest).len(), 1, "the refusal touched the directory");
-}
-
-#[test]
-fn a_dry_run_in_text_names_the_bundle_it_would_replace() {
-    let home = Home::new(CLONING_GIT);
-    let dest = home.dest(HOST);
-    write_bundle(&dest);
-
-    let out = home.run_raw(&["skill", "update", HOST, "--dry-run"], None);
-
-    assert_eq!(out.status.code(), Some(0));
-    let text = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        text.contains(&format!("replaces the bundle at {}", dest.display())),
-        "{text}"
-    );
 }

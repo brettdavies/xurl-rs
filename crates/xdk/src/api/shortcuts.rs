@@ -1413,7 +1413,7 @@ pub fn validate_time_window(
 
 /// The moment a time in [`is_call_time`]'s form names, as seconds since the
 /// Unix epoch and nanoseconds, so two times in different zones compare.
-fn rfc3339_instant(bytes: &[u8]) -> Option<(i64, u32)> {
+pub(crate) fn rfc3339_instant(bytes: &[u8]) -> Option<(i64, u32)> {
     if !is_call_time(bytes) {
         return None;
     }
@@ -1497,7 +1497,7 @@ fn chat_mute_body(
 
 /// Whether `id` matches `^[0-9]{1,19}$`, the pattern the spec gives every
 /// numeric id: one to nineteen ASCII digits.
-fn is_numeric_id(id: &str) -> bool {
+pub(crate) fn is_numeric_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 19 && id.bytes().all(|b| b.is_ascii_digit())
 }
 
@@ -1889,6 +1889,28 @@ fn post_read_fields() -> Vec<(String, String)> {
             "username,name,verified".to_string(),
         ),
     ]
+}
+
+/// What a thread's requests ask for: the fields its tree needs, and the
+/// authors when the caller wants them. X returns a post's parent link only
+/// through the `referenced_posts` expansion, and its author only through
+/// `author_id`.
+fn thread_fields(authors: bool) -> Vec<(String, String)> {
+    let mut expansions = "referenced_posts".to_string();
+    if authors {
+        expansions.push_str(",author_id");
+    }
+    let mut query = vec![
+        (
+            "post.fields".to_string(),
+            "conversation_id,created_at".to_string(),
+        ),
+        ("expansions".to_string(), expansions),
+    ];
+    if authors {
+        query.push(("user.fields".to_string(), "username,name".to_string()));
+    }
+    query
 }
 
 fn target_user_body(target_user_id: &str) -> String {
@@ -3227,6 +3249,42 @@ impl Client {
             endpoints::READ_POSTS.method,
             template(endpoints::READ_POSTS.path, HashMap::new(), query),
         )
+    }
+
+    /// One post a thread reads by id: the given one or the conversation's
+    /// root.
+    pub(crate) fn thread_post(&self, post_id: &str, authors: bool) -> Call<ApiResponse<Post>> {
+        self.call(
+            endpoints::READ_POST.method,
+            template(
+                endpoints::READ_POST.path,
+                HashMap::from([("id".to_string(), resolve_post_id(post_id))]),
+                thread_fields(authors),
+            ),
+        )
+    }
+
+    /// One page of a conversation's recent replies, newest first, at the
+    /// largest page X serves.
+    pub(crate) fn thread_replies(
+        &self,
+        conversation_id: &str,
+        authors: bool,
+    ) -> Call<ApiResponse<Vec<Post>>> {
+        let mut query = vec![
+            (
+                "query".to_string(),
+                format!("conversation_id:{conversation_id}"),
+            ),
+            ("max_results".to_string(), "100".to_string()),
+            ("sort_order".to_string(), "recency".to_string()),
+        ];
+        query.extend(thread_fields(authors));
+        self.call(
+            endpoints::SEARCH_POSTS.method,
+            template(endpoints::SEARCH_POSTS.path, HashMap::new(), query),
+        )
+        .paginated()
     }
 
     /// Searches recent posts.

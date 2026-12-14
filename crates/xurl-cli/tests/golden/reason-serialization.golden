@@ -2,11 +2,27 @@ args: ["--output", "json", "media", "upload", "upload.bin"]
 store: oauth2
 exit_code: 1
 stdout_len: 0
-stderr_len: 255
+stderr_len: 688
 --- stdout ---
 
 --- stderr ---
 {
+  "cost": {
+    "basis": "estimate",
+    "currency": "USD",
+    "requests": [
+      {
+        "endpoint": "/2/media/upload/initialize",
+        "method": "POST",
+        "unpriced": "no-row"
+      }
+    ],
+    "unavailable": {
+      "docs": "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#cost-estimates",
+      "message": "fetching the rate card is turned off",
+      "reason": "fetching-off"
+    }
+  },
   "exit_code": 1,
   "message": "JSON Error: failed to parse media ID from init response",
   "next_step": {

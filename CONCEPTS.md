@@ -91,6 +91,13 @@ fails it in either direction. A bound the spec lowered is a change in behavior, 
 refused. The gate is also a walk over the library's declared limits: each one records where the spec states it or
 carries the reason it mirrors none, so a limit added later cannot sit outside the gate.
 
+### Rate card
+
+X's pay-per-use prices as the repository holds them, in `pricing/x-api-rates.json`: each read and write row under the
+name X's pricing page gives it, with its unit and price, and the Owned Reads price with the endpoints it covers. `as_of`
+is the date the rows last changed. A daily job lands a changed card on `main` through one narrow gate (one branch, one
+file, one schema) and brings `dev` to the same card.
+
 ## Credential store and test isolation
 
 ### Token store
@@ -177,6 +184,13 @@ The curl-style path `xr [OPTIONS] <URL>`: the root command's positional is an ab
 as given. Any other bare positional is either a mistyped shortcut, reported as an unknown command, or a URL validation
 error.
 
+### Thread
+
+The conversation a post belongs to, as a reply tree: the root, then its replies depth first, each with its depth, and
+beside the tree the orphans, the replies whose parent X did not return. `xr thread` builds one from post lookups and
+pages of recent search, so it reaches back 7 days, and the page cap or a failed request can cut it short; its `meta`
+says which.
+
 ### Command family
 
 A noun that owns several operations and groups them as subcommands, such as `xr bookmark-folders`, `xr calls`, or
@@ -232,6 +246,13 @@ A deliberate divergence of `xr` from the Go original it ports, stated against Go
 both binaries rather than by reading either one's documentation. Each is written up with what the original does, what
 `xr` does, and why. A command or flag the original spells differently is a known difference too, so a reader migrating a
 Go invocation finds its `xr` form among them.
+
+### Cost estimate
+
+What a run's requests bill under X's pay-per-use pricing, as `xr` reports it: each request's pricing rows and amounts,
+and their total. After requests are sent it is counted from what X returned; on a dry run it is a quote, the most they
+could cost. It is an upper bound across runs, since X bills a resource once a day and a run knows only its own requests.
+The amounts come from the **rate card**, a JSON file of X's published rates on `main`.
 
 ## Skill install
 

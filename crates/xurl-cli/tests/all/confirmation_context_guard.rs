@@ -44,6 +44,9 @@ const DRY_RUN_ENVELOPE: &[&str] = &[
     "supported",
     "available_in_app",
     "other_apps_with_creds",
+    // The quote: a confirmation is asked before anything is sent, so its
+    // refusal has nothing billed to report.
+    "cost",
 ];
 
 fn every_kind(ts: &mut TokenStore) {

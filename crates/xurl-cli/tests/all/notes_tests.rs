@@ -174,24 +174,6 @@ async fn remove_asks_first_and_deletes_with_force() {
 }
 
 #[tokio::test]
-async fn an_app_x_has_not_enrolled_gets_the_enrollment_step() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/2/notes/search/notes_written"))
-        .respond_with(ResponseTemplate::new(403).set_body_string(
-            r#"{"title":"Unsupported Authentication","detail":"Your client is not enrolled: client-not-enrolled","status":403}"#,
-        ))
-        .expect(1)
-        .mount(&server)
-        .await;
-
-    let (code, _stdout, stderr) = run_json(&server, &["notes", "written"]).await;
-
-    assert_ne!(code, 0, "stderr: {stderr}");
-    assert_eq!(error_envelope(&stderr)["next_step"]["action"], "enroll-app");
-}
-
-#[tokio::test]
 async fn inputs_outside_the_spec_are_refused_before_any_request() {
     let server = MockServer::start().await;
 

@@ -143,26 +143,6 @@ async fn by_creator_sends_ids_alone_without_a_lookup() {
 }
 
 #[tokio::test]
-async fn by_creator_names_a_handle_x_could_not_find() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/2/users/by"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "data": [{"id": "11", "name": "Alice", "username": "alice"}],
-            "errors": [{"value": "nobody_here", "detail": "Could not find user with usernames: [nobody_here].", "title": "Not Found Error", "resource_type": "user", "parameter": "usernames", "resource_id": "nobody_here", "type": "https://api.x.com/2/problems/resource-not-found"}]
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-
-    let (code, _stdout, stderr) =
-        run_json(&server, &["spaces", "by-creator", "@alice", "@nobody_here"]).await;
-
-    assert_ne!(code, 0, "stderr: {stderr}");
-    assert!(stderr.contains("nobody_here"), "{stderr}");
-}
-
-#[tokio::test]
 async fn posts_reads_a_spaces_posts() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))

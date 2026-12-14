@@ -5,8 +5,9 @@
 //! process on a timeout-free client the moment the builder failed, so the
 //! library keeps exactly one construction site for X and it returns an error
 //! instead. The token endpoint's requests carry a credential in their form, so
-//! they go out on a client with redirects off, and so does the webhook forward,
-//! which talks to the caller's own endpoint, not to X: each builds its own.
+//! they go out on a client with redirects off, and so do the webhook forward,
+//! which talks to the caller's own endpoint, not to X, and the rate card fetch,
+//! which reads a URL the caller names: each builds its own.
 
 use std::path::Path;
 
@@ -58,21 +59,23 @@ fn no_client_new_fallback_survives_under_src() {
 }
 
 #[test]
-fn the_http_client_is_built_in_exactly_one_place_for_x_and_one_each_for_grants_and_forwards() {
+fn the_http_client_is_built_in_exactly_one_place_for_x_and_one_each_for_grants_forwards_and_rates()
+{
     let pattern = regex::Regex::new(r"reqwest::Client::(builder|new)\(").unwrap();
     let hits = source_hits(&pattern);
     assert_eq!(
         hits.len(),
-        3,
+        4,
         "every request to X shares the one client `Client` builds, every grant the \
-         one `token_endpoint::post` builds, and every forward the one `UrlTarget` \
-         builds:\n{}",
+         one `token_endpoint::post` builds, every forward the one `UrlTarget` builds, \
+         and every rate card fetch the one the loader builds:\n{}",
         hits.join("\n")
     );
     for site in [
         "src/api/request/mod.rs",
         "src/auth/token_endpoint.rs",
         "src/webhooks/forward.rs",
+        "src/api/pricing/loader.rs",
     ] {
         assert!(
             hits.iter().any(|hit| hit.contains(site)),

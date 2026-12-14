@@ -41,7 +41,7 @@ const ALLOWLIST: &[Allowed] = &[
         reason: "proves the variable the spawn seam relies on, so it spawns raw on purpose",
     },
     Allowed {
-        file: "crates/xurl-cli/tests/all/cli_tests.rs",
+        file: "crates/xurl-cli/tests/all/cli_tests/skill.rs",
         test: "a_base_dir_env_applies_only_while_skill_home_is_unset",
         reason: "XDG_CONFIG_HOME is the input under test; the child runs --dry-run, so it spawns nothing and writes nothing",
     },

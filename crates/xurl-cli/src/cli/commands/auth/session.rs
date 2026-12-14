@@ -30,6 +30,7 @@ pub(super) fn status(auth: &Auth, out: &OutputConfig, stdout: &mut dyn Write) ->
 
     let entries = build_app_status_entries(
         ts,
+        auth.app_owners(),
         &apps,
         default_app,
         auth.redirect_uri_override(),
@@ -100,6 +101,13 @@ pub(super) fn status(auth: &Auth, out: &OutputConfig, stdout: &mut dyn Write) ->
                     &format!("      bearer: \u{2713}{}", source.as_text_label()),
                 ),
                 None => out.print_message(stdout, "      bearer: \u{2013}"),
+            }
+
+            match &entry.owner {
+                Some(account) => {
+                    out.print_message(stdout, &format!("      owner: {}", account.text_as_owner()))
+                }
+                None => out.print_message(stdout, "      owner: not recorded"),
             }
 
             if i < apps.len() - 1 {

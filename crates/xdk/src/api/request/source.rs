@@ -5,7 +5,11 @@
 use crate::api::auth_matrix::WireScheme;
 use crate::auth::{Auth, DirectCredentials, oauth2};
 use crate::error::Result;
+use crate::store::AppOwner;
 
+// One per client, held behind its `Arc`, so the gap between the variants'
+// sizes, which differs by target, costs nothing.
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum CredentialSource {
     Store(Auth),
     Direct(DirectCredentials),
@@ -164,6 +168,15 @@ impl CredentialSource {
                 None
             }
             Self::Store(_) => self.active_app().filter(|name| !name.is_empty()),
+        }
+    }
+
+    /// Whether `user_id` owns the developer app a request under `scheme`
+    /// goes out with. Direct credentials have no store, so no record.
+    pub(crate) fn app_owner(&self, scheme: WireScheme, user_id: Option<&str>) -> AppOwner {
+        match (self, user_id) {
+            (Self::Store(auth), Some(user_id)) => auth.app_owner(scheme, user_id),
+            _ => AppOwner::Unknown,
         }
     }
 

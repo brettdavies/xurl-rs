@@ -72,6 +72,26 @@ fn spec_post_list() {
 }
 
 #[test]
+fn spec_thread_replies() {
+    let examples = load_examples();
+    let resp: ApiResponse<Vec<Post>> =
+        serde_json::from_value(examples["thread_replies"].clone()).unwrap();
+    let parents: Vec<_> = resp
+        .data
+        .iter()
+        .flat_map(|post| post.referenced_posts.iter().flatten())
+        .map(|reference| (reference.r#type.as_str(), reference.id.as_str()))
+        .collect();
+    assert_eq!(
+        parents,
+        [
+            ("replied_to", "1346889436626259969"),
+            ("replied_to", "1346889436626259968"),
+        ]
+    );
+}
+
+#[test]
 fn spec_user_single() {
     let examples = load_examples();
     let resp: ApiResponse<User> = serde_json::from_value(examples["user_single"].clone()).unwrap();
@@ -984,6 +1004,11 @@ fn every_fixture_is_exercised_by_a_validation_test() {
 const FIXTURE_ENDPOINTS: &[(&str, Endpoint, ReplyKind)] = &[
     ("post_single", endpoints::READ_POST, ReplyKind::Success),
     ("post_list", endpoints::SEARCH_POSTS, ReplyKind::Success),
+    (
+        "thread_replies",
+        endpoints::SEARCH_POSTS,
+        ReplyKind::Success,
+    ),
     ("post_lookup", endpoints::READ_POSTS, ReplyKind::Success),
     (
         "post_counts",

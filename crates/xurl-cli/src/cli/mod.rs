@@ -123,6 +123,7 @@ ENVIRONMENT VARIABLES:
   XURL_NO_BROWSER        Skip browser-open on `auth oauth2` (same as --no-browser)
   XURL_TOKEN_STORE       Token-store file to use instead of ~/.xurl/auth.yml (OAuth2 pending state sits beside it)
   XURL_SKILL_HOME        Directory ~ means in skill install destinations; wins over HOME
+  XURL_RATES_URL         Where the X API rate card is fetched from; off fetches nothing
 ",
     include_str!(concat!(env!("OUT_DIR"), "/skill_env_help.txt")),
     "  XURL_BEARER_TOKEN      App-only bearer token; wins over the bearer stored for the active app
@@ -229,6 +230,23 @@ Examples:
     xr read https://x.com/elonmusk/status/1585341984679469056 --output json
   Extract a single field via jaq:
     xr read 1585341984679469056 --output json | jaq '.data.text'
+";
+
+/// The most search pages `xr thread` reads in one run.
+pub(crate) const MAX_THREAD_PAGES: u32 = 25;
+
+/// `xr thread` examples: a post URL as a browser shows it.
+const THREAD_HELP: &str = "\
+Examples:
+  The conversation a post belongs to, from its URL:
+    xr thread https://x.com/XDevelopers/status/1346889436626259968
+  With each author's handle:
+    xr thread 1346889436626259968 --authors
+  What it could cost, before reading it:
+    xr thread 1346889436626259968 --dry-run
+  The ids of the posts in the tree, one per line:
+    xr thread 1346889436626259968 --output json | jaq -r '.data[].id'
+  Replies come from the last 7 days.
 ";
 
 /// `xr search` examples — text + JSON, env-var override, JSONL pipeline.
@@ -956,8 +974,9 @@ pub struct Cli {
     /// `OAuth2` login the user and whether the token has expired. Whether X
     /// still accepts that credential is not checked. The flag outranks
     /// `--force` and the confirmation a destructive command asks for, and
-    /// `confirmation_required` marks a run that would stop to ask. A
-    /// structured `--output` prints the dry-run envelope on stdout; text
+    /// `confirmation_required` marks a run that would stop to ask. `cost`
+    /// quotes the most the requests could bill, from the cached rate card.
+    /// A structured `--output` prints the dry-run envelope on stdout; text
     /// output prints the same context without the envelope's own keys.
     #[arg(
         long = "dry-run",
@@ -1139,6 +1158,26 @@ pub enum Commands {
     Read {
         /// Post ID or URL to read
         post_id: String,
+        /// Shortcut flags shared with every other shortcut command.
+        #[command(flatten)]
+        common: CommonFlags,
+    },
+    /// Read the conversation a post belongs to, as a reply tree
+    #[command(after_help = THREAD_HELP)]
+    Thread {
+        /// Post ID or URL
+        post: String,
+        /// Search pages to fetch, 100 posts each, each post billed [1..25]
+        #[arg(
+            long,
+            value_name = "N",
+            default_value_t = xdk::api::DEFAULT_THREAD_PAGES,
+            value_parser = clap::value_parser!(u32).range(1..=i64::from(MAX_THREAD_PAGES))
+        )]
+        max_pages: u32,
+        /// Add each author's id, username, and name; X bills each distinct author once
+        #[arg(long)]
+        authors: bool,
         /// Shortcut flags shared with every other shortcut command.
         #[command(flatten)]
         common: CommonFlags,

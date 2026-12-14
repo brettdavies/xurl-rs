@@ -17,6 +17,13 @@ profile = "mutants"
 # tracked files fail without it, and a failed baseline tests no mutant.
 copy_vcs = true
 
+# A mutant's test run is bounded at five times the baseline's test time. Under
+# the mutants of `build_auth_url`, `<impl Drop for StoreLock>::drop`, and
+# `TokenStore::set_app_redirect_uri`, a test in `oauth2_interactive_gate_tests`
+# runs past 120 s, so below this floor those mutants end as timeouts although
+# other tests catch them.
+minimum_test_timeout = 300
+
 # `with Call::` is a constructor guess that cannot compile: `Call::new` takes a
 # client and a request, and `Call` has no `From` or `FromIterator`. A
 # hand-written `Debug` impl's only mutant prints nothing, and the impls are
