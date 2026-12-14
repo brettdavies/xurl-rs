@@ -1305,26 +1305,26 @@ no `auth` key.
 Every reason has a row. The five actions that are not about credentials or help read as follows.
 
 - `retry`: nothing was wrong with the request. Send it again; `docs` names X's page on response codes when X answered.
-  After a sign-in that could not record the app's owner, its `command` or `template` records the owner, so the sign-in is
-  not run again.
-  After `xr media upload` has finished, a failed status read takes `resume-wait` instead, since running the upload again
-  would send the file again. - `fix-input`: the input, or the local state the command read, is what failed, and the same
-  invocation fails again. No `xr` command repairs it, with these exceptions. For a port another process holds, the step
-  is `listen` again with `--port 0`, a `command` when the invocation gave no `-H` and a `template` that hides each
-  header's value when it did. For `-u`, `--auth`, or `-t` given before a command word that takes it, the step is the
-  invocation with the flag after the word. For an `xr auth oauth2 --step 2` whose saved sign-in can still finish, the
-  step is a `template` with the redirect URL to fill in. For a 401 on the status read after `xr media upload` finished,
-  the step is the command that resumes the wait, as a `template` to run once the credential works, and `docs` names X's
-  authentication page; for an answer from the token endpoint on that read that carries no OAuth error code, other than a
-  404, a 408, a 429, or a 5xx, it is the same template, to run once `TOKEN_URL` and the proxy are fixed. `docs` names
-  X's page on response codes for a 400, a 404, or a 422. For an answer from the token endpoint that carries no OAuth
-  error code, other than a 404, a 408, a 429, or a 5xx, `docs` names the repository README's section on the token
-  endpoint, `TOKEN_URL`, and proxies. - `report-issue`: the fault is in `xr` or its library. `docs` is the issue
-  tracker. - `confirm`: a destructive command ran without its confirmation. The step is a `template`, never a `command`:
-  it is the invocation that destroys once it runs, so an agent that runs every `command` it is handed does not confirm
-  by accident. - `run-command`: one other command repairs this, and `command` is that invocation. A `forward-failed`
-  record from `xr webhooks listen` carries it as a `template`: the replay of the event's minute, with `<WEBHOOK_ID>` to
-  fill in.
+  After a sign-in that could not record the app's owner, its `command` or `template` records the owner, so the sign-in
+  is not run again. After `xr media upload` has finished, a failed status read takes `resume-wait` instead, since
+  running the upload again would send the file again.
+- `fix-input`: the input, or the local state the command read, is what failed, and the same invocation fails again. No
+  `xr` command repairs it, with these exceptions. For a port another process holds, the step is `listen` again with
+  `--port 0`, a `command` when the invocation gave no `-H` and a `template` that hides each header's value when it did.
+  For `-u`, `--auth`, or `-t` given before a command word that takes it, the step is the invocation with the flag after
+  the word. For an `xr auth oauth2 --step 2` whose saved sign-in can still finish, the step is a `template` with the
+  redirect URL to fill in. For a 401 on the status read after `xr media upload` finished, the step is the command that
+  resumes the wait, as a `template` to run once the credential works, and `docs` names X's authentication page; for an
+  answer from the token endpoint on that read that carries no OAuth error code, other than a 404, a 408, a 429, or a
+  5xx, it is the same template, to run once `TOKEN_URL` and the proxy are fixed. `docs` names X's page on response codes
+  for a 400, a 404, or a 422. For an answer from the token endpoint that carries no OAuth error code, other than a 404,
+  a 408, a 429, or a 5xx, `docs` names the repository README's section on the token endpoint, `TOKEN_URL`, and proxies.
+- `report-issue`: the fault is in `xr` or its library. `docs` is the issue tracker.
+- `confirm`: a destructive command ran without its confirmation. The step is a `template`, never a `command`: it is the
+  invocation that destroys once it runs, so an agent that runs every `command` it is handed does not confirm by
+  accident.
+- `run-command`: one other command repairs this, and `command` is that invocation. A `forward-failed` record from
+  `xr webhooks listen` carries it as a `template`: the replay of the event's minute, with `<WEBHOOK_ID>` to fill in.
 
 Under `auth-required`, a failed `xr auth oauth2` names the step that moves the sign-in forward:
 
