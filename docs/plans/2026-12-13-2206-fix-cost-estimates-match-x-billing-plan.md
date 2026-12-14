@@ -573,3 +573,5 @@ No unit sends a request to X. Every test uses `common::offline()` and a loopback
   The FYIs: xurl-rs-prime runs the token-store models on PR2's head (Verification Contract), U3 rewrites the existing
   owned-price test, and the `oauth1` handler becomes async (U5). The residual, a symbolically linked single-file store
   with no owners file, goes under Scope Boundaries as considered and not built.
+- 2026-12-13: `/plan-devex-review` round 1 started, on Opus, effort high, as its own process from a clone of the commit
+  that adds this line.
