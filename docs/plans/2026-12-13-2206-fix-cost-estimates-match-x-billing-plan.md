@@ -527,4 +527,8 @@ No unit sends a request to X. Every test uses `common::offline()` and a loopback
 
 ## Review log
 
-- 2026-12-13: plan written.
+- 2026-12-13: plan written. Reviews picked, one round each, in this order: `/compound-engineering:ce-doc-review` for the
+  requirements and the process prose; `/plan-devex-review` for the `--owner` flag, the sign-in question, and the new
+  `cost` keys; `/plan-eng-review` for the owners file, the pricing changes, and the test plan. None skipped.
+- 2026-12-13: `/compound-engineering:ce-doc-review` round 1 started, `mode:non-interactive`, on Opus, effort high, as
+  its own process from a clone of the commit that adds this line.
