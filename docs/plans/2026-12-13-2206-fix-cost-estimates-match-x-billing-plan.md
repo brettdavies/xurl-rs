@@ -696,3 +696,5 @@ No unit sends a request to X. Every test uses `common::offline()` and a loopback
   figure in static help (KTD14). Of its four open questions the author settled three from the session: R8 skips the
   question when the store can hold no owners file; R11's "owned price" names X's Owned Reads price without a figure
   (KTD14); the `not-owner` tip prints on every such estimate, as Brett directed. The fourth became AE6.
+- 2026-12-13: `/plan-eng-review` round 1 started, on Opus, effort high, as its own process from a clone of the commit
+  that adds this line.
