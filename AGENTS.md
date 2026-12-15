@@ -123,7 +123,7 @@ Every other 403 keeps its envelope, with no `auth` key: X's generic `about:blank
 names no credential, and an enrollment refusal is about the app. A 401 on the status read after `xr media upload`
 finished keeps the `resume-wait` template and carries no `auth` key.
 
-Eight actions answer failures that are not about credentials. `show-help` rides on an argument `xr` refused, reasons
+Nine actions answer failures that are not about credentials. `show-help` rides on an argument `xr` refused, reasons
 `invalid-args`, `unknown-command`, and `missing-host` (exit 2) and the refusals that exit 1 (`validation`,
 `invalid-url`, `invalid-method`, `invalid-path-param`, `unsupported-pagination`, `invalid-json`, `unknown-schema`):
 `command` is the `xr <command> --help` to read, the help of the nearest command when the word was mistyped. An
@@ -147,6 +147,11 @@ the app's owner does the same with the command that records it (`once_it_passes`
 when X named its reset and a `template` when it named none, and `retry` on a 408, a 5xx, or a dropped connection; a
 lookup that finds no account takes a `template` instead. `--wait-on-rate-limit` does the wait and one retry inside `xr`
 when it fits `--rate-limit-max-wait` (60 seconds unless set).
+
+`wait-for-x` rides on `not-found` (exit 4) and `invalid-request` (exit 1) when X answers a drafts command as an API that
+does not serve post drafts: post lookup's 400 refusing `drafts` as a post id, or a 404 with an empty body
+(`crates/xdk/src/api/request/unserved.rs`). The request is the one X documents, and neither a change to it nor another
+try succeeds until X routes the endpoints, so the step carries `docs` alone, the README section on them, and no command.
 
 `retry` (`network-error`, `server-error`, `git-clone-failed`, and `api-error` on a 408) says nothing was wrong with the
 request. `fix-input` (`not-found`, `invalid-request`, `validation-failed`, `io`, `forbidden` for a token endpoint's 403,
