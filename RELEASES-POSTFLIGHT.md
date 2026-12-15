@@ -1,4 +1,4 @@
-<!-- Canonical version: 2026.11.07 (generic) -->
+<!-- Canonical version: 2026.12.11 (generic) -->
 # Post-release verification: `xurl-rs`
 
 Operational post-flight checklist. Runs **after** the `release/v<version> → main` PR merges and
@@ -92,9 +92,9 @@ Run once the tags are pushed.
 - [ ] **`finalize-release.yml` callback ran.** After the formula lands, the tap dispatches back to this repo and the
   callback flips the GitHub Release `make_latest: true`. Check `gh run list -e repository_dispatch --limit 3`; expect a
   `finalize-release` SUCCESS. Run `scripts/release/postflight.sh finalize` for the automated check.
-- [ ] **GitHub Release marked latest.** `gh api repos/<owner>/<repo>/releases/latest --jq .tag_name` returns `vX.Y.Z`,
-  not the previous tag. Confirms `finalize-release.yml` actually flipped the flag. Run `scripts/release/postflight.sh
-  make-latest` for the automated check.
+- [ ] **GitHub Release marked latest.** `gh api repos/brettdavies/xurl-rs/releases/latest --jq .tag_name` returns
+  `vX.Y.Z`, not the previous tag. Confirms `finalize-release.yml` actually flipped the flag. Run
+  `scripts/release/postflight.sh make-latest` for the automated check.
 - [ ] **`crates.io` shows the new version published.** `cargo search xurl-rs` lists the new version. Run
   `scripts/release/postflight.sh crates` for the automated index check.
 - [ ] **`cargo install xurl-rs --version <new>`** on a clean environment resolves and runs. Drive on a fresh container
@@ -111,8 +111,10 @@ Run once the tags are pushed.
   binstall's asset-resolution rules. Drive on a clean container.
 - [ ] **A release archive verifies against its attestation.** `release.yml` verifies every published file in its
   `verify-attestations` job and withholds the Homebrew dispatch when one fails; this is the same check from outside CI.
-  Download one archive of the release and run the command below. The reusable workflow is the signer, so `--repo` alone
-  fails; the `--signer-workflow` flag names it. Expect `Verification succeeded`. A failure with a green `release.yml`
+  Download one archive of the release and run the commands below. The reusable workflow is the signer, so `--repo` alone
+  fails; the `--signer-workflow` flag names it. The verdict is the exit status of `gh attestation verify`: 0 is a pass,
+  and a pass prints nothing when stdout is not a terminal. The `--format json` form prints the signer workflow and the
+  source commit, which must be the commit the last command prints for the tag. A failure with a green `release.yml`
   means the attestation jobs were skipped: check that `release.yml` still passes `attest: true` and grants
   `attestations: write`.
 
@@ -120,6 +122,11 @@ Run once the tags are pushed.
   gh release download v<X.Y.Z> --repo brettdavies/xurl-rs --pattern 'xurl-rs-x86_64-unknown-linux-gnu.tar.gz'
   gh attestation verify xurl-rs-x86_64-unknown-linux-gnu.tar.gz --repo brettdavies/xurl-rs \
     --signer-workflow brettdavies/.github/.github/workflows/rust-release.yml
+  echo "verify exit=$?"
+  gh attestation verify xurl-rs-x86_64-unknown-linux-gnu.tar.gz --repo brettdavies/xurl-rs \
+    --signer-workflow brettdavies/.github/.github/workflows/rust-release.yml --format json \
+    --jq '.[].verificationResult.signature.certificate | "signer=\(.buildSignerURI)\ncommit=\(.sourceRepositoryDigest)"'
+  gh api repos/brettdavies/xurl-rs/commits/v<X.Y.Z> --jq .sha
   ```
 
 - [ ] **Last-good identifier recorded.** Before the release goes live, note the three identifiers a rollback needs
