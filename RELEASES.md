@@ -289,10 +289,9 @@ gh pr create --base main --head release/v1.3.0 --title "release: v1.3.0" --body-
 The release PR repeats those references because GitHub honors a closing keyword only when its PR merges into the default
 branch: a feature PR's `Fixes #N` does nothing on its merge into `dev`, and the issue closes when the release PR merges
 into `main`. An `unread:` line names PRs GitHub did not return: read each one and add what it closes. When the cut's
-output is gone, `scripts/generate-changelog.py --from-dev-prs --dry-run --tag v<version>` on the release branch prints
-the references again and writes nothing (in a workspace, add the cut's `--crate`). It exits 1 when the branch's
-changelog section differs from what the PR bodies produce, and prints the references either way. It exits 70 when the
-run crashes before it can compare.
+output is gone, `scripts/generate-changelog.py --crate xurl-rs --from-dev-prs --dry-run --tag v<version>` on the release
+branch prints the references again and writes nothing. It exits 1 when the branch's changelog section differs from what
+the PR bodies produce, and prints the references either way. It exits 70 when the run crashes before it can compare.
 
 The script asserts `dev`'s tree onto the `main` base with `git read-tree -u --reset`, one operation that carries the
 deletions too, so a file `main` carries and `dev` deleted or moved cannot ship. It strips the paths `guard-main-docs`
