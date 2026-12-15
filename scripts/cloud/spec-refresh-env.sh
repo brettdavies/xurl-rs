@@ -79,7 +79,7 @@ step() {
 has() {
   local want="$1"
   shift
-  "$@" 2>/dev/null | grep -qF "$want"
+  grep -qF "$want" < <("$@" 2>/dev/null)
 }
 
 fetch() { curl -fsSL --retry 3 -o "$2" "$1"; }
