@@ -1,11 +1,19 @@
 #!/usr/bin/env bash
-# Canonical version: 2026.11.04 (generic)
+# Canonical version: 2026.12.14 (generic)
 #
 # Shared bash utilities for the release-(pre|post)flight orchestrators and any
 # project-authored surface-smoke suite that wants to participate in the
 # orchestrator's PASS/FAIL/SKIP accounting. Source via:
 #
 #   . "$(dirname "$0")/_lib.sh"
+#
+# A script that may start with the Access service token exported opts in instead,
+# with these two lines in this order and nothing above the second that may start a
+# child (see line_before_lib below), since a child such as dirname would start
+# before the token is taken off the environment (see take_access_token below):
+#
+#   RELEASE_TAKES_ACCESS_TOKEN=1
+#   . "${0%/*}/_lib.sh"
 #
 # Provides:
 #   - Color helpers (C_RED, C_GRN, C_YLW, C_RST, C_BLD), empty when stdout is
@@ -17,6 +25,9 @@
 #   - Dependency checks (require_bin, have_bin).
 #   - 1Password helper (read_1p) routing through the brettdavies 1password skill.
 #   - Final summary printer (print_summary).
+#   - Argument-loop refusals (usage_error, require_value).
+#   - Access service token handoff (take_access_token): the token never sits in
+#     a process's environment, and RELEASE_ACCESS_TOKEN_FD is its non-secret marker.
 #   - Sub-script delegation (delegate_to_subscript) for surface-smoke aggregation,
 #     failing a gate that never ran (skip_unvendored spares an optional one), and
 #     the surface-smoke gate's reachability probe (surface_reachable).
@@ -28,6 +39,9 @@ if [[ -n "${_RELEASE_LIB_SOURCED:-}" ]]; then
   return 0
 fi
 _RELEASE_LIB_SOURCED=1
+# Under allexport the assignment exports it, and a script this one starts would
+# then skip loading the library it sources.
+export -n _RELEASE_LIB_SOURCED
 
 # Require bash >= 4.4: associative arrays, mapfile, and safe empty-array
 # expansion under `set -u`. Sourced, so return (not exit) to avoid killing an
@@ -37,6 +51,94 @@ if ((BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] < 4))); 
   printf 'Install a newer bash: brew install bash\n' >&2
   # shellcheck disable=SC2317  # `exit` runs only when executed rather than sourced
   return 1 2>/dev/null || exit 1
+fi
+
+# Access service token -------------------------------------------------------
+#
+# The token is for the surface smoke alone. A process that starts with it in its
+# environment holds it in /proc/<pid>/environ for life, where every child can
+# read it, and un-exporting or unsetting it later changes nothing there. So a
+# script that sets RELEASE_TAKES_ACCESS_TOKEN and then sources this file, before
+# anything that may start a child, with its arguments and working directory
+# untouched, restarts itself when either variable is exported: the values travel
+# on a pipe, the variables leave the environment, and RELEASE_ACCESS_TOKEN_FD, a
+# non-secret marker, names the pipe. The new shell starts without BASH_ENV or
+# PS4, and a token both exported and named by the marker is a setup error. A
+# script that does not opt in is never restarted, since the restart replays the
+# arguments it sees at this point.
+# The restarted script reads the values into CF_ACCESS_CLIENT_ID and
+# CF_ACCESS_CLIENT_SECRET, unexported, closes the pipe, and clears the marker.
+# delegate_to_subscript --with-access-token hands them to the smoke on a pipe the
+# same way. The call below sits ahead of release.env, which is repo-owned code,
+# and every expansion of a value runs with xtrace and allexport off.
+#
+# A repo-owned orchestrator that assigns the token itself runs `set +a` first and
+# un-exports every name it stores the value under.
+
+# access_token_exported: true when either Access variable is in the environment
+# that children of this shell would get.
+access_token_exported() {
+  local exported
+  # compgen exits 1 when no exported name matches, which is the common case.
+  exported=$(compgen -e -- CF_ACCESS_CLIENT_) || exported=""
+  exported=" ${exported//$'\n'/ } "
+  [[ "$exported" == *" CF_ACCESS_CLIENT_ID "* || "$exported" == *" CF_ACCESS_CLIENT_SECRET "* ]]
+}
+
+# take_access_token "$@": restarts the calling script when the token is exported,
+# reads it from the pipe the marker names otherwise, and does nothing with neither.
+take_access_token() {
+  local - flags=$- fd id secret problem="" xtrace=()
+  set +ax
+  if access_token_exported; then
+    if [[ ! -f "$0" || ! -r "$0" ]]; then
+      echo "the Access token is exported to a shell that is not running a script file" >&2
+      echo "fix: run the script as a file, for example: bash scripts/release/<script>.sh <args>" >&2
+      exit 2
+    fi
+    # A second restart would hand on a new pipe and leave the first one open, and
+    # a script that exports the value again on every start would never stop.
+    if [[ -n "${RELEASE_ACCESS_TOKEN_FD+set}" ]]; then
+      echo "the Access token is exported, and RELEASE_ACCESS_TOKEN_FD is set too" >&2
+      echo "fix: unset RELEASE_ACCESS_TOKEN_FD if you set it; delete any line in this script that exports CF_ACCESS_CLIENT_ID or CF_ACCESS_CLIENT_SECRET; if preflight.sh or postflight.sh delegated here, set RELEASE_TAKES_ACCESS_TOKEN=1 in it above its _lib.sh source line" >&2
+      exit 2
+    fi
+    [[ "$flags" != *x* ]] || xtrace=(-x)
+    exec {fd}< <(printf '%s\0%s\0' "${CF_ACCESS_CLIENT_ID-}" "${CF_ACCESS_CLIENT_SECRET-}")
+    echo "restarting without the Access token in the environment, so no child can read it" >&2
+    # bash's own exec, so no further process starts holding the token. Under
+    # execfail a failed exec returns, and the script must not go on. BASH_ENV,
+    # or a `$(...)` in PS4 under xtrace, would run in the new shell with the pipe
+    # open, ahead of the read.
+    unset CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET BASH_ENV PS4
+    RELEASE_ACCESS_TOKEN_FD=$fd exec "$BASH" "${xtrace[@]}" "$0" "$@"
+    exit 126
+  fi
+  [[ -n "${RELEASE_ACCESS_TOKEN_FD+set}" ]] || return 0
+  fd=$RELEASE_ACCESS_TOKEN_FD
+  unset RELEASE_ACCESS_TOKEN_FD
+  if [[ ! "$fd" =~ ^[0-9]{1,5}$ ]]; then
+    problem="RELEASE_ACCESS_TOKEN_FD is not a descriptor number"
+  elif ((10#$fd < 3)) || [[ ! -p "/dev/fd/$fd" ]]; then
+    problem="RELEASE_ACCESS_TOKEN_FD=$fd names no open pipe"
+  fi
+  if [[ -n "$problem" ]]; then
+    echo "$problem" >&2
+    echo "fix: unset it; to give the surface smoke the Access token, export CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET for the one command" >&2
+    exit 2
+  fi
+  if ! { IFS= read -r -d '' -u "$fd" id && IFS= read -r -d '' -u "$fd" secret; }; then
+    echo "the pipe RELEASE_ACCESS_TOKEN_FD names held no Access token" >&2
+    echo "fix: unset it, then export CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET for the one command" >&2
+    exit 2
+  fi
+  exec {fd}<&-
+  [[ -z "$id" ]] || CF_ACCESS_CLIENT_ID=$id
+  [[ -z "$secret" ]] || CF_ACCESS_CLIENT_SECRET=$secret
+}
+if [[ -n "${RELEASE_TAKES_ACCESS_TOKEN+set}" ]]; then
+  unset RELEASE_TAKES_ACCESS_TOKEN
+  take_access_token "$@"
 fi
 
 # Color helpers --------------------------------------------------------------
@@ -109,8 +211,16 @@ readonly RELEASE_TAG_RE='^(v[0-9]+\.[0-9]+\.[0-9]+(-g[0-9a-f]{7})?|[0-9]{4}\.[0-
 # and sync-dev are three separate entry points, so a value declared in one of
 # them is missing from the other two; this file is the one place all three read.
 # A single-package repo ships none and needs none.
+_release_flags=$-
 # shellcheck source=/dev/null
 [[ -f "${BASH_SOURCE[0]%/*}/release.env" ]] && . "${BASH_SOURCE[0]%/*}/release.env"
+# A shell holding the Access token keeps allexport off, or a copy of a value
+# would be exported to every child, and release.env cannot turn xtrace on in it.
+if [[ -n "${CF_ACCESS_CLIENT_ID+set}${CF_ACCESS_CLIENT_SECRET+set}" ]]; then
+  set +a
+  [[ "$_release_flags" == *x* ]] || set +x
+fi
+unset _release_flags
 
 # The manifest whose `[package]` version a `vX.Y.Z` tag names. A single-package
 # repo carries it at the root. A workspace root is a virtual manifest with no
@@ -242,6 +352,21 @@ print_usage_header() {
   awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "${1:-$0}"
 }
 
+# usage_error <message> <fix>: an argument loop's refusal. Both lines go to
+# stderr and the script exits 2, a usage error.
+usage_error() {
+  printf '%s\nfix: %s\n' "$1" "$2" >&2
+  exit 2
+}
+
+# require_value <flag> <$#> [next]: refuses a value flag that ends the argument
+# list, or whose next word is another flag.
+require_value() {
+  local fix="pass a value after $1; this script's --help describes it"
+  (($2 >= 2)) || usage_error "$1 needs a value" "$fix"
+  [[ "${3-}" != -?* ]] || usage_error "$1 needs a value, got the flag $3" "$fix"
+}
+
 # Semver helpers -------------------------------------------------------------
 
 # Which bump a version claims over a baseline tag's version, for the release
@@ -366,9 +491,14 @@ print_summary() {
 # after every gate runs.
 #
 # The orchestrators hold the Access service token out of their environment, so
-# no child inherits it. --with-access-token re-exports it for this sub-script
-# alone, in the subshell that becomes the sub-script, so the mktemp and rm around
-# it stay clean and `bash -x` prints the names rather than the values.
+# no child inherits it. --with-access-token hands it to this sub-script alone, on
+# a pipe the sub-script reads through take_access_token, so it is in no
+# environment and `bash -x` prints no value, and starts it without BASH_ENV or
+# PS4, which could run code ahead of it with the pipe open. While a token is set,
+# a sub-script with no line that begins RELEASE_TAKES_ACCESS_TOKEN= above the line
+# that sources this file, or that may start a child before that source (see
+# line_before_lib), fails the gate, since it would hold the pipe open for that
+# child. So does a caller that still exports the token, which never opted in.
 #
 # Usage:
 #   delegate_to_subscript [--with-access-token] <script> <args...>
@@ -377,7 +507,74 @@ print_summary() {
 # with its own skips checks this first, so a skip cannot hide a broken script.
 subscript_runnable() {
   [[ -x "$1" && ! -d "$1" ]] && return 0
-  gate_fail "$1" "missing or not executable, so this gate never ran" "restore it from github-repo-setup's templates/scripts/release/, or chmod +x it"
+  if [[ ! -e "$1" && ! -L "$1" ]]; then
+    gate_fail "$1" "missing, so this gate never ran" "restore it from github-repo-setup's templates/scripts/release/"
+  else
+    gate_fail "$1" "present but not runnable, so this gate never ran" "chmod +x it, or replace it with github-repo-setup's templates/scripts/release/ copy"
+  fi
+  return 1
+}
+
+# line_before_lib <script-text>: succeeds when a line that begins
+# RELEASE_TAKES_ACCESS_TOKEN= and then the line that sources _lib.sh come before
+# anything that may start a child. It returns 2 when the source line has no such
+# line above it, since _lib.sh reads the opt-in only while being sourced, and 3,
+# printing the line, when the first _lib.sh sourced may not be the script's own
+# sibling. Otherwise it returns 1 and prints the first line that may start a
+# child or undo the opt-in, or nothing when no line sources a _lib.sh. Ahead of
+# the source it allows only what the shell runs itself: comments, set with option
+# flags, shopt, ulimit, umask, unset, assignments, a `[[ ]] || NAME=value` guard,
+# and `{ set +x; } 2>/dev/null`, none with a `$(`, a backtick, a process
+# substitution, a carriage return or a trailing backslash, which would join the
+# next line to it. The source line names _lib.sh by ${0%/*}, ${BASH_SOURCE[0]%/*}
+# or a RELEASE_DIR set from one of them, and carries at most `|| exit N` or a
+# comment. It catches an honest mistake, not a script written to get past it,
+# which can read the token anyway.
+line_before_lib() {
+  local line value assign command guard trace allowed opted=0 own_dir=0
+  value='("[^"]*"|'\''[^'\'']*'\''|[^][:space:]"'\'';&|<>()#])'
+  assign="((export|readonly|declare|local)[[:space:]]+(-[a-zA-Z]+[[:space:]]+)?)?[A-Za-z_][A-Za-z0-9_]*=($value|[#[])*"
+  command="(set([[:space:]]+([-+][A-Za-z]*o[[:space:]]+[a-z]+|[-+][A-Za-z]+))+|(shopt|ulimit|umask|unset)([[:space:]]+($value|[[])+)*)"
+  guard="\[\[([^]]|\][^]])*\]\][[:space:]]*(\|\||&&)[[:space:]]*$assign"
+  trace='\{[[:space:]]*set[[:space:]]+[-+][a-z]+;[[:space:]]*\}([[:space:]]*2>/dev/null)?'
+  allowed="^[[:space:]]*($command|$assign|$guard|$trace)[[:space:]]*(#.*)?\$"
+  local opaque='\$\(|`|[<>]\(|@P\}|\\$|'$'\r'
+  # One word whose file name is _lib.sh, quoted whole, in part, or not at all.
+  local word='((("[^"]*"|[^][:space:]"'\'';&|<>()#])*/)?_lib\.sh|"([^"]*/)?_lib\.sh"|'\''([^'\'']*/)?_lib\.sh'\'')'
+  local after='([[:space:]]*\|\|[[:space:]]*(exit|return)([[:space:]]+[0-9]+)?)?([[:space:]]+#.*)?[[:space:]]*$'
+  local source_lib="^[[:space:]]*(\.|source)[[:space:]]+$word$after"
+  # The script's own directory, and the two ways a source line can name it.
+  local own='[$]\{(0|BASH_SOURCE(\[0\])?)%/\*\}'
+  local by_path="^[[:space:]]*(\.|source)[[:space:]]+\"?$own\"?/_lib\.sh\"?([[:space:]]|\$)"
+  local by_dir='^[[:space:]]*(\.|source)[[:space:]]+"?[$](\{RELEASE_DIR\}|RELEASE_DIR)"?/_lib\.sh"?([[:space:]]|$)'
+  local dir_set="^[[:space:]]*RELEASE_DIR=\"?$own\"?[[:space:]]*(#.*)?\$"
+  local dir_changed='RELEASE_DIR\+?=|unset[^#]*RELEASE_DIR'
+  local dir_guard='\|\|[[:space:]]*RELEASE_DIR=\.[[:space:]]*(#.*)?$'
+  local opt_out='unset[^#]*RELEASE_TAKES_ACCESS_TOKEN'
+  while IFS= read -r line; do
+    [[ ! "$line" =~ ^[[:space:]]*(#|$) ]] || continue
+    if [[ ! "$line" =~ $opaque ]]; then
+      if [[ "$line" =~ $source_lib ]]; then
+        [[ "$line" =~ $by_path ]] || { ((own_dir)) && [[ "$line" =~ $by_dir ]]; } || {
+          printf '%s' "$line"
+          return 3
+        }
+        ((opted)) || return 2
+        return 0
+      fi
+      if [[ "$line" =~ $allowed && ! "$line" =~ $opt_out ]]; then
+        [[ ! "$line" =~ ^[[:space:]]*RELEASE_TAKES_ACCESS_TOKEN= ]] || opted=1
+        if [[ "$line" =~ $dir_set ]]; then
+          own_dir=1
+        elif [[ "$line" =~ $dir_changed && ! "$line" =~ $dir_guard ]]; then
+          own_dir=0
+        fi
+        continue
+      fi
+    fi
+    printf '%s' "$line"
+    return 1
+  done <<<"$1"
   return 1
 }
 
@@ -390,10 +587,73 @@ delegate_to_subscript() {
   local script="$1"
   shift
   subscript_runnable "$script" || return 0
-  local result_file result status=0 how fix
+  # The pipe holding the token stays open, for every child, in a script that never
+  # reads it, and only a script that opts in to take_access_token does.
+  if ((with_access_token)) && [[ -n "${CF_ACCESS_CLIENT_ID+set}${CF_ACCESS_CLIENT_SECRET+set}" ]]; then
+    if [[ ! -r "$script" ]]; then
+      gate_fail "$script" "not readable, so this gate cannot tell whether it takes the Access token from a pipe" "chmod u+r it, then rerun"
+      return 0
+    fi
+    local script_text problem="" early="" remedy order=0
+    remedy="hand-merge the opt-in from github-repo-setup's templates/scripts/release/surface-smoke.sh, keeping this project's gate bodies (RELEASE_TAKES_ACCESS_TOKEN=1 on a line of its own, then . \"\${0%/*}/_lib.sh\")"
+    script_text=$'\n'"$(<"$script")"
+    early=$(line_before_lib "$script_text") || order=$?
+    if [[ ! "$script_text" =~ $'\n'[[:space:]]*RELEASE_TAKES_ACCESS_TOKEN= ]]; then
+      problem="has no line that begins RELEASE_TAKES_ACCESS_TOKEN=, so it would hold the token open for every child it starts"
+    elif ((order == 2)); then
+      problem="sets RELEASE_TAKES_ACCESS_TOKEN only below the line that sources _lib.sh, so it would hold the token open for every child it starts"
+      remedy="move the RELEASE_TAKES_ACCESS_TOKEN= line above the line that sources _lib.sh in $script"
+    elif ((order == 3)); then
+      problem="sources \`$early\`, and the gate cannot tell that this is the _lib.sh beside it, the one that takes the token"
+      remedy="make . \"\${0%/*}/_lib.sh\" the first line in $script that sources a _lib.sh"
+    elif ((order)); then
+      case "$early" in
+        "") problem="never sources _lib.sh, so it would hold the token open for every child it starts" ;;
+        *dirname*)
+          problem="starts dirname before it sources _lib.sh, and that child could read the token"
+          if [[ "$early" == *_lib.sh* ]]; then
+            remedy="replace \`$early\` in $script with . \"\${0%/*}/_lib.sh\", with RELEASE_TAKES_ACCESS_TOKEN=1 on a line of its own above it"
+          else
+            remedy="move \`$early\` below the . \"\${0%/*}/_lib.sh\" line in $script"
+          fi
+          ;;
+        *$'\r'*)
+          problem="ends a line with a carriage return ahead of the source of _lib.sh, so bash cannot run that line as written"
+          remedy="save $script with LF line endings, so the line that sources _lib.sh runs"
+          ;;
+        *unset*RELEASE_TAKES_ACCESS_TOKEN*)
+          problem="unsets RELEASE_TAKES_ACCESS_TOKEN before it sources _lib.sh, so it would hold the token open for every child it starts"
+          remedy="delete the \`$early\` line above the line that sources _lib.sh in $script"
+          ;;
+        *\\)
+          problem="continues \`$early\` onto the next line before it sources _lib.sh, where the gate cannot read the command"
+          remedy="join that command onto one line, and move it below the line that sources _lib.sh in $script"
+          ;;
+        *)
+          problem="runs \`$early\` before it sources _lib.sh, where the gate cannot tell that it starts no child"
+          remedy="move \`$early\` below the . \"\${0%/*}/_lib.sh\" line in $script (add that line if it is missing)"
+          ;;
+      esac
+    fi
+    if [[ -z "$problem" ]] && access_token_exported; then
+      problem="not started: $0 still exports the Access token, so every child of $0 can read it"
+      remedy="set RELEASE_TAKES_ACCESS_TOKEN=1 above the line that sources _lib.sh in $0, and delete any line there that exports either variable"
+    fi
+    if [[ -n "$problem" ]]; then
+      gate_fail "$script" "$problem" "$remedy, then rerun; to run without the token meanwhile, unset CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET"
+      return 0
+    fi
+  fi
+  local result_file result status=0 how fix fd
   result_file=$(mktemp)
   (
-    ((with_access_token == 0)) || export CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET
+    if ((with_access_token)) && [[ -n "${CF_ACCESS_CLIENT_ID+set}${CF_ACCESS_CLIENT_SECRET+set}" ]]; then
+      set +x
+      unset BASH_ENV PS4
+      exec {fd}< <(printf '%s\0%s\0' "${CF_ACCESS_CLIENT_ID-}" "${CF_ACCESS_CLIENT_SECRET-}")
+      RELEASE_ACCESS_TOKEN_FD=$fd exec "$script" "$@" --result-file "$result_file"
+      exit 126
+    fi
     exec "$script" "$@" --result-file "$result_file"
   ) || status=$?
   result=$(<"$result_file")
@@ -401,7 +661,7 @@ delegate_to_subscript() {
   how="exited $status"
   ((status != 2)) || how="exited 2 (a setup error)"
   ((status <= 128)) || how="killed by signal $((status - 128))"
-  fix="fix what its stderr above names, then rerun: $script $*"
+  fix="rerun it alone and fix what it reports: $script${*:+ $*}"
   # The match keeps the file's text out of arithmetic, which would run any
   # command substitution it held.
   if [[ ! "$result" =~ ^([0-9]+)\ ([0-9]+)\ ([0-9]+)$ ]]; then
@@ -416,7 +676,7 @@ delegate_to_subscript() {
     if ((s == 0)); then
       gate_fail "$script" "$how and ran no gates, so it examined nothing" "$fix"
     else
-      gate_fail "$script" "$how and skipped every gate, so it examined nothing" "give it a gate that can pass or fail, or clear the skip reasons above, then rerun: $script $*"
+      gate_fail "$script" "$how and skipped every gate, so it examined nothing" "give it a gate that can pass or fail, or clear the skip reasons above, then rerun: $script${*:+ $*}"
     fi
   elif ((status != 0 && f == 0)); then
     gate_fail "$script" "$how, but its result records no failure" "$fix"

@@ -1,5 +1,5 @@
 #!/usr/bin/env -S PYTHONDONTWRITEBYTECODE=1 uv run --script
-# Canonical version: 2026.11.23 (generic)
+# Canonical version: 2026.12.14 (generic)
 # /// script
 # requires-python = ">=3.11"
 # dependencies = []
@@ -11,7 +11,7 @@ Usage:
     generate-changelog.py --check [repo-path]
     generate-changelog.py --dry-run [--tag vX.Y.Z] [repo-path]
     generate-changelog.py --print-tag [--tag TAG] [repo-path]
-    generate-changelog.py --from-dev-prs [--dev-branch dev] [--tag vX.Y.Z] [repo-path]
+    generate-changelog.py --from-dev-prs [--dry-run] [--dev-branch dev] [--tag vX.Y.Z] [repo-path]
     generate-changelog.py --crate NAME --tag NAME-vX.Y.Z [repo-path]
     generate-changelog.py --audit-sections [--crate NAME] [--tag TAG] [repo-path]
     generate-changelog.py --bump [--crate NAME] [--tag TAG] [repo-path]
@@ -23,7 +23,14 @@ Options:
                    integration branch that no earlier release carried, instead
                    of from the release branch's commits. This is the mode for an
                    overlay-built release branch, whose single commit carries no
-                   per-PR history. No git-cliff run.
+                   per-PR history. No git-cliff run. Ends by printing the
+                   closing references for the release PR body: `Fixes #N` for
+                   each issue those PRs' bodies close, an `unread:` line
+                   naming any PR GitHub did not return, or `none`. With
+                   --dry-run they follow the report, the regen writes a
+                   temporary copy, never CHANGELOG.md, and the exit is 70
+                   when the run crashes, so 1 still means drift or a refused
+                   setup.
     --dev-branch   Integration branch --from-dev-prs reads (default: dev).
     --audit-sections
                    List the PRs --from-dev-prs would read whose entry would
@@ -59,6 +66,9 @@ Options:
                    change" when the content differs. Requires an existing
                    CHANGELOG.md.
 
+--check, --audit-sections, --bump, --print-tag and --from-dev-prs each name a
+mode, so a run takes at most one of them.
+
 Version detection: the branch name must match release/vN.N.N (with optional
 suffix like release/v1.0.5-ci-migration). Pass --tag when not on a release
 branch.
@@ -87,9 +97,12 @@ from fnmatch import fnmatch
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
+import tempfile
 import tomllib
+import traceback
 from pathlib import Path
 
 # The six headings of references/versioning.md in github-repo-setup, emitted in
@@ -1013,6 +1026,57 @@ def member_pr_numbers(
     return kept, by_block
 
 
+# GitHub's closing keywords and their optional colon, then an issue number that
+# may name its repository.
+CLOSING_RE = re.compile(
+    r"\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?):?[ \t]+([\w.-]+/[\w.-]+)?#(\d+)\b",
+    re.IGNORECASE,
+)
+
+# A fenced block, an HTML comment, or an inline code span, none of which GitHub
+# links an issue from. A backtick fence's info string holds no backtick; a fence,
+# or a comment that opens its line, runs to the end when left open; and a code
+# span ends with its paragraph, which a blank line or a fence closes.
+UNLINKED_RE = re.compile(
+    r"^[ \t]*(?P<fence>`{3,}(?=[^`\n]*$)|~{3,}).*?(?:^[ \t]*(?P=fence)[`~]*[ \t]*$|\Z)"
+    r"|^[ \t]*<!--.*?(?:-->|\Z)"
+    r"|<!--.*?-->"
+    r"|(?<!`)(?P<ticks>`+)(?!`)(?:(?!\n[ \t]*(?:\n|```|~~~)).)+?(?<!`)(?P=ticks)(?!`)",
+    re.MULTILINE | re.DOTALL,
+)
+
+
+def closing_references(
+    owner: str, repo: str, pr_numbers: list[int]
+) -> tuple[list[int], list[int]]:
+    """The issues of OWNER/REPO that the PRs' bodies close by a GitHub keyword,
+    and the PRs GitHub did not return, whose closing keywords are unknown."""
+    here = f"{owner}/{repo}".lower()
+    issues: set[int] = set()
+    unread: list[int] = []
+    for num in pr_numbers:
+        pr = fetch_pr(owner, repo, num)
+        if pr is None:
+            unread.append(num)
+            continue
+        # A newline in each gap, so the text around it never reads as one reference.
+        body = UNLINKED_RE.sub("\n", pr.get("body") or "")
+        for named, issue in CLOSING_RE.findall(body):
+            if named.lower() in ("", here):
+                issues.add(int(issue))
+    return sorted(issues), unread
+
+
+def print_closing_references(issues: list[int], unread: list[int]) -> None:
+    """The release PR body's closing block, on stdout."""
+    print("\nClosing references for the release PR body:")
+    lines = [f"Fixes #{issue}" for issue in issues]
+    if unread:
+        numbers = ", ".join(f"#{num}" for num in unread)
+        lines.append(f"unread: {numbers} (GitHub returned no PR, so check by hand)")
+    print("\n".join(lines) or "none")
+
+
 def audit_sections_mode(
     args,
     cliff_toml: Path,
@@ -1090,10 +1154,15 @@ def from_dev_prs_mode(
     ensure_github_token()
 
     dry_run_original: str | None = None
+    scratch: tempfile.TemporaryDirectory | None = None
     if args.dry_run:
         if not changelog.exists():
             fail("--dry-run requires an existing CHANGELOG.md to compare against")
         dry_run_original = changelog.read_text()
+        # The regen writes a copy, so a run killed partway leaves CHANGELOG.md as it was.
+        scratch = tempfile.TemporaryDirectory()
+        changelog = Path(scratch.name) / changelog.name
+        changelog.write_text(dry_run_original)
 
     try:
         prev = previous_tag(tag, prefix)
@@ -1101,6 +1170,8 @@ def from_dev_prs_mode(
         content = changelog.read_text()
         pr_nums = unreleased_pr_numbers(args.dev_branch, prev, content, version, prefix)
         prefetch_prs(owner, repo_name, pr_nums)
+        # Read before --crate narrows the list: the release PR ships them all.
+        closes, unread = closing_references(owner, repo_name, pr_nums)
         if crate_config and pr_nums:
             total = len(pr_nums)
             pr_nums, by_block = member_pr_numbers(owner, repo_name, pr_nums, crate_config)
@@ -1135,16 +1206,16 @@ def from_dev_prs_mode(
             )
 
         if dry_run_original is not None:
-            return report_dry_run(dry_run_original, changelog.read_text())
+            status = report_dry_run(dry_run_original, changelog.read_text())
+            print_closing_references(closes, unread)
+            return status
 
         print(f"Updated {changelog} from {len(pr_nums)} PRs merged into {args.dev_branch}")
-        print("\nNext steps:")
-        print(f"  git add {changelog}")
-        print("  git commit -m 'docs: update CHANGELOG.md'")
+        print_closing_references(closes, unread)
         return 0
     finally:
-        if dry_run_original is not None:
-            changelog.write_text(dry_run_original)
+        if scratch is not None:
+            scratch.cleanup()
 
 
 BUMP_RANK = {"patch": 0, "minor": 1, "major": 2}
@@ -1276,32 +1347,23 @@ def bump_mode(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--check", action="store_true")
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help=(
-            "Run regen against the current CHANGELOG.md and restore the original on exit. "
-            "Exit 0 if idempotent, 1 with a unified diff if it would drift. The first "
-            "stderr line names whitespace-only drift as line wrapping (a lint config or "
-            "formatter rewraps the file) and anything else as regen drift."
-        ),
-    )
-    parser.add_argument(
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--check", action="store_true")
+    modes.add_argument(
         "--print-tag",
         action="store_true",
         help="Print the resolved version tag and exit (no git-cliff run).",
     )
-    parser.add_argument(
+    modes.add_argument(
         "--from-dev-prs",
         action="store_true",
         help=(
             "Build the version section from PRs merged into --dev-branch since the "
-            "previous release (overlay-built release branches); no git-cliff run."
+            "previous release (overlay-built release branches); no git-cliff run. Ends "
+            "by printing the issues those PRs close, for the release PR body."
         ),
     )
-    parser.add_argument("--dev-branch", default="dev")
-    parser.add_argument(
+    modes.add_argument(
         "--audit-sections",
         action="store_true",
         help=(
@@ -1310,7 +1372,7 @@ def main() -> int:
             "when any does. A section left empty passes. Writes nothing."
         ),
     )
-    parser.add_argument(
+    modes.add_argument(
         "--bump",
         action="store_true",
         help=(
@@ -1321,6 +1383,19 @@ def main() -> int:
             "### Breaking changes as a minor. Writes nothing."
         ),
     )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help=(
+            "Run regen against the current CHANGELOG.md and restore the original on exit. "
+            "Exit 0 if idempotent, 1 with a unified diff if it would drift. The first "
+            "stderr line names whitespace-only drift as line wrapping (a lint config or "
+            "formatter rewraps the file) and anything else as regen drift. With "
+            "--from-dev-prs, the regen writes a temporary copy, the closing references "
+            "follow the report, and the exit is 70 when the run crashes."
+        ),
+    )
+    parser.add_argument("--dev-branch", default="dev")
     parser.add_argument("--tag")
     parser.add_argument(
         "--crate",
@@ -1334,7 +1409,23 @@ def main() -> int:
     )
     parser.add_argument("repo_path", nargs="?", default=".")
     args = parser.parse_args()
+    if not (args.from_dev_prs and args.dry_run):
+        return run_mode(args)
+    # Exit 1 tells this run's caller the changelog drifted, so a crash takes its own code.
+    try:
+        return run_mode(args)
+    except Exception:
+        traceback.print_exc()
+        print(
+            "error: the dry run crashed before it could compare (exit 70, not drift); "
+            "CHANGELOG.md is unchanged\n"
+            f"fix: correct what the traceback above names, then rerun: {shlex.join(sys.argv)}",
+            file=sys.stderr,
+        )
+        return 70
 
+
+def run_mode(args: argparse.Namespace) -> int:
     repo = Path(args.repo_path).resolve()
     # One git-cliff config for the workspace. Its `[git]` defaults describe the
     # binary's line; a member overrides the scope through CLI flags below.
