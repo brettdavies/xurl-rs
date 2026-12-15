@@ -1234,7 +1234,7 @@ pub fn general_hint(error: &Error, help: &str) -> Option<Hint> {
             next_step: NextStep::fix_input(Some(OWNER_DOCS.to_string())),
         });
     }
-    if let (Some(NextAction::WaitForX), Some(docs)) = (error.next_action(), error.docs_url()) {
+    if let (Error::PostDraftsNotServed { .. }, Some(docs)) = (error, error.docs_url()) {
         return Some(Hint {
             text_lines: with_docs_line(
                 "Nothing was wrong with the request, and sending it again gets the same answer until X serves post drafts."
