@@ -42,6 +42,17 @@ args=("$@")
 for ((i = 0; i < ${#args[@]}; i++)); do
   [[ "${args[i]}" == --app ]] && app="${args[i + 1]}"
 done
+# As xr does under --output json: a run X answered prints its document on
+# stdout and closes stderr with a status document; a refusal prints its
+# envelope on stderr.
+answered() {
+  echo "$1"
+  echo '{"status":"ok","cost":{"usd":0.005}}' >&2
+}
+refused() {
+  echo "$1" >&2
+  exit "$2"
+}
 case "$*" in
   "auth apps add "*)
     mkdir -p "$(dirname "$store")"
@@ -55,30 +66,20 @@ case "$*" in
       echo "stub: refused by the test" >&2
       exit 1
     fi
-    echo '{"data":{"username":"stub"}}'
+    answered '{"data":{"username":"stub"}}'
     ;;
-  "whoami --auth app "*)
-    echo '{"reason":"auth-method-mismatch"}'
-    exit 2
-    ;;
-  "whoami --app bird_prod --auth oauth1 "*)
-    echo '{"reason":"auth-required","message":"TokenNotFound"}'
-    exit 77
-    ;;
+  "whoami --auth app "*) refused '{"reason":"auth-method-mismatch"}' 2 ;;
+  "whoami --app bird_prod --auth oauth1 "*) refused '{"reason":"auth-required","message":"TokenNotFound"}' 77 ;;
   "whoami --app bird_prod --output json")
     if [ "$(yq '.apps.bird_prod.oauth2_tokens == null' "$store")" = true ]; then
-      echo '{"reason":"auth-method-mismatch"}'
-      exit 2
+      refused '{"reason":"auth-method-mismatch"}' 2
     fi
-    echo '{"data":{"username":"stub"}}'
+    answered '{"data":{"username":"stub"}}'
     ;;
-  "search x "*)
-    echo '{"other_apps_with_creds":["bird_dev"]}'
-    exit 2
-    ;;
-  whoami*) echo '{"data":{"username":"stub"}}' ;;
-  search*) echo '{"data":[{"id":"1"}]}' ;;
-  media*) echo '{"data":{"id":"9"}}' ;;
+  "search x "*) refused '{"other_apps_with_creds":["bird_dev"]}' 2 ;;
+  whoami*) answered '{"data":{"username":"stub"}}' ;;
+  search*) answered '{"data":[{"id":"1"}]}' ;;
+  media*) answered '{"data":{"id":"9"}}' ;;
 esac
 EOF
 
