@@ -1,4 +1,4 @@
-<!-- Canonical version: 2026.11.25 (generic) -->
+<!-- Canonical version: 2026.12.14 (generic) -->
 # Pre-release verification: `xurl-rs`
 
 Operational pre-flight checklist. Walk it before step 1 of
@@ -50,7 +50,7 @@ skipped with a `⊝` and a pointer to the recipe below. Sub-commands let you re-
 | `multi-app`          | OAuth1/Bearer/OAuth2 isolation, auto-detect, first-signed-in default, idempotence, auth-error envelope                                                                                                                    | yes                           |
 | `oauth2-interactive` | The release binary's interactive `xr auth oauth2` under a pty, with a fake browser and a stub for X: decoded, encoded, and refused state, denied consent, an idle connection; compares the previous release's `xr`        | no (stub on loopback)         |
 | `changelog-sections` | No PR this release carries leaves its changelog entry to its title for want of a `## Changelog (<crate>)` section (`generate-changelog.py --audit-sections`, for `xurl-rs` and for `xdk-rs` while its release is pending) | no (reads PR bodies via `gh`) |
-| `mechanics`          | CLI crate version, lockfile presence, `xr --version` match, CHANGELOG match, toolchain quarantine, advisories, leak check, unguarded docs added to `main`, diff-B vs `origin/dev`                                         | no                            |
+| `mechanics`          | CLI crate version, lockfile presence, `xr --version` match, CHANGELOG match, toolchain quarantine, advisories, leak check, unguarded docs added to `main`, diff-B vs `origin/dev` (a site: the commit its stamp names)    | no                            |
 | `all`                | every above                                                                                                                                                                                                               | yes                           |
 
 Flags:
@@ -103,8 +103,10 @@ LAST_TAG=$(git tag --list 'v[0-9]*' --sort=-version:refname | head -n 1)
 SINCE=$(git log origin/dev --format='%H %s' \
   | grep -E -m1 "^[0-9a-f]+ chore\(release\): (sync dev after|backport) ${LAST_TAG//./\\.}( |$)" | cut -d' ' -f1)
 git log "$SINCE..origin/dev" --oneline                          # commits going out
-git diff "$LAST_TAG" origin/dev --name-only \
-  | grep -Ev "$(scripts/release/guarded-paths.sh)"              # file-level scope: what ships
+# An empty pattern matches every path, so each check that reads GUARDED stops on its `:?` guard when it is empty.
+GUARDED="$(scripts/release/guarded-paths.sh)"
+: "${GUARDED:?scripts/release/guarded-paths.sh printed no pattern}" && git diff -z "$LAST_TAG" origin/dev --name-only \
+  | LC_ALL=C tr '\n\0' '\001\n' | LC_ALL=C grep -Ev "$GUARDED"      # file-level scope: what ships
 git diff "$LAST_TAG" origin/dev -- crates/xdk/src/ crates/xurl-cli/src/   # surface area: library, CLI
 git log "$SINCE..origin/dev" --grep '^[a-z]\+\(([^)]*)\)\?!:' --oneline   # Conventional-Commits breaking markers, scoped or not
 ```
