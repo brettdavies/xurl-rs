@@ -49,7 +49,7 @@ pub(crate) fn render(error: &Error) -> String {
         Error::AccountNotFound { account } => {
             format!("X found no account for the handle @{account}.")
         }
-        Error::PostDraftsNotServed { .. } => "X does not serve post drafts yet: its API documents the drafts endpoints but does not route requests to them.".to_string(),
+        Error::PostDraftsNotServed { status, .. } => drafts_not_served(*status),
         Error::InvalidUrl { message, .. } => match url_variable(message) {
             Some(variable) => format!("Invalid URL: {message}; {variable} sets it"),
             None => format!("Invalid URL: {message}"),
@@ -69,6 +69,18 @@ pub(crate) fn render(error: &Error) -> String {
         // prints its own fragment rather than failing to compile downstream.
         _ => error.to_string(),
     }
+}
+
+/// The message for a post drafts request X's API does not route, naming what
+/// X answered: the envelope carries no other trace of the answer.
+fn drafts_not_served(status: u16) -> String {
+    let answer = match status {
+        400 => "400 from post lookup, which refused `drafts` as a post id".to_string(),
+        _ => format!("{status} with an empty body"),
+    };
+    format!(
+        "X does not serve post drafts yet: its API documents the drafts endpoints but does not route requests to them. It answered {answer}."
+    )
 }
 
 /// Whether an answer's body says nothing: no bytes, or the `{}` an empty body

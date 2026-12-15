@@ -123,6 +123,9 @@ whole draft, any part `list` does not show included, and it cannot be restored; 
 is not one of your drafts. `add` refuses an empty text, so a draft of media alone, the users tagged in the media, and the
 AI and paid-partnership disclosures a draft also keeps are set through raw mode.
 
+If X answers these commands as an API that does not route the drafts endpoints, they say X does not serve post drafts
+yet; see [Post Drafts Are Not Served](#post-drafts-are-not-served).
+
 ### Reading
 
 ```bash

@@ -383,10 +383,15 @@ async fn an_answer_from_an_api_that_routes_no_drafts_says_x_does_not_serve_them(
     assert_eq!(code, exit_code, "{envelope}");
     assert_eq!(envelope["reason"], reason, "{envelope}");
     assert_eq!(envelope["exit_code"], exit_code, "{envelope}");
+    let answered = if exit_code == 4 {
+        "It answered 404"
+    } else {
+        "It answered 400"
+    };
     assert!(
-        envelope["message"]
-            .as_str()
-            .is_some_and(|message| message.starts_with("X does not serve post drafts yet")),
+        envelope["message"].as_str().is_some_and(|message| {
+            message.starts_with("X does not serve post drafts yet") && message.contains(answered)
+        }),
         "{envelope}"
     );
     assert_eq!(

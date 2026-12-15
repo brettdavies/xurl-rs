@@ -151,11 +151,10 @@ when it fits `--rate-limit-max-wait` (60 seconds unless set).
 `retry` (`network-error`, `server-error`, `git-clone-failed`, `api-error` on a 408, and `not-found` and
 `invalid-request` when X answers a drafts command as an API that does not serve post drafts) says nothing was wrong with
 the request. Under those two reasons its `docs` is the README section on the drafts endpoints, and sending the request
-again meets the same answer until X routes them. `fix-input` (`not-found`, `invalid-request`,
-`validation-failed`, `io`, `forbidden` for a token endpoint's 403,
-`api-error` for a token endpoint answer with no OAuth error code, `token-store` for an app or login name the store
-refuses, and the skill verbs' machine-state reasons) says the same invocation fails again until its input or the state
-it read changes. Under `token-store`, it carries `xr auth status`,
+again meets the same answer until X routes them. `fix-input` (`not-found`, `invalid-request`, `validation-failed`, `io`,
+`forbidden` for a token endpoint's 403, `api-error` for a token endpoint answer with no OAuth error code, `token-store`
+for an app or login name the store refuses, and the skill verbs' machine-state reasons) says the same invocation fails
+again until its input or the state it read changes. Under `token-store`, it carries `xr auth status`,
 which lists what the store holds. Under `address-in-use`, a port another process holds, it carries `listen` again on
 `--port 0`: a `command`, or a `template` that hides each `-H` value. Under `invalid-args`, for a refusal with an
 environment variable on a side, it carries `docs` alone, the README section on how a flag and a variable resolve, since
