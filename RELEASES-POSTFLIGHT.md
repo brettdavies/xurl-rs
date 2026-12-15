@@ -92,9 +92,9 @@ Run once the tags are pushed.
 - [ ] **`finalize-release.yml` callback ran.** After the formula lands, the tap dispatches back to this repo and the
   callback flips the GitHub Release `make_latest: true`. Check `gh run list -e repository_dispatch --limit 3`; expect a
   `finalize-release` SUCCESS. Run `scripts/release/postflight.sh finalize` for the automated check.
-- [ ] **GitHub Release marked latest.** `gh api repos/<owner>/<repo>/releases/latest --jq .tag_name` returns `vX.Y.Z`,
-  not the previous tag. Confirms `finalize-release.yml` actually flipped the flag. Run `scripts/release/postflight.sh
-  make-latest` for the automated check.
+- [ ] **GitHub Release marked latest.** `gh api repos/brettdavies/xurl-rs/releases/latest --jq .tag_name` returns
+  `vX.Y.Z`, not the previous tag. Confirms `finalize-release.yml` actually flipped the flag. Run
+  `scripts/release/postflight.sh make-latest` for the automated check.
 - [ ] **`crates.io` shows the new version published.** `cargo search xurl-rs` lists the new version. Run
   `scripts/release/postflight.sh crates` for the automated index check.
 - [ ] **`cargo install xurl-rs --version <new>`** on a clean environment resolves and runs. Drive on a fresh container
