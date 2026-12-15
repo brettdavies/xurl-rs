@@ -596,8 +596,8 @@ the release-prep paths it discovers, refreshes every workspace member's `Cargo.l
 each changed path listed under Modified, Created, or Deleted with why it is in the sync; merge it once CI is green.
 `scripts/release/postflight.sh backport` gates on that merged PR. Never merge `main` into `dev` or push to `dev`
 directly: the squash-merged histories share no recent ancestry, so the merge conflicts on every file both sides touched,
-and a direct push bypasses `dev`'s required checks. Dev-only content (`CONCEPTS.md`, the engineering docs) is never part
-of the copy, so the sync cannot remove it.
+and a direct push bypasses `dev`'s required checks. What lives only on `dev` by design (`CONCEPTS.md`, the engineering
+docs) is never part of the copy, so the sync cannot remove it.
 
 When the release moved `xdk-rs`, the same PR deletes each `required-update` entry under
 `[package.metadata.cargo-semver-checks.lints]` in `crates/xdk/Cargo.toml` that the new `xdk-rs-v<version>` tag moves the
@@ -611,25 +611,25 @@ the last point the two branches agreed, and against `dev`'s own history. A path'
 its absence. A path where `main` has the tag's copy, or one `dev` ever had, is `dev-only`: it is listed and never
 adopted, since taking it would revert `dev`. Of the rest, one where `dev` still has the tag's copy is release-prep and
 adopted, and one `dev` changed too is contested: the script lists it and leaves it out. So a change `dev` makes after
-the cut stays on `dev`, a revert or deletion included. A release-branch edit that restores a copy `dev` already had
-reads as `dev-only`, so carry it to `dev` in a `dev` PR before the next cut. `--only PATH` (repeatable) narrows the
-adopted set to the paths you name, release-prep or contested, lists the contested paths you do not name as withheld, and
-refuses a `dev-only`, guarded, undiverged, or misspelled one with exit 64. `--include-contested` adopts every contested
-path, which is rarely right: it drops whatever `dev` changed in each of them. Guarded paths
-(`scripts/release/guarded-paths.sh`) never enter discovery. `--dry-run` fast-forwards the local `dev`, prints the
-`dev-only` and contested paths and the paths it would sync on stdout, creates no sync branch, and returns to the branch
-it started on, its tree unchanged apart from that fast-forward, as does any run that stops before its commit. A checkout
-with no local `dev` gets one for the run, and a run that stops before its commit deletes it again. The lock refresh runs
-offline against the local registry cache, so a crate missing from it stops the run with exit 70 before anything is
-committed (`cargo fetch` fills the cache), and a missing `cargo` stops it with exit 69. The script reads `dev`'s
-history, so a shallow clone is refused with exit 65 (`git fetch --unshallow origin` deepens it). It exits 66 when the
-tag is not found or is not reachable from `origin/main`, 67 when the GitHub Release is missing, still a draft, or not
-readable by `gh`, 68 when the sync branch already exists locally or on `origin`, and 78 when
+the cut stays on `dev`, a revert or deletion included. A release-branch edit that restores the prior tag's copy, or any
+copy `dev` had, however old, reads as `dev-only` too, so carry it to `dev` in a `dev` PR before the next cut.
+`--only PATH` (repeatable) narrows the adopted set to the paths you name, release-prep or contested, lists the contested
+paths you do not name as withheld, and refuses a `dev-only`, guarded, undiverged, or misspelled one with exit 64.
+`--include-contested` adopts every contested path, which is rarely right: it drops whatever `dev` changed in each of
+them. Guarded paths (`scripts/release/guarded-paths.sh`) never enter discovery. `--dry-run` fast-forwards the local
+`dev`, prints the `dev-only` and contested paths and the paths it would sync on stdout, creates no sync branch, and
+returns to the branch it started on, its tree unchanged apart from that fast-forward, as does any run that stops before
+its commit. A checkout with no local `dev` gets one for the run, and a run that stops before its commit deletes it
+again. The lock refresh runs offline against the local registry cache, so a crate missing from it stops the run with
+exit 70 before anything is committed (`cargo fetch` fills the cache), and a missing `cargo` stops it with exit 69. The
+script reads `dev`'s history, so a shallow clone is refused with exit 65 (`git fetch --unshallow origin` deepens it). It
+exits 66 when the tag is not found or is not reachable from `origin/main`, 67 when the GitHub Release is missing, still
+a draft, or not readable by `gh`, 68 when the sync branch already exists locally or on `origin`, and 78 when
 `scripts/release/guarded-paths.sh` prints no pattern. Exit 1 means a command it ran failed. A `dev` already in sync
 exits 0 with nothing committed and counts the `dev-only` and contested paths that stay as `dev` has them. After the
-commit, when the sync carried `crates/xurl-cli/CHANGELOG.md`, the script re-runs `scripts/generate-changelog.py
---dry-run --tag v3.0.0 --crate xurl-rs`, the arguments the cut script uses, and, if that does not pass, warns with the
-generator's own reason line.
+commit, when the sync carried `crates/xurl-cli/CHANGELOG.md`, the script re-runs
+`scripts/generate-changelog.py --dry-run --tag v3.0.0 --crate xurl-rs`, the arguments the cut script uses, and, if that
+does not pass, warns with the generator's own reason line.
 
 → Rationale: [`RELEASES-RATIONALE.md` § Release pipeline](./RELEASES-RATIONALE.md#release-pipeline).
 
