@@ -123,6 +123,8 @@ const FORMAT_POLICY: &[(NextAction, bool)] = &[
     (NextAction::WaitAndRetry, true),
     // The same two.
     (NextAction::Retry, true),
+    // A docs page; no command.
+    (NextAction::WaitForX, true),
     // The invocation with its input changed, or the command that stores one.
     (NextAction::FixInput, true),
     // The issue tracker; no command.
@@ -533,6 +535,7 @@ mod tests {
             NextStep::resume_wait("4242", 2, &Default::default()),
             NextStep::wait_and_retry("https://example.com".to_string()),
             NextStep::retry(None),
+            NextStep::wait_for_x("https://example.com".to_string()),
             NextStep::fix_input_with("xr auth status".to_string()),
             NextStep::report_issue("https://example.com".to_string()),
             NextStep::confirm(&invocation, Some("work")),

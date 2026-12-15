@@ -197,7 +197,7 @@ async fn an_api_that_routes_no_drafts_endpoint_is_reported_as_not_serving_them()
     ];
 
     for (error, kind, exit_code) in refusals {
-        assert_eq!(error.next_action(), Some(NextAction::Retry), "{error:?}");
+        assert_eq!(error.next_action(), Some(NextAction::WaitForX), "{error:?}");
         assert_eq!(error.docs_url(), Some(NOT_SERVED_DOCS), "{error:?}");
         assert_eq!(
             (error.kind(), error.exit_code()),

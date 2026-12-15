@@ -396,7 +396,7 @@ async fn an_answer_from_an_api_that_routes_no_drafts_says_x_does_not_serve_them(
     );
     assert_eq!(
         envelope["next_step"],
-        serde_json::json!({"action": "retry", "docs": NOT_SERVED_DOCS}),
+        serde_json::json!({"action": "wait-for-x", "docs": NOT_SERVED_DOCS}),
         "{envelope}"
     );
 }

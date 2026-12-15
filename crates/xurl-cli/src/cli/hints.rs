@@ -39,9 +39,9 @@ use crate::cli::classify::{ROOT_COMMAND, requested_login};
 /// under `retry` after a failure that passes by itself. A step with neither
 /// names an action that is not an `xr` invocation, with `docs` when a page
 /// covers it: `enroll-app`, `wait-and-retry` except on that status read or that
-/// sign-in, `retry` except on that sign-in, `fix-input`, `report-issue`, and
-/// `inspect-store` when the command that failed is the one that reports on the
-/// store. A `fix-input` step can
+/// sign-in, `retry` except on that sign-in, `wait-for-x`, `fix-input`,
+/// `report-issue`, and `inspect-store` when the command that failed is the
+/// one that reports on the store. A `fix-input` step can
 /// carry an invocation: `webhooks listen` again on a free port; the invocation
 /// with its input corrected, or `xr auth status`; the invocation with each
 /// value only the caller has left as a placeholder; `auth oauth2 --step 2`
@@ -283,6 +283,19 @@ impl NextStep {
     pub fn wait_and_retry(docs: String) -> Self {
         Self {
             action: NextAction::WaitAndRetry,
+            command: None,
+            template: None,
+            docs: Some(docs),
+        }
+    }
+
+    /// Nothing the caller changes or resends succeeds until X serves the
+    /// endpoint; `docs` is the page that says which endpoint and why. No
+    /// command: no `xr` invocation changes the answer.
+    #[must_use]
+    pub fn wait_for_x(docs: String) -> Self {
+        Self {
+            action: NextAction::WaitForX,
             command: None,
             template: None,
             docs: Some(docs),
@@ -1186,9 +1199,7 @@ fn unread_answer(status: u16) -> String {
 /// takes the help of the command it was given to, as `help` names it. The
 /// token endpoint's 403, and any failure answer of it, a status outside 2xx,
 /// that is no OAuth refusal and no 404, 408, 429, or 5xx, names where to
-/// look: `TOKEN_URL` and the proxy in front of the endpoint. A post drafts
-/// request X does not serve says to send it again once X serves them, not
-/// now.
+/// look: `TOKEN_URL` and the proxy in front of the endpoint.
 #[must_use]
 pub fn general_hint(error: &Error, help: &str) -> Option<Hint> {
     if matches!(
@@ -1223,15 +1234,14 @@ pub fn general_hint(error: &Error, help: &str) -> Option<Hint> {
             next_step: NextStep::fix_input(Some(OWNER_DOCS.to_string())),
         });
     }
-    if matches!(error, Error::PostDraftsNotServed { .. }) {
-        let docs = error.docs_url();
+    if let (Some(NextAction::WaitForX), Some(docs)) = (error.next_action(), error.docs_url()) {
         return Some(Hint {
             text_lines: with_docs_line(
-                "Nothing was wrong with the request. Send it again once X serves post drafts."
+                "Nothing was wrong with the request, and sending it again gets the same answer until X serves post drafts."
                     .to_string(),
-                docs,
+                Some(docs),
             ),
-            next_step: NextStep::retry(docs.map(str::to_string)),
+            next_step: NextStep::wait_for_x(docs.to_string()),
         });
     }
     let docs = error.docs_url().map(str::to_string);

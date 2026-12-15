@@ -1207,25 +1207,25 @@ with nothing registered:
 ```
 
 `action` comes from a closed set: `register-app`, `sign-in`, `select-app`, `inspect-store`, `enroll-app`, `resume-wait`,
-`wait-and-retry`, `retry`, `fix-input`, `report-issue`, `confirm`, `run-command`, and `show-help`, which carries the
-help to read: `xr post --help` for a usage error under `post`, and the help of the nearest command for a mistyped one
-(`xr auth status --help` for `xr auth statsu`). `reason` is closed too. A newer release can add to either set, so treat
-a value you do not recognize as your default branch. A step carries a `command`, runnable verbatim, or a `template` the
-caller finishes or decides on first, and never both: a template holds angle-bracket placeholders only the caller can
-fill; under `confirm`, the invocation that destroys once it runs; after a 401 or a 429 with no reset on the status read
-after `xr media upload`, the resumed wait to run once the credential works or the window passes; or, after a 429 with no
-reset on a sign-in's owner lookup, the command that records the owner, to run once the window passes. A step that runs
-`xr` names the output format the failed run answered in, after `xr`, spelled as the run chose it: `--json` or `--jsonl`
-when that flag, `XURL_JSON`, or `XURL_JSONL` decided the format, `--output <format>` otherwise. Following it prints the
-document the caller is parsing; a `show-help` step names none, since help text has one form. A step that runs the
-invocation again names `--app` and `--dry-run` as flags when `XURL_APP` or `XURL_DRY_RUN` chose them, so it runs the
+`wait-and-retry`, `retry`, `wait-for-x`, `fix-input`, `report-issue`, `confirm`, `run-command`, and `show-help`, which
+carries the help to read: `xr post --help` for a usage error under `post`, and the help of the nearest command for a
+mistyped one (`xr auth status --help` for `xr auth statsu`). `reason` is closed too. A newer release can add to either
+set, so treat a value you do not recognize as your default branch. A step carries a `command`, runnable verbatim, or a
+`template` the caller finishes or decides on first, and never both: a template holds angle-bracket placeholders only the
+caller can fill; under `confirm`, the invocation that destroys once it runs; after a 401 or a 429 with no reset on the
+status read after `xr media upload`, the resumed wait to run once the credential works or the window passes; or, after a
+429 with no reset on a sign-in's owner lookup, the command that records the owner, to run once the window passes. A step
+that runs `xr` names the output format the failed run answered in, after `xr`, spelled as the run chose it: `--json` or
+`--jsonl` when that flag, `XURL_JSON`, or `XURL_JSONL` decided the format, `--output <format>` otherwise. Following it
+prints the document the caller is parsing; a `show-help` step names none, since help text has one form. A step that runs
+the invocation again names `--app` and `--dry-run` as flags when `XURL_APP` or `XURL_DRY_RUN` chose them, so it runs the
 same in a shell without the variable. One whose recovery is not an `xr` invocation carries neither, and `docs` when a
 page covers it: `enroll-app`, `wait-and-retry` except on that status read or a sign-in's owner record, `retry` except on
-that record, `fix-input`, `report-issue`, and `inspect-store` when a store command is what failed. Some `fix-input`
-steps carry an invocation: `listen` again on a free port, under `address-in-use`; the invocation with `-u`, `--auth`, or
-`-t` moved after the command word it came before, and the `xr schema` invocation that works for an old name or a scope
-word, both under `invalid-args`; the `xr schema --path` invocation with the segment that named nothing left as
-`<property>`, a template, also under `invalid-args`; and, under `auth-required`, a template that stores the signing
+that record, `wait-for-x`, `fix-input`, `report-issue`, and `inspect-store` when a store command is what failed. Some
+`fix-input` steps carry an invocation: `listen` again on a free port, under `address-in-use`; the invocation with `-u`,
+`--auth`, or `-t` moved after the command word it came before, and the `xr schema` invocation that works for an old name
+or a scope word, both under `invalid-args`; the `xr schema --path` invocation with the segment that named nothing left
+as `<property>`, a template, also under `invalid-args`; and, under `auth-required`, a template that stores the signing
 secret `webhooks listen` lacks, and a template that runs `xr auth oauth2 --step 2` again with the redirect URL left as
 `<redirect-url>`, because that URL holds an authorization code: when the URL did not parse, or when the saved sign-in
 belongs to another app the store holds, which the template names; and the resumed wait after a 401 on the status read
@@ -1292,8 +1292,8 @@ no `auth` key.
 | `network-error`              | `retry`; `resume-wait` when a status read failed after `xr media upload` finished                                                                                            |
 | `server-error`               | `retry`; `resume-wait` when a status read failed after `xr media upload` finished                                                                                            |
 | `git-clone-failed`           | `retry`                                                                                                                                                                      |
-| `not-found`                  | `fix-input`; `retry` when X does not serve post drafts (`drafts add`, `drafts remove`)                                                                                       |
-| `invalid-request`            | `fix-input`; `docs` names the token endpoint section for a 400 or a 422 from it with no OAuth error code; `retry` when X does not serve post drafts (`drafts list`)          |
+| `not-found`                  | `fix-input`; `wait-for-x` when X does not serve post drafts (`drafts add`, `drafts remove`)                                                                                  |
+| `invalid-request`            | `fix-input`; `docs` names the token endpoint section for a 400 or a 422 from it with no OAuth error code; `wait-for-x` when X does not serve post drafts (`drafts list`)     |
 | `validation-failed`          | `fix-input`                                                                                                                                                                  |
 | `io`                         | `fix-input`, with `docs` when the token store's directory cannot be created or the store file cannot be written                                                              |
 | `address-in-use`             | `fix-input`, carrying `listen` again on `--port 0`: a template when it hides a `-H` value                                                                                    |
@@ -1482,9 +1482,10 @@ spec and reference pages, but its API does not route them. A `GET` reaches post 
 id with a 400, and a `POST` or a `DELETE` gets a 404 with an empty body. On those answers `xr drafts list`, `drafts add`,
 and `drafts remove` say that X does not serve post drafts yet. Each keeps the reason and exit code of X's answer,
 `invalid-request` and exit 1 for `list`, `not-found` and exit 4 for `add` and `remove`, and carries `next_step.action`
-`retry` with this section in `docs`: the request is the one X documents, and nothing in it is wrong. Sending it again
-gets the same answer until X routes the endpoints. Once X does, the drafts commands and raw mode (`xr /2/posts/drafts`)
-reach them. Any other answer from these endpoints is reported as X sent it.
+`wait-for-x` with this section in `docs` and no command: the request is the one X documents, and nothing in it is wrong,
+but neither a change to it nor sending it again gets another answer until X routes the endpoints. Once X does, the
+drafts commands and raw mode (`xr /2/posts/drafts`) reach them. Any other answer from these endpoints is reported as X
+sent it.
 
 ## Relationship to xurl
 

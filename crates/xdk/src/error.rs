@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 ///
 /// A newer release can add a member, so a caller treats one it does not
 /// recognize as its default branch.
+// A new member goes last: one inserted earlier renumbers the members after
+// it, which cargo-semver-checks reports as a major change
+// (`enum_no_repr_variant_discriminant_changed`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 #[non_exhaustive]
@@ -63,6 +66,10 @@ pub enum NextAction {
     // (`crates/xurl-cli/src/cli/hints.rs`). No library error returns it.
     #[doc(hidden)]
     RunCommand,
+    /// X documents the endpoint and its API does not route it, so neither a
+    /// change to the request nor another try succeeds until X serves it;
+    /// read the page the step names.
+    WaitForX,
 }
 
 /// The enrollment recipe for an app X refuses.
@@ -671,9 +678,9 @@ impl Error {
     /// refused before it was sent are `FixInput`. A status with no reading of
     /// its own, a body that could not be read, and a broken invariant are
     /// `ReportIssue`. A post drafts request X answers as an API that routes
-    /// no drafts endpoint is `Retry`: the request is the one X documents,
-    /// and it succeeds once X serves the endpoint. A credential failure is
-    /// `None` here: the steps that
+    /// no drafts endpoint is `WaitForX`: the request is the one X documents,
+    /// and it succeeds unchanged once X serves the endpoint, not before. A
+    /// credential failure is `None` here: the steps that
     /// depend on a credential store are the binary's to choose. The token
     /// endpoint's answers that are no OAuth refusal, a 403 or a status of
     /// [`Self::TokenEndpointUnexpected`], are `FixInput`: the token URL or the
@@ -712,7 +719,8 @@ impl Error {
                 }
             }
             Self::ProcessingTimeout { .. } => Some(NextAction::ResumeWait),
-            Self::Http { .. } | Self::PostDraftsNotServed { .. } => Some(NextAction::Retry),
+            Self::Http { .. } => Some(NextAction::Retry),
+            Self::PostDraftsNotServed { .. } => Some(NextAction::WaitForX),
             Self::Io { .. }
             | Self::TokenEndpointForbidden { .. }
             | Self::TokenEndpointUnexpected { .. }

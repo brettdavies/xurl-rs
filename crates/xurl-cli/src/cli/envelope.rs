@@ -557,9 +557,11 @@ pub struct ErrorBody {
     ///
     /// `action` is closed: `register-app`, `sign-in`, `select-app`,
     /// `inspect-store`, `enroll-app`, `show-help`, `resume-wait`,
-    /// `wait-and-retry`, `retry`, `fix-input`, `report-issue`, `confirm`,
-    /// `run-command`. A newer release can add an action, so treat one you
-    /// do not recognize as your default branch. A step carries either a
+    /// `wait-and-retry`, `retry`, `wait-for-x`, `fix-input`, `report-issue`,
+    /// `confirm`, `run-command`. `wait-for-x` says X documents the endpoint
+    /// and does not serve it, so no change and no resend succeeds until X
+    /// does. A newer release can add an action, so treat one you do not
+    /// recognize as your default branch. A step carries either a
     /// `command`, runnable verbatim by a non-TTY caller, or a `template`
     /// the caller finishes or decides on first, never both: a template
     /// holds angle-bracket placeholders only the caller can fill; under
@@ -571,9 +573,9 @@ pub struct ErrorBody {
     /// whose body names none of the error codes of RFC 6749 section 5.2), or
     /// once the window passes (after a 429 with no reset). One whose recovery
     /// is not an `xr` invocation carries neither, and `docs` when a page
-    /// covers it: `enroll-app`, `wait-and-retry`, `retry`, `fix-input`,
-    /// `report-issue`, and `inspect-store` when a store command is what
-    /// failed. A sign-in that could not record the app's owner carries the
+    /// covers it: `enroll-app`, `wait-and-retry`, `retry`, `wait-for-x`,
+    /// `fix-input`, `report-issue`, and `inspect-store` when a store command
+    /// is what failed. A sign-in that could not record the app's owner carries the
     /// command that records it: under `retry` after a failure that passes by
     /// itself, and under `wait-and-retry` after a 429, as a template when X
     /// named no reset. After `xr media upload` finished, a `wait-and-retry` on the
