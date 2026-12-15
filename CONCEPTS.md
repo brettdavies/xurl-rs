@@ -335,6 +335,7 @@ made stale. It lets the next release start from the released baseline instead of
 
 A backport is always a pull request, never a merge of `main` into the integration branch or a direct push. It adopts a
 file from `main` on its own only when the integration branch has not touched it since the previous release (a
-release-prep path); a file both branches changed (a contested path) is reported and taken only when named. The lockfile
-is refreshed from the synced manifests rather than copied from `main`, because `main`'s copy would undo dependency
-updates the integration branch merged after the release.
+release-prep path); a file both branches changed (a contested path) is reported and taken only when named. A file whose
+copy on `main` the integration branch already had (a dev-only path) is reported and never taken, even when named. The
+lockfile is refreshed from the synced manifests rather than copied from `main`, because `main`'s copy would undo
+dependency updates the integration branch merged after the release.
