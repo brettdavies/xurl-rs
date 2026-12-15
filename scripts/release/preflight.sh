@@ -431,7 +431,7 @@ gate_smoke() {
   store=$(smoke_store "$SMOKE_HOME")
 
   # OAuth1
-  out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" whoami --auth oauth1 --app bird_dev --output json 2>&1 | jaq -r '.data.username // ""')
+  out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" whoami --auth oauth1 --app bird_dev --output json 2>/dev/null | jaq -r '.data.username // ""')
   if [[ -n "$out" ]]; then
     gate_pass "OAuth1 whoami (HMAC-SHA1) → $out"
   else
@@ -447,7 +447,7 @@ gate_smoke() {
   local app_bearer empty
   app_bearer=$(read_1p "X App - Bird (dev)" credential)
   shreddable_dir empty xr-smoke-empty
-  out=$(XURL_TOKEN_STORE="$(smoke_store "$empty")" XURL_BEARER_TOKEN="$app_bearer" "$BIN_PATH" search "rust" --max-results 1 --auth app --output json 2>&1 | jaq -c '.data | length > 0')
+  out=$(XURL_TOKEN_STORE="$(smoke_store "$empty")" XURL_BEARER_TOKEN="$app_bearer" "$BIN_PATH" search "rust" --max-results 1 --auth app --output json 2>/dev/null | jaq -c '.data | length > 0')
   unset app_bearer
   if [[ "$out" == "true" ]]; then
     gate_pass "Bearer env one-shot"
@@ -459,7 +459,7 @@ gate_smoke() {
   shred_tmpdir "$empty"
 
   # Bearer stored
-  out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" search "rust" --max-results 1 --auth app --app bird_dev --output json 2>&1 | jaq -c '.data | length > 0')
+  out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" search "rust" --max-results 1 --auth app --app bird_dev --output json 2>/dev/null | jaq -c '.data | length > 0')
   if [[ "$out" == "true" ]]; then
     gate_pass "Bearer stored (per-app)"
   else
@@ -477,7 +477,7 @@ gate_smoke() {
   # Media upload
   out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" media upload crates/xurl-cli/tests/fixtures/media/smoke-test.jpg \
     --media-type image/jpeg --category tweet_image --wait \
-    --auth oauth1 --app bird_dev --output json 2>&1 | jaq -r '.data.id // ""')
+    --auth oauth1 --app bird_dev --output json 2>/dev/null | jaq -r '.data.id // ""')
   if [[ -n "$out" ]]; then
     gate_pass "Media upload (chunked INIT/APPEND/FINALIZE) → media_id=$out"
   else
@@ -536,7 +536,7 @@ gate_multi_app() {
   store=$(smoke_store "$SMOKE_HOME")
 
   # OAuth1 isolation
-  out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" whoami --app bird_dev --auth oauth1 --output json 2>&1 | jaq -r '.data.username // ""')
+  out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" whoami --app bird_dev --auth oauth1 --output json 2>/dev/null | jaq -r '.data.username // ""')
   if [[ -n "$out" ]]; then
     gate_pass "OAuth1 routes to bird_dev → $out"
   else
@@ -552,13 +552,13 @@ gate_multi_app() {
   fi
 
   # Bearer isolation
-  out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" search "rust" --max-results 1 --auth app --app bird_dev --output json 2>&1 | jaq -c '.data | length > 0')
+  out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" search "rust" --max-results 1 --auth app --app bird_dev --output json 2>/dev/null | jaq -c '.data | length > 0')
   if [[ "$out" == "true" ]]; then
     gate_pass "Bearer routes to bird_dev"
   else
     gate_fail "Bearer bird_dev" "no data"
   fi
-  out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" search "rust" --max-results 1 --auth app --app bird_prod --output json 2>&1 | jaq -c '.data | length > 0')
+  out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" search "rust" --max-results 1 --auth app --app bird_prod --output json 2>/dev/null | jaq -c '.data | length > 0')
   if [[ "$out" == "true" ]]; then
     gate_pass "Bearer routes to bird_prod"
   else
@@ -576,7 +576,7 @@ gate_multi_app() {
   # Auto-detect with --app NAME
   cp "$store" "$store.bak"
   yq -i 'del(.apps.bird_dev.oauth2_tokens) | del(.apps.bird_dev.default_user)' "$store"
-  out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" whoami --app bird_dev --output json 2>&1 | jaq -r '.data.username // ""' || true)
+  out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" whoami --app bird_dev --output json 2>/dev/null | jaq -r '.data.username // ""' || true)
   mv "$store.bak" "$store"
   if [[ -n "$out" ]]; then
     gate_pass "Auto-detect falls through OAuth2→OAuth1 when OAuth2 absent → $out"
