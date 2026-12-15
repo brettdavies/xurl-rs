@@ -443,8 +443,14 @@ ran. Dev-only content (`CONCEPTS.md`, the engineering docs) is never part of the
 The other paths are discovered rather than listed. A release branch is edited for reasons nobody predicts (a doc fix, a
 reverted payload, a deleted config), and a fixed list misses each such edit silently until the next release's overlay
 restores `dev`'s copy over it. Discovery is bounded by the previous `v*` tag, the last point the branches agreed: a path
-`dev` left alone since then is release-prep and adopted, and a path `dev` also changed is contested and withheld unless
-the operator names it, so widening the copy cannot revert `dev`'s unreleased work.
+where `main` has the tag's copy, or one `dev` ever had, is `dev-only` and never adopted. Of the rest, one where `dev`
+still has the tag's copy is release-prep and adopted, and one `dev` changed too is contested and withheld unless the
+operator names it, so widening the copy cannot revert `dev`'s unreleased work.
+
+Asking whether `dev` ever had `main`'s copy tells what the cut carried apart from what the release branch edited,
+without knowing which `dev` commit the release was cut from, which nothing records. It cannot tell apart an edit that
+puts a path back to a copy `dev` had, such as a reverted payload. That reads as `dev-only` and reaches `dev` only
+through a `dev` PR, because overwriting `dev` by mistake costs more than carrying one edit back by hand.
 
 ### Rollback
 

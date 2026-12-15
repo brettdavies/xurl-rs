@@ -581,12 +581,16 @@ lint that still fires, and an entry whose lint it does not name goes: left stand
 of the same kind. `scripts/release/preflight.sh api-contract` runs the same probe and fails while such an entry stands.
 
 Discovery compares `origin/dev` with `origin/main` and classifies every differing path against the previous `v*` tag,
-the last point the two branches agreed. A path `dev` has not touched since that tag is release-prep and is adopted. A
-path `dev` has also changed since that tag is contested: the script lists it and leaves it out. `--only PATH`
-(repeatable) narrows the adopted set to the paths you name, release-prep or contested, and `--include-contested` adopts
-every contested path. Guarded paths (`scripts/release/guarded-paths.sh`) never enter either list. `--dry-run`
-fast-forwards the local `dev`, prints the contested paths and the paths it would sync, creates no branch, and returns to
-the branch it started on, its tree unchanged apart from that fast-forward, as does any run that stops before its commit.
+the last point the two branches agreed, and against `dev`'s own history. A path's copy is its content and file mode, or
+its absence. A path where `main` has the tag's copy, or one `dev` ever had, is `dev-only`: it is listed and never
+adopted, since taking it would revert `dev`. Of the rest, one where `dev` still has the tag's copy is release-prep and
+adopted, and one `dev` changed too is contested: the script lists it and leaves it out. A release-branch edit that
+restores a copy `dev` already had reads as `dev-only`, so carry it to `dev` in a `dev` PR before the next cut.
+`--only PATH` (repeatable) narrows the adopted set to the paths you name, release-prep or contested, and refuses a
+`dev-only`, guarded, undiverged, or misspelled one with exit 64. `--include-contested` adopts every contested path.
+Guarded paths (`scripts/release/guarded-paths.sh`) never enter discovery. `--dry-run` fast-forwards the local `dev`,
+prints the `dev-only` and contested paths and the paths it would sync on stdout, creates no branch, and returns to the
+branch it started on, its tree unchanged apart from that fast-forward, as does any run that stops before its commit.
 The lock refresh runs offline against the local registry cache, so a crate missing from it stops the run with exit 70
 before anything is committed (`cargo fetch` fills the cache), and a missing `cargo` stops it with exit 69. A `dev`
 already in sync exits 0 with nothing committed. After the commit, when the sync carried `crates/xurl-cli/CHANGELOG.md`,
