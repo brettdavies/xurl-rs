@@ -1186,7 +1186,9 @@ fn unread_answer(status: u16) -> String {
 /// takes the help of the command it was given to, as `help` names it. The
 /// token endpoint's 403, and any failure answer of it, a status outside 2xx,
 /// that is no OAuth refusal and no 404, 408, 429, or 5xx, names where to
-/// look: `TOKEN_URL` and the proxy in front of the endpoint.
+/// look: `TOKEN_URL` and the proxy in front of the endpoint. A post drafts
+/// request X does not serve says to send it again once X serves them, not
+/// now.
 #[must_use]
 pub fn general_hint(error: &Error, help: &str) -> Option<Hint> {
     if matches!(
@@ -1219,6 +1221,17 @@ pub fn general_hint(error: &Error, help: &str) -> Option<Hint> {
                 Some(OWNER_DOCS),
             ),
             next_step: NextStep::fix_input(Some(OWNER_DOCS.to_string())),
+        });
+    }
+    if matches!(error, Error::PostDraftsNotServed { .. }) {
+        let docs = error.docs_url();
+        return Some(Hint {
+            text_lines: with_docs_line(
+                "Nothing was wrong with the request. Send it again once X serves post drafts."
+                    .to_string(),
+                docs,
+            ),
+            next_step: NextStep::retry(docs.map(str::to_string)),
         });
     }
     let docs = error.docs_url().map(str::to_string);

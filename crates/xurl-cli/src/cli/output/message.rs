@@ -49,6 +49,7 @@ pub(crate) fn render(error: &Error) -> String {
         Error::AccountNotFound { account } => {
             format!("X found no account for the handle @{account}.")
         }
+        Error::PostDraftsNotServed { .. } => "X does not serve post drafts yet: its API documents the drafts endpoints but does not route requests to them.".to_string(),
         Error::InvalidUrl { message, .. } => match url_variable(message) {
             Some(variable) => format!("Invalid URL: {message}; {variable} sets it"),
             None => format!("Invalid URL: {message}"),

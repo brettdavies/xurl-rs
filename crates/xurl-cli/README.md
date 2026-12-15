@@ -1289,8 +1289,8 @@ no `auth` key.
 | `network-error`              | `retry`; `resume-wait` when a status read failed after `xr media upload` finished                                                                                            |
 | `server-error`               | `retry`; `resume-wait` when a status read failed after `xr media upload` finished                                                                                            |
 | `git-clone-failed`           | `retry`                                                                                                                                                                      |
-| `not-found`                  | `fix-input`                                                                                                                                                                  |
-| `invalid-request`            | `fix-input`; `docs` names the token endpoint section for a 400 or a 422 from it with no OAuth error code                                                                     |
+| `not-found`                  | `fix-input`; `retry` when X does not serve post drafts (`drafts add`, `drafts remove`)                                                                                       |
+| `invalid-request`            | `fix-input`; `docs` names the token endpoint section for a 400 or a 422 from it with no OAuth error code; `retry` when X does not serve post drafts (`drafts list`)          |
 | `validation-failed`          | `fix-input`                                                                                                                                                                  |
 | `io`                         | `fix-input`, with `docs` when the token store's directory cannot be created or the store file cannot be written                                                              |
 | `address-in-use`             | `fix-input`, carrying `listen` again on `--port 0`: a template when it hides a `-H` value                                                                                    |
@@ -1471,6 +1471,17 @@ the stored login keeps working once the directory takes writes again. A dry run 
 run writes the store: a sign-in, a command whose expired login the real run would refresh, and the `auth` commands that
 change the store. To check, `xr` creates an empty file where the save creates its own and removes it at once, a dry run
 included.
+
+### Post Drafts Are Not Served
+
+X documents the post drafts endpoints, `GET` and `POST /2/posts/drafts` and `DELETE /2/posts/drafts/{id}`, in its API
+spec and reference pages, but its API does not route them. A `GET` reaches post lookup, which refuses `drafts` as a post
+id with a 400, and a `POST` or a `DELETE` gets a 404 with an empty body. On those answers `xr drafts list`, `drafts add`,
+and `drafts remove` say that X does not serve post drafts yet. Each keeps the reason and exit code of X's answer,
+`invalid-request` and exit 1 for `list`, `not-found` and exit 4 for `add` and `remove`, and carries `next_step.action`
+`retry` with this section in `docs`: the request is the one X documents, and nothing in it is wrong. Sending it again
+gets the same answer until X routes the endpoints. Once X does, the drafts commands and raw mode (`xr /2/posts/drafts`)
+reach them. Any other answer from these endpoints is reported as X sent it.
 
 ## Relationship to xurl
 

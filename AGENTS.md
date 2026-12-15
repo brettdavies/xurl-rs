@@ -148,8 +148,11 @@ when X named its reset and a `template` when it named none, and `retry` on a 408
 lookup that finds no account takes a `template` instead. `--wait-on-rate-limit` does the wait and one retry inside `xr`
 when it fits `--rate-limit-max-wait` (60 seconds unless set).
 
-`retry` (`network-error`, `server-error`, `git-clone-failed`, and `api-error` on a 408) says nothing was wrong with the
-request. `fix-input` (`not-found`, `invalid-request`, `validation-failed`, `io`, `forbidden` for a token endpoint's 403,
+`retry` (`network-error`, `server-error`, `git-clone-failed`, `api-error` on a 408, and `not-found` and
+`invalid-request` when X answers a drafts command as an API that does not serve post drafts) says nothing was wrong with
+the request. Under those two reasons its `docs` is the README section on the drafts endpoints, and sending the request
+again meets the same answer until X routes them. `fix-input` (`not-found`, `invalid-request`,
+`validation-failed`, `io`, `forbidden` for a token endpoint's 403,
 `api-error` for a token endpoint answer with no OAuth error code, `token-store` for an app or login name the store
 refuses, and the skill verbs' machine-state reasons) says the same invocation fails again until its input or the state
 it read changes. Under `token-store`, it carries `xr auth status`,
