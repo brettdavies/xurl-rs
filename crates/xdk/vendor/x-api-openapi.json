@@ -21729,6 +21729,11 @@
             "description": "Base64-encoded Thrift message event for the sent message.",
             "type": "string"
           },
+          "id": {
+            "description": "Unique identifier (sequence ID) of the created message event.",
+            "pattern": "^[0-9]{1,19}$",
+            "type": "string"
+          },
           "is_message_request": {
             "description": "Whether the message was delivered as a message request rather than directly to the recipient's inbox.",
             "type": "boolean"
