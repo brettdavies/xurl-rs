@@ -118,8 +118,9 @@ network. The skill text on the old repository's `main` documents `xr` 4.3.0, its
 **Envelope**
 
 - R13. No skill verb's dry run or failure carries `command_preview`, `git-not-found`, or `git-clone-failed`. A failed
-  write reports `io` on install, its message naming the path and the operating system's error and its `fix-input` step
-  carrying R11's `docs`; update's swap keeps reporting `remove-failed`.
+  write reports `io` on install, its message naming the path (for a parent that could not be created, the nearest
+  directory that exists) and the operating system's error, and its `fix-input` step carrying R11's `docs`; update's swap
+  keeps reporting `remove-failed`.
 
 **CI**
 
@@ -174,21 +175,26 @@ network. The skill text on the old repository's `main` documents `xr` 4.3.0, its
   sorted order and writes `$OUT_DIR/skill_bundle.rs`, a static slice of
   `(relative path, include_bytes!(absolute path), executable)` entries, with `cargo:rerun-if-changed` on the directory.
   A file is executable when it sits under `scripts/` and ends in `.sh`, a rule that holds on every platform and needs no
-  file mode. Chosen over `include_dir`, a dependency for one table, and over a hand-written list, which drifts when a
-  file is added.
+  file mode. Each path goes into the generated source through `{:?}`, so a Windows path's backslashes are escaped.
+  Chosen over `include_dir`, a dependency for one table, and over a hand-written list, which drifts when a file is
+  added.
 - KTD2. **The skill sits at `crates/xurl-cli/skills/xurl-rs/`; the harness and evals sit at
   `crates/xurl-cli/tests/skill/`.** An `include_bytes!` path outside the package breaks a build from the published
   crate, so the files live inside `crates/xurl-cli/`, and the directory's name matches the skill's `name` so
   create-agent-skills' name check passes. `exclude = ["tests/"]` in `crates/xurl-cli/Cargo.toml` already keeps the
   harness out of the package. `.gitattributes` (`* text=auto eol=lf`) keeps the embedded bytes LF on Windows checkouts.
-- KTD3. **Install writes through the staged swap in `bundle.rs`.** Every file and then the install record go into a
-  directory from `Staging::beside(dest)`, and one rename puts it in place. A failed write leaves the destination as it
-  was and no staging directory beside it, and reports `io`. When update's swap cannot put the old copy back, the
-  `remove-failed` message names the staging directory that still holds it, so the user can recover it; no key is added.
+- KTD3. **Install writes through the staged swap in `bundle.rs`.** Install first creates the destination's missing
+  parents, which `git clone` did and `Staging::beside` does not (it calls `fs::create_dir`). Every file and then the
+  install record go into a directory from `Staging::beside(dest)`, and one rename puts it in place. A failed write
+  leaves the destination as it was and no staging directory beside it, and reports `io`. When a parent could not be
+  created, the message names the nearest directory that exists, since the one the call was given is not there. When
+  update's swap cannot put the old copy back, the `remove-failed` message names the staging directory that still holds
+  it, so the user can recover it; no key is added.
 - KTD4. **The install record is `.xr-skill.json`:**
   `{"xr_version": "<x.y.z>", "files": {"<relative path>": "<sha256 hex>"}}`, paths always joined with `/`. `sha2` joins
   `xurl-rs`'s dependencies; it is already in the lockfile through `xdk-rs`. A newer `xr` cannot know what an older one
-  wrote without this record.
+  wrote without this record. The reader ignores keys it does not know, so a later `xr` can add one and an earlier `xr`
+  still reads the record.
 - KTD5. **An old clone is recognized by its origin and a table of the old repository's `main` content.** The origin test
   stays as `Occupant::of` does it today (`same_repository`, accepting the HTTPS, SCP, and `ssh://` forms). The table
   holds `(path, sha256)` for every file in each of `main`'s 7 commits, 218 pairs, generated once from
@@ -199,8 +205,9 @@ network. The skill text on the old repository's `main` documents `xr` 4.3.0, its
   produced it. The repository URL becomes a constant beside the recognition code, used only to read `.git/config`.
 - KTD6. **The edit walk reads only regular files and directories.** It takes `symlink_metadata` of each entry and treats
   a symbolic link, a FIFO, a socket, or a device anywhere inside as an edit, so it never follows a link out of the
-  directory or blocks on a read. A file listed in the record or the table but missing from the directory is not an edit:
-  replacing the copy loses nothing the user wrote.
+  directory or blocks on a read. A path the record or the table does not list is an edit without being read, and a file
+  the walk cannot read is an edit. A file listed in the record or the table but missing from the directory is not an
+  edit: replacing the copy loses nothing the user wrote.
 - KTD7. **`skill.json` swaps its `git clone` commands for a `destinations` map of host to path.** `source`, `update`,
   and `uninstall` go; the other keys stay. The shape follows agentnative-cli's `skill.json`. `emit_skill_hosts` in
   `build.rs` and the `resolve_host_returns_expected_pair_for_every_variant` unit test read `destinations` instead of
@@ -209,7 +216,11 @@ network. The skill text on the old repository's `main` documents `xr` 4.3.0, its
   `metadata:` with `xr-version: "<x.y.z>"`, a string-to-string map the Agent Skills specification defines. An
   integration test compares it with `env!("CARGO_PKG_VERSION")`. `scripts/release/release.env` lists the file in
   `VERSION_CARRIERS`, and RELEASES.md § "Version carriers" step 1 bumps it with the crate. The harness also asserts
-  `xr --version` equals it.
+  `xr --version` equals it. The vendored release scripts keep their own carrier pattern
+  (`scripts/release/preflight.sh:1191`, `scripts/release/cut-release-branch.sh:385`), so preflight's diff-B lists
+  `SKILL.md` as differing from `dev` on every release, a non-blocking review line; the cut's tree check runs before the
+  bump and does not see it, and `scripts/sync-dev-after-release.sh` brings the bump back to `dev` as a release edit.
+  Step 1 says diff-B names the file.
 - KTD9. **The harness runs against the binary CI builds.** `contract.sh`, `contract-lib.sh`, `stub-api.py`, `run.sh`
   with `fixtures/bin/xr`, `xr-sandbox.sh`, and `core-env-guard.sh` with `core-env-allowlist.tsv` come across, and
   `XR_BIN` becomes required. `fetch-xr.sh`, `pinned-xr.sh`, and `refresh.sh` fetch a released binary, and
@@ -218,8 +229,10 @@ network. The skill text on the old repository's `main` documents `xr` 4.3.0, its
 - KTD10. **A `Skill contract` CI job mirrors the `anc` job.** It shares `anc`'s `needs: scope` and `if:` condition,
   which already fire for the skill because `scripts/cargo-inputs.sh` counts every path under `crates/` as a cargo input.
   It builds `xr` at the dev profile with `--locked`, then runs `core-env-guard.sh`, `run.sh`, `contract.sh`, and
-  `shellcheck --severity=warning` over the harness and the skill's scripts. Local runs have no hook counterpart;
-  AGENTS.md § "Testing" names the command.
+  `shellcheck --severity=warning` over `tests/skill/fixtures/bin/xr` alone: the required `ci / Shellcheck` already lints
+  every tracked `*.sh`, and that file has no extension. The harness uses `jq` and `python3` from the runner image, so
+  the job installs no tool `.github/tool-versions` would have to pin. Local runs have no hook counterpart; AGENTS.md §
+  "Testing" names the command.
 - KTD11. **PR1 carries the skill and its harness; PR2 carries the embedding.** Embedding second means the first embedded
   copy is already refreshed. In PR1 the harness rows and the skill text for the skill verbs keep describing PR1's
   binary, and PR2 moves them with the code.
@@ -295,13 +308,13 @@ crates/xurl-cli/
 
 ### Risks & Dependencies
 
-| Risk                                                                                                                                                                      | Mitigation                                                                                                                   |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| The release-profile `xr` from the 4.11.0 build is 10,651,904 bytes against the release PR's 11,000,000-byte ceiling, and the skill is about 226 KB, leaving about 120 KB. | U5 measures the release build before and after; going over is a stop condition, and raising the ceiling is Brett's decision. |
-| A macOS `.DS_Store` or other stray file in an install makes update refuse it.                                                                                             | The refusal is safe and its message names the first file that differs, so the user knows what to move.                       |
-| A host ignores or rejects the frontmatter's `metadata` map.                                                                                                               | The Agent Skills specification defines it; U3 confirms each host's documented loader accepts it.                             |
-| The fixed stub port 18099 collides with another listener.                                                                                                                 | The CI job runs alone on its runner; a local collision shows as a harness failure naming the port.                           |
-| `Skill contract` stays advisory until the rulesets are applied.                                                                                                           | The prime applies them after PR1 merges.                                                                                     |
+| Risk                                                                                                                                                                                                                                   | Mitigation                                                                                                                   |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| The release-profile `xr` built from `dev` at `a59c3b2f` is 10,645,328 bytes against the release PR's 11,000,000-byte ceiling, and the 19 consumer files are 226,067 bytes, leaving about 128 KB for the legacy table and the new code. | U5 measures the release build before and after; going over is a stop condition, and raising the ceiling is Brett's decision. |
+| A macOS `.DS_Store` or other stray file in an install makes update refuse it.                                                                                                                                                          | The refusal is safe and its message names the first file that differs, so the user knows what to move.                       |
+| A host ignores or rejects the frontmatter's `metadata` map.                                                                                                                                                                            | The Agent Skills specification defines it; U3 confirms each host's documented loader accepts it.                             |
+| The fixed stub port 18099 collides with another listener.                                                                                                                                                                              | The CI job runs alone on its runner; a local collision shows as a harness failure naming the port.                           |
+| `Skill contract` stays advisory until the rulesets are applied.                                                                                                                                                                        | The prime applies them after PR1 merges.                                                                                     |
 
 ---
 
@@ -317,15 +330,20 @@ crates/xurl-cli/
 - **Requirements:** R1, R3; KTD2, KTD9.
 - **Files:** create every file under `crates/xurl-cli/skills/xurl-rs/` and `crates/xurl-cli/tests/skill/` in the Output
   Structure.
-- **Approach:** take the files from `~/dev/xurl-rs-skill` at `bfcdce2` with `git archive`, leaving out `VERSION` and the
-  four scripts KTD9 names. Re-point the harness's paths to the new layout and make it fail with a clear message when
-  `XR_BIN` is unset. Commit the copy on its own, so the diff against `bfcdce2` reads as paths only.
+- **Approach:** take the files from `~/dev/xurl-rs-skill` at `bfcdce2` with `git archive`, naming each path: `SKILL.md`,
+  `getting-started.md`, `references`, `templates`, `scripts/_common.sh`, `scripts/dry-run-gate.sh`,
+  `scripts/paginate.sh`, `scripts/README.md`, `LICENSE-MIT`, and `LICENSE-APACHE` for the skill, and `tests`,
+  `fixtures`, and `evals` for the harness, less the four scripts KTD9 names. `scripts/` at `bfcdce2` also holds that
+  repository's release and hook tooling (13 files, about 247 KB), which KTD1's walk would embed. Re-point the harness's
+  paths to the new layout and make it fail with a clear message when `XR_BIN` is unset. Commit the copy on its own, so
+  the diff against `bfcdce2` reads as paths only.
 - **Test scenarios:**
   - `bash crates/xurl-cli/tests/skill/run.sh` passes (the tests of `check`).
   - `bash crates/xurl-cli/tests/skill/core-env-guard.sh` passes over the harness.
   - `contract.sh` with `XR_BIN` unset exits non-zero naming the variable.
-  - A case-insensitive search of both directories for the name of the separate CLI that shares the X app finds nothing
-    (R3); the slot brief supplies the name.
+  - A case-insensitive `git grep` of both directories for the name of the separate CLI that shares the X app finds
+    nothing (R3); the slot brief supplies the name. `git grep` reads every tracked file, where `rg` honors the global
+    ignore file, which lists `**/AGENTS.md`.
 - **Verification:** markdownlint with the repository's config and `shellcheck --severity=warning` pass over the new
   files.
 
@@ -398,7 +416,11 @@ PR2 is a separate PR under Brett's standing instruction (2026-12-01) to stack PR
   new module under `skill_install/` when `bundle.rs` would pass 200 lines.
 - **Approach:** install stops building a clone command; update still clones until U6.
 - **Test scenarios:**
-  - AE1, with `PATH` holding no `git`; on unix, the `scripts/*.sh` files are executable and the rest are not.
+  - AE1, with `PATH` holding no `git`, comparing the installed files with the tree under
+    `crates/xurl-cli/skills/xurl-rs/` read from `common::workspace_root()`, so a walk that skips a file fails; on unix,
+    the `scripts/*.sh` files are executable and the rest are not.
+  - AE1's home holds no `.claude` at all, so install creates the missing parents; a parent that cannot be created gives
+    `io` naming the nearest directory that exists.
   - AE5.
   - `install --all` writes every host's destination under `XURL_SKILL_HOME`.
   - A destination that is a file gives `destination-is-file`, and a non-empty one gives `destination-not-empty` with
@@ -417,7 +439,10 @@ PR2 is a separate PR under Brett's standing instruction (2026-12-01) to stack PR
   `crates/xurl-cli/build.rs`, `crates/xurl-cli/tests/all/skill_update_tests.rs`.
 - **Approach:** `Occupant` gains the cases the update flowchart needs. The refusal sentence says the directory differs
   from the skill `xr` installed and names the first differing path, rather than saying the directory holds something
-  other than the skill.
+  other than the skill. The tests cannot reach the old repository (KD2), so they build each old clone from content whose
+  hash the table holds and the test can write exactly: `VERSION` as each release wrote it (`0.6.0\n` at `92ec78c`,
+  `0.5.0\n` at `f19387c`), `LICENSE-MIT`, which the old `main` and the embedded skill share byte for byte, and a
+  `.git/config` naming the origin.
 - **Execution note:** write AE3 and AE4 first and observe them failing against PR1's update, which replaces any clone
   whose origin matches; quote the failure.
 - **Test scenarios:**
@@ -427,7 +452,10 @@ PR2 is a separate PR under Brett's standing instruction (2026-12-01) to stack PR
   - An origin naming another repository is refused, as today.
   - A symbolic link inside the directory is refused, as is a link standing in for the directory.
   - A directory with neither `.xr-skill.json` nor `.git` is refused, as is one whose record does not parse.
+  - An unedited new install is replaced and its record rewritten, the path every later upgrade of `xr` takes; a new
+    install holding a file the user added is refused.
   - A new install missing one listed file is replaced.
+  - On unix, a FIFO inside the directory is refused without the walk blocking, and a file with mode `000` is refused.
   - AE6, both halves.
   - `update --all` skips a host with nothing installed and refuses an edited host while updating the others.
   - Each case under `--dry-run` reports the real run's `would_succeed` and `reason` and writes nothing.
@@ -446,8 +474,12 @@ PR2 is a separate PR under Brett's standing instruction (2026-12-01) to stack PR
   - Edit `skill_install/render.rs`, `crates/xurl-cli/src/cli/envelope.rs`, `schema/output.schema.json`,
     `crates/xurl-cli/tests/all/next_step_tests.rs`, `crates/xurl-cli/tests/all/envelope_schema_tests.rs`, and
     `crates/xurl-cli/tests/all/golden_tests.rs`.
+  - Edit `crates/xurl-cli/tests/common/invoke.rs`, whose `SkillEnv` sets the `clone_url` seam, and
+    `crates/xurl-cli/tests/all/walk_tests.rs`, whose two skill tests assert `command_preview` and `git-clone-failed`.
   - Delete the `reason-git-clone-failed` and `reason-git-not-found` golden fixtures, and re-bless the `help-skill*`,
-    `skill-install-*`, and `skill-update-*` fixtures whose content moved.
+    `skill-install-*`, and `skill-update-*` fixtures and the `reason-destination-is-file`,
+    `reason-destination-not-empty`, `reason-home-not-set`, `reason-not-installed`, and `reason-remove-failed` fixtures,
+    which carry `command_preview`, wherever their content moved.
   - Edit `crates/xurl-cli/README.md` § "Skill Bundle" and "Which Errors Carry a Step", SECURITY.md,
     `.github/ISSUE_TEMPLATE/skill-bundle.yml`, CONCEPTS.md ("Skill install", "Skill host", "Skill destination", and a
     new "Install record" entry), and AGENTS.md.
@@ -462,8 +494,10 @@ PR2 is a separate PR under Brett's standing instruction (2026-12-01) to stack PR
   - `next_step_tests.rs` holds the closed set without the two reasons.
   - `xr skill install --help` and `xr skill update --help` mention neither git nor `AGENTS.md`.
   - A harness row asserts `SKILL.md` carries R15's instruction next to the frontmatter version it compares.
-  - `rg -n 'git-clone-failed|git-not-found|command_preview|xurl-rs-skill' --glob '!docs/plans/**' --glob
-    '!**/CHANGELOG.md' --glob '!docs/migrating/**'` finds only the KTD5 constant.
+  - `git grep -n -E 'git-clone-failed|git-not-found|command_preview|xurl-rs-skill' -- ':!docs/plans' ':!**/CHANGELOG.md'
+    ':!docs/migrating'` finds only the KTD5 constant and the old-clone origins in `skill_update_tests.rs`. `git grep`
+    and not `rg`, because `rg` skips hidden directories such as `.github/` and honors the global ignore file, which
+    lists `**/AGENTS.md`; today both AGENTS.md and `.github/ISSUE_TEMPLATE/skill-bundle.yml` hold hits `rg` misses.
   - The harness passes against PR2's binary.
 - **Verification:** `scripts/generate-completions.sh` leaves `completions/` unchanged or the change is committed.
 
@@ -677,7 +711,51 @@ with a test and 30x for docs.
 - [ ] **T6 (P2, human: ~1h / CC: ~5min)**: docs: upgrade guidance and replacements for the removed reasons
   - Surfaced by: Pass 5 (Upgrade), confusion item 6; U7
   - Files: `crates/xurl-cli/README.md`, `docs/migrating/v4.12.0.md`
-  - Verify: markdownlint, and U7's `rg` check
+  - Verify: markdownlint, and U7's `git grep` check
+
+From the eng review (estimates assume about 20x for a fix with a test, 50x for tests alone):
+
+- [ ] **T7 (P1, human: ~30min / CC: ~3min)**: skill: copy only the 19 consumer files, naming each path to `git archive`
+  - Surfaced by: Scope Challenge S1; U1
+  - Files: `crates/xurl-cli/skills/xurl-rs/`
+  - Verify: the release-profile size in U5, and `git ls-files crates/xurl-cli/skills/xurl-rs | wc -l` prints 19
+- [ ] **T8 (P1, human: ~1h / CC: ~5min)**: cli: create the destination's missing parents before staging
+  - Surfaced by: Architecture A1; KTD3, R13
+  - Files: `crates/xurl-cli/src/cli/skill_install/bundle.rs`, `crates/xurl-cli/src/cli/skill_install/mod.rs`
+  - Verify: U5's missing-parent and read-only-home tests
+- [ ] **T9 (P2, human: ~15min / CC: ~2min)**: cli: read the install record with unknown keys ignored
+  - Surfaced by: Architecture A2; KTD4
+  - Files: `crates/xurl-cli/src/cli/skill_install/bundle.rs`
+  - Verify: review of the record type, which derives no `deny_unknown_fields`
+- [ ] **T10 (P1, human: ~2h / CC: ~10min)**: cli: an unlisted path and an unreadable file are edits
+  - Surfaced by: Architecture A3, Test gaps G3 and G4; KTD6
+  - Files: `crates/xurl-cli/src/cli/skill_install/bundle.rs`, `crates/xurl-cli/tests/all/skill_update_tests.rs`
+  - Verify: U6's FIFO and mode-`000` tests
+- [ ] **T11 (P2, human: ~15min / CC: ~2min)**: release: RELEASES.md step 1 says preflight's diff-B names `SKILL.md`
+  - Surfaced by: Architecture A4; KTD8
+  - Files: RELEASES.md
+  - Verify: markdownlint
+- [ ] **T12 (P2, human: ~15min / CC: ~2min)**: build: write each embedded path through `{:?}`
+  - Surfaced by: Architecture A5; KTD1
+  - Files: `crates/xurl-cli/build.rs`
+  - Verify: `ci / Windows check` passes on PR2
+- [ ] **T13 (P1, human: ~15min / CC: ~2min)**: tests: run the R3 and U7 checks with `git grep`
+  - Surfaced by: Code Quality C1; U1, U7
+  - Files: none (verification commands)
+  - Verify: the U7 command lists only the KTD5 constant and `skill_update_tests.rs`
+- [ ] **T14 (P1, human: ~1h / CC: ~10min)**: tests: move the walk helper, its two tests, and five goldens with git
+  - Surfaced by: Code Quality C2; U7
+  - Files: `crates/xurl-cli/tests/common/invoke.rs`, `crates/xurl-cli/tests/all/walk_tests.rs`,
+    `crates/xurl-cli/tests/golden/reason-*.golden`
+  - Verify: `cargo nextest run -p xurl-rs --test all walk_tests:: golden_tests::`
+- [ ] **T15 (P2, human: ~15min / CC: ~2min)**: ci: the `Skill contract` job shellchecks `fixtures/bin/xr` alone
+  - Surfaced by: Code Quality C3; KTD10
+  - Files: `.github/workflows/ci.yml`
+  - Verify: `actionlint`, and the job's log
+- [ ] **T16 (P1, human: ~3h / CC: ~15min)**: tests: AE1 against the source tree, the plain update path, and fixtures
+  - Surfaced by: Test gaps G1, G2, G5; U5, U6
+  - Files: `crates/xurl-cli/tests/all/cli_tests/skill.rs`, `crates/xurl-cli/tests/all/skill_update_tests.rs`
+  - Verify: each new test observed failing against PR1's binary where the behavior is new
 
 ## DX Review Scorecard
 
@@ -719,6 +797,191 @@ plan adds no channel or metric and the brief names none. TTHW `<1 min` is an est
 
 Unresolved decisions: none.
 
+## Engineering Review
+
+### Scope challenge
+
+The plan changes more than 8 files (about 45 across both PRs, counting goldens) and adds two pieces of state: the
+install record and the legacy table. The complexity gate tripped. No feature is cut: every unit carries a settled
+decision. Structure: the original arrangement stands, because no smaller one keeps the approved contracts. Recognizing
+an old clone by origin alone, as today, deletes an edited clone (KD6); comparing a new install against the embedded
+table instead of a record cannot judge an install an older `xr` wrote (KTD4); dropping the table leaves every old clone
+refused, which strands every existing install. Decided from that evidence under the review rule that an agent answers
+what evidence settles. Result: scope accepted as-is.
+
+- **S1** [INFORMATIONAL] (confidence: 9/10) U1 — `git archive bfcdce2 … scripts` also copies the old repository's
+  release and hook tooling: 13 files, about 247 KB (`scripts/release/*`, `scripts/hooks/*`,
+  `scripts/generate-changelog.py`, `scripts/sync-dev-after-release.sh`, `scripts/check-workflow-concurrency.sh`). KTD1
+  walks the whole directory, so they would ship inside `xr` and overrun the size ceiling. Fixed: U1 names each path.
+- **S2** [INFORMATIONAL] (confidence: 10/10) Risks — the size baseline was the 4.11.0 build. Re-measured on `dev` at
+  `a59c3b2f`: 10,645,328 bytes `[measured: cargo build --release --locked --bin xr]`; consumer files 226,067 bytes
+  `[measured: git ls-tree -l bfcdce2]`; headroom about 128 KB `[derived]`. Fixed in the risk row.
+
+Reality rows:
+
+| Premise                                                   | Receipt                                                             | Verdict    |
+| --------------------------------------------------------- | ------------------------------------------------------------------- | ---------- |
+| `exclude = ["tests/"]` keeps the harness out of the crate | `crates/xurl-cli/Cargo.toml:15`                                     | verified   |
+| Both repositories force LF                                | `.gitattributes` and the old `main`'s, `* text=auto eol=lf`         | verified   |
+| `sha2` is in the lockfile through `xdk-rs`                | `Cargo.lock:2054`, `crates/xdk/Cargo.toml:73`                       | verified   |
+| Origin is read from `.git/config`, never by spawning git  | `crates/xurl-cli/src/cli/skill_install/bundle.rs:86-100`            | verified   |
+| `Staging::beside` needs the parent to exist               | `bundle.rs:141` (`fs::create_dir`)                                  | verified   |
+| 7 commits and 218 pairs on the old `main`                 | `git rev-list --count main`; `git ls-tree -r` per commit, `sort -u` | verified   |
+| `scripts/cargo-inputs.sh` counts every path under crates/ | `scripts/cargo-inputs.sh:27`                                        | verified   |
+| `anc` runs on `needs: scope` with a pull-request `if:`    | `.github/workflows/ci.yml:786-789`                                  | verified   |
+| `ci / Shellcheck` lints every tracked `*.sh`              | brettdavies/.github `rust-ci.yml:409-421` at `690314f`              | verified   |
+| The walk helper isolates the skill home                   | `crates/xurl-cli/tests/common/invoke.rs:294-313`                    | verified   |
+| `common::workspace_root()` exists                         | `crates/xurl-cli/tests/common/mod.rs:145`                           | verified   |
+| The size ceiling is 11,000,000 bytes                      | `.github/workflows/ci.yml:794`                                      | verified   |
+| Hosts accept the frontmatter `metadata` map               | U3 confirms against each host's documented loader                   | unverified |
+
+```text
+REALITY: premise-table pass 13 premises, unverified=1 (hosts' metadata support, U3 checks it) crates/xurl-cli/Cargo.toml:15
+REALITY: already-done pass origin/dev has no commit on the skill code since 2026-12-16, only this plan's docs/plans/2026-12-16-2358-feat-embedded-offline-skill-bundle-plan.md:1
+REALITY: surface-check pass skill install/update, --all, --dry-run, XURL_SKILL_HOME match their clap declarations crates/xurl-cli/src/cli/families/skill.rs:35
+REALITY: binding-decisions pass no branch decision names the skill bundle; KD1 to KD7 stand crates/xurl-cli/src/cli/skill_install/mod.rs:87
+REALITY: numbers finding size baseline re-measured on dev, 10,645,328 bytes and 226,067 bytes of files .github/workflows/ci.yml:794
+REALITY: deferred-asks pass no linked issue; the handoff's open points are each settled in a KD or KTD scripts/release/release.env:17
+REALITY: pr-count pass two stacked PRs under the standing stacking instruction; the extra PR costs one ce-code-review round crates/xurl-cli/src/cli/skill_install/bundle.rs:166
+```
+
+### Architecture
+
+No new public module: everything stays inside `skill_install`, and the one new boundary is the install record, a format
+later and earlier `xr` builds both read (A2). Red flags: the version pair in `SKILL.md` and `Cargo.toml` is a hand-kept
+pair that U2's test holds together; the embedded file list is derived; the legacy table never changes. None open.
+
+- **A1** [INFORMATIONAL] (confidence: 9/10) `bundle.rs:141` —
+  `let path = dest.with_file_name(...); fs::create_dir(&path)?;` needs the destination's parent. `git clone` created
+  missing parents, so on a home with no `~/.claude/skills` the embedded install fails. AE1 would catch it. Fixed: KTD3
+  and R13 create the parents first and name the nearest existing directory on failure. Prior learning applied:
+  `docs/solutions/logic-errors/create-dir-all-failure-names-a-missing-directory-so-name-the-nearest-one-that-exists.md`.
+- **A2** [INFORMATIONAL] (confidence: 7/10) KTD4 — a reader with `deny_unknown_fields` would refuse every install a
+  later `xr` writes with an added key, which update then refuses to replace. Fixed: KTD4 ignores unknown keys.
+- **A3** [INFORMATIONAL] (confidence: 6/10) KTD6 — the plan did not say what a file the walk cannot read is. Treating it
+  as a match would delete a file nobody verified (KD6). Fixed: it is an edit, and an unlisted path is an edit without a
+  read.
+- **A4** [INFORMATIONAL] (confidence: 9/10) `scripts/release/preflight.sh:1191` —
+  `grep -Ev '^((.*/)?(Cargo\.toml|Cargo\.lock|package\.json|…|VERSION|CHANGELOG\.md))$'` is canon's own carrier list,
+  not release.env's, so diff-B names `SKILL.md` on every release. Non-blocking; the cut's check A runs before the bump
+  (`cut-release-branch.sh:379-393`), and `sync-dev-after-release.sh` adopts the bump as a release edit. Fixed: KTD8 and
+  RELEASES.md step 1 say so.
+- **A5** [INFORMATIONAL] (confidence: 7/10) KTD1 — an absolute Windows path written raw into the generated source holds
+  `\U` and fails the build on the Windows jobs. Fixed: paths go through `{:?}`.
+
+### Code quality
+
+- **C1** [INFORMATIONAL] (confidence: 10/10) U7 — `rg --debug` shows
+  `ignoring ./AGENTS.md: … Gitignore … "**/AGENTS.md"` from the global ignore file, and `rg` skips `.github/`; AGENTS.md
+  line 156 names `git-clone-failed`. The check also could not pass as written, since AE2's tests carry the old origin.
+  Fixed: U1 and U7 use `git grep`, run against today's tree to confirm the pathspecs.
+- **C2** [INFORMATIONAL] (confidence: 9/10) U7 Files — `tests/common/invoke.rs:304-313` sets `clone_url`,
+  `tests/all/walk_tests.rs` asserts `command_preview` and `git-clone-failed`, and five `reason-*` goldens carry
+  `command_preview`. A slot brief's `Touches:` built from the Files list would have its push denied. Fixed.
+- **C3** [INFORMATIONAL] (confidence: 8/10) KTD10 — the job's `shellcheck` over every harness script repeats the
+  required `ci / Shellcheck`. Fixed: it lints the one file that check misses, `fixtures/bin/xr`.
+
+### Tests
+
+Framework: cargo-nextest (AGENTS.md § Testing), plus the bash harness under CI.
+
+```text
+CODE PATHS                                              USER FLOWS
+[+] skill install                                       [+] Agent installs offline
+  ├── [★★★ PLANNED] absent dest → staged write (AE1)      ├── [★★★ PLANNED] no git, closed port (AE1) [→E2E] (headless)
+  ├── [★★  PLANNED] missing parents created (A1)          └── [★★  PLANNED] --all over every host
+  ├── [★★★ PLANNED] file / non-empty dest (as today)    [+] Agent upgrades xr, then updates
+  ├── [★★  PLANNED] write fails → io, no staging left     ├── [★★★ PLANNED] unedited new install replaced (G2)
+  ├── [★★  PLANNED] embedded set = source tree (G1)       ├── [★★★ PLANNED] clean old clone, 3 origin forms (AE2)
+  └── [★★  PLANNED] --dry-run writes nothing              ├── [★★★ PLANNED] edited copy refused, file named (AE3)
+[+] skill update                                          └── [★★★ PLANNED] Codex legacy copy, both halves (AE6)
+  ├── [★★★ PLANNED] record matches → swap               [+] Error states
+  ├── [★★★ PLANNED] record differs / extra file → refuse  ├── [★★  PLANNED] refusal carries fix-input + docs
+  ├── [★★  PLANNED] record unparseable → refuse           └── [GAP]         restore failure names staging (NOT in scope)
+  ├── [★★★ PLANNED] old clone, files of two commits
+  ├── [★★  PLANNED] link, FIFO, mode 000 → refuse (G3, G4)
+  ├── [★★  PLANNED] origin elsewhere / no .git → refuse
+  └── [★★  PLANNED] --all mixed; dry-run parity
+[+] build.rs table, frontmatter version
+  ├── [★★  PLANNED] version = crate (U2), observed failing
+  └── [★★  PLANNED] harness: xr --version = frontmatter
+
+COVERAGE: 24/25 paths planned  |  GAPS: 1 (out of scope, message only)
+```
+
+Legend: ★★★ behavior + edge + error | ★★ happy path | ★ smoke check | [→E2E] = needs integration test
+
+- **G1** AE1 compared against the embedded table proves nothing about the walk. Fixed: compare with the source tree.
+- **G2** The plain unedited-install update, the path every later `xr` upgrade takes, was implied by the missing-file
+  case only. Fixed: its own test, with a user-added file refused beside it.
+- **G3, G4** KTD6's FIFO and unreadable-file rules had no test. Fixed: unix tests for both.
+- **G5** U6's tests had no way to build an old clone without the private repository. Fixed: `VERSION` strings and
+  `LICENSE-MIT` give exact content the table holds.
+
+Regression: install over an existing bundle keeps its `run-command` step, and the file and non-empty refusals keep their
+reasons, each tested "as today" in U5; the refusal sentence for update changes on purpose (U6). The test plan artifact
+is at `~/.gstack/projects/brettdavies-xurl-rs/brett-dev-eng-review-test-plan-20261217-002351.md`.
+
+### Performance
+
+No issues. Update hashes at most the 19 listed files (226 KB) per location, and only after the path check passes;
+`build.rs` reads the same 19 files and the 218-line table.
+
+### Failure modes
+
+| Path                      | Realistic failure        | Test                   | Seen by the user           |
+| ------------------------- | ------------------------ | ---------------------- | -------------------------- |
+| Install, fresh home       | Parent directory missing | U5                     | Created; or `io`, named    |
+| Install, read-only home   | Parent cannot be created | U5                     | `io`, nearest directory    |
+| Update, stray `.DS_Store` | Copy reads as edited     | AE4's shape            | Refusal naming the file    |
+| Update, swap interrupted  | Second rename fails      | `reason-remove-failed` | `remove-failed`            |
+| Update, restore fails     | Old copy left in staging | none (NOT in scope)    | Message names staging dir  |
+| Release                   | Bump forgets `SKILL.md`  | U2's version test      | Red test on the release PR |
+
+No failure mode is silent and untested: 0 critical gaps.
+
+### NOT in scope
+
+- A canon change so the vendored release scripts read `release.env`'s carriers; that belongs to the canon's owner.
+- A lock against two `xr skill update` runs on one destination: both write the same embedded content, and the staging
+  name carries the process id.
+
+### What already exists
+
+`Occupant::of`, `origin_url`, and `same_repository` (`bundle.rs:33-124`) carry over as the origin test; `Staging` and
+the two-rename swap (`bundle.rs:129-179`) become the write path for install and update; `SkillEnv` and its
+`XURL_SKILL_HOME` resolution (`destination.rs:19-44`) stay; the walk helper's temporary skill home
+(`tests/common/invoke.rs:294`) keeps every walk off the real home once install succeeds offline.
+
+### Parallelization
+
+Sequential implementation, no parallelization opportunity: PR2 builds on PR1's files, and both sit in one slot.
+
+### Completion summary
+
+- Step 0: Scope Challenge — scope accepted as-is
+- Reality rows: 7/7 applicable rows emitted, 1 unverified premise
+- Architecture Review: 5 issues found
+- Code Quality Review: 3 issues found
+- Test Review: diagram produced, 5 gaps identified
+- Performance Review: 0 issues found
+- NOT in scope: written
+- What already exists: written
+- TODOS.md updates: 0 items proposed to user
+- Failure modes: 0 critical gaps flagged
+- Unresolved decisions: 0 in this review
+- Outside voice: codex, disabled (`codex_reviews`)
+- Parallelization: 1 lane, 0 parallel / 2 sequential
+- Lake Score: N/A (no question asked; every finding was a correction inside an approved contract)
+
+## Decision ledger
+
+Every finding above is a correction inside an approved contract: a file list, a verification method, a measured number,
+a safety clause that follows KD6, or proof for a behavior the plan already approved. Under the review rule, evidence
+settles each, so no question went to Brett. S1, S2, A1 to A5, C1 to C3, and G1 to G5 are applied in the plan body.
+
+Approval readiness: PASS (S1, S2, A1 to A5, C1 to C3, G1 to G5; evidence-settled, no answer pending).
+
 ## Review log
 
 - 2026-12-16: plan written.
@@ -726,18 +989,23 @@ Unresolved decisions: none.
 - 2026-12-17: `/plan-devex-review` ended: 6.6/10 to 8/10, six tasks folded into R11, R13, R15, KTD3, and U7; no
   unresolved decisions.
 - 2026-12-17: `/plan-eng-review` started.
+- 2026-12-17: `/plan-eng-review` ended: scope accepted as-is; 13 findings (5 architecture, 3 code quality, 5 test
+  gaps) plus 2 from the scope challenge, each applied in the plan body and listed as T7 to T16; 0 critical gaps; no
+  unresolved decisions.
 
 ## GSTACK REVIEW REPORT
 
-| Review         | Trigger                  | Why                             | Runs | Status   | Findings                                   |
-| -------------- | ------------------------ | ------------------------------- | ---- | -------- | ------------------------------------------ |
-| CEO Review     | `/plan-ceo-review`       | Scope & strategy                | 0    | not run  | n/a                                        |
-| Outside Review | codex, plan-review phase | Independent 2nd opinion         | 1    | disabled | n/a                                        |
-| Eng Review     | `/plan-eng-review`       | Architecture & tests (required) | 0    | not run  | n/a                                        |
-| Design Review  | `/plan-design-review`    | UI/UX gaps                      | 0    | not run  | n/a                                        |
-| DX Review      | `/plan-devex-review`     | Developer experience gaps       | 1    | clean    | score: 6.6/10 → 8/10, TTHW: never → <1 min |
+| Review         | Trigger                  | Why                             | Runs | Status      | Findings                                   |
+| -------------- | ------------------------ | ------------------------------- | ---- | ----------- | ------------------------------------------ |
+| CEO Review     | `/plan-ceo-review`       | Scope & strategy                | 0    | not run     | n/a                                        |
+| Outside Review | codex, plan-review phase | Independent 2nd opinion         | 2    | disabled    | n/a                                        |
+| Eng Review     | `/plan-eng-review`       | Architecture & tests (required) | 1    | ISSUES OPEN | 13 issues, 0 critical gaps                 |
+| Design Review  | `/plan-design-review`    | UI/UX gaps                      | 0    | not run     | n/a                                        |
+| DX Review      | `/plan-devex-review`     | Developer experience gaps       | 1    | CLEAR       | score: 6.6/10 → 8/10, TTHW: never → <1 min |
 
-- **OUTSIDE COVERAGE:** codex, plan-review phase, disabled by `codex_reviews`; no outside findings.
-- **VERDICT:** DX CLEARED; eng review required.
+- **OUTSIDE COVERAGE:** codex, plan-review phase, disabled by `codex_reviews` in both the devex and eng reviews; no
+  outside findings.
+- **VERDICT:** DX CLEARED; eng review required. The 13 eng issues are mapped work (T7 to T16), each applied in the plan
+  body; none waits on an answer.
 
 NO UNRESOLVED DECISIONS
