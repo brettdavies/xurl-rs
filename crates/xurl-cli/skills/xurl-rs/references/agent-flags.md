@@ -67,8 +67,9 @@ When stdout is not a TTY, color auto-strips even with `--color auto` (the defaul
 
 ### TTY behavior
 
-When stdout is not a TTY: color stripped, human-only banners suppressed, no prompts. Pipe-safe by construction, so
-agents do not need any extra flag.
+When stdout is not a TTY: color stripped and human-only banners suppressed. A confirmation prompt follows stdin, not
+stdout: `xr delete 1 | cat` on a terminal still asks. Add `--no-interactive` (or `XURL_NO_INTERACTIVE=1`) so a command
+that would ask fails with an envelope instead.
 
 ## Quiet, verbose, and tracing
 
@@ -108,8 +109,8 @@ command that asks for confirmation (`delete`, `auth clear`, `auth apps remove`, 
 and `--force` is absent, with a `confirm` step whose `template` is the same invocation plus `--force`; pass `--force`
 after the user has confirmed. Its `--dry-run` answers without `--force` and reports `confirmation_required: true`. Every
 other write verb, `block`, `mute`, `unfollow`, `dm`, and the media verbs included, takes no `--force`; passing it
-answers `invalid-args`, exit `2`. Whether to confirm those with the user is a judgment call the skill's guardrail makes,
-not a flag the binary requires.
+answers `invalid-args`, exit `2`. The binary does not ask the user about them, so the skill's boundary does: each takes
+the dry run and the user's confirmation before the live call.
 
 ## Timeouts
 

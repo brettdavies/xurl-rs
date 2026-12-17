@@ -90,8 +90,17 @@ one and a `register-app` `next_step` (a `template` to fill with the user's value
 User opens the URL in any browser, completes the grant, and captures the redirect URL from the address bar.
 
 ```bash
-# Step 2. Read the redirect URL from stdin (avoids shell history on a shared host).
-echo "<paste-redirect-url>" | xr auth oauth2 --no-browser --step 2 --auth-url -
+# Step 2. The redirect URL holds the authorization code: type it at a hidden prompt, so it stays out of the command
+# line and the shell history, and `--auth-url -` reads it from stdin.
+printf 'Redirect URL: '; stty -echo; IFS= read -r REDIRECT_URL; stty echo; printf '\n'
+printf '%s\n' "$REDIRECT_URL" | xr auth oauth2 --no-browser --step 2 --auth-url -
+```
+
+With no terminal to type at, write the pasted URL to a file with a file-writing tool, not a shell command that names it,
+then feed it in and delete it:
+
+```bash
+xr auth oauth2 --no-browser --step 2 --auth-url - < redirect-url.txt; rm redirect-url.txt
 ```
 
 Or pass it inline (only safe on a single-user machine):
@@ -131,7 +140,7 @@ stderr carries a `next_step` naming the fix; see the troubleshooting table.
 | -------------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | Exit `77`, `next_step.action: "register-app"`                        | No app registered                               | Run the Pre-flight `apps add` with real values from the user                             |
 | Exit `77`, `next_step.action: "sign-in"`                             | App registered, no token                        | Run `next_step.command` verbatim (Branch B step 1), then step 2                          |
-| Exit `77`, `next_step.action: "select-app"`                          | The credentials live on another app             | Run `next_step.command` verbatim; it names the app with `--app`                          |
+| Exit `77`, `next_step.action: "select-app"`                          | The credentials live on another app             | Run `next_step.command`; it names the app. A repeated write takes the gate again         |
 | Exit `77`, `next_step.action: "inspect-store"`                       | `~/.xurl/auth.yml` exists but could not be read | `xr auth status` names the file; back it up, move it aside, re-run                       |
 | `reason: "auth-method-mismatch"`, exit `2`                           | Only a Bearer is staged, or `--auth` is wrong   | Read `supported`; run the OAuth2 flow or drop the `--auth` flag                          |
 | `reason: "client-credentials-missing"` on step 1                     | Target app has no client id                     | Follow its `next_step`, or `apps update <APP_NAME> --client-id … --client-secret-file -` |

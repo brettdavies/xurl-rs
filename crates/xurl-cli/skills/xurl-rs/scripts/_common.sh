@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # _common.sh: shared helpers for xurl-rs skill scripts.
 #
 # Not directly executable. Sourced by dry-run-gate.sh and paginate.sh.

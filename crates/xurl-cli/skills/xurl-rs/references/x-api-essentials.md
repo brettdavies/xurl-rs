@@ -78,22 +78,20 @@ Every endpoint page on `docs.x.com` lists its supported authentication context(s
 to plan an integration, read the per-endpoint doc first, because context and scope requirements vary even within a
 single category.
 
-## Access tiers and billing
+## Billing
 
-X gates the API behind paid access tiers. The tier you're on determines:
-
-- The monthly tweet cap (a single project-level pool that both reads and writes draw from).
-- Which endpoints are available.
-- The per-window rate-limit budget.
-- Access to gated features (full-archive search, large filtered streams, enterprise data products).
-
-Tier categories historically: Free, Basic, Pro, Enterprise. The **specific names, caps, and prices change**. Verify
-before quoting any value.
+X bills its API by use: a request, or each resource a read returns, has a published price, and X bills a resource once a
+day however many times it is read. Which endpoints a project may call and its rate-limit budget can still depend on its
+access level. The prices and caps change, so quote one to the user only from `xr`: a dry run's `cost` (`basis: "quote"`,
+the most the requests could bill) and a run's closing `cost` (`basis: "estimate"`) carry the amounts, and
+[the CLI README](https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#cost-estimates) explains
+them. `xr usage` shows the project's post usage against its cap and takes an app bearer token; `xr usage credits` shows
+the credits of a pay-per-use project and also takes an OAuth2 login.
 
 Authoritative:
 
-- <https://docs.x.com/x-api/getting-started/about-x-api.md>: tier overview.
-- <https://developer.x.com/en/portal/products>: current pricing.
+- <https://docs.x.com/x-api/getting-started/about-x-api.md>: the API overview.
+- <https://docs.x.com/x-api/getting-started/pricing.md>: current pricing.
 
 ## Rate limits
 
@@ -101,7 +99,7 @@ X enforces multiple overlapping limits:
 
 - **Per-app windows**: rolling 15-minute windows that apply across all users of an app.
 - **Per-user windows**: rolling 15-minute windows that apply to a single authenticated user.
-- **Project-level monthly tweet cap**: a single pool that both posts and reads draw from, sized by tier.
+- **Project-level post cap**: a pool that posts and reads draw from, where the project has one; `xr usage` reports it.
 
 Conventions (stable):
 
@@ -205,7 +203,12 @@ When `xr` does not ship a shortcut for an endpoint, the raw-mode pattern is:
 ```bash
 xr /2/<path>                            # GET
 xr -X POST /2/<path> -d '{"...": "..."}' --dry-run --output json   # preflight a write
-xr -X POST /2/<path> -d '{"...": "..."}'                            # live, once the user has confirmed
+```
+
+The live call is a separate command, run once the user has confirmed and `would_succeed` is `true`:
+
+```bash
+xr -X POST /2/<path> -d '{"...": "..."}'
 ```
 
 ## When the X API surprises you

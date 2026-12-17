@@ -18,19 +18,20 @@ execution: code
   (KTD1), and the skill verbs write them from memory (KTD3).
 - **Authority:** the Product Contract's Key Decisions outrank the R-IDs, R-IDs outrank KTDs, and KTDs outrank units.
   AGENTS.md § "Where a change goes", § "Output formats", and § "Testing" bind every unit.
-- **Execution profile:** two stacked PRs in one Sonnet slot, PR1 at the bottom targeting `dev` and PR2 on top of it,
-  under Brett's standing instruction to stack PRs within a slot. PR1 takes `/compound-engineering:ce-code-review`. PR2
-  takes `ce-code-review`, `/devex-review` (the skill verbs' output changes and loses keys), and a plain Opus security
-  audit (update deletes a directory on the strength of what it reads there).
+- **Execution profile:** three stacked PRs in one Sonnet slot, PR1 at the bottom targeting `dev`, PR2 on top of it,
+  and PR3 on top of PR2, under Brett's standing instruction to stack PRs within a slot. PR1 takes
+  `/compound-engineering:ce-code-review`. PR2 takes `ce-code-review`, `/devex-review` (the skill verbs' output changes
+  and loses keys), and a plain Opus security audit (update deletes a directory on the strength of what it reads there).
+  PR3 takes `ce-code-review` and the adversarial rounds of its brownfield rewrite.
 - **Stop conditions:** stop and report to the coordinating session when any of these holds:
   - the release-profile `xr` with the bundle embedded exceeds 11,000,000 bytes;
   - the harness shows `xr` contradicting its own README or AGENTS.md, which is an `xr` regression and not a stale bundle
     claim;
   - a step would need brettdavies/xurl-rs-skill to be reachable;
   - a fix would change a path outside the slot brief's `Touches:`.
-- **Who finishes:** the slot builds both PRs, runs their reviews, and marks them ready. The prime merges each reviewed,
-  green PR into `dev` and applies the ruleset change. Brett makes the version call in OQ1 before the release that
-  carries PR2.
+- **Who finishes:** the slot builds the three PRs, runs their reviews, and marks them ready. The prime merges the
+  reviewed, green stack into `dev` together and applies the ruleset change. Brett makes the version call in OQ1 before
+  the release that carries PR2.
 
 ---
 
@@ -77,8 +78,9 @@ network. The skill text on the old repository's `main` documents `xr` 4.3.0, its
 
 **Skill in xurl-rs**
 
-- R1. The consumer files (`SKILL.md`, `getting-started.md`, `references/`, `templates/`, `scripts/`, `LICENSE-MIT`,
-  `LICENSE-APACHE`) live under `crates/xurl-cli/skills/xurl-rs/`, inside the published crate.
+- R1. The consumer files (`SKILL.md`, `getting-started.md`, `references/`, `templates/`, `scripts/`) live under
+  `crates/xurl-cli/skills/xurl-rs/`, inside the published crate. `SKILL.md`'s frontmatter and an SPDX line in each shell
+  script name the license; the skill carries no license file.
 - R2. Every claim the skill makes about `xr` holds for the binary its pull request builds, checked by the contract
   harness in CI.
 - R3. No file the skill, the harness, or the evals carry names the separate CLI that shares the X app.
@@ -283,11 +285,9 @@ crates/xurl-cli/
   skills/xurl-rs/          consumer files, embedded in xr (PR1)
     SKILL.md
     getting-started.md
-    references/            6 files
+    references/            8 files
     templates/             4 files
     scripts/               _common.sh, dry-run-gate.sh, paginate.sh, README.md
-    LICENSE-MIT
-    LICENSE-APACHE
   tests/skill/             harness, outside the package (PR1)
     contract.sh
     contract-lib.sh
@@ -446,7 +446,7 @@ PR2 is a separate PR under Brett's standing instruction (2026-12-01) to stack PR
   from the skill `xr` installed and names the first differing path, rather than saying the directory holds something
   other than the skill. The tests cannot reach the old repository (KD2), so they build each old clone from content whose
   hash the table holds and the test can write exactly: `VERSION` as each release wrote it (`0.6.0\n` at `92ec78c`,
-  `0.5.0\n` at `f19387c`), `LICENSE-MIT`, which the old `main` and the embedded skill share byte for byte, and a
+  `0.5.0\n` at `f19387c`), `LICENSE-MIT`, which the old `main` and this repository's root share byte for byte, and a
   `.git/config` naming the origin.
 - **Execution note:** write AE3 and AE4 first and observe them failing against PR1's update, which replaces any clone
   whose origin matches; quote the failure.
@@ -508,6 +508,34 @@ PR2 is a separate PR under Brett's standing instruction (2026-12-01) to stack PR
   - The harness passes against PR2's binary.
 - **Verification:** `scripts/generate-completions.sh` leaves `completions/` unchanged or the change is committed.
 
+### PR3: Rewrite the skill against the embedding binary
+
+**Waits on:** PR2, merge order only. PR3 stacks on PR2's branch and rewrites its skill files. The three PRs merge
+together, so no merged state carries a skill that leaves command families out.
+
+### U8. Rewrite the skill against the embedding binary (PR3)
+
+- **Goal:** the skill `xr` carries describes the `xr` that carries it. Every command family is reachable from
+  `SKILL.md`, and `SKILL.md` has the create-agent-skills shape: the outcome, the done condition, the boundaries, and a
+  route to each reference at the point of use.
+- **Requirements:** R3 and R15 hold for the rewritten text.
+- **Files:** `crates/xurl-cli/skills/**` and `crates/xurl-cli/tests/skill/**`; harness rows move with the text they pin.
+- **License:** the skill's `LICENSE-MIT` and `LICENSE-APACHE` are removed. `SKILL.md`'s frontmatter carries
+  `license: MIT OR Apache-2.0`, and each script in `scripts/` carries the matching SPDX line. The legacy table keeps
+  their hashes, since an old clone still holds both files and the swap removes them.
+- **Approach:** create-agent-skills brownfield mode, all its steps. The baseline is `xr` 4.5.2, the release the old
+  repository last verified the skill against; the target is the binary PR2 builds, probed only through
+  `tests/skill/xr-sandbox.sh`. The binary stays the source of truth: the skill adds routing and the workflow rules
+  `--help` cannot state, one route per command family and none per verb. Text that moves is relocated, not compressed.
+- **Test scenarios:**
+  - A harness row fails when `xr --help` lists a command that neither `SKILL.md` nor a file it routes to names; it is
+    observed failing on PR2's skill text first.
+  - The harness, `run.sh`, the core-env guard, ShellCheck, `skill_bundle_tests`, and the skill check pass against PR2's
+    binary, and R3's check finds nothing.
+  - Adversarial review rounds, each a separate read-only process, find no P0 or P1.
+  - No behavior eval runs: the before-and-after trigger eval over `tests/skill/evals/` is skipped by Brett's decision,
+    and PR3's body lists it under "Not in scope".
+
 ---
 
 ## Verification Contract
@@ -532,7 +560,7 @@ closed port and `stub-api.py`.
 
 ## Definition of Done
 
-- Both PRs are green, out of draft, with every review's verdict in a PR comment and a line in the Review log below.
+- All three PRs are green, out of draft, with every review's verdict in a PR comment and a line in the Review log below.
 - AE1 to AE6 each pass as a test.
 - The release-profile `xr` is at or under 11,000,000 bytes, measured.
 - The U7 `git grep` check finds only the KTD5 constant and the old-clone origins in `skill_update_tests.rs`, and R3's
@@ -548,6 +576,7 @@ closed port and `stub-api.py`.
 | U5   | AE1 and AE5 pass, and the size is measured.                                                          |
 | U6   | AE2, AE3, AE4, and AE6 pass, AE3 and AE4 having been observed failing first.                         |
 | U7   | The git path is gone, the goldens and docs match, and the migration guide exists.                    |
+| U8   | The rewritten skill names every command family and passes its gates; PR3 records the skipped eval.   |
 
 ---
 
@@ -991,6 +1020,10 @@ settles each, so no question went to Brett. S1, S2, A1 to A5, C1 to C3, and G1 t
 
 Approval readiness: PASS (S1, S2, A1 to A5, C1 to C3, G1 to G5; evidence-settled, no answer pending).
 
+- 2026-12-17: Brett chose a `license` field in `SKILL.md`'s frontmatter and an SPDX line in each shell script over
+  license files shipped in the skill.
+- 2026-12-17: Brett skipped the before-and-after trigger eval for U8.
+
 ## Review log
 
 - 2026-12-16: plan written.
@@ -1009,6 +1042,10 @@ Approval readiness: PASS (S1, S2, A1 to A5, C1 to C3, G1 to G5; evidence-settled
 - 2026-12-17: PR1 `/compound-engineering:ce-code-review` ended: ready with fixes, no P0 or P1; 1 P2 (RELEASES.md's
   sync step for the skill's version) and 2 P3 (`XURL_*` in the harness, `--` in `paginate.sh`), all fixed.
 - 2026-12-17: PR2 `/compound-engineering:ce-code-review`, `/devex-review`, and a security audit started at `881bbe3`.
+- 2026-12-17: U8 added: Brett directed a full brownfield rewrite of the skill, `SKILL.md`'s format included, before any
+  of the stack merges.
+- 2026-12-17: PR3 `/compound-engineering:ce-code-review` and the first adversarial review of the rewritten skill
+  started at `78ba9c4`.
 - 2026-12-17: PR2 `/compound-engineering:ce-code-review` ended: ready to merge, no P0 to P2; 2 P3 (a finished swap
   reported as unfinished, and update's refusal of a link that install writes through), both fixed.
 - 2026-12-17: PR2 security audit ended: no P0 or P1; 2 P2 (update deleting the work in an old clone's `.git/`, and
@@ -1017,6 +1054,17 @@ Approval readiness: PASS (S1, S2, A1 to A5, C1 to C3, G1 to G5; evidence-settled
 - 2026-12-17: PR2 `/devex-review` ended: 7/10, done with concerns; fixed, except writability under `--dry-run` (not in
   scope), the root `README.md` line (it links to the CLI README's section), and naming only the first differing file
   (R11).
+- 2026-12-17: PR3 `/compound-engineering:ce-code-review` ended: ready with fixes, no P0 or P1; 2 P2 (a join secret
+  named by the wrong field, `articles draft --body-file -` unable to pass the gate script) and 3 P3 (contract rows for
+  the new `commands.md` claims, `whoami --cached` asking X, the file tree missing `commands.md`), all fixed.
+- 2026-12-17: PR3 first adversarial review ended: not ready; 2 P1 (a dry run and its live call in one code block, a
+  `select-app` step run verbatim), 7 P2, and 7 P3, all fixed with the 5 above, 21 in all. The two new
+  behaviors of `paginate.sh` carry four tests in `run.sh`; the 15 new contract rows pin claims the binary already
+  meets.
+- 2026-12-17: PR3 second adversarial review started at `510d169`.
+- 2026-12-17: PR3 second adversarial review ended: not ready; 2 P1 (double-quoted text rewritten by the shell, and a
+  thread resume that could post a text twice), 4 P2, and 7 P3, none in `xr`; all 13 fixed. No third round runs. The
+  contract harness now runs the thread template as written.
 
 ## GSTACK REVIEW REPORT
 

@@ -7,7 +7,7 @@ into a typed processor like `jaq`. Read-only, so no `--dry-run` needed.
 
 ```bash
 xr auth status --output json                 # .apps[]: search works on bearer: true OR an oauth2_users entry
-xr usage --output json                       # check remaining caps; search counts against tweet caps
+xr usage --output json                       # remaining caps (needs a bearer token); search counts against tweet caps
 ```
 
 `auth status` reads the token store only. A bearer staged through `XURL_BEARER_TOKEN` does not appear there (an empty
@@ -16,15 +16,16 @@ store still answers `"apps": []`), yet `xr search` uses it; check the variable a
 If only the Bearer is staged, force it:
 
 ```bash
-xr search "<QUERY>" --auth app --output json
+xr search '<QUERY>' --auth app --output json
 ```
 
-Search is one of the most rate-limited endpoints. Verify your `xr usage` daily breakdown before running a batch.
+Search is one of the most rate-limited endpoints. Verify your `xr usage` daily breakdown (it needs an app bearer token)
+before running a batch.
 
 ## Single page
 
 ```bash
-xr search "<QUERY>" -n 50 --output json
+xr search '<QUERY>' -n 50 --output json
 ```
 
 The answer is the X API document, `{"data":[…],"meta":{"result_count":…,"next_token":…}}`, with no `status` key (see
@@ -40,10 +41,12 @@ search in raw mode
 prints X's fields as sent. `post.fields` is the parameter typed `xr search` sends. Raw mode takes its paging in the URL
 (`max_results`, `pagination_token`): it ignores `-n`, `--limit`, and `--cursor`.
 
-Capture and pipe:
+Capture and pipe. A pipe ends with its last command's exit, so a failed `xr` still leaves `0`; run `set -o pipefail`
+first and the pipe takes the failure:
 
 ```bash
-xr search "<QUERY>" -n 50 --output json \
+set -o pipefail
+xr search '<QUERY>' -n 50 --output json \
   | jaq '.data[] | {id, text, created_at, author_id}'
 ```
 
@@ -51,7 +54,7 @@ For one record per line (easier to stream and `jaq -c`), filter the document; no
 `--output jsonl` prints the same whole document as `json`:
 
 ```bash
-xr search "<QUERY>" -n 50 --output json \
+xr search '<QUERY>' -n 50 --output json \
   | jaq -c '.data[] | {id, text}'
 ```
 
@@ -62,9 +65,12 @@ The bundle ships a deterministic paginator that streams `.data[]?` records as co
 
 ```bash
 ~/.claude/skills/xurl-rs/scripts/paginate.sh --max-pages 10 \
-  -- xr search "<QUERY>" -n 100 \
+  -- xr search '<QUERY>' -n 100 \
   | jaq -c '{id, text, author_id}'
 ```
+
+The `pipefail` above applies here too: without it this line exits `0` after a failed page. A failed page names its
+cursor on stderr, and `--cursor` continues from it.
 
 The script streams `.data[]` only, so `includes` (the `users` a typed search expands from `author_id`) does not reach
 its output; join authors with the enrich pattern below, or read `includes` from a single-page `--output json` call.
@@ -85,7 +91,7 @@ inline shape is:
 #!/usr/bin/env bash
 set -euo pipefail
 
-QUERY="<QUERY>"
+QUERY='<QUERY>'
 CURSOR=""
 PAGE=0
 MAX_PAGES=10
@@ -106,11 +112,16 @@ while [ "$PAGE" -lt "$MAX_PAGES" ]; do
   if [ "$EC" -ne 0 ]; then
     printf 'Page %d failed (%s): %s\n' "$PAGE" \
       "$(jaq -r '.reason // "usage"' "$ERR")" "$(cat "$ERR")" >&2
+    [ -z "$CURSOR" ] || printf 'Resume with cursor %s\n' "$CURSOR" >&2
     exit "$EC"
   fi
 
   # Stream this page's records. A success has no status key; .data[] is the page.
   printf '%s' "$RESP" | jaq -c '.data[]?'
+
+  # A page can hold records and an `errors` array: the records it lacks are not in the stream.
+  PARTIAL=$(printf '%s' "$RESP" | jaq -c '.errors // empty')
+  [ -z "$PARTIAL" ] || printf 'Page %d carried partial errors: %s\n' "$PAGE" "$PARTIAL" >&2
 
   # Continue or stop.
   CURSOR=$(printf '%s' "$RESP" | jaq -r '.meta.next_token // empty')
@@ -134,7 +145,7 @@ authors, fetch once, join in memory:
 #!/usr/bin/env bash
 set -euo pipefail
 
-QUERY="<QUERY>"
+QUERY='<QUERY>'
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
@@ -161,7 +172,9 @@ jaq -s --slurpfile authors "$TMP/authors.jsonl" '
 
 ## Other list-style verbs
 
-The same cursor-pagination loop works for any verb whose `--help` shows `-n/--max-results`. The common ones:
+The same cursor-pagination loop works for any verb whose answer can carry `meta.next_token`. A verb with `-n` that never
+pages (`news search`, `spaces search`, `calls scheduled list`, `trends place`) answers one page, and the loop ends
+there. The common ones:
 
 | Verb        | Use                  |
 | ----------- | -------------------- |
@@ -202,7 +215,7 @@ After capturing, verify the shape matches what `xr` claims. A search success is 
 (`--schema envelope` rejects it because it carries no `status` key):
 
 ```bash
-xr search "<QUERY>" -n 10 --output json \
+xr search '<QUERY>' -n 10 --output json \
   | xr validate --schema posts --output json --quiet
 ```
 
@@ -211,14 +224,14 @@ Useful in CI when fixturing live captures.
 ## Output-format sketches
 
 ```bash
-xr search "<QUERY>" -n 10 --output text         # human-readable table on a TTY; the JSON document when piped
-xr search "<QUERY>" -n 10 --output json         # the document, pretty-printed
-xr search "<QUERY>" -n 10 --output json --raw   # the document, compact, one line
-xr search "<QUERY>" -n 10 --output jsonl        # identical to json --raw: the whole document on one line
-xr search "<QUERY>" -n 10 --output ndjson       # identical to jsonl
-xr search "<QUERY>" -n 10 --output yaml         # YAML serialization
-xr search "<QUERY>" -n 10 --output csv          # flat CSV: data and meta as JSON-stringified cells
-xr search "<QUERY>" -n 10 --output tsv          # flat TSV
+xr search '<QUERY>' -n 10 --output text         # human-readable table on a TTY; the JSON document when piped
+xr search '<QUERY>' -n 10 --output json         # the document, pretty-printed
+xr search '<QUERY>' -n 10 --output json --raw   # the document, compact, one line
+xr search '<QUERY>' -n 10 --output jsonl        # identical to json --raw: the whole document on one line
+xr search '<QUERY>' -n 10 --output ndjson       # identical to jsonl
+xr search '<QUERY>' -n 10 --output yaml         # YAML serialization
+xr search '<QUERY>' -n 10 --output csv          # flat CSV: data and meta as JSON-stringified cells
+xr search '<QUERY>' -n 10 --output tsv          # flat TSV
 ```
 
 `csv` and `tsv` flatten only the top level, so `data` arrives as one JSON-stringified cell. Use `json` plus a `jaq`

@@ -306,6 +306,19 @@ check "SKILL.md: a differing xr --version sends the reader to skill update" 0 \
   out 'xr --version' \
   out 'xr skill update' \
   -- awk 'BEGIN{RS=""} /metadata\.xr-version/' "$SKILL_DIR/SKILL.md"
+# The root commands that no `xr <command>` in SKILL.md, or in a file it links, names.
+unrouted_commands() {
+  local link word words files=(SKILL.md)
+  while read -r link; do
+    [ -f "$SKILL_DIR/$link" ] && files+=("$link")
+  done < <(grep -oE '\]\([^)#]+' "$SKILL_DIR/SKILL.md" | cut -c3-)
+  words=$("$X" --help | sed -n '/^Commands:$/,/^$/s/^  \([a-z][a-z-]*\).*/\1/p' | grep -vx help)
+  [ -n "$words" ] || echo 'xr --help lists no commands'
+  for word in $words; do
+    (cd "$SKILL_DIR" && grep -qE "(^|[^[:alnum:]_-])xr $word(\$|[^[:alnum:]_-])" "${files[@]}") || printf '%s ' "$word"
+  done
+}
+check "SKILL.md: every xr command is named there or in a file it links" 0 out.shape empty -- unrouted_commands
 check "version --verbose: names xdk-rs" 0 out '(xdk-rs ' -- "$X" version --verbose
 check "version --output json: version key; xdk_rs key; no status key" 0 \
   out.json '.version | startswith("4.")' true \
@@ -513,6 +526,48 @@ check "delete without --force, no terminal: confirmation-required; confirm carri
   err.json .next_step.template 'xr --app demo delete 123 --output json --force' \
   log '!"path": "/2/tweets/123"' \
   -- bash -c "'$X' delete 123 --output json </dev/null"
+check "spaces --auth oauth1 --dry-run: auth-method-mismatch; the OAuth2 login and the bearer token serve it" 0 \
+  out.json .would_succeed false \
+  out.json .reason auth-method-mismatch \
+  out.json .exit_code 2 \
+  -- "$X" spaces search foo --auth oauth1 --dry-run --output json
+check "spaces --auth app --dry-run: the bearer token serves it" 0 \
+  out.json .would_succeed true \
+  out.json .auth.scheme app \
+  -- "$X" spaces search foo --auth app --dry-run --output json
+check "bookmark --dry-run: the stored OAuth2 login serves it" 0 \
+  out.json .auth.scheme oauth2 \
+  -- "$X" bookmark 123 --dry-run --output json
+check "bookmark --auth app --dry-run: auth-method-mismatch" 0 \
+  out.json .would_succeed false \
+  out.json .reason auth-method-mismatch \
+  -- "$X" bookmark 123 --auth app --dry-run --output json
+check "stream rules --dry-run: the app's bearer token, though a login is stored" 0 \
+  out.json .auth.scheme app \
+  -- "$X" stream rules list --dry-run --output json
+check "stream rules --auth oauth2 --dry-run: auth-method-mismatch" 0 \
+  out.json .would_succeed false \
+  out.json .reason auth-method-mismatch \
+  -- "$X" stream rules list --auth oauth2 --dry-run --output json
+check "notes write --dry-run: a text with no source URL is rule note-needs-source-url" 0 \
+  out.json .would_succeed false \
+  out.json .rule note-needs-source-url \
+  -- "$X" notes write 123 --text "no source here" --classification not_misleading --dry-run --output json
+check "notes write --dry-run: a text with a source URL passes" 0 \
+  out.json .would_succeed true \
+  -- "$X" notes write 123 --text "see https://example.com/a" --classification not_misleading --dry-run --output json
+check "articles publish --dry-run: confirmation_required; nothing sent" 0 \
+  out.json .would_succeed true \
+  out.json .confirmation_required true \
+  log '!/2/' \
+  -- "$X" articles publish 123 --dry-run --output json
+check "thread --dry-run: five pages by default" 0 \
+  out.json .max_pages 5 \
+  log '!/2/' \
+  -- "$X" thread 123 --dry-run --output json
+check "thread --max-pages 25 --dry-run: the top of the range" 0 out.json .max_pages 25 -- "$X" thread 123 --max-pages 25 --dry-run --output json
+check "thread --max-pages 26: invalid-args" 2 err.json .reason invalid-args -- "$X" thread 123 --max-pages 26 --dry-run --output json
+check "thread --max-pages 0: invalid-args" 2 err.json .reason invalid-args -- "$X" thread 123 --max-pages 0 --dry-run --output json
 check "whoami: the X API document; NO status key on success" 0 \
   out.json .data.username alice \
   out.json 'has("status")' false \
@@ -522,6 +577,15 @@ check "whoami --raw: compact" 0 \
   out.json .data.id 42 \
   -- "$X" whoami --output json --raw
 check "whoami text mode piped: JSON" 0 out.json .data.username alice -- "$X" whoami
+check "whoami --cached: answers from the store; nothing sent to X" 0 \
+  out.json .data.username alice \
+  log '!/2/users/me' \
+  -- "$X" whoami --cached --output json
+cp "$WORK/user-noid.yaml" "$WORK/user-noid-cached.yaml"
+check "whoami --cached, a store with no identity for the login: asks X" 0 \
+  out.json .data.username alice \
+  log '/2/users/me' \
+  -- env XURL_TOKEN_STORE="$WORK/user-noid-cached.yaml" "$X" whoami --cached --output json
 check "search: data + meta, no status; search: no status key; search default page size 10; search does not resolve /2/users/me; typed search: sends post.fields" 0 \
   out.json .meta.next_token T2 \
   out.json 'has("status")' false \
@@ -845,6 +909,42 @@ check "dry-run-gate.sh: post goes live; dry_run envelope on stderr" 0 \
   out.json .data.id 777 \
   err '"status": "dry_run"' \
   -- "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- "$X" post "hello"
+# The thread template's script, run as written with its placeholders filled.
+mkdir -p "$WORK/thread-bin"
+ln -sf "$X" "$WORK/thread-bin/xr"
+python3 -B - "$SKILL_DIR/templates/post-reply-thread.md" "$WORK/thread.sh" "$SKILL_DIR/scripts" <<'PY'
+import re
+import sys
+
+text = open(sys.argv[1]).read()
+block = re.search(r"## Threading loop.*?```bash\n(.*?)```", text, re.S).group(1)
+block = block.replace("~/.claude/skills/xurl-rs/scripts", sys.argv[3])
+for number, said in enumerate(["Save $100 today", "Costs `echo INJECTED` less", "it'\\''s three"], 1):
+    block = block.replace(f"'<POST {number} TEXT>'", f"'{said}'")
+open(sys.argv[2], "w").write(block)
+PY
+check "thread template: check shows each text as written and sends nothing" 0 \
+  out 'post 1 of 3 will say: Save $100 today' \
+  out 'post 2 of 3 will say: Costs `echo INJECTED` less' \
+  out "post 3 of 3 will say: it's three" \
+  log '!/2/tweets' \
+  -- env PATH="$WORK/thread-bin:$PATH" JQ="$CONTRACT_JQ" bash "$WORK/thread.sh" check
+check "thread template: post sends each text as written, each reply to the last ID" 0 \
+  out 'Posted 3 of 3: 777' \
+  log 'body: {"text":"Save $100 today"}' \
+  log 'body: {"text":"Costs `echo INJECTED` less","reply":{"in_reply_to_tweet_id":"777"}}' \
+  log "body: {\"text\":\"it's three\",\"reply\":{\"in_reply_to_tweet_id\":\"777\"}}" \
+  -- env PATH="$WORK/thread-bin:$PATH" JQ="$CONTRACT_JQ" bash "$WORK/thread.sh" post
+check "thread template: RESUME_DONE without RESUME_PARENT is refused before any request" 2 \
+  err 'RESUME_DONE needs RESUME_PARENT' \
+  log '!/2/tweets' \
+  -- env PATH="$WORK/thread-bin:$PATH" JQ="$CONTRACT_JQ" RESUME_DONE=1 bash "$WORK/thread.sh" post
+check "thread template: a resume posts only what is left, as a reply to the given ID" 0 \
+  out 'Posted 3 of 3: 777' \
+  log '!Save $100 today' \
+  log '!INJECTED' \
+  log "body: {\"text\":\"it's three\",\"reply\":{\"in_reply_to_tweet_id\":\"555\"}}" \
+  -- env PATH="$WORK/thread-bin:$PATH" JQ="$CONTRACT_JQ" RESUME_DONE=2 RESUME_PARENT=555 bash "$WORK/thread.sh" post
 check "dry-run-gate.sh: a verb with no dry run is refused" 2 err 'has no dry run' -- "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- "$X" auth status
 check "dry-run-gate.sh: a read dry-runs, then goes live" 0 out.json .data.username alice -- "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- "$X" whoami
 check "dry-run-gate.sh: delete without --force: refused before the live call" 1 \

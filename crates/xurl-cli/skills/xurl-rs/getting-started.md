@@ -102,6 +102,7 @@ xurl-rs/
 │   ├── agent-flags.md                    # output, pagination, dry-run, env-var precedence
 │   ├── output-envelope.md                # API document / `ok` / `dry_run` / `error` shapes
 │   ├── errors.md                         # `next_step`, the exit-77 recipe, the reason catalog
+│   ├── commands.md                       # what `--help` leaves out, family by family
 │   └── x-api-essentials.md               # drift-resistant pointers into the X API docs
 ├── templates/
 │   ├── oauth2-setup.md                   # first-time auth (browser + headless)

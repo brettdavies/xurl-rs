@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # paginate.sh: cursor-paginate any `xr` list-style verb.
 #
 # Runs the verb with `--output json --quiet`, streams `.data[]?` records as
@@ -157,7 +158,27 @@ if ! pick_jq; then
 fi
 
 ERR_FILE=$(mktemp)
-trap 'rm -f "$ERR_FILE"' EXIT
+COST_TOTAL=0
+COST_PAGES=0
+PRICED=0
+
+# Says what the pages read so far were estimated to bill, from the `cost`
+# document xr closes each successful page with.
+cost_note() {
+  if [ "$PRICED" -eq 1 ]; then
+    printf '%s: estimated cost of the pages read (%d): about $%s (xr'"'"'s estimate, an upper bound).\n' \
+      "$PROG" "$COST_PAGES" "$COST_TOTAL" >&2
+  fi
+}
+trap 'rm -f "$ERR_FILE"; cost_note' EXIT
+
+# Names the cursor that fetched the failed page, so a run that stops after
+# streaming records can continue where it stopped.
+resume_hint() {
+  if [ -n "$CURSOR" ]; then
+    printf '%s: resume with: %s --cursor %s -- <same verb invocation>\n' "$PROG" "$PROG" "$CURSOR" >&2
+  fi
+}
 
 # Re-emits a failed page's stderr. When it is an error envelope, the reason
 # is named first so a caller reading the diagnostics sees it without parsing.
@@ -172,6 +193,7 @@ report_failure() {
   if [ -s "$ERR_FILE" ]; then
     cat "$ERR_FILE" >&2
   fi
+  resume_hint
 }
 
 PAGE=0
@@ -204,6 +226,7 @@ while [ "$PAGE" -lt "$MAX_PAGES" ]; do
       REASON=$(printf '%s' "$RESP" | "$JQ_BIN" -r '.reason // ""')
       printf '%s: page %d returned status=error (reason=%s).\n' "$PROG" "$PAGE" "$REASON" >&2
       printf '%s\n' "$RESP" >&2
+      resume_hint
       exit 1
       ;;
     *)
@@ -214,6 +237,19 @@ while [ "$PAGE" -lt "$MAX_PAGES" ]; do
   esac
 
   printf '%s' "$RESP" | "$JQ_BIN" -c '.data[]?'
+
+  PAGE_COST=$("$JQ_BIN" -r '.cost.total // empty' "$ERR_FILE" 2>/dev/null || true)
+  if [ -n "$PAGE_COST" ]; then
+    COST_TOTAL=$(awk -v a="$COST_TOTAL" -v b="$PAGE_COST" 'BEGIN { printf "%.3f", a + b }')
+    COST_PAGES=$PAGE
+    PRICED=1
+  fi
+
+  PARTIAL=$(printf '%s' "$RESP" | "$JQ_BIN" -c '.errors // empty')
+  if [ -n "$PARTIAL" ]; then
+    printf '%s: page %d carried partial errors; the records it lacks are not in the stream: %s\n' \
+      "$PROG" "$PAGE" "$PARTIAL" >&2
+  fi
 
   PREV_CURSOR=$CURSOR
   CURSOR=$(printf '%s' "$RESP" | "$JQ_BIN" -r '.meta.next_token // ""')

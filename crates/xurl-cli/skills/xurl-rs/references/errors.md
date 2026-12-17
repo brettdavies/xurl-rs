@@ -44,7 +44,7 @@ one without a major version bump, so give every branch on `action` a default: an
 | `enroll-app`     | X refused the app: a 403 naming enrollment                                                                  | Open `docs`; the fix is in the developer portal, not the CLI                                                                                               |
 | `show-help`      | `xr` refused an argument (`unknown-command`, `invalid-args`, a `validation` of one, and the other refusals) | Run `command`; it prints the help to read before retrying                                                                                                  |
 | `resume-wait`    | A media wait reached its deadline, or a status read failed after the upload finished                        | Run `command`; it waits on the same upload, so do not upload again                                                                                         |
-| `wait-and-retry` | `rate-limited`, and the 429 named its reset                                                                 | Wait `retry_after_secs` (or until `retry_at`), then send your own request again                                                                            |
+| `wait-and-retry` | `rate-limited`, and the 429 named its reset                                                                 | Wait `retry_after_secs` (or until `retry_at`), then send your own request again; run the step's `command` or `template` instead when it has one            |
 | `retry`          | `network-error`, `server-error`, a 408: nothing was wrong with the request                                  | Send a read again, once. A write may have landed: look first, and ask the user. `docs` names X's page on response codes when X answered                    |
 | `fix-input`      | The input, or the local state it read, is what failed                                                       | Fix the input; run `command` when it carries one, fill `template` when it carries one                                                                      |
 | `wait-for-x`     | X documents the endpoint and does not serve it (`xr drafts`)                                                | Stop: no change and no resend succeeds until X serves it                                                                                                   |
@@ -61,12 +61,18 @@ twice the wait that just ended.
 
 `wait-and-retry` rides on `reason: "rate-limited"` when the 429 named its reset. The envelope then carries
 `retry_after_secs` (seconds until the reset, `0` once it has passed) and `retry_at` (the same moment, RFC 3339 UTC); the
-step has no `command` because the request to send again is the caller's own. A 429 that names no reset carries neither
-key and no `next_step`. `--wait-on-rate-limit` has `xr` do the wait and one retry itself when the wait fits
+step has no `command` because the request to send again is the caller's own, except after a `media upload` finished:
+the status read that failed carries the `command` (a `template` under `-H`) that waits again, since sending the request
+again would upload the file twice; `media_id` in that envelope means the upload is intact. A 429 that names no reset
+carries neither key and no `next_step`, except there, where it carries a `template`. `--wait-on-rate-limit` has `xr` do
+the wait and one retry itself when the wait fits
 `--rate-limit-max-wait`; see [agent-flags.md](agent-flags.md#rate-limits).
 
-`next_step` also appears on one **success** envelope: `xr auth apps add` answers `status: "ok"` with a `sign-in` step so
-the next command is already spelled out.
+`next_step` also appears on two **success** documents. `xr auth apps add` answers `status: "ok"` with a `sign-in` step
+so the next command is already spelled out. An owned read's closing `cost` document can carry
+`owned_rate_withheld.next_step`, a `template` that records which account owns the app: only the user knows that, so ask
+before filling it in. `run-command` also rides on a `webhooks listen` `forward-failed` record, with the
+`xr webhooks replay` template; X bills a replay, so dry-run it and ask first.
 
 Not every failure carries one: a bare `forbidden`, a `rate-limited` with no reset, and an `auth-method-mismatch` that
 names no app have none. Treat an absent `next_step` as "read `message`, then decide", never as a parse error.
@@ -99,7 +105,7 @@ if [ "$EC" -eq 77 ]; then
   case "$ACTION" in
     sign-in|select-app|inspect-store)
       printf 'Run: %s\n' "$(printf '%s' "$ERR" | jaq -r '.next_step.command // .message')" >&2
-      ;;                                    # safe to run verbatim; sign-in is the two-step headless form
+      ;;                                    # sign-in is the two-step headless form; a select-app that repeats a write goes back through the gate
     register-app|fix-input)
       printf 'Needs you: %s\n' "$(printf '%s' "$ERR" | jaq -r '.next_step.template // .next_step.command // .message')" >&2
       ;;                                    # a template needs values only the user has; ask, do not invent
@@ -136,7 +142,7 @@ reason coarsely (`2` local usage, `3` back off, `77` credentials, `1` / `5` read
 | `invalid-args`                                 | 2                       | Flag parsing failed, a flag sat before the command word that takes it, or two variables set one thing                     | Follow `next_step`: `show-help` to read the help, `fix-input` for the rest                                                                         |
 | `unknown-command`                              | 2                       | Mistyped verb, including `xr <word> --help` / `--version` when the word names no command, and `xr schema <word>`          | Run `next_step.command` (`show-help`); `suggestion` names the nearest verb when one is close                                                       |
 | `missing-host`                                 | 2                       | `skill install` / `skill update` without `<host>` or `--all` (on stdout)                                                  | Pick from `known_hosts`                                                                                                                            |
-| `rate-limited`                                 | 3                       | HTTP 429                                                                                                                  | Wait `retry_after_secs` when present (see [`next_step`](#next_step)); else `xr usage --output json` → wait or pivot to caching                     |
+| `rate-limited`                                 | 3                       | HTTP 429                                                                                                                  | Wait `retry_after_secs` when present (see [`next_step`](#next_step)); else `xr usage --output json` (bearer token) → wait or pivot to caching      |
 | `processing-timeout`                           | 1                       | A media wait (`media upload`, `media status --wait`) reached its deadline with the job still running                      | Run `next_step.command`; the upload is intact, named in `media_id`                                                                                 |
 | `not-found`                                    | 4                       | HTTP 404, or a handle X knows no account for (`account` names it)                                                         | Verify the post/user ID or handle; some hits are normal                                                                                            |
 | `forbidden`                                    | 1                       | HTTP 403                                                                                                                  | Read `message`; follow `next_step` when there is one (`enroll-app`, or another scheme)                                                             |
