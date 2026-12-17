@@ -258,7 +258,7 @@ The amounts come from the **rate card**, a JSON file of X's published rates on `
 
 ### Skill host
 
-A coding-agent tool whose user skills directory `xr` can clone its agent-facing skill bundle into. Where a host
+A coding-agent tool whose user skills directory `xr` can write its agent-facing skill bundle into. Where a host
 documents a variable that relocates its configuration directory, `xr` honors it; a host that documents none resolves its
 skill destination from the home directory or the stand-in the operator names for it.
 
@@ -271,8 +271,14 @@ counts as unset.
 
 The skill home outranks base-directory variables because it replaces the whole home while they describe parts of the
 real one, which keeps a sandboxed install inside its sandbox on machines that set those variables globally. A host can
-also have a legacy location it still reads but `xr` no longer installs to: an update removes a copy found there and
-installs at the destination, and an install reports the copy and leaves it in place.
+also have a legacy location it still reads but `xr` no longer installs to: an update removes an unedited copy found
+there and installs at the destination, and an install reports the copy and leaves it in place.
+
+### Install record
+
+The `.xr-skill.json` file `xr` writes into an installed copy of the skill: the version of the `xr` that wrote it and the
+SHA-256 of each file. An update replaces a copy only when its files match the record, so it never deletes a file someone
+changed or added after the install.
 
 ## Published surface
 

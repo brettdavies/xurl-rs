@@ -772,24 +772,28 @@ Built for AI agents and automation:
 ### Skill Bundle
 
 ```bash
-xr skill install claude_code                   # Clone the bundle into a host's skills directory
-xr skill update --all                          # Refresh every install in place
+xr skill install claude_code                   # Write the skill into a host's skills directory
+xr skill update --all                          # Replace every installed copy with this xr's
 ```
 
-`xr skill install <host>` clones the [skill bundle](https://github.com/brettdavies/xurl-rs-skill) into a host's
-canonical skills directory, so the command surface, the auth paths, and the error contract are discoverable without a
-prompt. Hosts: `claude_code`, `codex`, `cursor`, `factory`, `kiro`, `opencode`. `xr skill update --all` refreshes every
-install in place, and both verbs take `--dry-run`. A host's destination follows that host's own config-directory
-variable when it is set (for example `CLAUDE_CONFIG_DIR`; `xr --help` lists them all); otherwise it sits under
-`XURL_SKILL_HOME` when that is set, and under `~` when it is not, where a base-directory variable the host follows (such
-as `XDG_CONFIG_HOME` for OpenCode) relocates its part of the path. Codex's destination is `~/.agents/skills/xurl-rs`;
-`xr skill update codex` also removes a copy at `~/.codex/skills/xurl-rs`, a deprecated location Codex still reads.
+`xr skill install <host>` writes the agent skill that `xr` carries into a host's canonical skills directory, so the
+command surface, the auth paths, and the error contract are discoverable without a prompt. The skill is built into `xr`,
+so neither verb needs `git` or reaches the network. Hosts: `claude_code`, `codex`, `cursor`, `factory`, `kiro`,
+`opencode`. `xr skill update --all` replaces every installed copy with the running `xr`'s, and both verbs take
+`--dry-run`. Run it after upgrading `xr`, since an installed copy does not change on its own. A host's destination
+follows that host's own config-directory variable when it is set (for example `CLAUDE_CONFIG_DIR`; `xr --help` lists
+them all); otherwise it sits under `XURL_SKILL_HOME` when that is set, and under `~` when it is not, where a
+base-directory variable the host follows (such as `XDG_CONFIG_HOME` for OpenCode) relocates its part of the path.
+Codex's destination is `~/.agents/skills/xurl-rs`; `xr skill update codex` also removes a copy at
+`~/.codex/skills/xurl-rs`, a deprecated location Codex still reads.
 
-`xr skill update` clones beside the destination and swaps the clone in once it succeeds, so a failed clone leaves the
-current install as it was. The swap replaces the whole directory, along with any file you added to it. It replaces only
-a clone of the bundle's repository, over HTTPS or SSH. A fork, any other directory, a file, or a symlink is refused with
-`refused_dir` naming it and nothing changed, and the same goes for a copy at a legacy location: move it elsewhere and
-run the command again.
+`install` writes into a directory that is missing or empty and refuses anything else. An installed copy holds the
+skill's files and `.xr-skill.json`, the record of what `xr` wrote. `xr skill update` replaces a copy only when it is
+unedited: one `xr` installed with no file changed or added since, or an unedited clone of the repository an earlier `xr`
+installed from. It writes the new copy beside the destination and swaps it in once it is complete, so a failed write
+leaves the current install as it was. Anything else, such as an edited copy, a fork, another directory, a file, or a
+symlink, is refused with `refused_dir` naming it and nothing changed, and the same goes for a copy at a legacy location:
+move it elsewhere and run the command again.
 
 Under `--all`, each entry in `installations` reports one host. A failure is an error envelope at the top level as well:
 its `reason`, `exit_code`, and `next_step` speak for the first host with the worst exit code, and `message` names every

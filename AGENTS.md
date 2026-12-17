@@ -153,7 +153,7 @@ does not serve post drafts: post lookup's 400 refusing `drafts` as a post id, or
 (`crates/xdk/src/api/request/unserved.rs`). The request is the one X documents, and neither a change to it nor another
 try succeeds until X routes the endpoints, so the step carries `docs` alone, the README section on them, and no command.
 
-`retry` (`network-error`, `server-error`, `git-clone-failed`, and `api-error` on a 408) says nothing was wrong with the
+`retry` (`network-error`, `server-error`, and `api-error` on a 408) says nothing was wrong with the
 request. `fix-input` (`not-found`, `invalid-request`, `validation-failed`, `io`, `forbidden` for a token endpoint's 403,
 `api-error` for a token endpoint answer with no OAuth error code, `token-store` for an app or login name the store
 refuses, and the skill verbs' machine-state reasons) says the same invocation fails again until its input or the state
@@ -657,9 +657,12 @@ when a change touches the CLI surface, the library API, the release profile, or 
 machine.
 
 The skill that teaches an agent to drive `xr` is `crates/xurl-cli/skills/xurl-rs/`, and `crates/xurl-cli/tests/skill/`
-holds its harness and evals. A change to behavior the skill states updates the skill in the same PR. `Skill contract`
-builds `xr` (`cargo build --locked --bin xr`) and runs the harness: `contract.sh` runs what the skill documents against
-that binary and a loopback stub, `run.sh` tests the skill's two scripts against a stand-in `xr`, and
+holds its harness and evals. `build.rs` embeds the skill directory in `xr`, and `xr skill install` and `xr skill update`
+write it to disk with a `.xr-skill.json` record of each file's SHA-256. `update` replaces a copy only when it matches
+that record, or when it is a clone of the repository an earlier `xr` installed from whose files match
+`skill_install/legacy_clone_files.txt`. A change to behavior the skill states updates the skill in the same PR.
+`Skill contract` builds `xr` (`cargo build --locked --bin xr`) and runs the harness: `contract.sh` runs what the skill
+documents against that binary and a loopback stub, `run.sh` tests the skill's two scripts against a stand-in `xr`, and
 `core-env-guard.sh` fails a test script that could read the developer's own environment. To refresh the skill, probe the
 build only through `tests/skill/xr-sandbox.sh`, which isolates the store and sends nothing to X, correct each claim the
 binary contradicts, and move the harness rows with the text. `metadata.xr-version` in `SKILL.md`'s frontmatter is the
