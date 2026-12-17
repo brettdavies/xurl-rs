@@ -125,8 +125,8 @@ for arg in "$@"; do
   esac
 done
 
-# xr reads XURL_JSON / XURL_JSONL as --json / --jsonl, which it rejects beside
-# the --output this script passes.
+# Some xr releases reject XURL_JSON / XURL_JSONL beside the --output this
+# script passes.
 unset XURL_JSON XURL_JSONL
 
 if ! pick_jq; then

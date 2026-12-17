@@ -1,9 +1,10 @@
 # Template: media upload
 
-Copy this template, fill the placeholders, and execute. `xr media upload` drives X's chunked `INIT → APPEND → FINALIZE →
-STATUS` state machine end-to-end; you don't call the four substeps directly. `xr media alt-text` then describes an
-uploaded image or video for screen readers, and `xr media subtitles add` / `remove` attach or detach a subtitle track on
-an uploaded video. All four are write ops: they hit production, and the upload counts against your media-upload caps.
+Copy this template, fill the placeholders, and execute. `xr media upload` drives X's chunked
+`INIT → APPEND → FINALIZE → STATUS` state machine end-to-end; you don't call the four substeps directly.
+`xr media alt-text` then describes an uploaded image or video for screen readers, and `xr media subtitles add` /
+`remove` attach or detach a subtitle track on an uploaded video. All four are write ops: they hit production, and the
+upload counts against your media-upload caps.
 
 ## Pre-flight
 
@@ -12,10 +13,10 @@ xr auth status --output json                 # .apps[]: confirm oauth1: true OR 
 xr media upload --help                       # confirm flags for your installed version
 ```
 
-Every media verb requires OAuth1 OR OAuth2 (user-scoped; the spec `xr` vendors names `media.write` as the OAuth2 scope
-for upload, alt text, and subtitles). Bearer (app-only) cannot upload or describe media: an app whose only credential is
-a bearer answers `reason: "auth-method-mismatch"`, exit `2`, with `available_in_app: ["app"]` and `supported:
-["oauth2","oauth1"]`.
+Every media verb requires OAuth1 OR OAuth2 (user-scoped; the spec `xr` vendors names `media` as the OAuth2 scope for
+upload, alt text, and subtitles). Bearer (app-only) cannot upload or describe media: an app whose only credential is a
+bearer answers `reason: "auth-method-mismatch"`, exit `2`, with `available_in_app: ["app"]` and
+`supported: ["oauth2","oauth1"]`.
 
 `xr media upload <FILE> --dry-run --output json` checks the file as well as the flags: a path that is not a readable
 file answers `would_succeed: false`, `reason: "io"`, `exit_code` `5`, the live call's exit.
@@ -59,8 +60,8 @@ final `data.processing_info`.
 
 ## The wait for processing (video, and whatever X is still processing)
 
-A video needs server-side processing before a post can carry it, and X can still be processing other media, such as
-an animated GIF, when the upload is finalized. `xr media upload` waits for both by default: always for a category whose
+A video needs server-side processing before a post can carry it, and X can still be processing other media, such as an
+animated GIF, when the upload is finalized. `xr media upload` waits for both by default: always for a category whose
 name contains `video` (`tweet_video`, `amplify_video`, `dm_video`), and for any other upload whose FINALIZE answer
 reports processing still under way. An upload X reports as ready returns at once.
 
@@ -68,9 +69,8 @@ reports processing still under way. An upload X reports as ready returns at once
 xr media upload ./clip.mp4 --media-type video/mp4 --category tweet_video --output json
 ```
 
-After a wait, `data.processing_info.state` in the answer is `succeeded` (good) or `failed`
-(`data.processing_info.error` names the problem). When X reports no state for media it has finished with, the answer
-carries no `processing_info`.
+After a wait, `data.processing_info.state` in the answer is `succeeded` (good) or `failed` (`data.processing_info.error`
+names the problem). When X reports no state for media it has finished with, the answer carries no `processing_info`.
 
 | Form            | What it does                                                            |
 | --------------- | ----------------------------------------------------------------------- |
@@ -79,9 +79,9 @@ carries no `processing_info`.
 | `--wait=false`  | Returns after FINALIZE without reading a status; `--wait=0` is the same |
 | `--wait 120`    | `invalid-args`, exit `2`: the value follows `=`                         |
 
-A wait that reaches its deadline exits `1` with `reason: "processing-timeout"`. The upload is intact: stdout still
-carries the FINALIZE document, and the envelope on stderr names the media id and the command that waits again for twice
-as long. After `--wait=30`:
+A wait that reaches its deadline exits `1` with `reason: "processing-timeout"`. The upload is intact, but stdout is
+empty, as for any upload that fails: the envelope on stderr names the media id and the command that waits again for
+twice as long. After an upload with `--wait=30 --output json`:
 
 ```json
 {
@@ -90,22 +90,21 @@ as long. After `--wait=30`:
   "exit_code": 1,
   "media_id": "<MEDIA_ID>",
   "message": "media <MEDIA_ID> was still processing when the 30-second wait ended",
-  "next_step": { "action": "resume-wait", "command": "xr media status <MEDIA_ID> --wait=60" }
+  "next_step": { "action": "resume-wait", "command": "xr --output json media status <MEDIA_ID> --wait=60" }
 }
 ```
 
-Run `next_step.command` as given (append `--output json` to read its answer); do not upload the file again. Each
-timeout doubles the wait its command names.
+Run `next_step.command` as given; do not upload the file again. Each timeout doubles the wait its command names.
 
-A `processing_info` still `pending` or `in_progress` in the answer means the upload did not wait (`--wait=false`) or
-the wait ended early; `xr media status <MEDIA_ID> --wait` waits on it.
+A `processing_info` still `pending` or `in_progress` in a successful answer means the upload did not wait
+(`--wait=false`); `xr media status <MEDIA_ID> --wait` waits on it.
 
 ## Polling explicitly
 
-`xr media status <id>` reads the status once and exits `0` while the job is still processing. `xr media status <id>
---wait` (or `--wait=<SECS>`) blocks until processing finishes or its deadline passes, with the same
-`processing-timeout` envelope. To upload without blocking and poll yourself, pass `--wait=false`; the manual loop below
-is for when you need per-poll control:
+`xr media status <id>` reads the status once and exits `0` while the job is still processing.
+`xr media status <id> --wait` (or `--wait=<SECS>`) blocks until processing finishes or its deadline passes, with the
+same `processing-timeout` envelope. To upload without blocking and poll yourself, pass `--wait=false`; the manual loop
+below is for when you need per-poll control:
 
 ```bash
 MEDIA_ID=$(xr media upload ./clip.mp4 --media-type video/mp4 --category tweet_video --wait=false --output json | jaq -r '.data.id')
@@ -151,12 +150,14 @@ announces an image). When you cannot see the media yourself, ask the user for th
 a wrong description is worse than none.
 
 The preflight checks the inputs (a media id of 1 to 19 digits, and text that is not blank and at most 1000 characters)
-and the credential. An input refusal arrives as `would_succeed: false` with `reason: "validation"` and `rule:
-"invalid-media-id"`, `"empty-alt-text"`, or `"alt-text-too-long"`, and the gate prints both. The live answer is the X
-API document, `{"data":{"id":"<media id>","associated_metadata":{…}}}`, which `xr validate --schema alt-text` checks.
+and the credential. An input refusal arrives as `would_succeed: false` with `reason: "validation"` and
+`rule: "invalid-media-id"`, `"empty-alt-text"`, or `"alt-text-too-long"`, and the gate prints both. The live answer is
+the X API document, `{"data":{"id":"<media id>","associated_metadata":{…}}}`, which `xr validate --schema alt-text`
+checks.
 
-Text that starts with `-` (`-5°C at the start`) is read as a flag and answers `invalid-args`; put it after `--`: `xr
-media alt-text "$MEDIA_ID" -- "-5°C at the start"`. The gate takes the same form and adds its own flags before the `--`.
+Text that starts with `-` (`-5°C at the start`) is read as a flag and answers `invalid-args`; put it after `--`:
+`xr media alt-text "$MEDIA_ID" -- "-5°C at the start"`. The gate takes the same form and adds its own flags before the
+`--`.
 
 Endpoint reference: <https://docs.x.com/x-api/media/create-media-metadata.md>.
 
@@ -175,9 +176,9 @@ SUBS_ID=$(xr media upload ./captions.srt --media-type text/srt --category subtit
 - `--language` is the track's two-letter code, in either case (`en`, not `eng`); `xr` sends it upper-cased. It is
   required.
 - `--name` is the label viewers pick the track by. It is optional.
-- `--category` names the category **the video** was uploaded with: `amplify_video` (the default, matching `media
-  upload`'s default) or `tweet_video`. Any other value is `invalid-args`, exit `2`. `xr` cannot check it against the
-  upload, so a video uploaded as `tweet_video` (the short-clip row above) needs `--category tweet_video` here and on
+- `--category` names the category **the video** was uploaded with: `amplify_video` (the default, matching
+  `media upload`'s default) or `tweet_video`. Any other value is `invalid-args`, exit `2`. `xr` cannot check it against
+  the upload, so a video uploaded as `tweet_video` (the short-clip row above) needs `--category tweet_video` here and on
   `remove`.
 
 The answer is `{"data":{"id":"<video id>","media_category":"AmplifyVideo","associated_subtitles":{…}}}` (schema
@@ -189,8 +190,7 @@ The answer is `{"data":{"id":"<video id>","media_category":"AmplifyVideo","assoc
 ```
 
 That answers `{"data":{"deleted":true}}` (schema `delete`). Neither verb takes `--force`. Preflight refusals carry
-`reason: "validation"` and the `rule` `invalid-media-id` (an id that is not 1 to 19 digits) or
-`invalid-language-code`.
+`reason: "validation"` and the `rule` `invalid-media-id` (an id that is not 1 to 19 digits) or `invalid-language-code`.
 
 Endpoint reference: <https://docs.x.com/x-api/media/create-media-subtitles.md> and
 <https://docs.x.com/x-api/media/delete-media-subtitles.md>.
@@ -227,22 +227,22 @@ X enforces per-post attachment limits (typically up to 4 images, or 1 video, or 
 
 ## Errors and retries
 
-| Symptom                                                   | Likely cause                                                                                                          | Fix                                                                                                                             |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `reason: "auth-method-mismatch"`                          | Bearer-only is staged; need OAuth1 / OAuth2                                                                           | Re-auth with [oauth2-setup.md](oauth2-setup.md)                                                                                 |
-| `reason: "auth-required"`, exit `77`                      | No credential staged at all                                                                                           | Follow the envelope's `next_step`                                                                                               |
-| `reason: "io"`, exit `5`                                  | The file path does not exist or is unreadable                                                                         | Fix the path; the dry run reports it too, as `would_succeed: false` with `reason: "io"`                                         |
-| `reason: "network-error"`, exit `5`                       | No answer from X (DNS, TCP, TLS, timeout); same exit as `io`                                                          | Branch on `reason`, not the exit code; retry once, bump `--timeout`                                                             |
-| `reason: "invalid-request"`, exit `1`                     | X rejected the INIT or FINALIZE body (400 / 422)                                                                      | Read `message`; fix `--media-type` / `--category` for the file                                                                  |
-| `reason: "invalid-args"`, exit `2`                        | A flag was mistyped (`--wait false`, an unknown option)                                                               | `xr media upload --help`; a `--wait` value follows `=`                                                                          |
-| `reason: "processing-timeout"`, exit `1`                  | The wait ended with the video still processing; the upload is intact                                                  | Run `next_step.command`; it waits twice as long                                                                                 |
-| `reason: "invalid-request"` naming a `media_id`, exit `1` | X failed the media after processing it (size, codec, duration)                                                        | Read X's detail in `message`; transcode, then upload again. Stdout still holds FINALIZE's pending document: go by the exit code |
-| `reason: "rate-limited"`                                  | Per-user media cap hit                                                                                                | Wait `retry_after_secs` when the envelope carries it; else `xr usage --output json`                                             |
-| Attach to post fails after upload                         | `media_id` not yet ready                                                                                              | Let the upload's wait finish, or `xr media status <id> --wait`                                                                  |
-| Repeated retries for same file                            | Network truncation; retry doesn't resume the same upload                                                              | New upload starts a new `media_id`; chain through the new id                                                                    |
-| Preflight `would_succeed: false`                          | An input check (`reason: "validation"`, `rule` names it), the credential (`auth-required`), or the file (`io`) failed | Fix the id, the text, or `--language`; see the two sections above                                                               |
-| `reason: "validation"`, exit `1`                          | The same input check on a live `alt-text` / `subtitles` call                                                          | `rule` names the check, `message` gives its sentence; no request was sent                                                       |
-| `invalid-args` on `media subtitles`                       | `--category` outside the two values, or no `--language`                                                               | `--category amplify_video` or `tweet_video`; pass `--language xx`                                                               |
+| Symptom                                                   | Likely cause                                                                                                          | Fix                                                                                                                         |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `reason: "auth-method-mismatch"`                          | Bearer-only is staged; need OAuth1 / OAuth2                                                                           | Follow the envelope's `next_step`; see [oauth2-setup.md](oauth2-setup.md)                                                   |
+| `reason: "auth-required"`, exit `77`                      | No credential, or X refused it                                                                                        | Follow the envelope's `next_step`                                                                                           |
+| `reason: "io"`, exit `5`                                  | The file path does not exist or is unreadable                                                                         | Fix the path; the dry run reports it too, as `would_succeed: false` with `reason: "io"`                                     |
+| `reason: "network-error"`, exit `5`                       | No answer from X (DNS, TCP, TLS, timeout); same exit as `io`                                                          | Run `next_step`: `retry`, or `resume-wait` when the upload finished and a status read failed, so the file is not sent again |
+| `reason: "invalid-request"`, exit `1`                     | X rejected the INIT or FINALIZE body (400 / 422)                                                                      | Read `message`; fix `--media-type` / `--category` for the file                                                              |
+| `reason: "invalid-args"`, exit `2`                        | A flag was mistyped (`--wait false`, an unknown option)                                                               | `xr media upload --help`; a `--wait` value follows `=`                                                                      |
+| `reason: "processing-timeout"`, exit `1`                  | The wait ended with the video still processing; the upload is intact                                                  | Run `next_step.command`; it waits twice as long                                                                             |
+| `reason: "invalid-request"` naming a `media_id`, exit `1` | X failed the media after processing it (size, codec, duration)                                                        | Read X's detail in `message`; transcode, then upload again                                                                  |
+| `reason: "rate-limited"`                                  | Per-user media cap hit                                                                                                | Wait `retry_after_secs` when the envelope carries it; else `xr usage --output json`                                         |
+| Attach to post fails after upload                         | `media_id` not yet ready                                                                                              | Let the upload's wait finish, or `xr media status <id> --wait`                                                              |
+| Repeated retries for same file                            | Network truncation; retry doesn't resume the same upload                                                              | New upload starts a new `media_id`; chain through the new id                                                                |
+| Preflight `would_succeed: false`                          | An input check (`reason: "validation"`, `rule` names it), the credential (`auth-required`), or the file (`io`) failed | Fix the id, the text, or `--language`; see the two sections above                                                           |
+| `reason: "validation"`, exit `1`                          | The same input check on a live `alt-text` / `subtitles` call                                                          | `rule` names the check, `message` gives its sentence; no request was sent                                                   |
+| `invalid-args` on `media subtitles`                       | `--category` outside the two values, or no `--language`                                                               | `--category amplify_video` or `tweet_video`; pass `--language xx`                                                           |
 
 ## Cleanup
 

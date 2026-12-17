@@ -140,8 +140,8 @@ case "$(printf '%s' "${XURL_DRY_RUN:-}" | tr '[:upper:]' '[:lower:]')" in
     ;;
 esac
 
-# xr reads XURL_JSON / XURL_JSONL as --json / --jsonl, which it rejects beside
-# the --output this gate passes.
+# Some xr releases reject XURL_JSON / XURL_JSONL beside the --output this gate
+# passes.
 unset XURL_JSON XURL_JSONL
 
 if ! pick_jq; then

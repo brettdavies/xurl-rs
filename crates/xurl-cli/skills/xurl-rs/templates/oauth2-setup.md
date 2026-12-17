@@ -28,20 +28,22 @@ command that prints the secret works in place of `op read`. `--client-secret-fil
 trailing newline is dropped. `--client-secret <VALUE>` still exists and conflicts with the file flag (`invalid-args`,
 exit `2`); a path that cannot be read is `reason: "io"`, exit `5`.
 
-The answer is a success envelope that already names the next command (the Branch B step 1 below, runnable verbatim):
+The answer is a success envelope that already names the next command (the Branch B step 1 below, for this app, runnable
+verbatim):
 
 ```json
 {
   "status": "ok",
   "message": "App \"<APP_NAME>\" registered.",
   "default": true,
-  "next_step": { "action": "sign-in", "command": "xr auth oauth2 --no-browser --step 1" }
+  "next_step": { "action": "sign-in", "command": "xr --output json auth oauth2 --no-browser --step 1 --app <APP_NAME>" }
 }
 ```
 
 A read verb run before any of this exits `77` with `reason: "auth-required"` and a `next_step` whose `action` is
-`register-app` and whose `template` is that invocation with placeholders: `<secret-command> | xr auth apps add <name>
---client-id <client-id> --client-secret-file -`. Ask the user for the values; never invent a client id or secret.
+`register-app` and whose `template` is that invocation with placeholders:
+`<secret-command> | xr --output json auth apps add <name> --client-id <client-id> --client-secret-file -`. Ask the user
+for the values; never invent a client id or secret.
 
 > **Never put a secret in the argument list.** `--client-secret "$(op read …)"` still expands into argv, where `ps` and
 > the shell history can show it. Pipe it into the `-file -` flag as above.
@@ -60,8 +62,8 @@ xr auth oauth2
 
 `xr` opens the browser; the user grants the scopes; the loopback callback finalizes the exchange. The sign-in asks for
 every scope `xr` can use. To ask for less, name the scopes: `xr auth oauth2 --scopes tweet.read,users.read` requests
-those plus `offline.access`, which is always added so the login can refresh. A scope X does not define is `reason:
-"validation"`, exit `1`, and the message lists the valid ones.
+those plus `offline.access`, which is always added so the login can refresh. A scope X does not define is
+`reason: "validation"`, exit `1`, and the message lists the valid ones.
 
 Optional shortcut: append the X username to skip the `/2/users/me` lookup at the end:
 
@@ -79,11 +81,11 @@ back. Step 2 exchanges the code.
 xr auth oauth2 --no-browser --step 1 --output json
 ```
 
-Under `--output text` this prints the URL to open. Under `--output json` it answers `{"status":"ok","auth_url":"…",
-"instructions":"…"}`; read `.auth_url`. `--scopes` goes on this step (`--step 1 --scopes tweet.read,users.read`).
-Against an app with no client id it answers `reason:
-"client-credentials-missing"`, exit `2`, with a `select-app` `next_step` when another registered app does have one and a
-`register-app` `next_step` (a `template` to fill with the user's values) when none does.
+Under `--output text` this prints the URL to open. Under `--output json` it answers
+`{"status":"ok","auth_url":"…", "instructions":"…"}`; read `.auth_url`. `--scopes` goes on this step
+(`--step 1 --scopes tweet.read,users.read`). Against an app with no client id it answers
+`reason: "client-credentials-missing"`, exit `2`, with a `select-app` `next_step` when another registered app does have
+one and a `register-app` `next_step` (a `template` to fill with the user's values) when none does.
 
 User opens the URL in any browser, completes the grant, and captures the redirect URL from the address bar.
 
@@ -134,7 +136,7 @@ stderr carries a `next_step` naming the fix; see the troubleshooting table.
 | `reason: "auth-method-mismatch"`, exit `2`                           | Only a Bearer is staged, or `--auth` is wrong   | Read `supported`; run the OAuth2 flow or drop the `--auth` flag                          |
 | `reason: "client-credentials-missing"` on step 1                     | Target app has no client id                     | Follow its `next_step`, or `apps update <APP_NAME> --client-id … --client-secret-file -` |
 | Browser opens to a redirect-uri mismatch error                       | Registered URI differs from `xr`'s              | `xr auth apps redirect-uri set <APP_NAME> <URI>` to match the portal                     |
-| `reason: "auth-required"` after a successful flow, no `next_step`    | A scope the verb needs wasn't requested         | Re-grant the missing scope in the developer portal, re-run flow                          |
+| `reason: "auth-required"` carrying an `auth` object                  | X refused the stored login (HTTP 401)           | Run its `next_step`; it signs the same login in again                                    |
 | `reason: "forbidden"`, `next_step.action: "enroll-app"`              | X refused the app (403 naming enrollment)       | Open `next_step.docs`; the fix is in the developer portal                                |
 | `reason: "forbidden"`, no `next_step`                                | The token lacks a scope, or the tier the path   | Read `message`; grant the scope in the portal and re-run the flow, or change tier        |
 | `broadcasts moderators …` exits `77` on a token that works elsewhere | Token predates the `broadcast.*` scopes         | Allow them in the portal, then re-run Branch A or B for that app                         |
@@ -151,7 +153,7 @@ xr auth oauth2 <USERNAME_A>             # auth user A
 xr auth oauth2 <USERNAME_B>             # auth user B
 xr auth status --output json | jaq -r '.apps[] | select(.name == "<APP>") | .oauth2_users[]'   # confirm both
 xr auth default <APP> <USERNAME_A>      # set the default app + user for new shells
-xr --username <USERNAME_B> whoami       # one-off override (-u for short)
+xr whoami --username <USERNAME_B>       # one-off override (-u for short), after the command word
 ```
 
 ## Adjacent: app-only Bearer (no user flow needed)

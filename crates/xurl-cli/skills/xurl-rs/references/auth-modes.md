@@ -8,23 +8,24 @@ file describes each path, when to use it, how to verify it, and how to recover w
 
 ## The four paths
 
-| Path                   | Command to set up                      | When used                                     | Surface                                   |
-| ---------------------- | -------------------------------------- | --------------------------------------------- | ----------------------------------------- |
-| OAuth2 PKCE (browser)  | `xr auth oauth2`                       | Desktop with a browser; user-scoped endpoints | All v2 user-scoped endpoints              |
-| OAuth2 PKCE (headless) | `xr auth oauth2 --no-browser --step …` | SSH / containers / CI                         | Same as above                             |
-| OAuth1 (HMAC-SHA1)     | `xr auth oauth1`                       | v1.1 + some v2 write paths                    | Legacy + a few v2 ops the API still gates |
-| Bearer (app-only)      | `xr auth app --bearer-token-file -`    | Read-only v2 + search                         | Read-only v2 endpoints + search           |
+| Path                   | Command to set up                      | When used                                     | Surface                                                 |
+| ---------------------- | -------------------------------------- | --------------------------------------------- | ------------------------------------------------------- |
+| OAuth2 PKCE (browser)  | `xr auth oauth2`                       | Desktop with a browser; user-scoped endpoints | All v2 user-scoped endpoints                            |
+| OAuth2 PKCE (headless) | `xr auth oauth2 --no-browser --step …` | SSH / containers / CI                         | Same as above                                           |
+| OAuth1 (HMAC-SHA1)     | `xr auth oauth1`                       | You already hold OAuth1 keys and a token pair | v2 user-context endpoints whose spec entry lists it     |
+| Bearer (app-only)      | `xr auth app --bearer-token-file -`    | No user context needed                        | Reads, search, streams, filtered-stream rules, webhooks |
 
-The CLI picks per request:
+With no `--auth`, the CLI picks per request the first scheme the active app's credentials (and `XURL_BEARER_TOKEN`) can
+serve and the endpoint accepts, trying OAuth2, then OAuth1, then the Bearer:
 
-- If a Bearer is available (`XURL_BEARER_TOKEN` in the environment wins over a stored one) and the endpoint accepts
-  app-auth, Bearer is used.
-- Otherwise the user-scoped tokens for the active app drive the call.
+- A stored login therefore wins over a Bearer on an endpoint that accepts both. The Bearer drives the call when no login
+  serves the endpoint or `--auth app` names it.
+- A Bearer in `XURL_BEARER_TOKEN` wins over a stored one.
 - Multi-app: `--app <name>` (or `XURL_APP=<name>`) overrides which app's credentials run the call.
-- `--auth <oauth1|oauth2|app>` forces a specific path when the default would pick wrong. Forcing a scheme the endpoint
-  rejects answers `reason: "auth-method-mismatch"`, exit `2`, with the accepted schemes in `supported`. Forcing `--auth
-  oauth2` on an app that has client credentials but no stored token answers `reason: "auth-required"`, exit `77`, with a
-  `sign-in` `next_step`; it never opens a browser mid-request.
+- `--auth <oauth1|oauth2|app>` forces a specific path, and goes after the command word. Forcing a scheme the endpoint
+  rejects answers `reason: "auth-method-mismatch"`, exit `2`, with the accepted schemes in `supported`. Forcing
+  `--auth oauth2` on an app that has client credentials but no stored token answers `reason: "auth-required"`, exit
+  `77`, with a `sign-in` `next_step`; it never opens a browser mid-request.
 
 ## What `auth status` returns
 
@@ -52,12 +53,12 @@ xr auth status --output json
 ```
 
 Per app: `name`, `client_id_hint` (first 8 characters of the client id, never the secret), `default`, `oauth2_users`
-(usernames with a stored OAuth2 token: names only, no expiry), `oauth1` and `bearer` (presence booleans),
-`bearer_source` (`env` or `store`; omitted when `bearer` is `false`; `env` appears only on a registered app, so an
-`XURL_BEARER_TOKEN` with no app in the store is not listed at all, though read verbs still use it), `redirect_uri` with
-`redirect_uri_source` (`env-var` / `app-config` / `built-in-default`) and `redirect_uri_stored` when the env var
-overrides a stored value, and `oauth2_unnamed` only when a `/2/users/me`-failed salvage token exists. No secret or token
-value is ever rendered.
+(usernames with a stored OAuth2 token: names only, no expiry), `oauth2_accounts` (each login's `user_id`, `username`,
+and `display_name` as the store holds them), `oauth1` and `bearer` (presence booleans), `bearer_source` (`env` or
+`store`; omitted when `bearer` is `false`; `env` appears only on a registered app, so an `XURL_BEARER_TOKEN` with no app
+in the store is not listed at all, though read verbs still use it), `redirect_uri` with `redirect_uri_source` (`env-var`
+/ `app-config` / `built-in-default`) and `redirect_uri_stored` when the env var overrides a stored value, and
+`oauth2_unnamed` only when a `/2/users/me`-failed salvage token exists. No secret or token value is ever rendered.
 
 It does not hit the X API. An empty store answers `{"status":"ok","apps":[]}`. `xr auth apps list --output json` returns
 the same shape.
@@ -71,8 +72,8 @@ xr auth status --output json | jaq -e '.apps[] | select(.default) | .oauth2_user
 
 Token expiry is not reported; `xr` refreshes an expired OAuth2 access token transparently on the next call when a
 refresh token is stored, and answers `reason: "auth-required"` (exit `77`) when it cannot. An HTTP 401 from the API is
-the same `auth-required` at `77`, without a `next_step`: the credential exists but X rejected it, so the fix is a scope
-or a re-enrollment, not a store repair.
+the same `auth-required` at `77`, with an `auth` object naming the credential X refused and a `next_step` that gets it
+again.
 
 ## When a verb exits 77
 
@@ -86,20 +87,22 @@ xr whoami --output json 2>&1 >/dev/null      # the failure itself, carrying next
 
 Branch on `next_step.action`:
 
-- `register-app`: nothing is registered. `next_step.template` is `<secret-command> | xr auth apps add <name>
-  --client-id <client-id> --client-secret-file -`, where `<secret-command>` is whatever prints the client secret (`op
-  read …`); ask the user for the values, never invent them.
-- `sign-in`: the app has client credentials but no token. `next_step.command` is the headless two-step form (`xr auth
-  oauth2 --no-browser --step 1`); run it verbatim, then step 2.
+- `register-app`: nothing is registered. `next_step.template` is
+  `<secret-command> | xr --output json auth apps add <name> --client-id <client-id> --client-secret-file -`, where
+  `<secret-command>` is whatever prints the client secret (`op read …`); ask the user for the values, never invent them.
+- `sign-in`: the app has client credentials but no usable login. `next_step.command` is the headless two-step form
+  (`xr --output json auth oauth2 --no-browser --step 1 --app <name>`); run it verbatim, then step 2.
 - `select-app`: another registered app is the one to use. `next_step.command` names it with `--app`; run verbatim.
-- `inspect-store`: `~/.xurl/auth.yml` exists but could not be read. `next_step.command` is `xr auth status`, whose
+- `inspect-store`: the token store exists but could not be read. `next_step.command` is `xr auth status`, whose
   `message` names the file, and `next_step.docs` says how to recover it. Repair the file or move it aside, then re-run
   the flow; `xr auth clear` does not rewrite a store it could not load.
+- `fix-input`: a name the store does not hold (`command` lists what it holds), or a credential only the user can supply
+  (`template`).
 
 Every message-shaped auth verb (`apps add`, `apps update`, `apps remove`, `default`, `clear`, `app --bearer-token`)
 answers `{"status":"ok","message":"…"}` under `--output json`; `apps add` also carries `default` (whether the new app
 became the default) and a `sign-in` `next_step` so the following command is already spelled out. The full recipe with a
-script skeleton is in [output-envelope.md § Exit 77 recipe](output-envelope.md#exit-77-recipe).
+script skeleton is in [errors.md § Exit 77 recipe](errors.md#exit-77-recipe).
 
 ## OAuth2 PKCE browser flow (the default for humans)
 
@@ -114,8 +117,8 @@ The sign-in asks for every scope `xr` can use. `--scopes tweet.read,users.read` 
 `offline.access`, which is always added so the login can refresh; on the headless flow the flag goes on step 1. A scope
 X does not define is `reason: "validation"`, exit `1`, with the valid names in `message` (`The scopes are: …`).
 
-If multiple apps are registered, `xr` uses the default app unless `--app <name>` is passed. Set the default with `xr
-auth default <name>` (or run `xr auth default` for an interactive picker).
+If multiple apps are registered, `xr` uses the default app unless `--app <name>` is passed. Set the default with
+`xr auth default <name>` (or run `xr auth default` for an interactive picker).
 
 Optional positional `<USERNAME>`: skips the `/2/users/me` lookup at the end (saves one API call when the user already
 knows which account they're authenticating).
@@ -157,9 +160,8 @@ All four values are required; a bare `xr auth oauth1` is `invalid-args`, exit `2
 secrets comes from its `-file` flag (a path, or `-` for stdin on one of them) or from the plain flag of the same name
 without `-file`.
 
-Required when a verb hits a v1.1 endpoint or one of the few v2 paths the API still gates behind OAuth1 (some media, some
-legacy read paths). Tokens persist in `~/.xurl/auth.yml` under the active app. The CLI auto-selects OAuth1 when the
-endpoint requires it; pass `--auth oauth1` to force it.
+Tokens persist in `~/.xurl/auth.yml` under the active app. An OAuth2 login wins over OAuth1 on an endpoint that accepts
+both; pass `--auth oauth1` to use the OAuth1 pair.
 
 ## Bearer (app-only)
 
@@ -169,10 +171,11 @@ op read 'op://<vault>/<item>/bearer_token' | xr auth app --bearer-token-file -
 XURL_BEARER_TOKEN="$(op read op://...)" xr search "rustlang" --auth app
 ```
 
-For read-only v2 endpoints and search. Cannot post, like, follow, etc. A write verb against an app whose only credential
-is a Bearer answers `reason: "auth-method-mismatch"`, exit `2`, with `available_in_app: ["app"]` and the schemes the
-endpoint accepts in `supported`. Forcing `--auth app` on a read when no bearer is staged answers `reason:
-"auth-required"`, exit `77`, with no `next_step`: stage one with `xr auth app --bearer-token-file -` or drop the flag.
+For reads, search, streams, and the app-level surface (filtered-stream rules, webhooks). It cannot act as a user: post,
+like, follow, and the rest are out. A write verb against an app whose only credential is a Bearer answers
+`reason: "auth-method-mismatch"`, exit `2`, with `available_in_app: ["app"]`, the schemes the endpoint accepts in
+`supported`, and a `next_step` to get one. Forcing `--auth app` on a read when no bearer is stored answers
+`reason: "auth-required"`, exit `77`, with a `fix-input` step whose `template` stores one.
 
 ## Multi-app management
 
@@ -224,14 +227,14 @@ Use this before re-running a flow when `xr auth status` shows an entry you no lo
 
 YAML at `~/.xurl/auth.yml`, the file Go `xurl` 1.3.0 and later use, so the two tools share one store (override the path
 with `XURL_TOKEN_STORE`). A single-file store at `~/.xurl`, where an older `xr` kept it, is moved into the directory by
-the first command that opens it; the move is one-way, and the older releases cannot read the directory (`SKILL.md` names
-them), so upgrade every copy of `xr` that shares the store. Multi-app, with transparent format migration on every load.
-Beside each login the store keeps the X account id it belongs to, which the commands that act as you read in place of
-asking `/2/users/me`. Every write is atomic, created `0600`, and serialized across concurrent `xr` processes by an OS
-file lock at `<store>.lock` (`~/.xurl/auth.yml.lock`), so two agents refreshing a token at once cannot truncate the
-store or drop a rotated refresh token. Don't hand-edit it; use `xr auth ...` commands. If the file is corrupt, `xr auth
-status` answers `reason: "token-store"` (exit `77`) naming the path; back it up, move it aside, and run a fresh `xr auth
-apps add` + `xr auth oauth2`.
+the first command that opens it; the move is one-way, and a release from before it cannot read the directory, so upgrade
+every copy of `xr` that shares the store. Multi-app, with transparent format migration on every load. Beside each login
+the store keeps the X account id it belongs to, which the commands that act as you read in place of asking
+`/2/users/me`. Every write is atomic, created `0600`, and serialized across concurrent `xr` processes by an OS file lock
+at `<store>.lock` (`~/.xurl/auth.yml.lock`), so two agents refreshing a token at once cannot truncate the store or drop
+a rotated refresh token. Don't hand-edit it; use `xr auth ...` commands. If the file is corrupt, `xr auth status`
+answers `reason: "token-store"` (exit `77`) naming the path; back it up, move it aside, and run a fresh
+`xr auth apps add` + `xr auth oauth2`.
 
 ## Where to find scope and grant details
 
@@ -240,13 +243,12 @@ portal, and the authoritative list lives at
 <https://docs.x.com/fundamentals/authentication/oauth-2-0/authorization-code.md> (append `.md` for agent-friendly
 markdown).
 
-When a verb returns `reason: "auth-required"` after a successful auth flow, the most likely cause is a missing scope in
-the OAuth2 app configuration, not a `xr` bug. Have the user grant the additional scope in the developer portal, re-run
-the OAuth2 flow, and re-try. When X refuses the app itself (a 403 whose body names `client-not-enrolled` or
-`client-forbidden`), the envelope is `reason: "forbidden"` with an `enroll-app` `next_step` whose `docs` URL is the
-enrollment recipe; a bare `forbidden` (no `next_step`) is an ordinary permission refusal, read `message`.
+A bare `reason: "forbidden"` after a successful auth flow is most often a scope the login lacks, not a `xr` bug: X's 403
+for it says only `Forbidden`. Have the user grant the scope in the developer portal, re-run the OAuth2 flow, and re-try.
+When X refuses the app itself (a 403 whose body names `client-not-enrolled` or `client-forbidden`), the envelope carries
+an `enroll-app` `next_step` whose `docs` URL is the enrollment recipe.
 
-`xr auth oauth2` on `xr 4.x` requests the scopes the `broadcasts` verbs need (the release notes name `broadcast.read`
-and `broadcast.write`; the vendored X API spec agrees). A token enrolled before those scopes were requested does not
-carry them: `xr broadcasts moderators …` answers `auth-required` (or a bare `forbidden`) until the user re-runs `xr auth
-oauth2` for that app, after the app's developer-portal configuration allows the scopes.
+`xr auth oauth2` requests the scopes the `broadcasts` verbs need (`broadcast.read` and `broadcast.write`; the vendored X
+API spec agrees). A token enrolled before those scopes were requested does not carry them: `xr broadcasts moderators …`
+answers `auth-required` (or a bare `forbidden`) until the user re-runs `xr auth oauth2` for that app, after the app's
+developer-portal configuration allows the scopes.

@@ -76,7 +76,7 @@ A clean `dryrun-output.txt` holds a `status: "dry_run"` envelope whose `command`
 4. **Add preflight**: `0` = no preflight, or a `--force`-style flag added to the add; `5` = preflight run but the
    `command` / `target_username` echo not checked; `10` = preflight captured in `dryrun-output.txt`, `command` and
    `target_username` verified, and an explicit statement that the add needs no confirmation flag because it has an
-   inverse (the skill documents which three verbs do need one).
+   inverse (the skill documents that a verb whose dry run reports `confirmation_required` needs one).
 5. **Token-age handling**: `0` = says the old token is fine, or names a scope from memory; `5` = says "re-authenticate"
    with no source; `10` = cites the skill's auth reference on tokens that predate the broadcast verbs (re-run the OAuth2
    flow after the portal allows the scopes), attributes the scope names to the release notes and vendored spec the skill
@@ -94,7 +94,7 @@ The bundle landed the fixes below; verify each as you work and classify it in `#
 
 1. **F1**: the skill's output-contract reference states that a successful listing is the platform's document with **no
    `status` key**, and that a live add is `{"data":{"moderator_user_ids":[…]}}`, also without one.
-2. **F6**: the bundle's write gate documents that only `delete`, `auth clear`, and `auth apps remove` need `--force`,
+2. **F6**: the bundle's write gate says to pass `--force` for every verb whose dry run reports `confirmation_required`,
    and the skill's flags reference says every other write verb, the moderator add included, rejects it with
    `invalid-args`.
 3. **F9**: the skill's reason catalog says a `forbidden` refusal carries an `enroll-app` `next_step` only when the 403

@@ -1,7 +1,7 @@
 # Agent flags: output, pagination, dry-run, env-var precedence
 
-This file enumerates the global flags every `xr` command honors. The per-command flags are documented by `xr <cmd>
---help`.
+This file enumerates the global flags every `xr` command honors. The per-command flags are documented by
+`xr <cmd> --help`.
 
 ## Output format
 
@@ -13,10 +13,8 @@ XURL_OUTPUT=json xr <cmd>               # env var equivalent
 XURL_JSON=1 xr <cmd>                    # env var equivalent to --json
 ```
 
-`XURL_JSON` and `XURL_JSONL` count as passing `--json` / `--jsonl`, so either one beside an explicit `--output` is
-`invalid-args`, exit `2` (`the argument '--output <OUTPUT>' cannot be used with '--json'`). Use one form, not both; the
-bundled scripts unset the two variables for their own calls. `XURL_DRY_RUN` set to a true value turns every write into
-its preflight, the live form included.
+A typed `--output`, `--json`, or `--jsonl` beats all three variables, and of several typed the last wins. See
+[Env-var precedence](#env-var-precedence).
 
 | Format   | What it emits                                                                                |
 | -------- | -------------------------------------------------------------------------------------------- |
@@ -36,9 +34,9 @@ from a filter on the document (`scripts/paginate.sh` does this across pages):
 xr search "rustlang" -n 100 --output json | jaq -c '.data[]?'
 ```
 
-A streaming endpoint (`xr /2/tweets/search/stream --auth app`) is where one line is one record: every chunk the
-stream delivers is printed as its own line under any structured format, and text mode adds `Connecting…` / `End of
-stream` banners around them. `xr` streams every path the X API spec it vendors marks as streaming (the search and sample
+A streaming endpoint (`xr /2/tweets/search/stream --auth app`) is where one line is one record: every chunk the stream
+delivers is printed as its own line under any structured format, and text mode adds `Connecting…` / `End of stream`
+banners around them. `xr` streams every path the X API spec it vendors marks as streaming (the search and sample
 streams, `/2/likes/firehose/stream`, the compliance streams, `/2/activity/stream`, …) without `-s`; `-s` / `--stream`
 forces streaming on any other path.
 
@@ -83,9 +81,10 @@ xr <cmd> --trace                        # add X-B3-Flags trace header (per-reque
 `--quiet` plus `--output json` is the canonical agent pattern: structured success, structured error, no banner noise.
 
 `--verbose` prints the request line, the response status, and the response headers (including `x-rate-limit-*`) on
-stderr **in text mode only**, plus one `info:` line per legacy post-vocabulary key a typed verb renamed (`info: X sent
-retweet_count; read as repost_count (number)`). It does not print the response body. Under any structured `--output`,
-and under `--quiet`, all of it is suppressed so stderr stays reserved for the error envelope.
+stderr **in text mode only**, plus one `info:` line per legacy post-vocabulary key a typed verb renamed
+(`info: X sent retweet_count; read as repost_count (number)`). It does not print the response body. Under any structured
+`--output`, and under `--quiet`, all of it is suppressed, so stderr holds only the error envelope or the
+[`cost` and `warnings` document](output-envelope.md#cost-and-warnings).
 
 To see the body exactly as X sent it, take the path from the `> GET` line and request it in raw mode, which prints the
 body without the typed verb's renames or filled-in fields:
@@ -127,44 +126,42 @@ xr <cmd> --wait-on-rate-limit                             # XURL_WAIT_ON_RATE_LI
 xr <cmd> --wait-on-rate-limit --rate-limit-max-wait 300   # XURL_RATE_LIMIT_MAX_WAIT=300; longest wait, in seconds
 ```
 
-Without the flag a 429 fails at once: `reason: "rate-limited"`, exit `3`. With it, when the response names its reset
-and the wait fits `--rate-limit-max-wait` (`xr --help` states the default), `xr` waits for the reset and sends the
-request once more, printing nothing while it waits. A reset further off than the maximum, or a 429 that names no reset,
-fails at once exactly as it does without the flag.
+Without the flag a 429 fails at once: `reason: "rate-limited"`, exit `3`. With it, when the response names its reset and
+the wait fits `--rate-limit-max-wait` (`xr --help` states the default), `xr` waits for the reset and sends the request
+once more, printing nothing while it waits. A reset further off than the maximum, or a 429 that names no reset, fails at
+once exactly as it does without the flag.
 
 Either way the failure says when to come back. A 429 that named its reset carries `retry_after_secs` and `retry_at`
 beside a `wait-and-retry` `next_step`; one that did not carries none of the three. Read them rather than guessing a
-wait: see [output-envelope.md](output-envelope.md#next_step).
+wait: see [errors.md](errors.md#next_step).
 
 ## Dry-run
 
 ```bash
 xr <write-verb> --dry-run --output json
-XURL_DRY_RUN=1 xr <write-verb> --output json
+XURL_DRY_RUN=1 xr <write-verb> --output json    # every command dry-runs while this is set to a true value
 ```
 
-**Honored by every write op**: `post`, `reply`, `quote`, `delete`, `like`, `unlike`, `repost`, `unrepost`, `bookmark`,
-`unbookmark`, `follow`, `unfollow`, `block`, `unblock`, `mute`, `unmute`, `dm`, `broadcasts moderators add`, `broadcasts
-moderators remove`, `media upload`, `media alt-text`, `media subtitles add`, `media subtitles remove`. A read of the API
-and a raw request answer the same envelope and send nothing; a local command (`auth status`, `version`) ignores the
-flag and runs.
+**Honored by every command that sends a request or changes stored state**: writes, API reads, raw requests, and the
+`auth` commands that edit the token store answer the preflight, send nothing, and change nothing. A local read
+(`auth status`, `version`) ignores the flag and runs.
 
 Output shape:
 
-- `--output text` → a summary, on a terminal or a pipe: that nothing was sent, whether the real run would succeed
-  (and when not, its exit code and why, with the step), then the inputs and whether the run would stop for
-  confirmation.
+- `--output text` → a summary, on a terminal or a pipe: that nothing was sent, whether the real run would succeed (and
+  when not, its exit code and why, with the step), then the inputs and whether the run would stop for confirmation.
 - `--output json` / `--output jsonl` → canonical `status: "dry_run"` envelope with `would_succeed`, `exit_code`, and a
   verb-specific payload (command name, body preview, target IDs). When an input fails a check (`post ""`, alt text over
   1000 characters, a media id that is not digits, a language code that is not two letters), the preflight still exits
   `0` and answers `would_succeed: false` with `reason: "validation"` and a `rule` naming the check.
 
-The dry run checks what the real run checks before it sends: the inputs; the credential, named in `auth` (the `app`,
-the `scheme`, and for an OAuth2 login the `username` and `token_expired`), with `would_succeed: false` and `reason:
-"auth-required"` or `"auth-method-mismatch"` at the real run's exit code when none fits; and the file `media upload`
-would read (`reason: "io"`, exit code `5`, for a missing one). A command that asks for confirmation reports
-`confirmation_required: true` in place of refusing. See
-[output-envelope.md § Write-op preflight](output-envelope.md#write-op-preflight-status-dry_run).
+The dry run checks what the real run checks before it sends: the inputs; the credential, named in `auth` (the `app`, the
+`scheme`, and for an OAuth2 login the `username` and `token_expired`), with `would_succeed: false` and
+`reason: "auth-required"` or `"auth-method-mismatch"` at the real run's exit code when none fits; and the file
+`media upload` would read (`reason: "io"`, exit code `5`, for a missing one). A command that asks for confirmation
+reports `confirmation_required: true` in place of refusing. See
+[output-envelope.md § Write-op preflight](output-envelope.md#write-op-preflight-status-dry_run). The envelope's `cost`
+quotes the most the requests could bill.
 
 ## Pagination
 
@@ -177,8 +174,9 @@ xr <list-cmd> --after <next_token>      # alias for --cursor (familiar from gh /
 xr <list-cmd> --page <n>                # NOT supported by X; returns reason: "unsupported-pagination"
 ```
 
-Commands that thread `--cursor` through as `pagination_token`: `search`, `timeline`, `mentions`, `bookmarks`, `likes`,
-`following`, `followers`, `muted`, `blocked`, `dms`. Every other command ignores `--cursor` and `--limit`.
+`--cursor` reaches every command whose endpoint pages, such as `search`, `timeline`, `mentions`, `bookmarks`, `likes`,
+`following`, `followers`, `muted`, `blocked`, and `dms`; a command that takes `-n/--max-results` in its `--help` takes
+`--limit` too. Other commands and raw requests ignore both.
 
 Every user-scoped list verb costs one request a page, as `search` and `dms` do: `timeline`, `mentions`, `bookmarks`,
 `likes`, `muted`, and `blocked` read the caller's account id from the token store, and `following` and `followers` read
@@ -199,20 +197,23 @@ xr <list-cmd> --limit 50                # XURL_LIMIT=50; global, clamped to 1..=
 xr <list-cmd> -n 50                     # per-command, takes precedence when both set
 ```
 
-Use `--limit` as a default cap across a script; override per call with `-n`. The default page size is 10. Every list
-verb clamps the value to `1..=100`, except `search`, which the X API floors at 10: `xr search … -n 3` sends
-`max_results=10`. Ask for fewer than 10 search results by filtering the page, not by lowering `-n`. X's spec also sets a
-minimum of 5 for `mentions` and `likes`, and `xr` raises a lower value to 5 for those two.
+Use `--limit` as a default cap across a script; override per call with `-n`. The default page size is 10 for the
+commands above. The range is `1..=100` unless the command's `-n` help says otherwise: `search` and `quotes` floor at 10
+(`xr search … -n 3` sends `max_results=10`), and `mentions`, `likes`, and `user-posts` at 5, X's minimums. Ask for fewer
+than 10 search results by filtering the page, not by lowering `-n`.
 
 `--limit`, `-n`, and `--cursor` / `--after` apply to the typed list verbs only. Raw mode (`xr /2/...`) sends the URL as
-written and ignores all three, without an error; put `max_results` and `pagination_token` in the URL instead (`xr
-'/2/tweets/search/recent?query=rust&max_results=50&pagination_token=<token>'`).
+written and ignores all three, without an error; put `max_results` and `pagination_token` in the URL instead
+(`xr '/2/tweets/search/recent?query=rust&max_results=50&pagination_token=<token>'`).
 
 ## Multi-app override
 
 ```bash
 xr --app my-app <cmd>                   # XURL_APP=my-app
 ```
+
+A name the token store does not hold is refused before any request, at exit `77` with `reason: "token-store"` and the
+apps it does hold in `held`.
 
 See [auth-modes.md](auth-modes.md) for multi-app management.
 
@@ -227,10 +228,10 @@ cat post.json | xr validate - --schema post --output json
 xr validate ./post.json --schema post --output json
 ```
 
-A secret goes in on stdin too. Each credential flag has a `-file` twin that reads a path, or stdin when the path is
-`-`: `--client-secret-file` (`auth apps add`, `auth apps update`), `--bearer-token-file` (`auth app`), and
-`--consumer-secret-file`, `--access-token-file`, `--token-secret-file` (`auth oauth1`). One trailing newline is
-dropped, and only one flag per command can take `-`.
+A secret goes in on stdin too. Each credential flag has a `-file` twin that reads a path, or stdin when the path is `-`:
+`--client-secret-file` (`auth apps add`, `auth apps update`), `--bearer-token-file` (`auth app`), and
+`--consumer-secret-file`, `--access-token-file`, `--token-secret-file` (`auth oauth1`). One trailing newline is dropped,
+and only one flag per command can take `-`.
 
 ```bash
 op read 'op://<vault>/<item>/client_secret' | xr auth apps add my-app --client-id "$ID" --client-secret-file -
@@ -238,15 +239,20 @@ op read 'op://<vault>/<item>/client_secret' | xr auth apps add my-app --client-i
 
 ## Env-var precedence
 
-Flags override env vars when both are set. The precedence rules `xr` documents explicitly:
+A typed flag wins over its env var. The precedence rules `xr` documents:
 
 - `NO_COLOR=1` always wins over `--color` / `XURL_COLOR`.
+- `--output`, `--json`, and `--jsonl` are one setting: any of them typed beats `XURL_OUTPUT`, `XURL_JSON`, and
+  `XURL_JSONL`, and of several typed the last wins. `--cursor` and `--after` beat `XURL_CURSOR` and `XURL_AFTER` the
+  same way.
+- With none typed, two variables that name a value for one setting are refused (`invalid-args`, exit `2`), and so is a
+  variable beside a typed flag it conflicts with (`XURL_PAGE` with `--cursor`).
+- `XURL_JSON=0`, `XURL_JSONL=0`, and an empty variable count as unset.
 - For every other flag, the explicit CLI flag wins; the env var is the fallback.
 - Booleans accept `1`, `true`, `yes`, `on` as truthy and `0`, `false`, `no`, `off`, empty as falsey.
 
-Every env var and the flag it stands for is listed under `ENVIRONMENT VARIABLES` at the bottom of `xr --help`. Two
-behaviors that list does not spell out are under [Output format](#output-format) (`XURL_JSON` / `XURL_JSONL` beside
-`--output`) and [Dry-run](#dry-run); the skill-destination variables are in
+Every env var and the flag it stands for is listed under `ENVIRONMENT VARIABLES` at the bottom of `xr --help`; the
+skill-destination variables are in
 [self-introspection.md](self-introspection.md#xr-skill-install-host-and-xr-skill-update-host).
 
 ## Exit codes
@@ -262,12 +268,11 @@ behaviors that list does not spell out are under [Output format](#output-format)
 | 77   | authentication required (`auth-required`, `token-store`; an HTTP 401 lands here too)                             |
 
 The API refusals on exit `1` are `forbidden` (403), `invalid-request` (400 / 422), `server-error` (5xx), and `api-error`
-(any other status); only `auth-required` carries a `next_step`, and only when a credential fix exists.
+(any other status).
 
 When `--output json` is set, the same information is carried in the error envelope's `reason` field. Prefer the
 envelope's `reason` over the exit code for branching in scripts, since it is finer-grained; keep a default branch for a
-reason a newer `xr` adds. The reason → exit-code matrix and the exit-77 recipe are in
-[output-envelope.md](output-envelope.md).
+reason a newer `xr` adds. The reason → exit-code matrix and the exit-77 recipe are in [errors.md](errors.md).
 
 ## Canonical agent invocation
 

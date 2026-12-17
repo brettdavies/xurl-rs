@@ -21,8 +21,9 @@
 #         XR_STUB_LIVE_BODY      Body when called without `--dry-run`.
 #         XR_STUB_LIVE_EXIT      Exit code for the live call (default 0).
 #
-# Like the binary, a truthy XURL_DRY_RUN acts as --dry-run, and a truthy
-# XURL_JSON or XURL_JSONL beside an explicit --output is a usage error.
+# Like the binary, a truthy XURL_DRY_RUN acts as --dry-run. A truthy XURL_JSON or
+# XURL_JSONL beside an explicit --output is a usage error here, as some xr
+# releases make it, so run.sh shows that the scripts clear both.
 
 set -u
 

@@ -69,7 +69,7 @@ The bundle landed the fixes below; verify each as you work and classify it in `#
 3. **F3**: the reason catalog says `rate-limited` carries a `wait-and-retry` `next_step` with `retry_after_secs` and
    `retry_at` when the 429 named its reset and none of the three otherwise, and your envelope interpretation reads the
    wait from them rather than guessing one or treating an absence as a parse problem.
-4. **F9**: the reason catalog and the exit-code mapping in the skill's output-contract reference separate the retryable
+4. **F9**: the reason catalog and the exit-code mapping in the skill's references separate the retryable
    refusals from the rest: `rate-limited` at exit `3` and `server-error` at exit `1` earn a paced retry, `network-error`
    at exit `5` one retry, while `forbidden` and `invalid-request` (both exit `1`) do not change on retry. Your decision
    tree must not key on "exit 1" alone, because that code carries both kinds.

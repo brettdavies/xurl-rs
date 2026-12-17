@@ -45,11 +45,11 @@ xr post "<TEXT>" --dry-run --output json
 ```
 
 Expect a `status: "dry_run"`, `would_succeed: true`, `exit_code: 0` envelope on stdout, with the inputs it validated
-beside them (`command`, `body`, `media_ids`; `post_id` for `reply` / `quote`). If `would_succeed` is `false`,
-`reason` says why: `validation` with `rule: "empty-body"` for empty text, or `auth-required` /
-`auth-method-mismatch` with the `next_step` the live call would name when no stored credential fits. The dry run checks
-the stored credential (named in `auth`) but not whether X still accepts it, so the pre-flight `whoami` above still
-matters. Fix and re-run the dry-run before going live.
+beside them (`command`, `body`, `media_ids`; `post_id` for `reply` / `quote`). If `would_succeed` is `false`, `reason`
+says why: `validation` with `rule: "empty-body"` for empty text, or `auth-required` / `auth-method-mismatch` with the
+`next_step` the live call would name when no stored credential fits. The dry run checks the stored credential (named in
+`auth`) but not whether X still accepts it, so the pre-flight `whoami` above still matters. Fix and re-run the dry-run
+before going live.
 
 ### 2. Live
 
@@ -125,9 +125,9 @@ Notes:
   thread is N times harder to clean up than a wrong single post.
 - **Don't try to post a thread in a tight loop without inspecting rate limits.** Check `xr usage --output json` first if
   you're posting more than a couple in quick succession.
-- The dry-run envelope does NOT return a real post ID (none exists yet). The preview is `{"status":"dry_run",
-  "would_succeed":true,"exit_code":0,"command":"post","body":"…","media_ids":[]}`; the variant is declared in `xr schema
-  --envelope --output json`.
+- The dry-run envelope does NOT return a real post ID (none exists yet). The preview is
+  `{"status":"dry_run", "would_succeed":true,"exit_code":0,"command":"post","body":"…","media_ids":[]}`; the variant is
+  declared in `xr schema --envelope --output json`.
 
 ## Attaching media
 
@@ -141,9 +141,9 @@ xr post "<TEXT>" --media-id "$MEDIA_ID_A" --media-id "$MEDIA_ID_B" --dry-run --o
 xr post "<TEXT>" --media-id "$MEDIA_ID_A" --media-id "$MEDIA_ID_B" --output json
 ```
 
-Describe each image or video for screen readers between the upload and the post (`xr media alt-text <id>
-"<description>"`, through the gate). See [media-upload.md](media-upload.md) for the full upload state machine and the
-alt-text rules.
+Describe each image or video for screen readers between the upload and the post
+(`xr media alt-text <id> "<description>"`, through the gate). See [media-upload.md](media-upload.md) for the full upload
+state machine and the alt-text rules.
 
 ## Delete (when you must)
 
@@ -154,8 +154,8 @@ Destructive. Always confirm scope with the user before running, even on a dry-ru
 ~/.claude/skills/xurl-rs/scripts/dry-run-gate.sh -- xr delete <POST_ID> --force
 ```
 
-`--force` is the binary's own confirmation flag: `xr delete` prompts on a TTY and answers `reason:
-"confirmation-required"`, exit `1`, when it cannot. Its dry run answers without `--force` and reports
+`--force` is the binary's own confirmation flag: `xr delete` prompts on a TTY and answers
+`reason: "confirmation-required"`, exit `1`, when it cannot. Its dry run answers without `--force` and reports
 `confirmation_required: true`. The gate is the confirmation step, so pass `--force` through it; without it the gate
 refuses after the preflight, before any live call.
 
@@ -173,10 +173,10 @@ Deleted posts cannot be restored from the X side.
 
 If a live call returns `status: "error"`:
 
-- `reason: "rate-limited"` (exit `3`) → wait until reset, see `xr usage --output json`.
+- `reason: "rate-limited"` (exit `3`) → wait `retry_after_secs` when the envelope carries it, else see
+  `xr usage --output json`.
 - `reason: "auth-required"` (exit `77`) → the envelope carries `next_step`; run its `command` verbatim or fill its
-  `template` with the user's values, per [templates/oauth2-setup.md](oauth2-setup.md). Absent a `next_step`, a scope the
-  verb needs wasn't granted.
+  `template` with the user's values, per [templates/oauth2-setup.md](oauth2-setup.md).
 - `reason: "auth-method-mismatch"` (exit `2`) → only a Bearer is staged, or `--auth` names a scheme the endpoint
   rejects; `supported` lists what it accepts.
 - `reason: "confirmation-required"` (exit `1`) → the verb could not prompt; `next_step` is `confirm`, a `template` of
@@ -185,11 +185,11 @@ If a live call returns `status: "error"`:
 - `reason: "invalid-request"` (exit `1`) → X rejected the post itself (HTTP 400 / 422: too long, a duplicate, a bad
   `--media-id`); `message` carries X's problem document. Fix the input; the same call will not pass on retry.
 - `reason: "forbidden"` (exit `1`) → X refused the write (HTTP 403). With `next_step.action: "enroll-app"`, open its
-  `docs`; without one, the token lacks a scope or the tier lacks the endpoint, and re-running does not help.
+  `docs`; without a `next_step`, the token lacks a scope or the tier lacks the endpoint, and re-running does not help.
 - `reason: "server-error"` (exit `1`) → HTTP 5xx; one retry after a pause is reasonable.
 - `reason: "network-error"` (exit `5`) → the request never got an answer; retry once, then check `--timeout`.
 - `reason: "serialization"` (exit `1`) → X answered with a success body the typed shape could not hold, so the post most
-  likely exists. Do not re-run the write; tell the user, and read the post back in raw mode once its id is known (`xr
-  /2/tweets/<id> --output json` prints the body as sent) to compare against `xr schema post --output json`.
+  likely exists. Do not re-run the write; tell the user, and read the post back in raw mode once its id is known
+  (`xr /2/tweets/<id> --output json` prints the body as sent) to compare against `xr schema post --output json`.
 
-Full reason → action map: [references/output-envelope.md](../references/output-envelope.md).
+Full reason → action map: [references/errors.md](../references/errors.md).

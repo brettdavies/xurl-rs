@@ -1,8 +1,8 @@
 # Self-introspection: let the binary teach you
 
 `xr` is designed for agents. It ships five read-only commands that describe its own surface, schemas, and runtime state.
-Reach for them before reading anything else. They are always safe to run: no credentials needed for most, no API calls
-for any except `auth status` (which only inspects the local token store).
+Reach for them before reading anything else. They are always safe to run: none makes an API call, and only `auth status`
+reads anything of the user's (the local token store).
 
 ## The five helpers
 
@@ -17,8 +17,8 @@ with two or three canonical invocations (text mode, then `--output json`, someti
 way to learn the shape of any workflow.
 
 One caveat: an `--output jsonl` line in the gallery (`following`, `likes`, `muted`, `blocked`) or in the `muted` and
-`blocked` help examples prints the whole document on one line, not one line per post or user. The per-record form is
-the filter the gallery's `bookmarks` line and the list commands' help show: `--output json | jaq -r '.data[]?.id'` (see
+`blocked` help examples prints the whole document on one line, not one line per post or user. The per-record form is the
+filter the gallery's `bookmarks` line and the list commands' help show: `--output json | jaq -r '.data[]?.id'` (see
 [agent-flags.md § Output format](agent-flags.md#output-format)).
 
 ### 2. `xr <command> --help`: per-command flag matrix and examples
@@ -56,8 +56,8 @@ xr schema --envelope --output json          # the agent-native envelope (oneOf o
 xr schema --all --output json               # every command's default view in one document
 ```
 
-A command is named in its own words (`xr schema broadcasts moderators add`), as `--list` prints them. The default
-output is a JSON Schema 2020-12 document for the command's `data`, every reference resolved, labelled with `command`,
+A command is named in its own words (`xr schema broadcasts moderators add`), as `--list` prints them. The default output
+is a JSON Schema 2020-12 document for the command's `data`, every reference resolved, labelled with `command`,
 `data_cardinality`, `data_type`, and `common_schema`; `--full` prints the complete schema. Feed it into a typed-codegen
 tool, drop it into a planning artifact, or diff it against an expected shape. A hyphen-joined name
 (`xr schema broadcasts-moderators-add`) is refused at exit `2` with `reason: "invalid-args"` and a `fix-input` step
@@ -72,8 +72,8 @@ xr schema --list --output json | jaq -r '.[].command'   # analytics, articles dr
 
 Not every command has a typed response. `xr schema validate` (and any other command `--list` omits, `media upload` and
 `skill install` among them) answers `reason: "validation"`, `rule: "no-typed-response"`, exit `1`, with the message
-`schema not available for '<command>': it has no typed response.` A word that names no command answers `reason:
-"unknown-command"`, exit `2`, with a `show-help` step, as the top-level parser does.
+`schema not available for '<command>': it has no typed response.` A word that names no command answers
+`reason: "unknown-command"`, exit `2`, with a `show-help` step, as the top-level parser does.
 
 The `--envelope` document is the one to read for the error contract: its `error` variant declares every key the runtime
 can emit, including `next_step`, and its `reason` and `action` descriptions list every value the release emits and say a
@@ -90,10 +90,10 @@ xr whoami --output json 2>&1 >/dev/null | xr validate --schema envelope --output
 xr validate ./captured.json --schema envelope --output json
 ```
 
-Reads JSON from a file argument or stdin (`-` or omitted argument both mean stdin). Emits `{"status":"ok","schema":
-"<name>","valid":true}` when the input deserializes into the requested typed response, or a `validation-failed` envelope
-with the field-level error. Use this to confirm a response shape after parsing it through a pipeline, or to gate a
-script that expects a specific schema.
+Reads JSON from a file argument or stdin (`-` or omitted argument both mean stdin). Emits
+`{"status":"ok","schema": "<name>","valid":true}` when the input deserializes into the requested typed response, or a
+`validation-failed` envelope with the field-level error. Use this to confirm a response shape after parsing it through a
+pipeline, or to gate a script that expects a specific schema.
 
 `--schema` takes the names `xr validate --help` lists; anything else answers `reason: "unknown-schema"` with the
 accepted names in `known_schemas`. Without `--schema`, it auto-detects from the top-level shape. `dm` is the send
@@ -134,7 +134,7 @@ against the app-level cap, so don't poll them from a tight loop.
 Text mode prints `xr <semver>`, or `xr <semver> (xdk-rs <semver>)` with `--verbose`, naming the `xdk-rs` library the
 binary links. Under `--output json` it prints `{"name":"xr","version":"<semver>","xdk_rs":"<semver>"}` (YAML under
 `--output yaml`), with no `status` key. `xr --version` is the plain clap line. No API calls. Use it to compare the
-binary with the contract version `SKILL.md` names.
+binary with `metadata.xr-version` in `SKILL.md`'s frontmatter.
 
 ```bash
 xr version --output json | jaq -r '.version'
@@ -148,8 +148,8 @@ agent work.
 ### `xr skill install <host>` and `xr skill update <host>`
 
 Bundle management. `install` shallow-clones <https://github.com/brettdavies/xurl-rs-skill> into the host's canonical
-skills directory; `update` removes that directory and clones again. Both honor `--dry-run` to preview the resolved `git
-clone` command (`command_preview`) and `install_dir` without spawning a process. Hosts: `claude_code`, `codex`,
+skills directory; `update` removes that directory and clones again. Both honor `--dry-run` to preview the resolved
+`git clone` command (`command_preview`) and `install_dir` without spawning a process. Hosts: `claude_code`, `codex`,
 `cursor`, `factory`, `kiro`, `opencode`.
 
 The destinations are `~/.claude/skills/xurl-rs` (`claude_code`), `~/.agents/skills/xurl-rs` (`codex`),
@@ -165,8 +165,8 @@ value counts as unset:
 
 Codex still reads the deprecated `~/.codex/skills/xurl-rs` (under `XURL_SKILL_HOME` when set, else `HOME`). When a copy
 sits there, the `codex` record carries `legacy_install_dir` naming it: `install` leaves it in place (text mode adds a
-`note:` line saying `xr skill update codex` removes it), and `update` removes it and installs at the new path. `update
---all` counts such a copy as an installation, so it moves it rather than skipping `codex`.
+`note:` line saying `xr skill update codex` removes it), and `update` removes it and installs at the new path.
+`update --all` counts such a copy as an installation, so it moves it rather than skipping `codex`.
 
 `--all` answers one aggregated envelope for either verb:
 
@@ -199,12 +199,14 @@ When you receive an `xr` response and intend to parse it, the safe pattern is ex
 matches what that exit code implies:
 
 ```bash
+ERR=$(mktemp)
 EC=0
-RESPONSE=$(xr whoami --output json 2>&1) || EC=$?
+RESPONSE=$(xr whoami --output json 2>"$ERR") || EC=$?
 if [ "$EC" -ne 0 ]; then
-  SCHEMA=envelope        # failure: the error envelope arrived on stderr
+  SCHEMA=envelope               # failure: the error envelope arrived on stderr
+  RESPONSE=$(cat "$ERR")
 else
-  SCHEMA=user            # success: the API document; pick the verb's schema
+  SCHEMA=user                   # success: the API document; pick the verb's schema
 fi
 printf '%s' "$RESPONSE" | xr validate --schema "$SCHEMA" --output json --quiet >/dev/null || {
   echo "Unexpected response shape" >&2
@@ -213,9 +215,10 @@ printf '%s' "$RESPONSE" | xr validate --schema "$SCHEMA" --output json --quiet >
 }
 ```
 
-The `2>&1` matters: error envelopes go to stderr, so capturing stdout alone leaves `RESPONSE` empty on the exact path
-you want to branch on. Two reads, one validate, one parse, at the cost of one extra round trip through the binary. Worth
-it for any automation that branches on the response.
+The two streams stay apart because a success can leave a `cost` or `warnings` document on stderr beside the answer on
+stdout (see [output-envelope.md § `cost` and `warnings`](output-envelope.md#cost-and-warnings)). Two reads, one
+validate, one parse, at the cost of one extra round trip through the binary. Worth it for any automation that branches
+on the response.
 
 ## What NOT to do
 

@@ -33,10 +33,10 @@ What it does:
    preflight exit is reported with the envelope's `reason` at exit `1`. A preflight that exits `0` with
    `would_succeed=false` is refused at exit `1` with its `reason=…` and, for an input check, `rule=…` (`empty-body`,
    `alt-text-too-long`, `invalid-media-id`, …), followed by the envelope. A preflight that reports
-   `confirmation_required: true` is refused at exit `1` unless `--force` is among the verb's args, before any live
-   call.
-3. Echoes the accepted `dry_run` envelope on **stderr** (stdout is reserved for the live response), so capture `2>&1`
-   when you want to keep it. On a TTY, prompts `[y/N]`. Off a TTY, requires `--yes` or refuses at exit `3`.
+   `confirmation_required: true` is refused at exit `1` unless `--force` is among the verb's args, before any live call.
+3. Echoes the accepted `dry_run` envelope on **stderr** (stdout is reserved for the live response), so redirect stderr
+   to a file (`2>preflight.json`) when you want to keep it. On a TTY, prompts `[y/N]`. Off a TTY, requires `--yes` or
+   refuses at exit `3`.
 4. `exec`s the verb again with `--output json` (no `--dry-run`): the API document lands on stdout, a failure envelope on
    stderr, and the verb's exit code is the gate's.
 
@@ -48,8 +48,8 @@ pass `--force` for `delete`, `auth clear`, `auth apps remove`, and any other com
 the confirmation step.
 
 The environment counts too. With `XURL_DRY_RUN` set to a true value, the live call would only dry-run, so the gate
-refuses at exit `2` before the preflight; unset it to go live. `XURL_JSON` and `XURL_JSONL` act as `--json` / `--jsonl`,
-which `xr` rejects beside `--output`, so both scripts unset them for their own calls.
+refuses at exit `2` before the preflight; unset it to go live. Both scripts pass `--output` themselves and unset
+`XURL_JSON` and `XURL_JSONL` for their own calls.
 
 Examples:
 
@@ -74,8 +74,8 @@ ID=$(printf '%s' "$RESP" | "${JQ_BIN:-jaq}" -r '.data.id')   # jaq or jq
 What it does:
 
 1. Calls the verb with `--output json --quiet`, capturing stderr. A non-zero exit ends the loop with the envelope's
-   `reason` on stderr and the verb's exit code (`3` for `rate-limited`, `77` for `auth-required`, …). A `status:
-   "error"` or `status: "dry_run"` document on stdout ends it at exit `1`.
+   `reason` on stderr and the verb's exit code (`3` for `rate-limited`, `77` for `auth-required`, …). A
+   `status: "error"` or `status: "dry_run"` document on stdout ends it at exit `1`.
 2. Streams `.data[]?` to stdout as compact JSONL, one record per line. A page is the X API document; the script does not
    expect a `status` key.
 3. Reads `meta.next_token`. If empty, exits 0. Otherwise re-runs with `--cursor <token>` until `--max-pages`. A page
@@ -89,8 +89,8 @@ controls them. The script refuses if they appear in args.
 Defaults:
 
 - `--max-pages 20`: safety cap to keep runaway queries from burning tweet caps. Every list verb costs one request per
-  page: a user-scoped one (`timeline`, `muted`, …) reads the caller's account id from the token store, so 20 pages is
-  20 requests, plus one `/2/users/me` the first time a login needs the id.
+  page: a user-scoped one (`timeline`, `muted`, …) reads the caller's account id from the token store, so 20 pages is 20
+  requests, plus one `/2/users/me` the first time a login needs the id.
 - `--sleep 0`: no delay between pages. Bump on rate-limit risk.
 
 Examples:
@@ -105,12 +105,13 @@ Examples:
 # Avoid the rate-limit window.
 ~/.claude/skills/xurl-rs/scripts/paginate.sh --sleep 2 -- xr followers -n 100
 
-# Any list verb: timeline, mentions, bookmarks, likes, following, followers, muted, blocked, dms.
+# Any verb that pages, such as timeline, mentions, bookmarks, likes, followers, muted, or dms.
 ~/.claude/skills/xurl-rs/scripts/paginate.sh --max-pages 5 -- xr muted -n 100
 ```
 
-Not `broadcasts moderators list`: it is a single unpaged `GET`, so run it bare (`xr broadcasts moderators list --output
-json | jaq -c '.data[]?'`); the script would stop it at page 2 with the cursor-did-not-advance message.
+Not `broadcasts moderators list`: it is a single unpaged `GET`, so run it bare
+(`xr broadcasts moderators list --output json | jaq -c '.data[]?'`); the script would stop it at page 2 with the
+cursor-did-not-advance message.
 
 ## Local invocation (from the bundle directory)
 

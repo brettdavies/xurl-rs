@@ -51,8 +51,8 @@ This rule has two carve-outs so it doesn't over-constrain:
   `xr schema ...`, `xr validate < file.json`, `xr auth status`, `xr usage`, `xr usage credits`, `xr version`, fetching a
   docs page from `docs.x.com/.../<page>.md`. Run them as needed.
 - **The CLI's own contract** (output formats, exit codes, env vars, dry-run envelope shape, pagination flags) is fine to
-  cite from `xr --help` and this bundle. This bundle states them for the `xr` release it was verified against; on a
-  newer `xr`, its own `--help` wins where the two differ.
+  cite from `xr --help` and this bundle. This bundle states them for the release in `SKILL.md`'s `metadata.xr-version`;
+  on a newer `xr`, its own `--help` wins where the two differ.
 
 ## Halt vs continue
 
@@ -115,7 +115,7 @@ Done at step 1; nothing to escalate.
    `register-app` carries a `template` whose placeholders only the user can fill; ask, do not invent.
 4. Re-verify with `xr whoami --output json`; expect exit `0` and the `{"data":{…}}` document (no `status` key).
 
-Full recipe: [output-envelope.md § Exit 77 recipe](output-envelope.md#exit-77-recipe).
+Full recipe: [errors.md § Exit 77 recipe](errors.md#exit-77-recipe).
 
 ### "A call answered `reason: "forbidden"`. Is the app broken?"
 

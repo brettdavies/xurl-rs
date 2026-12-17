@@ -102,7 +102,7 @@ check "auth apps list: apps wrapper" 0 out.json .apps '[]' -- "$X" auth apps lis
 check "whoami: 77 on stderr; register-app template; nothing on stdout" 77 \
   err.json .reason auth-required \
   err.json .next_step.action register-app \
-  err.json .next_step.template '<secret-command> | xr auth apps add <name> --client-id <client-id> --client-secret-file -' \
+  err.json .next_step.template '<secret-command> | xr --output json auth apps add <name> --client-id <client-id> --client-secret-file -' \
   out.shape empty \
   -- "$X" whoami --output json
 check "post --dry-run, no credential: dry_run envelope at exit 0; would_succeed false; auth-required and the real run's 77" 0 \
@@ -132,9 +132,10 @@ check "unmute --dry-run" 0 out.json .command unmute -- "$X" unmute @noisy --dry-
 check "follow --dry-run" 0 out.json .command follow -- "$X" follow @someone --dry-run --output json
 check "dm --dry-run" 0 out.json .command dm -- "$X" dm @bob "hi" --dry-run --output json
 check "like --dry-run" 0 out.json .status dry_run -- "$X" like 1585341984679469056 --dry-run --output json
-check "delete --dry-run without --force: answers, exit 0; confirmation_required" 0 \
+check "delete --dry-run, no credential: the real run refuses first; no confirmation_required" 0 \
   out.json .status dry_run \
-  out.json .confirmation_required true \
+  out.json .would_succeed false \
+  out.json 'has("confirmation_required")' false \
   -- "$X" delete 123 --dry-run --output json
 check "delete --force --dry-run: dry_run" 0 out.json .post_id 123 -- "$X" delete 123 --force --dry-run --output json
 check "media upload --dry-run: a missing file is io, the real run's exit 5" 0 \
@@ -191,22 +192,20 @@ check "unknown top-level word, nothing close: root help" 2 err.json .next_step.c
 check "<typo> --help: unknown-command, exit 2" 2 err.json .reason unknown-command -- "$X" whoam --help --output json
 check "<typo> -V: unknown-command, exit 2" 2 err.json .reason unknown-command -- "$X" whoam -V --output json
 check "help --help: the help page, exit 0" 0 out 'Print this message or the help' -- "$X" help --help
-check "schema --envelope: the thirteen actions; next_step and the retry keys declared" 0 \
-  out.json '[.. | objects | .const? // empty] | index("show-help") != null' true \
-  out.json '[.. | objects | .const? // empty] - ["ok", "dry_run", "error"] | unique | length' 13 \
-  out.json '[.. | objects | .const? // empty] | ["retry", "fix-input", "confirm", "run-command", "report-issue"] - . | length' 0 \
-  out.json '[.. | objects | .const? // empty] | (index("resume-wait") != null) and (index("wait-and-retry") != null)' true \
+check "schema --envelope: the fourteen actions; next_step and the retry keys declared" 0 \
+  out.json '."$defs".NextAction.oneOf | length' 14 \
+  out.json '[."$defs".NextAction.oneOf[].const] | ["register-app", "sign-in", "select-app", "inspect-store", "enroll-app", "show-help", "resume-wait", "wait-and-retry", "retry", "fix-input", "report-issue", "confirm", "run-command", "wait-for-x"] - . | length' 0 \
   out.json '[.. | objects | .properties? // empty | has("retry_after_secs") and has("retry_at") and has("media_id")] | any' true \
   out.json '[.oneOf[].properties | has("next_step")] | any' true \
-  out.json '[.. | objects | .const? // empty] | index("enroll-app") != null' true \
   -- "$X" schema --envelope --output json
 check "bare xr --output json: invalid-args; show-help names the root help" 2 \
   err.json .reason invalid-args \
   err.json .next_step.command 'xr --help' \
   -- "$X" --output json
-check "--auth app without bearer: 77; no next_step" 77 \
+check "--auth app without bearer: 77; fix-input template that stores one" 77 \
   err.json .reason auth-required \
-  err.json 'has("next_step")' false \
+  err.json .next_step.action fix-input \
+  err.json .next_step.template 'xr --output json auth app --bearer-token-file <path>' \
   -- "$X" search x --auth app --output json
 check "post --auth app: auth-method-mismatch; supported list" 2 \
   err.json .reason auth-method-mismatch \
@@ -252,7 +251,7 @@ check "skill install no host: error on STDOUT; known_hosts" 2 \
 check "skill install over a non-empty install dir: destination-not-empty; run-command names skill update" 1 \
   out.json .reason destination-not-empty \
   out.json .next_step.action run-command \
-  out.json .next_step.command 'xr skill update claude_code' \
+  out.json .next_step.command 'xr --output json skill update claude_code' \
   -- bash -c "mkdir -p '$WORK/occupied/.claude/skills/xurl-rs' && printf 'mine\n' >'$WORK/occupied/.claude/skills/xurl-rs/notes.txt' && XURL_SKILL_HOME='$WORK/occupied' '$X' skill install claude_code --output json"
 check "skill install --dry-run: command_preview" 0 out.json '.command_preview | startswith("git clone --depth 1 ")' true -- "$X" skill install claude_code --dry-run --output json
 check "skill update --all --dry-run: installations; not-installed" 0 \
@@ -274,7 +273,7 @@ check "schema bogus: unknown-command, exit 2; show-help" 2 \
 check "schema broadcasts-moderators-add: a hyphen-joined name is refused; fix-input carries the words" 2 \
   err.json .reason invalid-args \
   err.json .next_step.action fix-input \
-  err.json .next_step.command 'xr schema broadcasts moderators add' \
+  err.json .next_step.command 'xr --output json schema broadcasts moderators add' \
   -- "$X" schema broadcasts-moderators-add --output json
 check "schema broadcasts moderators add: the data view; moderator_user_ids" 0 \
   out.json .command 'broadcasts moderators add' \
@@ -337,7 +336,7 @@ check "unloadable store, auth status: token-store; inspect-store with docs and n
 check "unloadable store, whoami: auth-required; inspect-store keeps xr auth status and carries docs" 77 \
   err.json .reason auth-required \
   err.json .next_step.action inspect-store \
-  err.json .next_step.command 'xr auth status' \
+  err.json .next_step.command 'xr --output json auth status' \
   err.json '.next_step | has("docs")' true \
   -- env XURL_TOKEN_STORE="$WORK/broken.yaml" "$X" whoami --output json
 check "unloadable store: auth clear --all --force is token-store, exit 77; inspect-store" 77 \
@@ -347,9 +346,12 @@ check "unloadable store: auth clear --all --force is token-store, exit 77; inspe
 check "unloadable store: auth clear --all --force leaves the file as it was" 0 \
   out '":::: not yaml ["' \
   -- bash -c "XURL_TOKEN_STORE='$WORK/broken.yaml' '$X' auth clear --all --force --output json >/dev/null 2>&1; '$CONTRACT_JQ' -Rs 'split(\"\n\")[0]' '$WORK/broken.yaml'"
-check "a name the store does not hold: token-store, no next_step" 77 \
+check "a name the store does not hold: token-store; value, held, and fix-input that lists the store" 77 \
   err.json .reason token-store \
-  err.json 'has("next_step")' false \
+  err.json .value nope \
+  err.json .held '["demo"]' \
+  err.json .next_step.action fix-input \
+  err.json .next_step.command 'xr --output json auth status' \
   -- env XURL_TOKEN_STORE="$WORK/creds.yaml" "$X" auth default nope --output json
 check "closed port: network-error exit 5" 5 err.json .reason network-error -- env XURL_TOKEN_STORE="$WORK/bearer.yaml" "$X" search x --auth app --output json
 check "closed port: URL containing 429 is still network-error" 5 err.json .reason network-error -- env XURL_TOKEN_STORE="$WORK/bearer.yaml" "$X" /2/tweets/429 --auth app --output json
@@ -489,10 +491,15 @@ check "post --dry-run with a token: would_succeed; auth names the app, scheme, a
   out.json .auth.username alice \
   log '!/2/tweets' \
   -- "$X" post "hi" --dry-run --output json
+check "delete --dry-run without --force, stored login: confirmation_required; nothing sent" 0 \
+  out.json .would_succeed true \
+  out.json .confirmation_required true \
+  log '!/2/tweets' \
+  -- "$X" delete 123 --dry-run --output json
 check "delete without --force, no terminal: confirmation-required; confirm carries the --force rerun" 1 \
   err.json .reason confirmation-required \
   err.json .next_step.action confirm \
-  err.json .next_step.template 'xr delete 123 --output json --force' \
+  err.json .next_step.template 'xr --app demo delete 123 --output json --force' \
   log '!"path": "/2/tweets/123"' \
   -- bash -c "'$X' delete 123 --output json </dev/null"
 check "whoami: the X API document; NO status key on success" 0 \
@@ -551,6 +558,8 @@ check "search -n 3 floors at 10" 0 log 'max_results=10' -- "$X" search x -n 3 --
 check "search -n 500 clamps to 100" 0 log 'max_results=100' -- "$X" search x -n 500 --output json
 check "mentions -n 3: raised to X's floor of 5" 0 log 'max_results=5' -- "$X" mentions -n 3 --output json
 check "likes -n 3: raised to X's floor of 5" 0 log 'max_results=5' -- "$X" likes -n 3 --output json
+check "user-posts -n 3: raised to X's floor of 5" 0 log 'max_results=5' -- "$X" user-posts 42 -n 3 --output json
+check "quotes -n 3: raised to X's floor of 10" 0 log 'max_results=10' -- "$X" quotes 1585341984679469056 -n 3 --output json
 check "timeline -n 3 honored" 0 log 'max_results=3' -- "$X" timeline -n 3 --output json
 check "timeline --limit 3" 0 log 'max_results=3' -- "$X" timeline --limit 3 --output json
 check "-n wins over --limit" 0 log 'max_results=7' -- "$X" timeline --limit 3 -n 7 --output json
@@ -634,7 +643,8 @@ check "HTTP 429 naming its reset, text: one retry line on stderr" 3 err 'Rate li
 check "HTTP 429 whose reset has passed: retry_after_secs is 0" 3 err.json .retry_after_secs 0 -- "$X" /2/ratelimitpast --output json
 check "--wait-on-rate-limit: waits out a near reset and retries once, silently" 0 \
   out.json .meta.result_count 1 \
-  err.shape empty \
+  err.json .status ok \
+  err.json 'has("warnings")' false \
   -- "$X" --wait-on-rate-limit /2/ratelimitonce/flag --output json
 check "--wait-on-rate-limit: the request went out twice" 0 out 2 -- bash -c "'$X' --wait-on-rate-limit /2/ratelimitonce/count --output json >/dev/null && grep -c ratelimitonce/count '$REQUEST_LOG'"
 check "XURL_WAIT_ON_RATE_LIMIT=1: same" 0 out.json .meta.result_count 1 -- env XURL_WAIT_ON_RATE_LIMIT=1 "$X" /2/ratelimitonce/env --output json
@@ -649,12 +659,12 @@ check "media status --wait=1 past its deadline: processing-timeout; resume-wait 
   err.json .reason processing-timeout \
   err.json .media_id 9001 \
   err.json .next_step.action resume-wait \
-  err.json .next_step.command 'xr media status 9001 --wait=2' \
+  err.json .next_step.command 'xr --output json media status 9001 --wait=2' \
   -- "$X" media status 9001 --wait=1 --output json
 check "processing-timeout, text: the resume command on stderr" 1 err 'Run: xr media status 9001 --wait=2' -- "$X" media status 9001 --wait=1
 check "the resume-wait command runs as given, and doubles again" 1 \
-  err.json .next_step.command 'xr media status 9001 --wait=4' \
-  -- bash -c "cmd=\$('$X' media status 9001 --wait=1 --output json 2>&1 >/dev/null | '$CONTRACT_JQ' -r .next_step.command); '$X' \${cmd#xr } --output json"
+  err.json .next_step.command 'xr --output json media status 9001 --wait=4' \
+  -- bash -c "cmd=\$('$X' media status 9001 --wait=1 --output json 2>&1 >/dev/null | '$CONTRACT_JQ' -r .next_step.command); '$X' \${cmd#xr }"
 check "media status --wait: a finished job returns it" 0 out.json .data.processing_info.state succeeded -- "$X" media status 123 --wait --output json
 printf x >"$WORK/tiny.mp4"
 printf x >"$WORK/tiny.gif"
@@ -666,11 +676,11 @@ check "media upload video: waits by default; one document with FINALIZE's fields
 check "media upload --verbose: still one document under a structured format" 0 \
   out.json .data.processing_info.state succeeded \
   -- "$X" media upload "$WORK/tiny.mp4" --media-type video/mp4 --category tweet_video --output json --verbose
-check "media upload video --wait=1 past its deadline: FINALIZE document on stdout; processing-timeout on stderr" 1 \
-  out.json .data.id 9001 \
+check "media upload video --wait=1 past its deadline: nothing on stdout; processing-timeout on stderr" 1 \
+  out.shape empty \
   err.json .reason processing-timeout \
   err.json .media_id 9001 \
-  err.json .next_step.command 'xr media status 9001 --wait=2' \
+  err.json .next_step.command 'xr --output json media status 9001 --wait=2' \
   -- "$X" media upload "$WORK/tiny.mp4" --media-type video/mp4 --category dm_video --wait=1 --output json
 check "media upload video --wait=false: one document, no status read" 0 \
   out '["9001",0]' \
@@ -686,19 +696,22 @@ check "media upload GIF X reports as still processing: waited for; no state left
   out.json '.data | has("processing_info")' false \
   log 'command=STATUS&media_id=9002' \
   -- "$X" media upload "$WORK/tiny.gif" --media-type image/gif --category dm_gif --output json
-check "media upload X fails after processing: invalid-request exit 1, media_id; stdout keeps FINALIZE's document" 1 \
+check "media upload X fails after processing: invalid-request exit 1, media_id; nothing on stdout" 1 \
   err.json .reason invalid-request \
   err.json .media_id 9003 \
   err.json '.message | contains("Unsupported media encoding")' true \
-  out.json .data.processing_info.state pending \
+  out.shape empty \
   -- "$X" media upload "$WORK/tiny.png" --media-type image/png --category dm_image --output json
 check "media upload --wait=false on media still processing: FINALIZE's pending state, unread" 0 \
   out.json .data.processing_info.state pending \
   -- "$X" media upload "$WORK/tiny.gif" --media-type image/gif --category dm_gif --wait=false --output json
 check "HTTP 404: not-found exit 4" 4 err.json .reason not-found -- "$X" /2/missing --output json
-check "HTTP 401: auth-required exit 77; no next_step" 77 \
+check "HTTP 401: auth-required exit 77; auth names the login; sign-in step for it" 77 \
   err.json .reason auth-required \
-  err.json 'has("next_step")' false \
+  err.json .auth.app demo \
+  err.json .auth.username alice \
+  err.json .next_step.action sign-in \
+  err.json .next_step.command 'xr --output json auth oauth2 alice --no-browser --step 1 --app demo' \
   -- "$X" /2/unauthorized --output json
 check "HTTP 403: forbidden exit 1; HTTP 403 bare: no next_step" 1 \
   err.json .reason forbidden \
@@ -743,7 +756,7 @@ check "media upload: category sent" 0 log '"media_category":"tweet_image"' -- ba
 check "usage credits: /2/usage/credits" 1 log '/2/usage/credits' -- "$X" usage credits --output json
 check "validate posts: search response" 0 out.json .valid true -- bash -c "'$X' search x --output json | '$X' validate --schema posts --output json"
 check "validate user: whoami response" 0 out.json .valid true -- bash -c "'$X' whoami --output json | '$X' validate --schema user --output json"
-check "validate envelope REJECTS a success" 1 err.json .reason validation-failed -- bash -c "'$X' search x --output json | '$X' validate --schema envelope --output json"
+check "validate envelope REJECTS a success" 1 err.json .reason validation-failed -- bash -c "'$X' search x --output json 2>/dev/null | '$X' validate --schema envelope --output json"
 check "validate envelope accepts an error" 0 out.json .valid true -- bash -c "'$X' /2/missing --output json 2>&1 | '$X' validate --schema envelope --output json"
 check "validate envelope accepts a dry_run" 0 out.json .valid true -- bash -c "'$X' post hi --dry-run --output json | '$X' validate --schema envelope --output json"
 check "--verbose text: request line on stderr; no response body on stderr" 0 \
@@ -849,7 +862,14 @@ check "media alt-text: dash-leading text needs --" 2 err.json .reason invalid-ar
 check "dry-run-gate.sh: XURL_DRY_RUN set: refused before the preflight" 2 err 'XURL_DRY_RUN is set' -- env XURL_DRY_RUN=true "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- "$X" post "hello"
 check "dry-run-gate.sh: XURL_JSON set: still goes live" 0 log '"path": "/2/tweets"' -- env XURL_JSON=true "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- "$X" post "hello"
 check "paginate.sh: XURL_JSONL set: still streams" 0 out.json .id 1 -- env XURL_JSONL=true "$SKILL_DIR/scripts/paginate.sh" --max-pages 1 -- "$X" search x
-check "XURL_JSON beside --output: invalid-args" 2 err.json '.message | contains("cannot be used with")' true -- env XURL_JSON=true "$X" whoami --output json
+check "XURL_JSON beside --output: the typed flag wins" 0 out 'username: alice' -- env XURL_JSON=true "$X" whoami --output yaml
+check "two output variables, nothing typed: invalid-args" 2 err.json .reason invalid-args -- env XURL_JSON=true XURL_OUTPUT=yaml "$X" whoami
+check "XURL_JSON=0 reads as unset" 0 out 'username: alice' -- env XURL_JSON=0 XURL_OUTPUT=yaml "$X" whoami
+check "a success that sent a request: the answer on stdout, a cost document on stderr" 0 \
+  out.json .data.username alice \
+  err.json .status ok \
+  err.json 'has("cost")' true \
+  -- "$X" whoami --output json
 check "XURL_DRY_RUN: the live form answers a dry_run envelope" 0 out.json .status dry_run -- env XURL_DRY_RUN=true "$X" post "hello" --output json
 check "dry-run-gate.sh: refused preflight names its reason and rule" 1 err 'reason=validation, rule=alt-text-too-long' -- "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- "$X" media alt-text 1 "$LONG_ALT"
 check "paginate.sh: moderators list stops on a repeated cursor; moderators list streams the page once before stopping" 1 \

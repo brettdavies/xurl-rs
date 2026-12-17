@@ -68,8 +68,8 @@ X defines three authentication contexts. Each maps to a different surface and a 
 OAuth 2.0 scopes are granted at two layers: at app configuration time in the developer portal (which scopes the app may
 request) and at consent time by the user (which of those scopes they grant). The scope catalog is a **closed set**
 defined by X; do not invent names. Scope groups historically include reads on tweets and users, writes on tweets,
-follows, likes, bookmarks, DMs, mutes/blocks, media upload, alt text, and subtitles (`media.write`), broadcast chat
-moderation (`broadcast.read` / `broadcast.write`; both as named in the spec revision the documented `xr` vendors), and
+follows, likes, bookmarks, DMs, mutes/blocks, media upload, alt text, and subtitles (`media`), broadcast chat moderation
+(`broadcast.read` / `broadcast.write`; both as named in the spec revision the documented `xr` vendors), and
 offline-access (refresh-token).
 
 Authoritative catalog: <https://docs.x.com/fundamentals/authentication/oauth-2-0/authorization-code.md>.
@@ -149,8 +149,8 @@ X uses cursor-based pagination across every list-style endpoint:
 - The first request returns up to `max_results` records and a `meta.next_token`.
 - The next page is fetched by re-running with `pagination_token=<next_token>` as a query parameter.
 - `meta.next_token` is omitted when there are no more pages.
-- A page with no results is `meta` with `result_count: 0` and no `data` key. The typed list verbs print it with `"data":
-  []`; raw mode prints it as sent, so read it with `.data[]?`.
+- A page with no results is `meta` with `result_count: 0` and no `data` key. The typed list verbs print it with
+  `"data": []`; raw mode prints it as sent, so read it with `.data[]?`.
 
 X **does not support offset pagination** (`page=N`). Tools that expose `--page` for X are always translating to cursors
 internally.
@@ -169,9 +169,10 @@ Authoritative: <https://docs.x.com/x-api/fundamentals/pagination.md> and, for se
 
 ## Endpoint categories
 
-`xr` ships shortcut verbs over the common endpoints (posts, lookups, search, timelines, likes, reposts, bookmarks,
-follows, mutes and blocks with their list reads, DMs, broadcast chat moderators, usage, media upload with alt text and
-subtitles). For everything else, drop to raw mode and consult the docs category index:
+`xr` ships shortcut verbs over the common endpoints (posts and drafts, lookups, search, timelines, likes, reposts,
+bookmarks, follows, mutes and blocks with their list reads, DMs, lists, spaces, communities, news, trends, articles,
+Community Notes, broadcasts, calls, webhooks, usage, analytics, media upload with alt text and subtitles); `xr --help`
+lists them all. For everything else, drop to raw mode and consult the docs category index:
 
 | Category         | Docs entry                                                          |
 | ---------------- | ------------------------------------------------------------------- |
@@ -201,8 +202,8 @@ When a page moves, <https://docs.x.com/x-api/llms.txt> lists the current path un
 
 The broadcast chat moderator endpoints (`/2/broadcasts/chat/moderators`, which `xr broadcasts moderators` wraps) are in
 the X API spec the documented `xr` vendors, tagged `Broadcasts`, but no docs page for them was indexed in
-`x-api/llms.txt` on the verified date. Look for a `Broadcasts` heading there before citing a URL; until one exists, `xr
-broadcasts moderators <verb> --help` and `xr schema broadcasts moderators list --output json` are the only shape
+`x-api/llms.txt` on the verified date. Look for a `Broadcasts` heading there before citing a URL; until one exists,
+`xr broadcasts moderators <verb> --help` and `xr schema broadcasts moderators list --output json` are the only shape
 references.
 
 When `xr` does not ship a shortcut for an endpoint, the raw-mode pattern is:

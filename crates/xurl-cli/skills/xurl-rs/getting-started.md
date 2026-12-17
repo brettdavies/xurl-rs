@@ -1,15 +1,12 @@
 # Getting started with the `xurl-rs` skill
 
-This is the human-facing quickstart. The agent-facing entry point is [`SKILL.md`](SKILL.md); the producer-side notes for
-working on this bundle are in [`AGENTS.md`](AGENTS.md).
+This is the human-facing quickstart. The agent-facing entry point is [`SKILL.md`](SKILL.md).
 
 ## What this bundle is
 
-A consumer-side skill bundle for `xr` (the contract version is in `SKILL.md`), the Rust port of the Go xurl. The CLI
-lives at <https://github.com/brettdavies/xurl-rs> (its reference is `crates/xurl-cli/README.md`; the Rust library beside
-it is `xdk-rs`); this bundle teaches your coding agent how to drive it without inventing flags or trampling production
-state. Every invocation the bundle documents is checked against a real `xr` build by `tests/contract.sh` before a bundle
-pass ships (see [`AGENTS.md`](AGENTS.md)).
+A consumer-side skill bundle for `xr`, the Rust port of the Go xurl. The CLI lives at
+<https://github.com/brettdavies/xurl-rs> (its reference is `crates/xurl-cli/README.md`; the Rust library beside it is
+`xdk-rs`); this bundle teaches your coding agent how to drive it without inventing flags or trampling production state.
 
 When the bundle is installed at `~/.claude/skills/xurl-rs/` (or the equivalent path on Codex / Cursor / Factory / Kiro /
 OpenCode), Claude Code automatically reads the description in `SKILL.md` and pulls the rest of the files in on demand.
@@ -58,6 +55,19 @@ Uninstall:
 rm -rf ~/.claude/skills/xurl-rs          # or the equivalent host path
 ```
 
+## Check the install
+
+```bash
+xr version --output json | jaq -r '.version'              # compare with metadata.xr-version in SKILL.md
+xr --help
+xr auth status --output json | jaq -r '.apps[].name'      # the registered apps
+```
+
+`metadata.xr-version` in [`SKILL.md`](SKILL.md)'s frontmatter names the release this bundle describes. On a binary of
+another version, the binary's own `--help` and envelopes win over this text, and a `reason`, `action`, or key you do not
+recognize goes to your default branch. Upgrade an older binary with `brew upgrade xurl-rs`, or from the releases page.
+When `xr` is not on `PATH`, install it from <https://github.com/brettdavies/xurl-rs/releases>.
+
 ## First session
 
 Once installed, the skill auto-activates the next time you ask Claude Code to do something X-API-flavored. Try:
@@ -82,16 +92,16 @@ xr auth status               # who's authenticated
 ## What's in this bundle
 
 ```text
-xurl-rs-skill/
+xurl-rs/
 ├── SKILL.md                              # consumer entry point (Claude reads this)
 ├── getting-started.md                    # this file
-├── AGENTS.md                             # producer-side notes (for editors of this bundle)
 ├── references/
 │   ├── escalation.md                     # when stuck: lookup order + iron rules
 │   ├── self-introspection.md             # `xr examples`/`schema`/`validate`/`auth status`
 │   ├── auth-modes.md                     # OAuth2 PKCE, OAuth1, Bearer, multi-app
 │   ├── agent-flags.md                    # output, pagination, dry-run, env-var precedence
-│   ├── output-envelope.md                # API document / `ok` / `dry_run` / `error` + reason catalog
+│   ├── output-envelope.md                # API document / `ok` / `dry_run` / `error` shapes
+│   ├── errors.md                         # `next_step`, the exit-77 recipe, the reason catalog
 │   └── x-api-essentials.md               # drift-resistant pointers into the X API docs
 ├── templates/
 │   ├── oauth2-setup.md                   # first-time auth (browser + headless)
@@ -99,8 +109,9 @@ xurl-rs-skill/
 │   ├── search-and-process.md             # `xr search --output json | jaq -c '.data[]'`
 │   └── media-upload.md                   # chunked upload, alt text, subtitles, attach to post
 └── scripts/
+    ├── _common.sh                        # shared by the two scripts
     ├── dry-run-gate.sh                   # --dry-run → confirm → live, for every write op
-    ├── paginate.sh                       # cursor loop for every list verb
+    ├── paginate.sh                       # cursor loop for any paged verb
     └── README.md                         # the two scripts' contract
 ```
 
@@ -117,8 +128,7 @@ agent-friendly markdown; see [`references/x-api-essentials.md`](references/x-api
 
 ## Reporting issues
 
-This repository's GitHub issue tracker is disabled. File everything (CLI bugs, skill-bundle bugs, template requests) at
-the upstream `xurl-rs` repo:
+File everything (CLI bugs, skill-bundle bugs, template requests) at the `xurl-rs` repo:
 
 ➡️ **<https://github.com/brettdavies/xurl-rs/issues/new/choose>**
 

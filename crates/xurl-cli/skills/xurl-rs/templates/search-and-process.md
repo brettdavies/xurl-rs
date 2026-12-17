@@ -29,15 +29,16 @@ xr search "<QUERY>" -n 50 --output json
 
 The answer is the X API document, `{"data":[…],"meta":{"result_count":…,"next_token":…}}`, with no `status` key (see
 [references/output-envelope.md](../references/output-envelope.md)). `-n` is the page size, `10..=100` for search (the
-API's floor is 10; the other list verbs take `1..=100`, with an API floor of 5 for `mentions` and `likes`). A query
+API's floor is 10; most other list verbs take `1..=100`, and each verb's `-n` help states a higher floor). A query
 nothing matches answers `{"data":[],"meta":{"result_count":0}}` at exit 0. X sends that page with no `data` key, which
 is what raw mode prints.
 
 Engagement counters read under the post vocabulary (`public_metrics.repost_count`, never `retweet_count`), and a counter
 X left out of a record prints as `0`. When a missing counter has to stay distinguishable from a real zero, run the
-search in raw mode (`xr '/2/tweets/search/recent?query=<URL-ENCODED>&post.fields=public_metrics&max_results=50' --output
-json`), which prints X's fields as sent. `post.fields` is the parameter typed `xr search` sends. Raw mode takes its
-paging in the URL (`max_results`, `pagination_token`): it ignores `-n`, `--limit`, and `--cursor`.
+search in raw mode
+(`xr '/2/tweets/search/recent?query=<URL-ENCODED>&post.fields=public_metrics&max_results=50' --output json`), which
+prints X's fields as sent. `post.fields` is the parameter typed `xr search` sends. Raw mode takes its paging in the URL
+(`max_results`, `pagination_token`): it ignores `-n`, `--limit`, and `--cursor`.
 
 Capture and pipe:
 
@@ -88,21 +89,23 @@ QUERY="<QUERY>"
 CURSOR=""
 PAGE=0
 MAX_PAGES=10
+ERR=$(mktemp)
+trap 'rm -f "$ERR"' EXIT
 
 while [ "$PAGE" -lt "$MAX_PAGES" ]; do
   PAGE=$((PAGE + 1))
   EC=0
   if [ -z "$CURSOR" ]; then
-    RESP=$(xr search "$QUERY" -n 100 --output json --quiet 2>&1) || EC=$?
+    RESP=$(xr search "$QUERY" -n 100 --output json --quiet 2>"$ERR") || EC=$?
   else
-    RESP=$(xr search "$QUERY" -n 100 --cursor "$CURSOR" --output json --quiet 2>&1) || EC=$?
+    RESP=$(xr search "$QUERY" -n 100 --cursor "$CURSOR" --output json --quiet 2>"$ERR") || EC=$?
   fi
 
-  # A failure is a non-zero exit with the error envelope (captured via 2>&1):
+  # A failure is a non-zero exit with the error envelope on stderr:
   # 3 rate-limited, 77 auth-required, 5 network-error, 1 for an API refusal.
   if [ "$EC" -ne 0 ]; then
     printf 'Page %d failed (%s): %s\n' "$PAGE" \
-      "$(printf '%s' "$RESP" | jaq -r '.reason // "usage"')" "$RESP" >&2
+      "$(jaq -r '.reason // "usage"' "$ERR")" "$(cat "$ERR")" >&2
     exit "$EC"
   fi
 
@@ -158,7 +161,7 @@ jaq -s --slurpfile authors "$TMP/authors.jsonl" '
 
 ## Other list-style verbs
 
-The same cursor-pagination loop works for every list-style verb:
+The same cursor-pagination loop works for any verb whose `--help` shows `-n/--max-results`. The common ones:
 
 | Verb        | Use                  |
 | ----------- | -------------------- |
@@ -172,12 +175,13 @@ The same cursor-pagination loop works for every list-style verb:
 | `blocked`   | Users you blocked    |
 | `dms`       | Recent DM events     |
 
-Substitute the verb in the loop above; the `--cursor` plumbing is identical. Confirm per-verb flags with `xr <verb>
---help`.
+Substitute the verb in the loop above; the `--cursor` plumbing is identical. Confirm per-verb flags with
+`xr <verb> --help`.
 
 `xr broadcasts moderators list` is **not** in this table: it sends one `GET /2/broadcasts/chat/moderators`, ignores
-`--cursor` and `--limit`, and has no `-n`, so run it directly (`xr broadcasts moderators list --output json | jaq -c
-'.data[]?'`) rather than through the loop or `scripts/paginate.sh`.
+`--cursor` and `--limit`, and has no `-n`, so run it directly
+(`xr broadcasts moderators list --output json | jaq -c '.data[]?'`) rather than through the loop or
+`scripts/paginate.sh`.
 
 ## Streaming endpoints
 
