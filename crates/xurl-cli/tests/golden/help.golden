@@ -1,7 +1,7 @@
 args: ["--help"]
 store: empty
 exit_code: 0
-stdout_len: 17959
+stdout_len: 18008
 stderr_len: 0
 --- stdout ---
 A command-line tool for making authenticated requests to the X API.
@@ -332,8 +332,8 @@ ENVIRONMENT VARIABLES:
   HERMES_HOME            Stands in for ~/.hermes in the hermes skill destination; wins over XURL_SKILL_HOME
   OPENCLAW_STATE_DIR     Stands in for ~/.openclaw in the openclaw skill destination; wins over XURL_SKILL_HOME
   OPENCODE_CONFIG_DIR    Stands in for ~/.config/opencode in the opencode skill destination; wins over XURL_SKILL_HOME
-  OPENCLAW_HOME          Stands in for ~ in the openclaw skill destination when XURL_SKILL_HOME is unset
-  XDG_CONFIG_HOME        Stands in for ~/.config in the opencode skill destination when XURL_SKILL_HOME is unset
+  OPENCLAW_HOME          Stands in for ~ in the openclaw skill destination when OPENCLAW_STATE_DIR and XURL_SKILL_HOME are unset
+  XDG_CONFIG_HOME        Stands in for ~/.config in the opencode skill destination when OPENCODE_CONFIG_DIR and XURL_SKILL_HOME are unset
   XURL_BEARER_TOKEN      App-only bearer token; wins over the bearer stored for the active app
   CLIENT_ID              OAuth2 client ID; wins over the active app's stored value
   CLIENT_SECRET          OAuth2 client secret; wins over the active app's stored value

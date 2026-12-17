@@ -16,6 +16,17 @@
     "openclaw": "~/.openclaw/skills/xurl-rs",
     "opencode": "~/.config/opencode/skills/xurl-rs"
   },
+  "products": {
+    "antigravity": "Antigravity CLI, not the Antigravity App",
+    "claude": "Claude Code",
+    "codex": "OpenAI Codex",
+    "copilot": "GitHub Copilot CLI",
+    "cursor": "Cursor",
+    "droid": "Factory's Droid",
+    "hermes": "Hermes Agent",
+    "openclaw": "OpenClaw",
+    "opencode": "OpenCode"
+  },
   "config_dir_env": {
     "antigravity": {
       "var": null,

@@ -1,7 +1,7 @@
 args: ["skill", "update", "--help"]
 store: empty
 exit_code: 0
-stdout_len: 7536
+stdout_len: 7818
 stderr_len: 0
 --- stdout ---
 Replace an installed copy of the skill with the one this `xr` carries.
@@ -160,6 +160,17 @@ Global Options:
           Read from XURL_AFTER only when neither --cursor nor --after is typed.
           
           [env: XURL_AFTER]
+
+Hosts:
+  antigravity  Antigravity CLI, not the Antigravity App
+  claude       Claude Code
+  codex        OpenAI Codex
+  copilot      GitHub Copilot CLI
+  cursor       Cursor
+  droid        Factory's Droid
+  hermes       Hermes Agent
+  openclaw     OpenClaw
+  opencode     OpenCode
 
 Examples:
   xr skill update claude                           # replace Claude Code's copy
