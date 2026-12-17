@@ -51,7 +51,8 @@ Under `--output json`:
   `77` no usable credential, `1` the rest.
 
 Branch on the exit code, then `reason`, then `next_step.action`; never guess a credential fix. A `next_step.command` is
-safe to run verbatim, except `run-command` on `destination-not-empty`, which replaces a directory: ask first. A
+safe to run verbatim, with two exceptions that go back to the user first: `run-command` on `destination-not-empty`,
+which replaces a directory, and a command that repeats a write, which takes the dry run and confirmation again. A
 `template` needs values or a decision only the user has. An `action` or `reason` you do not recognize takes your default
 branch: show the user `message` and the step, and run nothing.
 
@@ -63,8 +64,8 @@ xr whoami --output json 2>&1 >/dev/null      # the failure itself, carrying next
 
 Prefer the two bundled scripts; they enforce what the prose only asks.
 
-- `scripts/dry-run-gate.sh [--yes] -- xr <write-verb> [args]`: every write. Preflight, refusal on `would_succeed: false`
-  or a missing `--force`, confirmation, then the live call.
+- `scripts/dry-run-gate.sh [--yes] -- xr <write-verb> [args]`: every write but one that reads a secret from stdin.
+  Preflight, refusal on `would_succeed: false` or a missing `--force`, confirmation, then the live call.
 - `scripts/paginate.sh [--max-pages N] -- xr <list-verb>`: every paged read, as JSONL, following `meta.next_token`.
 
 They sit in `scripts/` beside this file: `~/.claude/skills/xurl-rs/scripts/` after `xr skill install claude_code`, the

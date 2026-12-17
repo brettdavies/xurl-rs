@@ -154,7 +154,7 @@ done < "$TMP/author_ids.txt" > "$TMP/authors.jsonl"
 # Join (one-shot via jaq -s, two streams).
 jaq -s --slurpfile authors "$TMP/authors.jsonl" '
   . as $tweets
-  | $authors[0] | INDEX(.id) as $author_index
+  | (reduce $authors[] as $a ({}; .[$a.id] = $a)) as $author_index
   | $tweets[] | . + { author: $author_index[.author_id] }
 ' < "$TMP/tweets.jsonl"
 ```
@@ -193,8 +193,8 @@ xr /2/tweets/search/stream --auth app --output jsonl \
   | jaq -c '{id: .data.id, text: .data.text}'
 ```
 
-Streaming requires app-auth (Bearer). The stream stays open until the connection ends or `xr --timeout` fires (bump it
-with `XURL_TIMEOUT=600` for long streams).
+Streaming requires app-auth (Bearer). A stream has no deadline of its own, and `--timeout` does not cut it: it runs
+until X closes the connection or the process is signalled. Bound one with `timeout 600 xr …`.
 
 ## Schema verification
 

@@ -41,8 +41,10 @@ What it does:
    stderr, and the verb's exit code is the gate's.
 
 Do NOT pass `--dry-run`, `--output`, `--json`, or `--jsonl` to the gated verb; the script controls them and refuses any
-of them that appears before the verb's own `--`. Text that starts with `-` goes after that `--` (`-- xr media alt-text
-<id> -- "-5°C at the start"`): the gate inserts its flags before the separator and does not inspect what follows it. DO
+of them that appears before the verb's own `--`. Text that starts with `-` goes after that `--`
+(`-- xr media alt-text <id> -- "-5°C at the start"`): the gate inserts its flags before the separator and does not
+inspect what follows it. A verb that reads a secret from stdin (`--client-secret-file -`, `--bearer-token-file -`)
+cannot be gated, since the preflight consumes it: give it a file path, or run it directly after its own `--dry-run`. DO
 pass `--force` for `delete`, `auth clear`, `auth apps remove`, and any other command whose dry run reports
 `confirmation_required`: the live call refuses without it when it cannot prompt, so the gate refuses first. The gate is
 the confirmation step.

@@ -43,11 +43,14 @@ The authoritative catalog of categories changes occasionally; verify at
 
 ## Upload (image, GIF, video)
 
+Once the user has confirmed the upload, send it through the gate (`--yes` carries that confirmation; the gate adds
+`--output json`):
+
 ```bash
-RESP=$(xr media upload <FILE> \
+RESP=$(~/.claude/skills/xurl-rs/scripts/dry-run-gate.sh --yes -- \
+  xr media upload <FILE> \
   --media-type <MIME> \
-  --category <CATEGORY> \
-  --output json)
+  --category <CATEGORY>)
 
 MEDIA_ID=$(printf '%s' "$RESP" | jaq -r '.data.id')
 echo "Uploaded: $MEDIA_ID"
@@ -66,7 +69,8 @@ name contains `video` (`tweet_video`, `amplify_video`, `dm_video`), and for any 
 reports processing still under way. An upload X reports as ready returns at once.
 
 ```bash
-xr media upload ./clip.mp4 --media-type video/mp4 --category tweet_video --output json
+~/.claude/skills/xurl-rs/scripts/dry-run-gate.sh --yes -- \
+  xr media upload ./clip.mp4 --media-type video/mp4 --category tweet_video
 ```
 
 After a wait, `data.processing_info.state` in the answer is `succeeded` (good) or `failed` (`data.processing_info.error`
@@ -107,7 +111,8 @@ same `processing-timeout` envelope. To upload without blocking and poll yourself
 below is for when you need per-poll control:
 
 ```bash
-MEDIA_ID=$(xr media upload ./clip.mp4 --media-type video/mp4 --category tweet_video --wait=false --output json | jaq -r '.data.id')
+MEDIA_ID=$(~/.claude/skills/xurl-rs/scripts/dry-run-gate.sh --yes -- \
+  xr media upload ./clip.mp4 --media-type video/mp4 --category tweet_video --wait=false | jaq -r '.data.id')
 
 while true; do
   STATUS=$(xr media status "$MEDIA_ID" --output json | jaq -r '.data.processing_info.state // "succeeded"')
@@ -167,7 +172,8 @@ A subtitle track is its own upload (category `subtitles`, an `.srt` or `.vtt` fi
 id:
 
 ```bash
-SUBS_ID=$(xr media upload ./captions.srt --media-type text/srt --category subtitles --output json | jaq -r '.data.id')
+SUBS_ID=$(~/.claude/skills/xurl-rs/scripts/dry-run-gate.sh --yes -- \
+  xr media upload ./captions.srt --media-type text/srt --category subtitles | jaq -r '.data.id')
 
 ~/.claude/skills/xurl-rs/scripts/dry-run-gate.sh -- \
   xr media subtitles add "$VIDEO_ID" "$SUBS_ID" --language en --name English
@@ -247,7 +253,7 @@ X enforces per-post attachment limits (typically up to 4 images, or 1 video, or 
 ## Cleanup
 
 X does not currently expose a media-delete endpoint via the public API. An unattached `media_id` expires server-side
-after a few hours. No client-side cleanup is needed.
+(`data.expires_after_secs` in the upload's answer says when). No client-side cleanup is needed.
 
 ## Validating the response
 

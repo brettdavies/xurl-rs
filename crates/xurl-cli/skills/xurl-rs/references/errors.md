@@ -24,9 +24,11 @@ A step that runs `xr` answers in the output format the failed run used (`show-he
 run did, so run it as written.
 
 A step carries `command` (runnable verbatim by a non-TTY caller) **or** `template` (angle-bracket placeholders only the
-caller can fill, or, under `confirm`, the destroying invocation once it is approved), never both. A step whose recovery
-is not an `xr` invocation carries only `docs`. The `register-app` template opens with `<secret-command>`: any command
-that prints the client secret (`op read …`, `cat <file>`), piped so the secret never reaches the argument list.
+caller can fill, or, under `confirm`, the destroying invocation once it is approved), never both. Runnable is not the
+same as approved: a `command` that repeats a write, such as a `select-app` after a `post`, writes live under the app it
+names, so it takes the dry run and the user's confirmation again. A step whose recovery is not an `xr` invocation
+carries only `docs`. The `register-app` template opens with `<secret-command>`: any command that prints the client
+secret (`op read …`, `cat <file>`), piped so the secret never reaches the argument list.
 
 The actions below are every one this release emits, and `xr schema --envelope` lists the same set. A newer `xr` can add
 one without a major version bump, so give every branch on `action` a default: an action you do not recognize means "read

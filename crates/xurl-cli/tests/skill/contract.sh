@@ -892,6 +892,19 @@ check "pattern-match sample: extracted with the row's command" 0 out 'xr "$@" --
 check "pattern-match sample: a refused preflight names its reason and rule" 1 err 'Refused (validation, empty-body)' -- bash "$WORK/pattern-match.sh" post ""
 check "pattern-match sample: a passing preflight needs no --force" 0 out 'force=[]' -- bash "$WORK/pattern-match.sh" post "hello"
 check "pattern-match sample: confirmation_required asks for --force" 0 out 'force=[--force]' -- bash "$WORK/pattern-match.sh" delete 123
+SCHEMA_FILTER=$(sed -n "s/^xr schema post --output json | jaq '\(.*\)'\$/\1/p" "$SKILL_DIR/references/output-envelope.md")
+check "schema post: the documented filter lists the post's fields" 0 \
+  out.json 'has("id")' true \
+  -- bash -c "'$X' schema post --output json | '$CONTRACT_JQ' '$SCHEMA_FILTER'"
+
+# The join in templates/search-and-process.md, its jaq program run as written.
+awk '/^jaq -s --slurpfile authors / { f = 1; next } f && /^'\'' </ { exit } f { print }' \
+  "$SKILL_DIR/templates/search-and-process.md" >"$WORK/join.jq"
+printf '%s\n' '{"tweet_id":"1","author_id":"7","text":"a"}' '{"tweet_id":"2","author_id":"8","text":"b"}' >"$WORK/join-tweets.jsonl"
+printf '%s\n' '{"id":"7","username":"u7"}' '{"id":"8","username":"u8"}' >"$WORK/join-authors.jsonl"
+check "search-then-enrich join: each post gets its own author" 0 \
+  out $'1 u7\n2 u8' \
+  -- bash -c "'$CONTRACT_JQ' -s --slurpfile authors '$WORK/join-authors.jsonl' -f '$WORK/join.jq' <'$WORK/join-tweets.jsonl' | '$CONTRACT_JQ' -r '.tweet_id + \" \" + .author.username'"
 
 printf '\n'
 if [ "$FAILED" -gt 0 ]; then

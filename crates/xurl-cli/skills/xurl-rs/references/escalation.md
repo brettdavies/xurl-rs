@@ -80,7 +80,8 @@ This rule has two carve-outs so it doesn't over-constrain:
 
 1. `xr post --help` → confirms `--media-id <MEDIA_IDS>` is repeatable.
 2. `xr examples` → look under `MEDIA UPLOAD` for the upload-then-post pattern.
-3. Run `xr media upload ./a.png --output json` to capture media_id A, again for B.
+3. Once the user confirms, upload through the gate to capture media_id A, again for B:
+   `scripts/dry-run-gate.sh --yes -- xr media upload ./a.png --media-type image/png --category tweet_image`.
 4. `xr post "text" --media-id <id_a> --media-id <id_b> --dry-run --output json` to confirm.
 5. User confirms; run without `--dry-run`.
 

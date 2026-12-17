@@ -51,6 +51,9 @@ Options:
                  for having obtained user confirmation already.
     -h, --help   This help.
 
+A verb that reads a secret from stdin cannot be gated: the preflight consumes
+it. Give it a file path, or run it directly after its own --dry-run.
+
 The gate adds --dry-run and --output json itself; do NOT pass either in args.
 Verbs that ask for confirmation (delete, auth clear, auth apps remove, and
 the other removes) need --force in args: their dry run reports

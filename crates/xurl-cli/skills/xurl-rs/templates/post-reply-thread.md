@@ -68,7 +68,7 @@ echo "Posted: $POST_ID"
 Verify the schema is what you expect:
 
 ```bash
-xr schema post --output json | jaq '.properties.data'
+xr schema post --output json | jaq '.properties'
 ```
 
 ## Reply
@@ -134,8 +134,9 @@ Notes:
 Upload media first, capture the IDs, then attach via `--media-id` (repeatable):
 
 ```bash
-MEDIA_ID_A=$(xr media upload ./a.png --media-type image/png --category tweet_image --output json | jaq -r '.data.id')
-MEDIA_ID_B=$(xr media upload ./b.png --media-type image/png --category tweet_image --output json | jaq -r '.data.id')
+GATE=~/.claude/skills/xurl-rs/scripts/dry-run-gate.sh   # --yes: the user has confirmed the uploads
+MEDIA_ID_A=$("$GATE" --yes -- xr media upload ./a.png --media-type image/png --category tweet_image | jaq -r '.data.id')
+MEDIA_ID_B=$("$GATE" --yes -- xr media upload ./b.png --media-type image/png --category tweet_image | jaq -r '.data.id')
 
 xr post "<TEXT>" --media-id "$MEDIA_ID_A" --media-id "$MEDIA_ID_B" --dry-run --output json
 xr post "<TEXT>" --media-id "$MEDIA_ID_A" --media-id "$MEDIA_ID_B" --output json

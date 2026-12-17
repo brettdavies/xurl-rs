@@ -117,7 +117,8 @@ not a flag the binary requires.
 xr <cmd> --timeout 60                   # XURL_TIMEOUT=60; seconds, default 30
 ```
 
-Bump for streaming endpoints or slow networks. Streaming verbs respect the timeout per chunk, not per stream.
+Raise it for slow networks. It bounds a request, not a stream: a stream runs until X closes it or the process is
+signalled, so bound one with `timeout <secs> xr …`.
 
 ## Rate limits
 

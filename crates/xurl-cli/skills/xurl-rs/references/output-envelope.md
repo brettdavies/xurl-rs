@@ -3,13 +3,13 @@
 Under `--output json` (or `XURL_OUTPUT=json` / `XURL_JSON=1`), `xr` answers one of these document kinds. Which one you
 got is decided by the **exit code and the stream first**, and by the `status` key second:
 
-| Exit     | Stream | `status` key | What it is                                                                                                  |
-| -------- | ------ | ------------ | ----------------------------------------------------------------------------------------------------------- |
-| 0        | stdout | **absent**   | An API-backed success: the X API document (`data`, plus `includes` / `meta` / `errors` when sent)           |
-| 0        | stdout | **absent**   | `xr version`: `{"name":"xr","version":"<semver>","xdk_rs":"<semver>"}`, the one local verb with no `status` |
-| 0        | stdout | `"ok"`       | A local verb's success (`auth …`, `validate`, `skill …`): verb-specific keys beside `status`                |
-| 0        | stdout | `"dry_run"`  | The preflight under `--dry-run`: `would_succeed`, `exit_code`, the inputs, a `reason` on a refusal          |
-| non-zero | stderr | `"error"`    | A failure: kebab-case `reason`, `exit_code`, `message`, and `next_step` when a recovery exists              |
+| Exit     | Stream | `status` key | What it is                                                                                                    |
+| -------- | ------ | ------------ | ------------------------------------------------------------------------------------------------------------- |
+| 0        | stdout | **absent**   | An API-backed success: the X API document (`data`, plus `includes` / `meta` / `errors` when sent)             |
+| 0        | stdout | **absent**   | `xr version` (`{"name":"xr","version":…}`) and `xr schema` (a list or a schema), local verbs with no `status` |
+| 0        | stdout | `"ok"`       | A local verb's success (`auth …`, `validate`, `skill …`): verb-specific keys beside `status`                  |
+| 0        | stdout | `"dry_run"`  | The preflight under `--dry-run`: `would_succeed`, `exit_code`, the inputs, a `reason` on a refusal            |
+| non-zero | stderr | `"error"`    | A failure: kebab-case `reason`, `exit_code`, `message`, and `next_step` when a recovery exists                |
 
 Two more statuses appear in special cases. `"cancelled"` is a prompt answered no (stderr, exit `1`, with the command's
 inputs) or a stream a signal ended (stdout). `"awaiting_callback"` answers `xr auth oauth2 --no-browser` run without
@@ -94,7 +94,7 @@ user list (`{"data":[{id, username, name, …}]}`, schema `users`).
 The record shapes are the API's; read the per-verb schema rather than hand-coding field paths:
 
 ```bash
-xr schema post --output json | jaq '.properties.data'
+xr schema post --output json | jaq '.properties'
 ```
 
 ### Local success: `status: "ok"`
