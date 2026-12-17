@@ -894,6 +894,38 @@ jobs:
             anc-scorecard.json
             anc-rows.tsv
 
+  # The skill's harness: the `xr` this pull request builds, run the ways the
+  # skill documents, against a loopback stub.
+  skill-contract:
+    name: Skill contract
+    needs: scope
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.scope.outputs.rust != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust
+        timeout-minutes: 2 # slowest healthy run: 9 s
+        run: rustup toolchain install
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: ci-linux
+          save-if: false
+      - name: Build xr
+        run: |
+          set -euo pipefail
+          cargo build --locked --bin xr
+          echo "XR_BIN=$PWD/target/debug/xr" >> "$GITHUB_ENV"
+      - name: Core environment guard
+        run: bash crates/xurl-cli/tests/skill/core-env-guard.sh crates/xurl-cli/tests/skill/*.sh
+      - name: Shellcheck the stand-in xr
+        run: shellcheck --severity=warning crates/xurl-cli/tests/skill/fixtures/bin/xr
+      - name: Script tests
+        run: bash crates/xurl-cli/tests/skill/run.sh
+      - name: Contract harness
+        run: bash crates/xurl-cli/tests/skill/contract.sh
+
   # CI saves under dev and main only in a warm run, so this is where a manifest
   # or lockfile change's superseded rust-cache entries leave those branches.
   # `needs` names the three jobs that save a cache in a warm run, so the prune
