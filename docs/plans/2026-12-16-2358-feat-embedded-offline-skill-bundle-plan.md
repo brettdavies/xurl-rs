@@ -992,6 +992,7 @@ Approval readiness: PASS (S1, S2, A1 to A5, C1 to C3, G1 to G5; evidence-settled
 - 2026-12-17: `/plan-eng-review` ended: scope accepted as-is; 13 findings (5 architecture, 3 code quality, 5 test
   gaps) plus 2 from the scope challenge, each applied in the plan body and listed as T7 to T16; 0 critical gaps; no
   unresolved decisions.
+- 2026-12-17: `/compound-engineering:ce-doc-review` started.
 
 ## GSTACK REVIEW REPORT
 
