@@ -928,23 +928,23 @@ check "thread template: check shows each text as written and sends nothing" 0 \
   out 'post 2 of 3 will say: Costs `echo INJECTED` less' \
   out "post 3 of 3 will say: it's three" \
   log '!/2/tweets' \
-  -- env PATH="$WORK/thread-bin:$PATH" bash "$WORK/thread.sh" check
+  -- env PATH="$WORK/thread-bin:$PATH" JQ="$CONTRACT_JQ" bash "$WORK/thread.sh" check
 check "thread template: post sends each text as written, each reply to the last ID" 0 \
   out 'Posted 3 of 3: 777' \
   log 'body: {"text":"Save $100 today"}' \
   log 'body: {"text":"Costs `echo INJECTED` less","reply":{"in_reply_to_tweet_id":"777"}}' \
   log "body: {\"text\":\"it's three\",\"reply\":{\"in_reply_to_tweet_id\":\"777\"}}" \
-  -- env PATH="$WORK/thread-bin:$PATH" bash "$WORK/thread.sh" post
+  -- env PATH="$WORK/thread-bin:$PATH" JQ="$CONTRACT_JQ" bash "$WORK/thread.sh" post
 check "thread template: RESUME_DONE without RESUME_PARENT is refused before any request" 2 \
   err 'RESUME_DONE needs RESUME_PARENT' \
   log '!/2/tweets' \
-  -- env PATH="$WORK/thread-bin:$PATH" RESUME_DONE=1 bash "$WORK/thread.sh" post
+  -- env PATH="$WORK/thread-bin:$PATH" JQ="$CONTRACT_JQ" RESUME_DONE=1 bash "$WORK/thread.sh" post
 check "thread template: a resume posts only what is left, as a reply to the given ID" 0 \
   out 'Posted 3 of 3: 777' \
   log '!Save $100 today' \
   log '!INJECTED' \
   log "body: {\"text\":\"it's three\",\"reply\":{\"in_reply_to_tweet_id\":\"555\"}}" \
-  -- env PATH="$WORK/thread-bin:$PATH" RESUME_DONE=2 RESUME_PARENT=555 bash "$WORK/thread.sh" post
+  -- env PATH="$WORK/thread-bin:$PATH" JQ="$CONTRACT_JQ" RESUME_DONE=2 RESUME_PARENT=555 bash "$WORK/thread.sh" post
 check "dry-run-gate.sh: a verb with no dry run is refused" 2 err 'has no dry run' -- "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- "$X" auth status
 check "dry-run-gate.sh: a read dry-runs, then goes live" 0 out.json .data.username alice -- "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- "$X" whoami
 check "dry-run-gate.sh: delete without --force: refused before the live call" 1 \
