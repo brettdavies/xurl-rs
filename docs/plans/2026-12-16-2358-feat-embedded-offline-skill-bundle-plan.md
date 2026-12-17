@@ -78,8 +78,9 @@ network. The skill text on the old repository's `main` documents `xr` 4.3.0, its
 
 **Skill in xurl-rs**
 
-- R1. The consumer files (`SKILL.md`, `getting-started.md`, `references/`, `templates/`, `scripts/`, `LICENSE-MIT`,
-  `LICENSE-APACHE`) live under `crates/xurl-cli/skills/xurl-rs/`, inside the published crate.
+- R1. The consumer files (`SKILL.md`, `getting-started.md`, `references/`, `templates/`, `scripts/`) live under
+  `crates/xurl-cli/skills/xurl-rs/`, inside the published crate. `SKILL.md`'s frontmatter and an SPDX line in each shell
+  script name the license; the skill carries no license file.
 - R2. Every claim the skill makes about `xr` holds for the binary its pull request builds, checked by the contract
   harness in CI.
 - R3. No file the skill, the harness, or the evals carry names the separate CLI that shares the X app.
@@ -284,11 +285,9 @@ crates/xurl-cli/
   skills/xurl-rs/          consumer files, embedded in xr (PR1)
     SKILL.md
     getting-started.md
-    references/            6 files
+    references/            8 files
     templates/             4 files
     scripts/               _common.sh, dry-run-gate.sh, paginate.sh, README.md
-    LICENSE-MIT
-    LICENSE-APACHE
   tests/skill/             harness, outside the package (PR1)
     contract.sh
     contract-lib.sh
@@ -447,7 +446,7 @@ PR2 is a separate PR under Brett's standing instruction (2026-12-01) to stack PR
   from the skill `xr` installed and names the first differing path, rather than saying the directory holds something
   other than the skill. The tests cannot reach the old repository (KD2), so they build each old clone from content whose
   hash the table holds and the test can write exactly: `VERSION` as each release wrote it (`0.6.0\n` at `92ec78c`,
-  `0.5.0\n` at `f19387c`), `LICENSE-MIT`, which the old `main` and the embedded skill share byte for byte, and a
+  `0.5.0\n` at `f19387c`), `LICENSE-MIT`, which the old `main` and this repository's root share byte for byte, and a
   `.git/config` naming the origin.
 - **Execution note:** write AE3 and AE4 first and observe them failing against PR1's update, which replaces any clone
   whose origin matches; quote the failure.
@@ -521,6 +520,9 @@ together, so no merged state carries a skill that leaves command families out.
   route to each reference at the point of use.
 - **Requirements:** R3 and R15 hold for the rewritten text.
 - **Files:** `crates/xurl-cli/skills/**` and `crates/xurl-cli/tests/skill/**`; harness rows move with the text they pin.
+- **License:** the skill's `LICENSE-MIT` and `LICENSE-APACHE` are removed. `SKILL.md`'s frontmatter carries
+  `license: MIT OR Apache-2.0`, and each script in `scripts/` carries the matching SPDX line. The legacy table keeps
+  their hashes, since an old clone still holds both files and the swap removes them.
 - **Approach:** create-agent-skills brownfield mode, all its steps. The baseline is `xr` 4.5.2, the release the old
   repository last verified the skill against; the target is the binary PR2 builds, probed only through
   `tests/skill/xr-sandbox.sh`. The binary stays the source of truth: the skill adds routing and the workflow rules
@@ -531,8 +533,8 @@ together, so no merged state carries a skill that leaves command families out.
   - The harness, `run.sh`, the core-env guard, ShellCheck, `skill_bundle_tests`, and the skill check pass against PR2's
     binary, and R3's check finds nothing.
   - Adversarial review rounds, each a separate read-only process, find no P0 or P1.
-  - Last, the behavior eval: the prompts in `tests/skill/evals/` run against the text before and after the rewrite. It
-    is a paid run, so it waits for Brett's approval of its price; without it PR3 records the skip and why.
+  - No behavior eval runs: the before-and-after trigger eval over `tests/skill/evals/` is skipped by Brett's decision,
+    and PR3's body lists it under "Not in scope".
 
 ---
 
@@ -574,7 +576,7 @@ closed port and `stub-api.py`.
 | U5   | AE1 and AE5 pass, and the size is measured.                                                          |
 | U6   | AE2, AE3, AE4, and AE6 pass, AE3 and AE4 having been observed failing first.                         |
 | U7   | The git path is gone, the goldens and docs match, and the migration guide exists.                    |
-| U8   | The rewritten skill names every command family, passes its gates, and the eval ran or is recorded.   |
+| U8   | The rewritten skill names every command family and passes its gates; PR3 records the skipped eval.   |
 
 ---
 
@@ -1017,6 +1019,10 @@ a safety clause that follows KD6, or proof for a behavior the plan already appro
 settles each, so no question went to Brett. S1, S2, A1 to A5, C1 to C3, and G1 to G5 are applied in the plan body.
 
 Approval readiness: PASS (S1, S2, A1 to A5, C1 to C3, G1 to G5; evidence-settled, no answer pending).
+
+- 2026-12-17: Brett chose a `license` field in `SKILL.md`'s frontmatter and an SPDX line in each shell script over
+  license files shipped in the skill.
+- 2026-12-17: Brett skipped the before-and-after trigger eval for U8.
 
 ## Review log
 
