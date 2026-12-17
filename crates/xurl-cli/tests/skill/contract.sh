@@ -51,9 +51,10 @@ mkdir -p "$WORK/home"
 export XURL_SKILL_HOME="$WORK/home"
 export NO_COLOR=1
 unset XURL_OUTPUT XURL_JSON XURL_JSONL XURL_RAW XURL_DRY_RUN XURL_APP XURL_LIMIT XURL_CURSOR XURL_BEARER_TOKEN \
-  CLAUDE_CONFIG_DIR KIRO_HOME OPENCODE_CONFIG_DIR 2>/dev/null || true
+  CLIENT_ID CLIENT_SECRET REDIRECT_URI INFO_URL CLAUDE_CONFIG_DIR KIRO_HOME OPENCODE_CONFIG_DIR 2>/dev/null || true
+export XURL_RATES_URL=off
 
-CLOSED_PORT=9
+CLOSED_PORT=1
 STUB_PORT=${STUB_PORT:-18099}
 REQUEST_LOG="$WORK/requests.log"
 
@@ -70,6 +71,7 @@ fi
 
 export XURL_TOKEN_STORE="$WORK/empty.yaml"
 export API_BASE_URL="http://127.0.0.1:$CLOSED_PORT"
+export TOKEN_URL="$API_BASE_URL" AUTH_URL="$API_BASE_URL"
 X=$XR_BIN
 printf x >"$WORK/tiny.png"
 cat >"$WORK/bearer.yaml" <<'EOF'
@@ -291,6 +293,9 @@ check "validate unknown schema; validate unknown schema: known_schemas" 1 \
 check "validate --schema moderators: needs moderator_user_ids" 1 err.json '.message | contains("moderator_user_ids")' true -- bash -c "printf '%s' '{\"data\":[]}' | '$X' validate --schema moderators --output json"
 check "validate missing file: io exit 1" 1 err.json .reason io -- "$X" validate ./nope.json --schema post --output json
 check "version: xr <semver>" 0 out 'xr 4.' -- "$X" version
+SKILL_VERSION=$(sed -n 's/^  xr-version: "\(.*\)"$/\1/p' "$SKILL_DIR/SKILL.md")
+check "xr --version is the skill's metadata.xr-version" 0 out.json . "xr $SKILL_VERSION" \
+  -- bash -c "'$X' --version | '$CONTRACT_JQ' -R ."
 check "version --verbose: names xdk-rs" 0 out '(xdk-rs ' -- "$X" version --verbose
 check "version --output json: version key; xdk_rs key; no status key" 0 \
   out.json '.version | startswith("4.")' true \

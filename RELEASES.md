@@ -824,8 +824,12 @@ before the commit, in this order:
 
 ```bash
 # 1. Bump the CLI. The workspace root is a virtual manifest; the version the `vX.Y.Z`
-#    tag names lives in the binary crate. Use the version the cut was given.
+#    tag names lives in the binary crate. Use the version the cut was given. The
+#    skill's frontmatter names the same version, so it moves with the crate.
+#    Preflight's diff-B lists SKILL.md as differing from dev; that line is for
+#    review and does not block.
 sed -i 's/^version = ".*"/version = "1.3.0"/' crates/xurl-cli/Cargo.toml
+sed -i 's/^  xr-version: ".*"/  xr-version: "1.3.0"/' crates/xurl-cli/skills/xurl-rs/SKILL.md
 
 # 2. When the release moves the library, bump it together with the CLI's declared
 #    bound. The bound lives in the workspace manifest and must move with the library,
