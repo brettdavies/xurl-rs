@@ -1,0 +1,523 @@
+---
+title: Embedded Offline Skill Bundle - Plan
+type: feat
+date: 2026-12-16
+artifact_contract: ce-unified-plan/v1
+product_contract_source: ce-plan-bootstrap
+execution: code
+---
+
+# Embedded Offline Skill Bundle - Plan
+
+## Goal Capsule
+
+- **Objective:** a user or agent who runs `xr skill install <host>` or `xr skill update <host>` gets the xr agent skill
+  written to that host's skills directory with no network and no git. The installed skill describes the binary that
+  wrote it and names that binary's version in its frontmatter.
+- **Means:** the bundle and its contract harness move into xurl-rs (KD1), xr embeds the bundle's files at build time
+  (KTD1), and the skill verbs write them from memory (KTD3).
+- **Authority:** the Product Contract's Key Decisions outrank the R-IDs, R-IDs outrank KTDs, and KTDs outrank units.
+  AGENTS.md § "Where a change goes", § "Output formats", and § "Testing" bind every unit.
+- **Execution profile:** two stacked PRs in one Sonnet slot, PR1 at the bottom targeting `dev` and PR2 on top of it,
+  under Brett's standing instruction to stack PRs within a slot. PR1 takes `/compound-engineering:ce-code-review`. PR2
+  takes `ce-code-review`, `/devex-review` (the skill verbs' output changes and loses keys), and a plain Opus security
+  audit (update deletes a directory on the strength of what it reads there).
+- **Stop conditions:** stop and report to the coordinating session when any of these holds:
+  - the release-profile `xr` with the bundle embedded exceeds 11,000,000 bytes;
+  - the harness shows `xr` contradicting its own README or AGENTS.md, which is an `xr` regression and not a stale bundle
+    claim;
+  - a step would need brettdavies/xurl-rs-skill to be reachable;
+  - a fix would change a path outside the slot brief's `Touches:`.
+- **Who finishes:** the slot builds both PRs, runs their reviews, and marks them ready. The prime merges each reviewed,
+  green PR into `dev` and applies the ruleset change. Brett makes the version call in OQ1 before the release that
+  carries PR2.
+
+---
+
+## Product Contract
+
+### Summary
+
+The skill's consumer files and its contract harness move from the archived skill repository into xurl-rs, and the files
+are refreshed against the `xr` that `dev` builds. `xr` embeds the files, and `skill install` and `skill update` write
+them from memory. The skill's frontmatter names the `xr` version it documents, which is always the version of the binary
+that carries it. `skill update` replaces an unedited install, whether a new one or a clone of the old repository, and
+refuses one with local edits.
+
+### Problem Frame
+
+Every released `xr` installs the skill by cloning brettdavies/xurl-rs-skill, which is now private and archived, so
+`xr skill install` and `xr skill update` fail with `git-clone-failed` for everyone. Install also needs git and the
+network. The skill text on the old repository's `main` documents `xr` 4.3.0, its `dev` documents 4.5.2, and `xr` is at
+4.11.0; nothing checks the skill against the binary on an xurl-rs pull request.
+
+### Key Decisions
+
+- KD1. **The skill lives in xurl-rs and `xr` embeds it; install and update need no network and no git.**
+  (session-settled: user-directed — chosen over keeping a separate repository that install fetches: one repository, and
+  install stops depending on git and the network.) Governs R1, R4.
+- KD2. **The old repository stays private, and nothing in this plan depends on reaching it.** Released `xr` 4.11.0 and
+  earlier keep failing `skill install`; users get the fix by upgrading. (session-settled: user-directed — chosen over
+  making it public and archived: users get the fix by upgrading.) Governs R4, R10.
+- KD3. **The skill's frontmatter names the `xr` version the skill supports.** (session-settled: user-directed — chosen
+  over the `VERSION` file and the body sentence naming 4.5.2: an agent reads the supported version where it reads the
+  skill's name.) Governs R6, R9.
+- KD4. **The skill takes `xr`'s version; its own `VERSION` file (0.6.0) goes.** (session-settled: user-approved — chosen
+  over an independent skill version: the embedded copy always matches the binary that carries it.) Governs R6, R7.
+- KD5. **This plan refreshes the skill against the newest binary, the `dev` build, through the create-agent-skills
+  brownfield procedure.** (session-settled: user-directed — chosen over moving the 4.5.2 text unchanged: Brett asked for
+  the refresh; "newest binary" was confirmed to mean the `dev` build, not 4.11.0.) Governs R2, R8.
+- KD6. **`skill update` refuses a copy with local edits.** (session-settled: user-approved — chosen over replacing the
+  whole directory, which update does today: an edit the user made is never deleted.) Governs R10, R11.
+- KD7. **The `git-not-found` and `git-clone-failed` reasons and the `command_preview` key leave the skill verbs'
+  envelope.** (session-settled: user-approved — chosen over keeping them as members nothing emits: no install path runs
+  git.) Governs R13. The release version that carries this is OQ1.
+
+### Requirements
+
+**Skill in xurl-rs**
+
+- R1. The consumer files (`SKILL.md`, `getting-started.md`, `references/`, `templates/`, `scripts/`, `LICENSE-MIT`,
+  `LICENSE-APACHE`) live under `crates/xurl-cli/skills/xurl-rs/`, inside the published crate.
+- R2. Every claim the skill makes about `xr` holds for the binary its pull request builds, checked by the contract
+  harness in CI.
+- R3. No file the skill, the harness, or the evals carry names the separate CLI that shares the X app.
+
+**Offline install**
+
+- R4. `xr skill install <host>` and `xr skill install --all` write the embedded skill with no network access and no
+  `git` on `PATH`.
+- R5. An install leaves a record in the install directory of the `xr` version that wrote it and the content hash of each
+  file it wrote.
+- R6. The installed `SKILL.md`'s frontmatter `metadata.xr-version` equals the `xr --version` of the binary that wrote
+  it.
+- R7. A build whose `SKILL.md` `metadata.xr-version` differs from the `xurl-rs` crate version fails a test, and the
+  release bump moves both together.
+
+**Refresh**
+
+- R8. The skill is refreshed against `xr` built from `dev`: each stale claim is corrected, and each `xr` regression the
+  harness finds is reported rather than written into the skill.
+- R9. The skill's body names no `xr` version; the frontmatter is the one place that does.
+
+**Update**
+
+- R10. `xr skill update <host>` replaces a copy, at the destination or at Codex's legacy location, only when it is
+  unedited: every regular file in it, apart from `.git/` and the install record, matches the content its source holds
+  for that path. The source is the install record for a new install, and the old repository's `main` history for a clone
+  whose origin names the old repository.
+- R11. `xr skill update <host>` refuses every other occupant with reason `destination-not-empty`, `refused_dir`, and a
+  `fix-input` step, and changes nothing at either location. Install's `run-command` step naming `xr skill update <host>`
+  therefore never deletes what install refused to touch.
+- R12. An absent or empty destination behaves as today: `update <host>` installs fresh, and `update --all` reports the
+  host `skipped` with reason `not-installed`.
+
+**Envelope**
+
+- R13. No skill verb's dry run or failure carries `command_preview`, `git-not-found`, or `git-clone-failed`. A failed
+  write reports `io` on install and `remove-failed` on update's swap, each with the step it carries today.
+
+**CI**
+
+- R14. A CI job runs the contract harness against the binary each pull request builds, and both rulesets require it.
+
+### Acceptance Examples
+
+- AE1. **Covers R4, R5.** **Given** `PATH` holds no `git`, the API base URL points at a closed port, and
+  `XURL_SKILL_HOME` is an empty scratch directory, **when** `xr skill install claude_code --output json` runs, **then**
+  it exits 0 and the destination holds every embedded file, byte for byte, plus the install record listing each one's
+  hash.
+- AE2. **Covers R10.** **Given** the destination is a clean clone of the old repository at `92ec78c`, its origin given
+  in SCP form (`git@github.com:brettdavies/xurl-rs-skill.git`), **when** `xr skill update claude_code` runs, **then** it
+  exits 0 and the destination holds the embedded skill and its record, with no `.git`.
+- AE3. **Covers R11.** **Given** a new install whose `references/auth-modes.md` the user edited, **when**
+  `xr skill update claude_code --output json` runs, **then** it exits 1 with reason `destination-not-empty`,
+  `refused_dir` names the destination, `next_step.action` is `fix-input`, and the edited file is unchanged.
+- AE4. **Covers R11.** **Given** a clean old clone plus a file `notes.md` the user added, **when**
+  `xr skill update claude_code` runs, **then** it refuses as in AE3 and `notes.md` is unchanged.
+- AE5. **Covers R6.** **Given** an `xr` built at crate version 4.12.0, **when** `xr skill install codex` runs, **then**
+  the installed `SKILL.md` frontmatter carries `xr-version: "4.12.0"` under `metadata`.
+- AE6. **Covers R10, R11.** **Given** an unedited old clone at `~/.codex/skills/xurl-rs`, **when**
+  `xr skill update codex` runs, **then** the skill is written at `~/.agents/skills/xurl-rs` and the legacy copy is
+  removed. **Given** instead an edited legacy copy, **then** update refuses with `refused_dir` naming it and neither
+  location changes.
+
+### Scope Boundaries
+
+- Making the old repository public again, or any fix shipped to released `xr` 4.11.0 and earlier.
+- A `skill uninstall` verb, a verb that reports the installed skill's version, or a change to the host list.
+- Carrying a user's own files across an update; update refuses a copy that holds them (R11).
+- Compressing the embedded files.
+- A repository-root `SKILL.md` for the agent-native audit's bundle check; the audit's score does not move with this
+  plan.
+- Archiving or deleting the old repository, which is Brett's.
+
+### Outstanding Questions
+
+- OQ1. **Release version, Brett's call; gates the release cut, not either PR.** PR2 removes the `command_preview` key
+  and two reasons from the closed set, which README § "Stability" counts as a major change. Releases 4.5.0, 4.8.0,
+  4.9.0, and 4.11.0 shipped breaks of similar reach as minors, each with a guide under `docs/migrating/`. U7 writes the
+  guide as `docs/migrating/v4.12.0.md`; a major release renames it.
+
+---
+
+## Planning Contract
+
+### Key Technical Decisions
+
+- KTD1. **A `build.rs` table embeds the files; no new crate.** `build.rs` walks `crates/xurl-cli/skills/xurl-rs/` in
+  sorted order and writes `$OUT_DIR/skill_bundle.rs`, a static slice of
+  `(relative path, include_bytes!(absolute path), executable)` entries, with `cargo:rerun-if-changed` on the directory.
+  A file is executable when it sits under `scripts/` and ends in `.sh`, a rule that holds on every platform and needs no
+  file mode. Chosen over `include_dir`, a dependency for one table, and over a hand-written list, which drifts when a
+  file is added.
+- KTD2. **The skill sits at `crates/xurl-cli/skills/xurl-rs/`; the harness and evals sit at
+  `crates/xurl-cli/tests/skill/`.** An `include_bytes!` path outside the package breaks a build from the published
+  crate, so the files live inside `crates/xurl-cli/`, and the directory's name matches the skill's `name` so
+  create-agent-skills' name check passes. `exclude = ["tests/"]` in `crates/xurl-cli/Cargo.toml` already keeps the
+  harness out of the package. `.gitattributes` (`* text=auto eol=lf`) keeps the embedded bytes LF on Windows checkouts.
+- KTD3. **Install writes through the staged swap in `bundle.rs`.** Every file and then the install record go into a
+  directory from `Staging::beside(dest)`, and one rename puts it in place. A failed write leaves the destination as it
+  was and no staging directory beside it, and reports `io`.
+- KTD4. **The install record is `.xr-skill.json`:**
+  `{"xr_version": "<x.y.z>", "files": {"<relative path>": "<sha256 hex>"}}`, paths always joined with `/`. `sha2` joins
+  `xurl-rs`'s dependencies; it is already in the lockfile through `xdk-rs`. A newer `xr` cannot know what an older one
+  wrote without this record.
+- KTD5. **An old clone is recognized by its origin and a table of the old repository's `main` content.** The origin test
+  stays as `Occupant::of` does it today (`same_repository`, accepting the HTTPS, SCP, and `ssh://` forms). The table
+  holds `(path, sha256)` for every file in each of `main`'s 7 commits, 218 pairs, generated once from
+  `~/dev/xurl-rs-skill` at `92ec78c` and committed as `crates/xurl-cli/src/cli/skill_install/legacy_clone_files.txt`,
+  one `<hex>  <path>` line per pair, embedded by `build.rs`. Only `main` counts because `git clone --depth 1` and
+  `git pull --ff-only` follow the default branch, so a clone on any other branch is refused, which loses nothing. The
+  repository is archived and the table never changes, so no generator ships; the PR body records the command that
+  produced it. The repository URL becomes a constant beside the recognition code, used only to read `.git/config`.
+- KTD6. **The edit walk reads only regular files and directories.** It takes `symlink_metadata` of each entry and treats
+  a symbolic link, a FIFO, a socket, or a device anywhere inside as an edit, so it never follows a link out of the
+  directory or blocks on a read. A file listed in the record or the table but missing from the directory is not an edit:
+  replacing the copy loses nothing the user wrote.
+- KTD7. **`skill.json` swaps its `git clone` commands for a `destinations` map of host to path.** `source`, `update`,
+  and `uninstall` go; the other keys stay. The shape follows agentnative-cli's `skill.json`. `emit_skill_hosts` in
+  `build.rs` and the `resolve_host_returns_expected_pair_for_every_variant` unit test read `destinations` instead of
+  tokens 4 and 5 of a command, and `SkillEnv::clone_url`, the clone test seam, goes with `git.rs`.
+- KTD8. **The version lives in the frontmatter's `metadata` map, and a test holds it to the crate.** `SKILL.md` gains
+  `metadata:` with `xr-version: "<x.y.z>"`, a string-to-string map the Agent Skills specification defines. An
+  integration test compares it with `env!("CARGO_PKG_VERSION")`. `scripts/release/release.env` lists the file in
+  `VERSION_CARRIERS`, and RELEASES.md § "Version carriers" step 1 bumps it with the crate. The harness also asserts
+  `xr --version` equals it.
+- KTD9. **The harness runs against the binary CI builds.** `contract.sh`, `contract-lib.sh`, `stub-api.py`, `run.sh`
+  with `fixtures/bin/xr`, `xr-sandbox.sh`, and `core-env-guard.sh` with `core-env-allowlist.tsv` come across, and
+  `XR_BIN` becomes required. `fetch-xr.sh`, `pinned-xr.sh`, and `refresh.sh` fetch a released binary, and
+  `surface-diff.sh` duplicates `scripts/check-surface-bump.sh`, so all four stay behind. The harness keeps its two
+  groups: a closed port for every failure envelope and `stub-api.py` for every success document.
+- KTD10. **A `Skill contract` CI job mirrors the `anc` job.** It shares `anc`'s `needs: scope` and `if:` condition,
+  which already fire for the skill because `scripts/cargo-inputs.sh` counts every path under `crates/` as a cargo input.
+  It builds `xr` at the dev profile with `--locked`, then runs `core-env-guard.sh`, `run.sh`, `contract.sh`, and
+  `shellcheck --severity=warning` over the harness and the skill's scripts. Local runs have no hook counterpart;
+  AGENTS.md § "Testing" names the command.
+- KTD11. **PR1 carries the skill and its harness; PR2 carries the embedding.** Embedding second means the first embedded
+  copy is already refreshed. In PR1 the harness rows and the skill text for the skill verbs keep describing PR1's
+  binary, and PR2 moves them with the code.
+
+### High-Level Technical Design
+
+From the skill's files to an installed copy:
+
+```mermaid
+flowchart TB
+  A[crates/xurl-cli/skills/xurl-rs/] -->|build.rs walks, sorted| B[OUT_DIR/skill_bundle.rs table]
+  L[legacy_clone_files.txt] -->|build.rs| C[legacy table]
+  B --> D[xr binary]
+  C --> D
+  D -->|skill install / update| E[staging dir beside destination]
+  E -->|files, then .xr-skill.json| F[rename into the host destination]
+```
+
+How `skill update` treats what it finds at a location:
+
+```mermaid
+flowchart TB
+  S[location] --> A{exists?}
+  A -->|no, or empty dir| N[install fresh; update --all skips: not-installed]
+  A -->|file| R1[destination-is-file]
+  A -->|directory| B{only regular files and dirs?}
+  B -->|no| X[refuse: destination-not-empty, refused_dir, fix-input]
+  B -->|yes| C{.xr-skill.json present?}
+  C -->|yes| D{every file matches the record?}
+  C -->|no| E{.git origin names the old repo?}
+  E -->|no| X
+  E -->|yes| G{every non-.git file in the main table?}
+  D -->|yes| W[swap in the embedded skill]
+  D -->|no| X
+  G -->|yes| W
+  G -->|no| X
+```
+
+### Output Structure
+
+```text
+crates/xurl-cli/
+  skills/xurl-rs/          consumer files, embedded in xr (PR1)
+    SKILL.md
+    getting-started.md
+    references/            6 files
+    templates/             4 files
+    scripts/               _common.sh, dry-run-gate.sh, paginate.sh, README.md
+    LICENSE-MIT
+    LICENSE-APACHE
+  tests/skill/             harness, outside the package (PR1)
+    contract.sh
+    contract-lib.sh
+    stub-api.py
+    run.sh
+    fixtures/bin/xr
+    xr-sandbox.sh
+    core-env-guard.sh
+    core-env-allowlist.tsv
+    evals/                 8 evals and a README
+  src/cli/skill_install/
+    legacy_clone_files.txt (PR2)
+```
+
+### System-Wide Impact
+
+- **Envelope contract.** Two reasons leave the closed set, and `command_preview` leaves the skill verbs' envelope (KD7,
+  OQ1); `schema/output.schema.json`, the README's "Which Errors Carry a Step" table, and `next_step_tests.rs` follow.
+- **Existing installs.** `skill update` replaces every clean clone of the old repository's `main`, which includes
+  Brett's own `~/.claude/skills/xurl-rs` (a clean clone at `92ec78c`).
+- **Release process.** `SKILL.md` becomes a version carrier (KTD8).
+- **Required checks.** Both rulesets gain `Skill contract` (R14).
+
+### Risks & Dependencies
+
+| Risk                                                                                                                                                                      | Mitigation                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| The release-profile `xr` from the 4.11.0 build is 10,651,904 bytes against the release PR's 11,000,000-byte ceiling, and the skill is about 226 KB, leaving about 120 KB. | U5 measures the release build before and after; going over is a stop condition, and raising the ceiling is Brett's decision. |
+| A macOS `.DS_Store` or other stray file in an install makes update refuse it.                                                                                             | The refusal is safe and its message names the first file that differs, so the user knows what to move.                       |
+| A host ignores or rejects the frontmatter's `metadata` map.                                                                                                               | The Agent Skills specification defines it; U3 confirms each host's documented loader accepts it.                             |
+| The fixed stub port 18099 collides with another listener.                                                                                                                 | The CI job runs alone on its runner; a local collision shows as a harness failure naming the port.                           |
+| `Skill contract` stays advisory until the rulesets are applied.                                                                                                           | The prime applies them after PR1 merges.                                                                                     |
+
+---
+
+## Implementation Units
+
+### PR1: Skill and contract harness in xurl-rs
+
+**Waits on:** nothing. PR1 is the bottom of the stack and targets `dev`.
+
+### U1. Copy the skill and the harness
+
+- **Goal:** the consumer files and the harness live in xurl-rs with their content unchanged apart from paths (R1, R3).
+- **Requirements:** R1, R3; KTD2, KTD9.
+- **Files:** create every file under `crates/xurl-cli/skills/xurl-rs/` and `crates/xurl-cli/tests/skill/` in the Output
+  Structure.
+- **Approach:** take the files from `~/dev/xurl-rs-skill` at `bfcdce2` with `git archive`, leaving out `VERSION` and the
+  four scripts KTD9 names. Re-point the harness's paths to the new layout and make it fail with a clear message when
+  `XR_BIN` is unset. Commit the copy on its own, so the diff against `bfcdce2` reads as paths only.
+- **Test scenarios:**
+  - `bash crates/xurl-cli/tests/skill/run.sh` passes (the tests of `check`).
+  - `bash crates/xurl-cli/tests/skill/core-env-guard.sh` passes over the harness.
+  - `contract.sh` with `XR_BIN` unset exits non-zero naming the variable.
+  - A case-insensitive search of both directories for the name of the separate CLI that shares the X app finds nothing
+    (R3); the slot brief supplies the name.
+- **Verification:** markdownlint with the repository's config and `shellcheck --severity=warning` pass over the new
+  files.
+
+### U2. Frontmatter version and its guard
+
+- **Goal:** `SKILL.md` names the `xr` version it supports, and a test and the release bump keep it equal to the crate
+  version (R6, R7).
+- **Requirements:** R6, R7; KD3, KD4; KTD8.
+- **Files:** `crates/xurl-cli/skills/xurl-rs/SKILL.md`, a new `crates/xurl-cli/tests/all/skill_bundle_tests.rs` with
+  `mod skill_bundle_tests;` in `tests/all/main.rs`, `scripts/release/release.env`, RELEASES.md § "Version carriers",
+  `crates/xurl-cli/tests/skill/contract.sh`.
+- **Approach:** the test reads the file from `common::workspace_root()`, parses the frontmatter as YAML, and fails
+  naming both versions and the RELEASES.md step.
+- **Test scenarios:**
+  - The frontmatter at the crate's version passes.
+  - A frontmatter version that differs fails with both values in the message; run it against a deliberately wrong value
+    and quote the failure.
+  - A `SKILL.md` without `metadata.xr-version` fails.
+  - The harness row fails when `XR_BIN` reports another version.
+- **Verification:** the release scripts' bats suite passes, since `scripts/release/` changed.
+
+### U3. Brownfield refresh against the dev build
+
+- **Goal:** every claim the skill makes holds for `xr` built from PR1's base, and its body names no version (R2, R8,
+  R9).
+- **Requirements:** R2, R8, R9; KD5.
+- **Files:** files under `crates/xurl-cli/skills/xurl-rs/`, `crates/xurl-cli/tests/skill/contract.sh`,
+  `crates/xurl-cli/tests/skill/evals/`.
+- **Approach:** run `/create-agent-skills` in brownfield mode, following its `references/brownfield-skill-update.md`
+  steps 0 to 9, against `crates/xurl-cli/skills/xurl-rs/` with `XR_BIN=target/debug/xr`. Scope the pass to the surface
+  the 4.6.0 to 4.11.0 changelog sections and the unreleased `dev` PRs add or change, and probe only through
+  `tests/skill/xr-sandbox.sh`. The sections on `skill install` and `skill update` stay as they are for U7. The sentences
+  naming 4.5.2 (`SKILL.md` lines 12, 158, 165) go.
+- **Execution note:** run evals offline only, against the closed port or the stub; no request reaches X.
+- **Test scenarios:**
+  - The harness passes every row against the `dev` build.
+  - `rg -n '4\.(3\.0|5\.2)' crates/xurl-cli/skills/xurl-rs` finds nothing.
+  - The create-agent-skills check script passes on the skill.
+  - The adversarial review rounds the brownfield procedure budgets find no open P0 or P1.
+- **Verification:** each `xr` regression found is listed in the PR body and sent to the coordinating session.
+
+### U4. The `Skill contract` CI job and the docs that name it
+
+- **Goal:** CI runs the harness on every pull request that reaches cargo, and both rulesets require it (R14).
+- **Requirements:** R2, R14; KTD10.
+- **Files:** `.github/workflows/ci.yml`, `.github/rulesets/protect-dev.json`, `.github/rulesets/protect-main.json`,
+  AGENTS.md.
+- **Approach:** copy the `anc` job's checkout, toolchain, cache, and build steps, with its SHA pins and a
+  `timeout-minutes`. In AGENTS.md, § "Testing" gains the harness command and counts the job among the CI gates with no
+  hook counterpart. A short paragraph names where the skill lives and how to refresh it.
+- **Test scenarios:**
+  - The job passes on PR1.
+  - Breaking one harness row locally makes `contract.sh` fail; quote the failure, then restore the row.
+  - `actionlint` and `scripts/check-workflow-concurrency.sh` pass.
+- **Verification:** `jaq` over both ruleset files shows the `Skill contract` context.
+
+### PR2: Offline install and update from the embedded skill
+
+**Waits on:** PR1, merge order only. PR2 stacks on PR1's branch (`gh stack link --base dev`) and builds on its files.
+
+PR2 is a separate PR under Brett's standing instruction (2026-12-01) to stack PRs within a slot.
+
+### U5. Embed the skill and write it on install
+
+- **Goal:** `skill install` writes the embedded files and the install record with no network and no git (R4, R5, R6).
+- **Requirements:** R4, R5, R6; KD1; KTD1, KTD3, KTD4, KTD7.
+- **Files:** `crates/xurl-cli/build.rs`, `crates/xurl-cli/Cargo.toml`,
+  `crates/xurl-cli/src/cli/skill_install/skill.json`, `skill_install/mod.rs`, `skill_install/bundle.rs`,
+  `skill_install/destination.rs`, `crates/xurl-cli/src/cli/env.rs`, `crates/xurl-cli/tests/all/cli_tests/skill.rs`; a
+  new module under `skill_install/` when `bundle.rs` would pass 200 lines.
+- **Approach:** install stops building a clone command; update still clones until U6.
+- **Test scenarios:**
+  - AE1, with `PATH` holding no `git`; on unix, the `scripts/*.sh` files are executable and the rest are not.
+  - AE5.
+  - `install --all` writes every host's destination under `XURL_SKILL_HOME`.
+  - A destination that is a file gives `destination-is-file`, and a non-empty one gives `destination-not-empty` with
+    `run-command` `xr skill update <host>`, both as today.
+  - A read-only parent directory (unix) gives `io` at exit 1 with a `fix-input` step, the destination still absent and
+    no staging directory left.
+  - `--dry-run` reports `would_succeed: true`, carries no `command_preview`, and writes nothing.
+- **Verification:** the release-profile `xr` measured before and after, both sizes quoted in the PR body, at or under
+  11,000,000 bytes.
+
+### U6. Update replaces only an unedited copy
+
+- **Goal:** update replaces an unedited new install or old clone and refuses everything else (R10, R11, R12).
+- **Requirements:** R10, R11, R12; KD2, KD6; KTD5, KTD6.
+- **Files:** `skill_install/update.rs`, `skill_install/bundle.rs`, `skill_install/legacy_clone_files.txt`,
+  `crates/xurl-cli/build.rs`, `crates/xurl-cli/tests/all/skill_update_tests.rs`.
+- **Approach:** `Occupant` gains the cases the update flowchart needs. The refusal sentence says the directory differs
+  from the skill `xr` installed and names the first differing path, rather than saying the directory holds something
+  other than the skill.
+- **Execution note:** write AE3 and AE4 first and observe them failing against PR1's update, which replaces any clone
+  whose origin matches; quote the failure.
+- **Test scenarios:**
+  - AE2, and the same with an HTTPS origin and an `ssh://` origin.
+  - A clone whose files come from two of `main`'s commits is replaced.
+  - AE3, AE4, and a clone with one tracked file modified are refused.
+  - An origin naming another repository is refused, as today.
+  - A symbolic link inside the directory is refused, as is a link standing in for the directory.
+  - A directory with neither `.xr-skill.json` nor `.git` is refused, as is one whose record does not parse.
+  - A new install missing one listed file is replaced.
+  - AE6, both halves.
+  - `update --all` skips a host with nothing installed and refuses an edited host while updating the others.
+  - Each case under `--dry-run` reports the real run's `would_succeed` and `reason` and writes nothing.
+- **Verification:** `dry_run_guard.rs` and `walk_tests.rs` pass.
+
+### U7. Remove the git path; move the docs and the harness with the code
+
+- **Goal:** nothing in xurl-rs installs through git or documents doing so (R13).
+- **Requirements:** R13; KD7; KTD11.
+- **Files:**
+  - Delete `skill_install/git.rs`.
+  - Edit `skill_install/render.rs`, `crates/xurl-cli/src/cli/envelope.rs`, `schema/output.schema.json`,
+    `crates/xurl-cli/tests/all/next_step_tests.rs`, `crates/xurl-cli/tests/all/envelope_schema_tests.rs`, and
+    `crates/xurl-cli/tests/all/golden_tests.rs`.
+  - Delete the `reason-git-clone-failed` and `reason-git-not-found` golden fixtures, and re-bless the `help-skill*`,
+    `skill-install-*`, and `skill-update-*` fixtures whose content moved.
+  - Edit `crates/xurl-cli/README.md` § "Skill Bundle" and "Which Errors Carry a Step", SECURITY.md,
+    `.github/ISSUE_TEMPLATE/skill-bundle.yml`, CONCEPTS.md ("Skill install", "Skill host", "Skill destination", and a
+    new "Install record" entry), and AGENTS.md.
+  - Create `docs/migrating/v4.12.0.md`.
+  - In the skill: `SKILL.md`, `references/self-introspection.md`, `references/output-envelope.md`, and the skill-verb
+    rows of `crates/xurl-cli/tests/skill/contract.sh`.
+- **Approach:** re-bless only where AGENTS.md § "Adding a command family" says content moved. Regenerate completions and
+  response schemas if their inputs changed.
+- **Test scenarios:**
+  - `next_step_tests.rs` holds the closed set without the two reasons.
+  - `xr skill install --help` and `xr skill update --help` do not mention git.
+  - `rg -n 'git-clone-failed|git-not-found|command_preview|xurl-rs-skill' --glob '!docs/plans/**' --glob
+    '!**/CHANGELOG.md' --glob '!docs/migrating/**'` finds only the KTD5 constant.
+  - The harness passes against PR2's binary.
+- **Verification:** `scripts/generate-completions.sh` leaves `completions/` unchanged or the change is committed.
+
+---
+
+## Verification Contract
+
+| Gate            | Command                                                                                                                                                                | Applies to              |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| Format          | `cargo fmt --check`                                                                                                                                                    | every unit              |
+| Lint            | `cargo clippy --workspace -- -D warnings`                                                                                                                              | every unit              |
+| Tests           | `cargo nextest run --workspace --no-fail-fast`                                                                                                                         | each PR before its push |
+| Doc tests       | `cargo test --doc --workspace`                                                                                                                                         | each PR                 |
+| Harness         | `XR_BIN=target/debug/xr bash crates/xurl-cli/tests/skill/contract.sh`, `bash crates/xurl-cli/tests/skill/run.sh`, `bash crates/xurl-cli/tests/skill/core-env-guard.sh` | U1 to U4, U7            |
+| Shell           | `shellcheck --severity=warning` over `crates/xurl-cli/tests/skill/` and `crates/xurl-cli/skills/xurl-rs/scripts/`                                                      | PR1                     |
+| Markdown        | `markdownlint-cli2` over changed `.md` files                                                                                                                           | both PRs                |
+| Release scripts | the bats suite `scripts/hooks/pre-push` runs when `scripts/release/` changes                                                                                           | U2                      |
+| Binary size     | `cargo build --release --bin xr`, then the byte size of `target/release/xr`, at most 11,000,000                                                                        | U5                      |
+| Goldens         | `XURL_GOLDEN_BLESS=1 cargo test -p xurl-rs --test all golden_tests::`, only for fixtures whose content moved                                                           | U7                      |
+| Completions     | `scripts/generate-completions.sh`                                                                                                                                      | U7                      |
+| Pre-push mirror | `timeout -s INT -k 30 1500 git push`, in the background                                                                                                                | each push               |
+
+Every `xr` the units run sets `XURL_TOKEN_STORE` to a scratch path, and no run sends a request to X: the harness uses a
+closed port and `stub-api.py`.
+
+## Definition of Done
+
+- Both PRs are green, out of draft, with every review's verdict in a PR comment and a line in the Review log below.
+- AE1 to AE6 each pass as a test.
+- The release-profile `xr` is at or under 11,000,000 bytes, measured.
+- The U7 `rg` check finds only the KTD5 constant, and R3's check finds nothing.
+- No code from an abandoned approach remains in either diff.
+
+| Unit | Done when                                                                                            |
+| ---- | ---------------------------------------------------------------------------------------------------- |
+| U1   | The copy commit's diff against `bfcdce2` shows paths only, and `run.sh` and the core-env guard pass. |
+| U2   | The version test passes, and was observed failing on a wrong value.                                  |
+| U3   | The harness passes against the `dev` build, and no body sentence names a version.                    |
+| U4   | `Skill contract` passes on PR1, and both rulesets name it.                                           |
+| U5   | AE1 and AE5 pass, and the size is measured.                                                          |
+| U6   | AE2, AE3, AE4, and AE6 pass, AE3 and AE4 having been observed failing first.                         |
+| U7   | The git path is gone, the goldens and docs match, and the migration guide exists.                    |
+
+---
+
+## Appendix
+
+### Sources
+
+- Current skill verbs: `crates/xurl-cli/src/cli/skill_install/mod.rs` (pipeline, `InstallError`, `with_next_step`),
+  `bundle.rs` (`Occupant::of`, `same_repository`, `Staging`, `replace_with_clone`), `update.rs` (`update_envelope`,
+  `refusal_message`), `git.rs`, `render.rs`, `destination.rs`, `skill.json`, and `crates/xurl-cli/build.rs`
+  (`emit_skill_hosts`).
+- Envelope: `crates/xurl-cli/src/cli/envelope.rs` (the `Reason` enum and its doc list), `schema/output.schema.json`
+  (`command_preview`).
+- CI model: the `anc` job in `.github/workflows/ci.yml`, and `scripts/cargo-inputs.sh` rule 1.
+- Release carriers: `scripts/release/release.env` (`VERSION_CARRIERS`), RELEASES.md § "Version carriers".
+- Source repository: `~/dev/xurl-rs-skill` (machine-local), `dev` at `bfcdce2` for the files, `main` at `92ec78c` for
+  the legacy table, and its AGENTS.md § "Refreshing the bundle against a new `xr`".
+- Learnings:
+  `docs/solutions/logic-errors/a-run-command-recovery-step-can-name-a-command-that-deletes-what-the-error-refused-to-touch.md`
+  (R11), `docs/solutions/developer-experience/verify-cli-success-paths-with-a-stub-server-not-a-closed-port.md` (KTD9),
+  `docs/solutions/developer-experience/skill-version-spdx-and-upstream-mirror-provenance.md` (KD3, KD4).
+- Agent Skills specification, frontmatter fields: <https://agentskills.io/specification> (KTD8).
+- Prior art for `destinations`: brettdavies/agentnative-cli `src/skill_install.rs` (KTD7).
+- Refresh procedure: the create-agent-skills skill's `references/brownfield-skill-update.md` (U3).
+
+## Review log
+
+- 2026-12-16: plan written.
