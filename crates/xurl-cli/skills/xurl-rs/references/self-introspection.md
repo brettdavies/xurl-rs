@@ -153,18 +153,24 @@ fills a directory that is missing or empty and refuses one that holds anything. 
 `xr` installed with no file changed or added since, Finder's `.DS_Store` aside, or an unedited clone of the repository
 an earlier `xr` installed from) and refuses anything else with `destination-not-empty`, naming it in `refused_dir`. An
 installed copy holds the skill's files and `.xr-skill.json`, the record of what `xr` wrote. Both honor `--dry-run`,
-which reports `install_dir` and writes nothing. Hosts: `claude_code`, `codex`, `cursor`, `factory`, `kiro`, `opencode`.
+which reports `install_dir` and writes nothing. Hosts: `antigravity`, `claude`, `codex`, `copilot`, `cursor`, `droid`,
+`hermes`, `openclaw`, `opencode`. Any other word, a name an earlier `xr` took included, is refused as an unknown host.
 
-The destinations are `~/.claude/skills/xurl-rs` (`claude_code`), `~/.agents/skills/xurl-rs` (`codex`),
-`~/.cursor/skills/xurl-rs`, `~/.factory/skills/xurl-rs`, `~/.kiro/skills/xurl-rs`, and
-`~/.config/opencode/skills/xurl-rs` (`opencode`). Four rules resolve the leading part, first match wins, and an empty
-value counts as unset:
+The destinations are `~/.gemini/antigravity-cli/skills/xurl-rs` (`antigravity`), `~/.claude/skills/xurl-rs`
+(`claude`), `~/.agents/skills/xurl-rs` (`codex`), `~/.copilot/skills/xurl-rs` (`copilot`), `~/.cursor/skills/xurl-rs`
+(`cursor`), `~/.factory/skills/xurl-rs` (`droid`), `~/.hermes/skills/xurl-rs` (`hermes`), `~/.openclaw/skills/xurl-rs`
+(`openclaw`), and `~/.config/opencode/skills/xurl-rs` (`opencode`). Four rules resolve the leading part, first match
+wins, and an empty value counts as unset:
 
-1. The host's own config-directory variable replaces its prefix: `CLAUDE_CONFIG_DIR` for `~/.claude`, `KIRO_HOME` for
-   `~/.kiro`, `OPENCODE_CONFIG_DIR` for `~/.config/opencode`. `codex`, `cursor`, and `factory` have none.
+1. The host's own config-directory variable replaces its prefix: `CLAUDE_CONFIG_DIR` for `~/.claude`, `COPILOT_HOME`
+   for `~/.copilot`, `HERMES_HOME` for `~/.hermes`, `OPENCLAW_STATE_DIR` for `~/.openclaw`, `OPENCODE_CONFIG_DIR` for
+   `~/.config/opencode`. `antigravity`, `codex`, `cursor`, and `droid` have none.
 2. `XURL_SKILL_HOME` stands in for `~`. Use it to install into a sandbox without changing `HOME`.
-3. `XDG_CONFIG_HOME` stands in for `~/.config`, for `opencode` only.
+3. `XDG_CONFIG_HOME` stands in for `~/.config`, for `opencode` only, and `OPENCLAW_HOME` for `~`, for `openclaw` only.
 4. `HOME` stands in for `~`. When no rule applies, the verb answers `reason: "home-not-set"`.
+
+On native Windows, Hermes reads `%LOCALAPPDATA%\hermes`, so set `HERMES_HOME` there. The `antigravity` folder reaches
+the Antigravity CLI and not the Antigravity App.
 
 Codex still reads the deprecated `~/.codex/skills/xurl-rs` (under `XURL_SKILL_HOME` when set, else `HOME`). When a copy
 sits there, the `codex` record carries `legacy_install_dir` naming it: `install` leaves it in place (text mode adds a
@@ -178,8 +184,8 @@ sits there, the `codex` record carries `legacy_install_dir` naming it: `install`
   "action": "skill-update",
   "status": "ok",
   "installations": [
-    { "host": "claude_code", "status": "ok",      "exit_code": 0, "install_dir": "…", "destination_status": "non-empty-dir", "action": "skill-update" },
-    { "host": "codex",       "status": "skipped", "exit_code": 0, "reason": "not-installed", "install_dir": "…", "destination_status": "absent", "action": "skill-update" }
+    { "host": "claude", "status": "ok",      "exit_code": 0, "install_dir": "…", "destination_status": "non-empty-dir", "action": "skill-update" },
+    { "host": "codex",  "status": "skipped", "exit_code": 0, "reason": "not-installed", "install_dir": "…", "destination_status": "absent", "action": "skill-update" }
   ],
   "exit_code": 0
 }

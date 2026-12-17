@@ -8,35 +8,44 @@ A consumer-side skill bundle for `xr`, the Rust port of the Go xurl. The CLI liv
 <https://github.com/brettdavies/xurl-rs> (its reference is `crates/xurl-cli/README.md`; the Rust library beside it is
 `xdk-rs`); this bundle teaches your coding agent how to drive it without inventing flags or trampling production state.
 
-When the bundle is installed at `~/.claude/skills/xurl-rs/` (or the equivalent path on Codex / Cursor / Factory / Kiro /
-OpenCode), Claude Code automatically reads the description in `SKILL.md` and pulls the rest of the files in on demand.
+When the bundle is installed at `~/.claude/skills/xurl-rs/` (or the equivalent path on Codex / Cursor / Droid /
+OpenClaw / Hermes / Copilot / Antigravity / OpenCode), Claude Code automatically reads the description in `SKILL.md`
+and pulls the rest of the files in on demand.
 
 ## Install
 
 The `xr` binary ships its own bundle-installer:
 
 ```bash
-xr skill install claude_code             # install for Claude Code
+xr skill install claude                  # install for Claude Code
 xr skill install codex                   # install for Codex
 xr skill install --all                   # install across every known host
-xr skill install claude_code --dry-run   # say where it would be written, without writing
+xr skill install claude --dry-run        # say where it would be written, without writing
 ```
 
 Hosts and install paths:
 
-| Host          | Install path                        |
-| ------------- | ----------------------------------- |
-| `claude_code` | `~/.claude/skills/xurl-rs`          |
-| `codex`       | `~/.agents/skills/xurl-rs`          |
-| `cursor`      | `~/.cursor/skills/xurl-rs`          |
-| `factory`     | `~/.factory/skills/xurl-rs`         |
-| `kiro`        | `~/.kiro/skills/xurl-rs`            |
-| `opencode`    | `~/.config/opencode/skills/xurl-rs` |
+| Host          | Install path                               |
+| ------------- | ------------------------------------------ |
+| `antigravity` | `~/.gemini/antigravity-cli/skills/xurl-rs` |
+| `claude`      | `~/.claude/skills/xurl-rs`                 |
+| `codex`       | `~/.agents/skills/xurl-rs`                 |
+| `copilot`     | `~/.copilot/skills/xurl-rs`                |
+| `cursor`      | `~/.cursor/skills/xurl-rs`                 |
+| `droid`       | `~/.factory/skills/xurl-rs`                |
+| `hermes`      | `~/.hermes/skills/xurl-rs`                 |
+| `openclaw`    | `~/.openclaw/skills/xurl-rs`               |
+| `opencode`    | `~/.config/opencode/skills/xurl-rs`        |
 
-A host's own config-directory variable moves its row: `CLAUDE_CONFIG_DIR` stands in for `~/.claude`, `KIRO_HOME` for
-`~/.kiro`, and `OPENCODE_CONFIG_DIR` for `~/.config/opencode`. Otherwise `XURL_SKILL_HOME`, when set, stands in for `~`
-in every row (useful for a sandbox or a test that must not touch your real home). Below that, `XDG_CONFIG_HOME` stands
-in for `~/.config` in the `opencode` row. `--dry-run` prints the resolved path, so check it before the first install.
+A host's own variable moves its row: `CLAUDE_CONFIG_DIR` stands in for `~/.claude`, `COPILOT_HOME` for `~/.copilot`,
+`HERMES_HOME` for `~/.hermes`, `OPENCLAW_STATE_DIR` for `~/.openclaw`, and `OPENCODE_CONFIG_DIR` for
+`~/.config/opencode`. Otherwise `XURL_SKILL_HOME`, when set, stands in for `~` in every row (useful for a sandbox or a
+test that must not touch your real home). Below that, `XDG_CONFIG_HOME` stands in for `~/.config` in the `opencode` row
+and `OPENCLAW_HOME` for `~` in the `openclaw` row. `--dry-run` prints the resolved path, so check it before the first
+install.
+
+On native Windows, Hermes reads `%LOCALAPPDATA%\hermes`, so set `HERMES_HOME` there. The `antigravity` folder reaches
+the Antigravity CLI and not the Antigravity App.
 
 Codex also reads the older `~/.codex/skills/xurl-rs`. When a copy sits there, `xr skill install codex` leaves it and
 says so (`legacy_install_dir` under `--output json`), so Codex sees two copies; `xr skill update codex` removes it and
@@ -45,7 +54,7 @@ installs at `~/.agents/skills/xurl-rs`.
 Update after upgrading `xr`, since an installed copy does not change on its own:
 
 ```bash
-xr skill update claude_code              # replace an unedited copy with this xr's
+xr skill update claude                   # replace an unedited copy with this xr's
 xr skill update --all                    # refresh hosts with an install (an old ~/.codex copy counts)
 ```
 

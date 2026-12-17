@@ -109,5 +109,5 @@ Prefer the two bundled scripts; they enforce what the prose only asks.
 - `scripts/paginate.sh [--max-pages N] -- xr <list-verb>`: every paged read, as JSONL, following `meta.next_token`.
   After `--max-pages` (20) it stops at exit `0` and says so on stderr: that list is incomplete.
 
-They sit beside this file: `~/.claude/skills/xurl-rs/scripts/` after `xr skill install claude_code`. Loaded from
+They sit beside this file: `~/.claude/skills/xurl-rs/scripts/` after `xr skill install claude`. Loaded from
 somewhere else, use that directory's `scripts/`. Contract: [scripts/README.md](scripts/README.md).

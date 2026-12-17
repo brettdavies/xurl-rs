@@ -49,7 +49,8 @@ WORK=$(mktemp -d)
 trap 'kill "${STUB_PID:-}" 2>/dev/null; rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/home"
 # Every XURL_* variable binds a flag or a setting, so all go before the harness sets its own.
-unset "${!XURL_@}" CLIENT_ID CLIENT_SECRET REDIRECT_URI INFO_URL CLAUDE_CONFIG_DIR KIRO_HOME OPENCODE_CONFIG_DIR
+unset "${!XURL_@}" CLIENT_ID CLIENT_SECRET REDIRECT_URI INFO_URL \
+  CLAUDE_CONFIG_DIR COPILOT_HOME HERMES_HOME OPENCLAW_STATE_DIR OPENCLAW_HOME OPENCODE_CONFIG_DIR
 export XURL_SKILL_HOME="$WORK/home"
 export NO_COLOR=1
 export XURL_RATES_URL=off
@@ -251,16 +252,16 @@ check "skill install no host: error on STDOUT; known_hosts" 2 \
 check "skill install over a non-empty install dir: destination-not-empty; run-command names skill update" 1 \
   out.json .reason destination-not-empty \
   out.json .next_step.action run-command \
-  out.json .next_step.command 'xr --output json skill update claude_code' \
-  -- bash -c "mkdir -p '$WORK/occupied/.claude/skills/xurl-rs' && printf 'mine\n' >'$WORK/occupied/.claude/skills/xurl-rs/notes.txt' && XURL_SKILL_HOME='$WORK/occupied' '$X' skill install claude_code --output json"
+  out.json .next_step.command 'xr --output json skill update claude' \
+  -- bash -c "mkdir -p '$WORK/occupied/.claude/skills/xurl-rs' && printf 'mine\n' >'$WORK/occupied/.claude/skills/xurl-rs/notes.txt' && XURL_SKILL_HOME='$WORK/occupied' '$X' skill install claude --output json"
 check "skill install --dry-run: dry_run naming install_dir" 0 \
   out.json .status dry_run \
   out.json '.install_dir | endswith("skills/xurl-rs")' true \
-  -- "$X" skill install claude_code --dry-run --output json
+  -- "$X" skill install claude --dry-run --output json
 check "skill install: writes the skill and its record" 0 \
   out '.xr-skill.json' \
   out 'SKILL.md' \
-  -- bash -c "XURL_SKILL_HOME='$WORK/fresh' '$X' skill install claude_code --output json >/dev/null && ls -A '$WORK/fresh/.claude/skills/xurl-rs'"
+  -- bash -c "XURL_SKILL_HOME='$WORK/fresh' '$X' skill install claude --output json >/dev/null && ls -A '$WORK/fresh/.claude/skills/xurl-rs'"
 check "skill update --all --dry-run: installations; not-installed" 0 \
   out.json '.installations | length > 0' true \
   out.json '[.installations[].reason] | index("not-installed") != null' true \
@@ -446,13 +447,18 @@ check "XURL_RAW on a subcommand usage error: compact" 2 \
   -- env XURL_RAW=true "$X" post --output json
 check "XURL_JSON on a subcommand usage error: envelope" 2 err.json .reason unknown-command -- env XURL_JSON=true "$X" auth zzz
 
-check "skill install: XURL_SKILL_HOME stands in for ~" 0 out.json .install_dir "$WORK/home/.claude/skills/xurl-rs" -- "$X" skill install claude_code --dry-run --output json
+check "skill install: XURL_SKILL_HOME stands in for ~" 0 out.json .install_dir "$WORK/home/.claude/skills/xurl-rs" -- "$X" skill install claude --dry-run --output json
 check "skill install codex: ~/.agents/skills; skill install codex, no old copy: no legacy_install_dir" 0 \
   out.json .install_dir "$WORK/home/.agents/skills/xurl-rs" \
   out.json 'has("legacy_install_dir")' false \
   -- "$X" skill install codex --dry-run --output json
-check "skill install: CLAUDE_CONFIG_DIR wins over XURL_SKILL_HOME" 0 out.json .install_dir "$WORK/cc/skills/xurl-rs" -- env CLAUDE_CONFIG_DIR="$WORK/cc" "$X" skill install claude_code --dry-run --output json
-check "skill install: KIRO_HOME" 0 out.json .install_dir "$WORK/kh/skills/xurl-rs" -- env KIRO_HOME="$WORK/kh" "$X" skill install kiro --dry-run --output json
+check "skill install: CLAUDE_CONFIG_DIR wins over XURL_SKILL_HOME" 0 out.json .install_dir "$WORK/cc/skills/xurl-rs" -- env CLAUDE_CONFIG_DIR="$WORK/cc" "$X" skill install claude --dry-run --output json
+check "skill install: COPILOT_HOME" 0 out.json .install_dir "$WORK/ch/skills/xurl-rs" -- env COPILOT_HOME="$WORK/ch" "$X" skill install copilot --dry-run --output json
+check "skill install: HERMES_HOME" 0 out.json .install_dir "$WORK/hh/skills/xurl-rs" -- env HERMES_HOME="$WORK/hh" "$X" skill install hermes --dry-run --output json
+check "skill install: OPENCLAW_STATE_DIR wins over OPENCLAW_HOME and XURL_SKILL_HOME" 0 out.json .install_dir "$WORK/os/skills/xurl-rs" -- env OPENCLAW_STATE_DIR="$WORK/os" OPENCLAW_HOME="$WORK/oh" "$X" skill install openclaw --dry-run --output json
+check "skill install: OPENCLAW_HOME stands in for ~ without XURL_SKILL_HOME" 0 out.json .install_dir "$WORK/oh/.openclaw/skills/xurl-rs" -- env -u XURL_SKILL_HOME OPENCLAW_HOME="$WORK/oh" "$X" skill install openclaw --dry-run --output json
+check "skill install --all --dry-run: the nine hosts" 0 out.json '.installations | map(.host) | join(",")' antigravity,claude,codex,copilot,cursor,droid,hermes,openclaw,opencode -- "$X" skill install --all --dry-run --output json
+check "skill install kiro: an unknown host like any other word" 2 err "Error: invalid value 'kiro' for '[HOST]'" -- "$X" skill install kiro
 check "skill install: OPENCODE_CONFIG_DIR" 0 out.json .install_dir "$WORK/oc/skills/xurl-rs" -- env OPENCODE_CONFIG_DIR="$WORK/oc" "$X" skill install opencode --dry-run --output json
 xdg_config_home_rows() {
   check "skill install opencode: XURL_SKILL_HOME outranks XDG_CONFIG_HOME" 0 out.json .install_dir "$WORK/home/.config/opencode/skills/xurl-rs" -- env XDG_CONFIG_HOME="$WORK/xdg" "$X" skill install opencode --dry-run --output json
