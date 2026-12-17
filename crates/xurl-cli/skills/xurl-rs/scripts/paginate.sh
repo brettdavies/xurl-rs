@@ -158,7 +158,19 @@ if ! pick_jq; then
 fi
 
 ERR_FILE=$(mktemp)
-trap 'rm -f "$ERR_FILE"' EXIT
+COST_TOTAL=0
+COST_PAGES=0
+PRICED=0
+
+# Says what the pages read so far were estimated to bill, from the `cost`
+# document xr closes each successful page with.
+cost_note() {
+  if [ "$PRICED" -eq 1 ]; then
+    printf '%s: estimated cost of the pages read (%d): about $%s (xr'"'"'s estimate, an upper bound).\n' \
+      "$PROG" "$COST_PAGES" "$COST_TOTAL" >&2
+  fi
+}
+trap 'rm -f "$ERR_FILE"; cost_note' EXIT
 
 # Names the cursor that fetched the failed page, so a run that stops after
 # streaming records can continue where it stopped.
@@ -225,6 +237,13 @@ while [ "$PAGE" -lt "$MAX_PAGES" ]; do
   esac
 
   printf '%s' "$RESP" | "$JQ_BIN" -c '.data[]?'
+
+  PAGE_COST=$("$JQ_BIN" -r '.cost.total // empty' "$ERR_FILE" 2>/dev/null || true)
+  if [ -n "$PAGE_COST" ]; then
+    COST_TOTAL=$(awk -v a="$COST_TOTAL" -v b="$PAGE_COST" 'BEGIN { printf "%.3f", a + b }')
+    COST_PAGES=$PAGE
+    PRICED=1
+  fi
 
   PARTIAL=$(printf '%s' "$RESP" | "$JQ_BIN" -c '.errors // empty')
   if [ -n "$PARTIAL" ]; then

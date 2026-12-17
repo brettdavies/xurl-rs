@@ -13,6 +13,9 @@
 #         XR_STUB_PAGES_BODIES   Newline-separated bodies; one per page.
 #         XR_STUB_PAGES_EXITS    Space-separated exit codes, one per page
 #                                (default 0 for every page).
+#         XR_STUB_PAGES_STDERR   Newline-separated documents; one per page, written
+#                                to stderr beside a page that exits 0, as the
+#                                closing `cost` document is.
 #         XR_STUB_PAGE_COUNTER   Path to a counter file (mktemp).
 #
 #     Single-call (dry-run-gate tests):
@@ -74,6 +77,9 @@ if [ -n "${XR_STUB_PAGES_BODIES:-}" ]; then
     if [ "$page" -le $# ]; then
       code=${!page}
     fi
+  fi
+  if [ "$code" = "0" ] && [ -n "${XR_STUB_PAGES_STDERR:-}" ]; then
+    printf '%s\n' "$XR_STUB_PAGES_STDERR" | sed -n "${page}p" >&2
   fi
   emit "$body" "$code"
 fi

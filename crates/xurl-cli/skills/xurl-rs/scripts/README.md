@@ -87,6 +87,9 @@ What it does:
    that hands back the very cursor it was fetched with ends the loop at exit `1`: the verb ignores `--cursor`
    (`broadcasts moderators list` does), so every further page would repeat the one already streamed.
 4. On `--max-pages` cap, exits 0 and prints the next cursor on stderr so you can resume.
+5. However it ends, prints the pages' summed estimated cost on stderr, from the `cost` document each page's run closes
+   with. A read bills per page (a page of `search` or `dms` can cost over a dollar), so quote one page's `--dry-run`
+   `cost` times the pages to the user before a long read.
 
 Do NOT pass `--cursor`, `--after`, `--page`, `--output`, `--json`, `--jsonl`, or `--dry-run` to the verb; the script
 controls them and refuses any of them that appears before the verb's own `--`. Text that starts with `-` goes after that
