@@ -134,18 +134,18 @@ network. The skill text on the old repository's `main` documents `xr` 4.3.0, its
 ### Acceptance Examples
 
 - AE1. **Covers R4, R5.** **Given** `PATH` holds no `git`, the API base URL points at a closed port, and
-  `XURL_SKILL_HOME` is an empty scratch directory, **when** `xr skill install claude_code --output json` runs, **then**
+  `XURL_SKILL_HOME` is an empty scratch directory, **when** `xr skill install claude --output json` runs, **then**
   it exits 0 and the destination holds every embedded file, byte for byte, plus the install record listing each one's
   hash.
 - AE2. **Covers R10.** **Given** the destination is a clean clone of the old repository at `92ec78c`, its origin given
-  in SCP form (`git@github.com:brettdavies/xurl-rs-skill.git`), **when** `xr skill update claude_code` runs, **then** it
+  in SCP form (`git@github.com:brettdavies/xurl-rs-skill.git`), **when** `xr skill update claude` runs, **then** it
   exits 0 and the destination holds the embedded skill and its record, with no `.git`.
 - AE3. **Covers R11.** **Given** a new install whose `references/auth-modes.md` the user edited, **when**
-  `xr skill update claude_code --output json` runs, **then** it exits 1 with reason `destination-not-empty`,
+  `xr skill update claude --output json` runs, **then** it exits 1 with reason `destination-not-empty`,
   `refused_dir` names the destination, the message names `references/auth-modes.md`, `next_step.action` is `fix-input`
   with `docs` set, and the edited file is unchanged.
 - AE4. **Covers R11.** **Given** a clean old clone plus a file `notes.md` the user added, **when**
-  `xr skill update claude_code` runs, **then** it refuses as in AE3 and `notes.md` is unchanged.
+  `xr skill update claude` runs, **then** it refuses as in AE3 and `notes.md` is unchanged.
 - AE5. **Covers R6.** **Given** an `xr` built at crate version 4.12.0, **when** `xr skill install codex` runs, **then**
   the installed `SKILL.md` frontmatter carries `xr-version: "4.12.0"` under `metadata`.
 - AE6. **Covers R10, R11.** **Given** an unedited old clone at `~/.codex/skills/xurl-rs`, **when**
@@ -156,7 +156,7 @@ network. The skill text on the old repository's `main` documents `xr` 4.3.0, its
 ### Scope Boundaries
 
 - Making the old repository public again, or any fix shipped to released `xr` 4.11.0 and earlier.
-- A `skill uninstall` verb, a verb that reports the installed skill's version, or a change to the host list.
+- A `skill uninstall` verb, or a verb that reports the installed skill's version.
 - Carrying a user's own files across an update; update refuses a copy that holds them (R11).
 - Compressing the embedded files.
 - A repository-root `SKILL.md` for the agent-native audit's bundle check; the audit's score does not move with this
@@ -547,7 +547,8 @@ together, so no merged state carries a skill that leaves command families out.
   `hermes`, `openclaw`, and `opencode`. `claude_code` is `claude`, `factory` is `droid`, `kiro` is gone, and
   `antigravity`, `copilot`, `hermes`, and `openclaw` are new.
 - **Requirements:** R3 and R15 hold for the changed text; the Decision ledger line of 2026-12-17 sets the host set.
-- **Files:** `crates/xurl-cli/src/cli/skill_install/skill.json`, `crates/xurl-cli/build.rs`,
+- **Files:** `crates/xurl-cli/src/cli/skill_install/skill.json`, `crates/xurl-cli/src/cli/skill_install/destination.rs`,
+  `crates/xurl-cli/build.rs`,
   `crates/xurl-cli/src/cli/families/skill.rs`, `crates/xurl-cli/src/cli/mod.rs` (the `Skill` doc comment and
   `after_help`), `crates/xurl-cli/src/cli/commands/examples.rs`, `crates/xurl-cli/skills/**`, `crates/xurl-cli/tests/**`,
   `completions/**`, `crates/xurl-cli/README.md`, `.github/ISSUE_TEMPLATE/skill-bundle.yml`, `MIGRATING.md`,
@@ -555,19 +556,27 @@ together, so no merged state carries a skill that leaves command families out.
 - **Approach:** the model is gstack's install hosts, with CE's names. Each new host's folder is checked against the
   product's own documentation, and a documented variable that moves it goes in `config_dir_env` or `base_dir_env` with
   its source: `COPILOT_HOME`, `HERMES_HOME`, and `OPENCLAW_STATE_DIR` replace the hidden directory, and `OPENCLAW_HOME`
-  stands in for `~`, which `build.rs` accepts as a `replaces` value. An old name gets clap's ordinary unknown-host error,
-  which may carry its own similar-value tip: no table of retired names and no message of `xr`'s that names a
-  replacement. A copy under `~/.kiro/skills/xurl-rs` is left
-  alone, and the `MIGRATING.md` row says so.
+  stands in for `~`, which `build.rs` accepts as a `replaces` value. An old name gets clap's ordinary unknown-host
+  error, which may carry its own similar-value tip: no table of retired names and no message of `xr`'s that names a
+  replacement. A copy under `~/.kiro/skills/xurl-rs` is left alone, and the `MIGRATING.md` row says so. A `products` map
+  in `skill.json` names each host's product, and `skill install --help` and `skill update --help` print it as a `Hosts:`
+  block, so a host whose name is not its product's (`droid`) can be found. A value of `XURL_SKILL_HOME` or of a host's
+  variable that is `~` or starts with `~/` expands against the resolver's `HOME` in `skill_install/destination.rs`,
+  since Hermes and OpenClaw document `~` in theirs and a literal `~` made a folder of that name below the current
+  directory.
 - **Test scenarios:**
   - Each host resolves to its folder, and the hosts `xr` knows are exactly the nine.
   - `OPENCLAW_STATE_DIR` wins over `OPENCLAW_HOME` and over `XURL_SKILL_HOME`; `OPENCLAW_HOME` stands in for `~` only
     while `XURL_SKILL_HOME` is unset.
   - `claude_code`, `factory`, and `kiro` are refused as any unknown word is, for `install` and for `update`.
   - `install --all` and `update --all` leave a copy under `~/.kiro` untouched and report no `kiro`.
+  - A leading `~` in `XURL_SKILL_HOME`, a host's config-directory variable, or a base-directory variable resolves
+    against `HOME`, also for the legacy copy; with `HOME` unset it is `home-not-set`; a `~` that does not lead the value
+    stays as given.
   - The goldens, the completions, and the harness rows match, and the harness passes.
 - **Not in scope:** `OPENCLAW_PROFILE`, which moves OpenClaw to `~/.openclaw-<profile>` and would need a templated
-  destination; Hermes's native Windows folder, which `HERMES_HOME` reaches; the Antigravity App's folders.
+  destination; Hermes's native Windows folder, which `HERMES_HOME` reaches; the Antigravity App's folders; structured
+  fields (the bad word and the valid hosts) on the unknown-host envelope, which is clap's error for every enum argument.
 
 ---
 
@@ -652,7 +661,7 @@ closed port and `stub-api.py`.
 
 ### Empathy narrative
 
-I am an agent asked to set up the X skill. I run `xr skill install claude_code --output json`. Today that clones a
+I am an agent asked to set up the X skill. I run `xr skill install claude --output json`. Today that clones a
 repository that is private, so I get `git-clone-failed` and a `retry` step that fails the same way every time; on a host
 without git I get `git-not-found` instead. Nothing I can run fixes it. After this plan the same command writes the files
 from the binary with no network and no git, and the envelope names the destination. When I load the skill,
@@ -678,7 +687,7 @@ finishes in well under a minute (an estimate until U5 measures it).
 
 ### Magical moment
 
-`xr skill install claude_code` works with the network off, at once, and the installed `SKILL.md` names the exact `xr`
+`xr skill install claude` works with the network off, at once, and the installed `SKILL.md` names the exact `xr`
 version it describes. The vehicle is the existing command; R1, R2, KD3, and AE1 carry it, and U5's test runs it with no
 network and no git on `PATH`.
 
@@ -1102,6 +1111,13 @@ Approval readiness: PASS (S1, S2, A1 to A5, C1 to C3, G1 to G5; evidence-settled
   thread resume that could post a text twice), 4 P2, and 7 P3, none in `xr`; all 13 fixed. No third round runs. The
   contract harness now runs the thread template as written.
 - 2026-12-17: PR4 `/compound-engineering:ce-code-review` and `/devex-review` started at `3953396`.
+- 2026-12-17: PR4 `/compound-engineering:ce-code-review` ended: ready with fixes, no P0 or P1; 1 P2 (the migration
+  guide gave `antigravity` a variable it lacks) and 4 P3 (the README paragraph lost a break, a literal `~` in a host
+  variable, `hermetic()` keeping `OPENCLAW_HOME`, the plan still naming `claude_code`), all fixed.
+- 2026-12-17: PR4 `/devex-review` ended: 7/10, no P0 or P1, 5 P2 and 3 P3. Fixed: the literal `~` (now expanded), a
+  `Hosts:` block in `skill install --help` and `skill update --help`, the Codex copy that hides the OpenClaw one, the
+  migration guide, the README break, the Kiro copy going stale, and the `OPENCLAW_HOME` and `XDG_CONFIG_HOME` help
+  lines. Left out: structured fields on the unknown-host envelope, which is clap's error for every enum argument.
 
 ## GSTACK REVIEW REPORT
 
