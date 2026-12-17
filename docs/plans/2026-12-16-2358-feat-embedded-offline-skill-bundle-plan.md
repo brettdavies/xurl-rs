@@ -1054,6 +1054,14 @@ Approval readiness: PASS (S1, S2, A1 to A5, C1 to C3, G1 to G5; evidence-settled
 - 2026-12-17: PR2 `/devex-review` ended: 7/10, done with concerns; fixed, except writability under `--dry-run` (not in
   scope), the root `README.md` line (it links to the CLI README's section), and naming only the first differing file
   (R11).
+- 2026-12-17: PR3 `/compound-engineering:ce-code-review` ended: ready with fixes, no P0 or P1; 2 P2 (a join secret
+  named by the wrong field, `articles draft --body-file -` unable to pass the gate script) and 3 P3 (contract rows for
+  the new `commands.md` claims, `whoami --cached` asking X, the file tree missing `commands.md`), all fixed.
+- 2026-12-17: PR3 first adversarial review ended: not ready; 2 P1 (a dry run and its live call in one code block, a
+  `select-app` step run verbatim), 7 P2, and 7 P3, all fixed with the 5 above, 21 in all. The two new
+  behaviors of `paginate.sh` carry four tests in `run.sh`; the 15 new contract rows pin claims the binary already
+  meets.
+- 2026-12-17: PR3 second adversarial review started at `510d169`.
 
 ## GSTACK REVIEW REPORT
 
