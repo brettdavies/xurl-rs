@@ -6,7 +6,7 @@
   "description": "Fast, ergonomic CLI for the X (Twitter) API with OAuth1/2, Bearer, media upload, streaming, and webhooks.",
   "license": "MIT OR Apache-2.0",
   "destinations": {
-    "antigravity": "~/.gemini/antigravity-cli/skills/xurl-rs",
+    "antigravity": "~/.gemini/config/skills/xurl-rs",
     "claude": "~/.claude/skills/xurl-rs",
     "codex": "~/.agents/skills/xurl-rs",
     "copilot": "~/.copilot/skills/xurl-rs",
@@ -17,7 +17,7 @@
     "opencode": "~/.config/opencode/skills/xurl-rs"
   },
   "products": {
-    "antigravity": "Antigravity CLI, not the Antigravity App",
+    "antigravity": "Antigravity App, CLI, and IDE",
     "claude": "Claude Code",
     "codex": "OpenAI Codex",
     "copilot": "GitHub Copilot CLI",
@@ -31,7 +31,7 @@
     "antigravity": {
       "var": null,
       "source": "https://antigravity.google/docs/skills",
-      "note": "No documented variable relocates ~/.gemini/antigravity-cli/skills, which only the Antigravity CLI reads; the Antigravity App reads ~/.gemini/config/skills and ~/.agents/skills."
+      "note": "No documented variable relocates ~/.gemini/config/skills, which the Antigravity App, CLI, and IDE read; the App and the CLI load it ahead of a same-named skill in ~/.agents/skills. In the CLI, a same-named copy in ~/.gemini/antigravity-cli/skills or ~/.gemini/skills wins over this one."
     },
     "claude": {
       "var": "CLAUDE_CONFIG_DIR",

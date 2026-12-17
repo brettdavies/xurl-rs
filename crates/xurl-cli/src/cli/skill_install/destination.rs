@@ -348,7 +348,7 @@ mod tests {
     #[test]
     fn each_host_resolves_to_the_folder_its_product_reads() {
         let table = [
-            ("antigravity", "/h/.gemini/antigravity-cli/skills/xurl-rs"),
+            ("antigravity", "/h/.gemini/config/skills/xurl-rs"),
             ("claude", "/h/.claude/skills/xurl-rs"),
             ("codex", "/h/.agents/skills/xurl-rs"),
             ("copilot", "/h/.copilot/skills/xurl-rs"),

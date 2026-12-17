@@ -25,17 +25,17 @@ xr skill install claude --dry-run        # say where it would be written, withou
 
 Hosts and install paths:
 
-| Host          | Install path                               |
-| ------------- | ------------------------------------------ |
-| `antigravity` | `~/.gemini/antigravity-cli/skills/xurl-rs` |
-| `claude`      | `~/.claude/skills/xurl-rs`                 |
-| `codex`       | `~/.agents/skills/xurl-rs`                 |
-| `copilot`     | `~/.copilot/skills/xurl-rs`                |
-| `cursor`      | `~/.cursor/skills/xurl-rs`                 |
-| `droid`       | `~/.factory/skills/xurl-rs`                |
-| `hermes`      | `~/.hermes/skills/xurl-rs`                 |
-| `openclaw`    | `~/.openclaw/skills/xurl-rs`               |
-| `opencode`    | `~/.config/opencode/skills/xurl-rs`        |
+| Host          | Install path                        |
+| ------------- | ----------------------------------- |
+| `antigravity` | `~/.gemini/config/skills/xurl-rs`   |
+| `claude`      | `~/.claude/skills/xurl-rs`          |
+| `codex`       | `~/.agents/skills/xurl-rs`          |
+| `copilot`     | `~/.copilot/skills/xurl-rs`         |
+| `cursor`      | `~/.cursor/skills/xurl-rs`          |
+| `droid`       | `~/.factory/skills/xurl-rs`         |
+| `hermes`      | `~/.hermes/skills/xurl-rs`          |
+| `openclaw`    | `~/.openclaw/skills/xurl-rs`        |
+| `opencode`    | `~/.config/opencode/skills/xurl-rs` |
 
 A host's own variable moves its row: `CLAUDE_CONFIG_DIR` stands in for `~/.claude`, `COPILOT_HOME` for `~/.copilot`,
 `HERMES_HOME` for `~/.hermes`, `OPENCLAW_STATE_DIR` for `~/.openclaw`, and `OPENCODE_CONFIG_DIR` for
@@ -44,10 +44,12 @@ test that must not touch your real home). Below that, `XDG_CONFIG_HOME` stands i
 and `OPENCLAW_HOME` for `~` in the `openclaw` row. A value of any of them that is `~` or starts with `~/` stands for
 your home directory. `--dry-run` prints the resolved path, so check it before the first install.
 
-On native Windows, Hermes reads `%LOCALAPPDATA%\hermes`, so set `HERMES_HOME` there. The `antigravity` folder reaches
-the Antigravity CLI and not the Antigravity App. OpenClaw, on its default state directory, reads `~/.agents/skills` (the
-`codex` row) ahead of `~/.openclaw/skills`, so an older `codex` copy hides a newer `openclaw` one; run
-`xr skill update --all` after an upgrade so the two match.
+On native Windows, Hermes reads `%LOCALAPPDATA%\hermes`, so set `HERMES_HOME` there. The `antigravity` folder is read by
+the Antigravity App, CLI, and IDE, and the App and the CLI load it ahead of a same-named copy in `~/.agents/skills` (the
+`codex` row), so an older `antigravity` copy hides a newer `codex` one there. In the CLI, a same-named copy in
+`~/.gemini/antigravity-cli/skills` or `~/.gemini/skills` wins over this one. OpenClaw, on its default state directory,
+reads `~/.agents/skills` ahead of `~/.openclaw/skills`, so an older `codex` copy hides a newer `openclaw` one; run
+`xr skill update --all` after an upgrade so the copies match.
 
 Codex also reads the older `~/.codex/skills/xurl-rs`. When a copy sits there, `xr skill install codex` leaves it and
 says so (`legacy_install_dir` under `--output json`), so Codex sees two copies; `xr skill update codex` removes it and

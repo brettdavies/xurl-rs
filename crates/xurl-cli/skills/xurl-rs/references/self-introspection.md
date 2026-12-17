@@ -156,7 +156,7 @@ installed copy holds the skill's files and `.xr-skill.json`, the record of what 
 which reports `install_dir` and writes nothing. Hosts: `antigravity`, `claude`, `codex`, `copilot`, `cursor`, `droid`,
 `hermes`, `openclaw`, `opencode`. Any other word, a name an earlier `xr` took included, is refused as an unknown host.
 
-The destinations are `~/.gemini/antigravity-cli/skills/xurl-rs` (`antigravity`), `~/.claude/skills/xurl-rs`
+The destinations are `~/.gemini/config/skills/xurl-rs` (`antigravity`), `~/.claude/skills/xurl-rs`
 (`claude`), `~/.agents/skills/xurl-rs` (`codex`), `~/.copilot/skills/xurl-rs` (`copilot`), `~/.cursor/skills/xurl-rs`
 (`cursor`), `~/.factory/skills/xurl-rs` (`droid`), `~/.hermes/skills/xurl-rs` (`hermes`), `~/.openclaw/skills/xurl-rs`
 (`openclaw`), and `~/.config/opencode/skills/xurl-rs` (`opencode`). Four rules resolve the leading part, first match
@@ -172,8 +172,8 @@ wins, and an empty value counts as unset:
 A value in rules 1 to 3 that is `~` or starts with `~/` stands for `HOME` as well, so with `HOME` unset it answers
 `home-not-set` too.
 
-On native Windows, Hermes reads `%LOCALAPPDATA%\hermes`, so set `HERMES_HOME` there. The `antigravity` folder reaches
-the Antigravity CLI and not the Antigravity App.
+On native Windows, Hermes reads `%LOCALAPPDATA%\hermes`, so set `HERMES_HOME` there. The `antigravity` folder is read by
+the Antigravity App, CLI, and IDE.
 
 Codex still reads the deprecated `~/.codex/skills/xurl-rs` (under `XURL_SKILL_HOME` when set, else `HOME`). When a copy
 sits there, the `codex` record carries `legacy_install_dir` naming it: `install` leaves it in place (text mode adds a
