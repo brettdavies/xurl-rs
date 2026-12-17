@@ -598,6 +598,17 @@ directly: the squash-merged histories share no recent ancestry, so the merge con
 and a direct push bypasses `dev`'s required checks. What lives only on `dev` by design (`CONCEPTS.md`, the engineering
 docs) is never part of the copy, so the sync cannot remove it.
 
+The script does not write the skill's version. When `dev`'s `SKILL.md` changed since the previous tag, which is the
+usual case, the script lists it as contested and keeps `dev`'s copy, whose `xr-version` still names the previous
+release. Bump that one line on the sync branch and push it to the sync PR:
+
+```bash
+sed -i 's/^  xr-version: ".*"/  xr-version: "3.0.0"/' crates/xurl-cli/skills/xurl-rs/SKILL.md
+```
+
+Do not adopt `main`'s copy with `--only crates/xurl-cli/skills/xurl-rs/SKILL.md`: it reverts the skill text `dev` added
+after the cut. A sync PR that misses the bump fails `skill_bundle_tests`, so the omission cannot merge.
+
 When the release moved `xdk-rs`, the same PR deletes each `required-update` entry under
 `[package.metadata.cargo-semver-checks.lints]` in `crates/xdk/Cargo.toml` that the new `xdk-rs-v<version>` tag moves the
 baseline past.
@@ -824,8 +835,12 @@ before the commit, in this order:
 
 ```bash
 # 1. Bump the CLI. The workspace root is a virtual manifest; the version the `vX.Y.Z`
-#    tag names lives in the binary crate. Use the version the cut was given.
+#    tag names lives in the binary crate. Use the version the cut was given. The
+#    skill's frontmatter names the same version, so it moves with the crate.
+#    Preflight's diff-B lists SKILL.md as differing from dev; that line is for
+#    review and does not block.
 sed -i 's/^version = ".*"/version = "1.3.0"/' crates/xurl-cli/Cargo.toml
+sed -i 's/^  xr-version: ".*"/  xr-version: "1.3.0"/' crates/xurl-cli/skills/xurl-rs/SKILL.md
 
 # 2. When the release moves the library, bump it together with the CLI's declared
 #    bound. The bound lives in the workspace manifest and must move with the library,

@@ -551,6 +551,7 @@ cargo nextest run -p xurl-rs --test all cli_tests::  # one file's tests
 cargo nextest run -p xurl-rs --test all -E 'test(/^cli_tests::.*help/)'  # one file's tests, filtered by name
 cargo test --doc --workspace                # doc tests, which nextest does not run
 cargo nextest run --workspace --run-ignored only  # the TLS probe, and the live smoke under XURL_LIVE_SMOKE=1
+XR_BIN="$PWD/target/debug/xr" bash crates/xurl-cli/tests/skill/contract.sh  # the skill against a built xr
 scripts/hooks/pre-push                      # local CI mirror (fmt, clippy, nextest, doc tests, msrv, doc, doc over
                                             # private items, examples, the offline example run, TLS feature cells,
                                             # the docs.rs feature set, deny, shellcheck, Windows cross-clippy,
@@ -649,10 +650,20 @@ over every crate, the others read only the staged files), and `pre-push` runs th
 `scripts/hooks/pre-push` by hand when `core.hooksPath` is unset; invoked that way it sweeps everything, where the hook
 path scopes each step to what the push changes.
 
-Five CI gates have no hook counterpart and fail only on the PR: completions freshness, the package check, the public-API
-semver gate, the agent-native audit (with the release binary's size ceiling on a release PR), and
-`Windows program target`, the `webhooks listen` program-target tests on a Windows runner. Run the first four yourself
-when a change touches the CLI surface, the library API, or the release profile; the fifth needs a Windows machine.
+Six CI gates have no hook counterpart and fail only on the PR: completions freshness, the package check, the public-API
+semver gate, the agent-native audit (with the release binary's size ceiling on a release PR), `Skill contract`, and
+`Windows program target`, the `webhooks listen` program-target tests on a Windows runner. Run the first five yourself
+when a change touches the CLI surface, the library API, the release profile, or the skill; the sixth needs a Windows
+machine.
+
+The skill that teaches an agent to drive `xr` is `crates/xurl-cli/skills/xurl-rs/`, and `crates/xurl-cli/tests/skill/`
+holds its harness and evals. A change to behavior the skill states updates the skill in the same PR. `Skill contract`
+builds `xr` (`cargo build --locked --bin xr`) and runs the harness: `contract.sh` runs what the skill documents against
+that binary and a loopback stub, `run.sh` tests the skill's two scripts against a stand-in `xr`, and
+`core-env-guard.sh` fails a test script that could read the developer's own environment. To refresh the skill, probe the
+build only through `tests/skill/xr-sandbox.sh`, which isolates the store and sends nothing to X, correct each claim the
+binary contradicts, and move the harness rows with the text. `metadata.xr-version` in `SKILL.md`'s frontmatter is the
+one place the skill names a release, and `skill_bundle_tests` fails when it differs from the crate version.
 
 ### `pre-push/missing-tool`
 
