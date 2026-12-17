@@ -1,4 +1,4 @@
-<!-- Canonical version: 2026.11.07 (generic) -->
+<!-- Canonical version: 2026.12.11 (generic) -->
 # Releases rationale
 
 Companion to [`RELEASES.md`](./RELEASES.md). RELEASES.md is the runbook (commands, paths, decision tables). This file
@@ -438,13 +438,21 @@ refreshes every workspace member's `Cargo.lock` entry, and opens the PR. The loc
 `main`: a release can move the library beside the binary, so more than one member's entry changes, and copying `main`'s
 lock would revert dependency updates `dev` merged after the release. The script refuses to commit a lock that `cargo
 metadata --locked` rejects. The postflight backport gate treats that merged PR as the durable signal that the backport
-ran. Dev-only content (`CONCEPTS.md`, the engineering docs) is never part of the copy, so the backport cannot remove it.
+ran. What lives only on `dev` by design (`CONCEPTS.md`, the engineering docs) is never part of the copy, so the backport
+cannot remove it.
 
 The other paths are discovered rather than listed. A release branch is edited for reasons nobody predicts (a doc fix, a
 reverted payload, a deleted config), and a fixed list misses each such edit silently until the next release's overlay
 restores `dev`'s copy over it. Discovery is bounded by the previous `v*` tag, the last point the branches agreed: a path
-`dev` left alone since then is release-prep and adopted, and a path `dev` also changed is contested and withheld unless
-the operator names it, so widening the copy cannot revert `dev`'s unreleased work.
+where `main` has the tag's copy, or one `dev` ever had, is `dev-only` and never adopted. Of the rest, one where `dev`
+still has the tag's copy is release-prep and adopted, and one `dev` changed too is contested and withheld unless the
+operator names it, so widening the copy cannot revert `dev`'s unreleased work.
+
+Asking whether `dev` ever had `main`'s copy tells what the cut carried apart from what the release branch edited,
+without knowing which `dev` commit the release was cut from, which nothing records. It cannot tell apart an edit that
+puts a path back to the tag's copy or to any copy `dev` had, however old, such as a reverted payload. That reads as
+`dev-only` and reaches `dev` only through a `dev` PR, because overwriting `dev` by mistake costs more than carrying one
+edit back by hand.
 
 ### Rollback
 
@@ -493,8 +501,7 @@ not at tag time.
 
 The `EmbarkStudios/cargo-deny-action` container image is pulled from Docker Hub at job start. Docker Hub timeouts
 periodically cause this step to fail before any real work runs. Recovery: `gh run rerun <id> --failed`. Don't treat the
-first red as a real advisory failure until the second attempt also fails. Bird sprint PR35 hit this and a rerun resolved
-it.
+first red as a real advisory failure until the second attempt also fails.
 
 ## Prose scrubbing scope
 

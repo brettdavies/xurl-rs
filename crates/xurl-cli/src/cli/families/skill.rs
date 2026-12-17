@@ -20,20 +20,24 @@ fn skill_host_parser() -> impl clap::builder::TypedValueParser<Value = SkillHost
 pub enum SkillCmd {
     /// Install the skill bundle into a host's canonical skills directory.
     ///
-    /// Shallow-clones the xurl-rs repository so the bundled `AGENTS.md` is
-    /// discoverable to local agents. The destination is the host's skills
-    /// directory: under the host's own config-directory variable when it is
-    /// set, else under `XURL_SKILL_HOME`, else under a base-directory variable
-    /// the host follows or `~` (ENVIRONMENT VARIABLES in `xr --help` lists
-    /// every variable).
-    #[command(after_help = "Examples:
-  xr skill install claude_code                     # install bundle to Claude Code
-  xr skill install claude_code --dry-run           # print the resolved git command without spawning
+    /// Writes the skill that `xr` carries, with no network access. A directory
+    /// that already holds something is refused, and `skill update` replaces an
+    /// unedited copy there. The destination is the host's skills directory: under
+    /// the host's own config-directory variable when it is set, else under
+    /// `XURL_SKILL_HOME`, else under a base-directory variable the host follows
+    /// or `~` (ENVIRONMENT VARIABLES in `xr --help` lists every variable).
+    #[command(after_help = concat!(
+        "Hosts:\n",
+        include_str!(concat!(env!("OUT_DIR"), "/skill_hosts_help.txt")),
+        "\nExamples:
+  xr skill install claude                          # install bundle to Claude Code
+  xr skill install claude --dry-run                # say where it would be written
   xr skill install --all                           # install across every known host
   xr skill install codex --output json             # JSON envelope for agent consumption
-  xr skill install --all --dry-run --output json   # multi-host dry-run envelope")]
+  xr skill install --all --dry-run --output json   # multi-host dry-run envelope"
+    ))]
     Install {
-        /// Target host (e.g. claude_code, codex, cursor). Required unless `--all`.
+        /// Target host (e.g. claude, codex, cursor). Required unless `--all`.
         #[arg(value_parser = skill_host_parser())]
         host: Option<SkillHost>,
 
@@ -41,31 +45,36 @@ pub enum SkillCmd {
         #[arg(long, conflicts_with = "host")]
         all: bool,
 
-        /// Print the resolved git command without spawning.
+        /// Report where the skill would be written, without writing it.
         #[arg(long)]
         dry_run: bool,
     },
 
-    /// Refresh an existing skill-bundle install in place.
+    /// Replace an installed copy of the skill with the one this `xr` carries.
     ///
-    /// Clones the bundle beside the destination and swaps the clone in once it
-    /// succeeds, so a failed clone leaves the current install as it was. The
-    /// swap replaces the whole directory, along with any file added to it. Only
-    /// a clone of the bundle's repository is replaced: anything else at the
-    /// destination is refused and left alone, and the `refused_dir` key names
-    /// it. The destination and hardening surface are identical to `install`. A
-    /// copy at a location the host still reads but xr does not install to, such
-    /// as Codex's `~/.codex/skills/xurl-rs`, follows the same rule, is removed
-    /// after the swap, and is named in `legacy_install_dir`. The envelope's
-    /// `action` is `"skill-update"` so agents can distinguish from a first-time
-    /// install.
-    #[command(after_help = "Examples:
-  xr skill update claude_code                      # refresh Claude Code's xurl-rs bundle
-  xr skill update claude_code --dry-run            # show the resolved plan without touching disk
-  xr skill update --all                            # refresh every known host
-  xr skill update codex --output json              # JSON envelope for agent consumption")]
+    /// The new copy is written beside the destination and swapped in once it is
+    /// complete, so a failed write leaves the current install as it was. Only
+    /// an unedited copy is replaced: one `xr` installed with no file changed or
+    /// added since, or an unedited clone of the repository an earlier `xr`
+    /// installed from. Anything else at the destination is refused and left
+    /// alone, and the `refused_dir` key names it. A host with nothing installed
+    /// gets the skill, except under `--all`, which skips it. The destination is
+    /// the one `install` writes to. A copy at a location the host still reads
+    /// but xr does not install to, such as Codex's `~/.codex/skills/xurl-rs`,
+    /// follows the same rule, is removed after the swap, and is named in
+    /// `legacy_install_dir`. The envelope's `action` is `"skill-update"` so
+    /// agents can distinguish from a first-time install.
+    #[command(after_help = concat!(
+        "Hosts:\n",
+        include_str!(concat!(env!("OUT_DIR"), "/skill_hosts_help.txt")),
+        "\nExamples:
+  xr skill update claude                           # replace Claude Code's copy
+  xr skill update claude --dry-run                 # say what it would do, changing nothing
+  xr skill update --all                            # refresh every installed copy
+  xr skill update codex --output json              # JSON envelope for agent consumption"
+    ))]
     Update {
-        /// Target host (e.g. claude_code, codex, cursor). Required unless `--all`.
+        /// Target host (e.g. claude, codex, cursor). Required unless `--all`.
         #[arg(value_parser = skill_host_parser())]
         host: Option<SkillHost>,
 
@@ -73,7 +82,7 @@ pub enum SkillCmd {
         #[arg(long, conflicts_with = "host")]
         all: bool,
 
-        /// Print the resolved plan without removing or cloning.
+        /// Report what would be done, without changing anything.
         #[arg(long)]
         dry_run: bool,
     },

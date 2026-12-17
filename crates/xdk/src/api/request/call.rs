@@ -405,7 +405,8 @@ impl<T: DeserializeOwned> Call<T> {
     /// when the body does not decode into `T`. A 200 that carries only
     /// `errors` is [`Error::Api`] read by X's problem type, except a lookup
     /// by handle that finds no account, which is [`Error::AccountNotFound`]
-    /// naming the first handle.
+    /// naming the first handle. A post drafts request that X answers as an
+    /// API that routes no drafts endpoint is [`Error::PostDraftsNotServed`].
     pub async fn send(self) -> Result<T> {
         self.send_carrying().await.map(|(answer, _)| answer)
     }
@@ -436,7 +437,10 @@ impl<T: DeserializeOwned> Call<T> {
             query.push((param.to_string(), options.pagination_token));
         }
         let timeout = options.timeout.unwrap_or_else(|| client.request_timeout());
-        let (body, authorization) = client.send_request_carrying(&request, timeout).await?;
+        let (body, authorization) = client
+            .send_request_carrying(&request, timeout)
+            .await
+            .map_err(|error| super::unserved::drafts(&request, error))?;
         match (decode(body), handle) {
             (Err(error), Some(account)) if error.finds_nothing() => {
                 Err(Error::AccountNotFound { account })

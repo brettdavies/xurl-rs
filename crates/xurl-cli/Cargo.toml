@@ -1,6 +1,6 @@
 [package]
 name = "xurl-rs"
-version = "4.11.0"
+version = "4.12.0"
 description = "A fast, ergonomic CLI for the X (Twitter) API: OAuth1/2, Bearer, media upload, streaming, webhooks"
 documentation = "https://docs.rs/xurl-rs"
 keywords = ["twitter", "x", "api", "cli", "oauth"]
@@ -58,6 +58,9 @@ open = "5"
 
 # Diagnostics
 tracing.workspace = true
+
+# Content hashes in the skill install record
+sha2 = "0.11"
 
 # Schema generation
 schemars.workspace = true

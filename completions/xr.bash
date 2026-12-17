@@ -21711,7 +21711,7 @@ _xr() {
             return 0
             ;;
         xr__subcmd__skill__subcmd__install)
-            opts="-v -q -h --all --dry-run --verbose --app --output --json --jsonl --raw --no-pager --quiet --no-interactive --timeout --wait-on-rate-limit --rate-limit-max-wait --color --limit --cursor --page --after --help claude_code codex cursor factory kiro opencode"
+            opts="-v -q -h --all --dry-run --verbose --app --output --json --jsonl --raw --no-pager --quiet --no-interactive --timeout --wait-on-rate-limit --rate-limit-max-wait --color --limit --cursor --page --after --help antigravity claude codex copilot cursor droid hermes openclaw opencode"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -21789,7 +21789,7 @@ _xr() {
             return 0
             ;;
         xr__subcmd__skill__subcmd__update)
-            opts="-v -q -h --all --dry-run --verbose --app --output --json --jsonl --raw --no-pager --quiet --no-interactive --timeout --wait-on-rate-limit --rate-limit-max-wait --color --limit --cursor --page --after --help claude_code codex cursor factory kiro opencode"
+            opts="-v -q -h --all --dry-run --verbose --app --output --json --jsonl --raw --no-pager --quiet --no-interactive --timeout --wait-on-rate-limit --rate-limit-max-wait --color --limit --cursor --page --after --help antigravity claude codex copilot cursor droid hermes openclaw opencode"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0

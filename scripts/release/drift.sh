@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Canonical version: 2026.12.03 (generic)
+# Canonical version: 2026.12.14 (generic)
 #
 # Release drift gate: what does the release branch's base carry that the
 # integration branch never received?
@@ -71,6 +71,21 @@ set -euo pipefail
 # shellcheck disable=SC1091  # sibling _lib.sh, always vendored alongside
 . "$(dirname "$0")/_lib.sh"
 
+# A script re-vendored beside an older _lib.sh would die on the first argument
+# it refuses, with exit 127 where a usage error is 2. --help reads this file
+# alone, so it answers even then.
+declare -F require_value usage_error >/dev/null || {
+  case " $* " in
+    *" -h "* | *" --help "*)
+      awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"
+      exit 0
+      ;;
+  esac
+  echo "scripts/release/_lib.sh is older than this script" >&2
+  echo "fix: refresh it from github-repo-setup's copy: cp ~/.claude/skills/github-repo-setup/templates/scripts/release/_lib.sh scripts/release/_lib.sh" >&2
+  exit 2
+}
+
 # Argument parsing -----------------------------------------------------------
 
 BASE_REF="origin/dev"
@@ -89,14 +104,17 @@ usage() {
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --base)
+      require_value "$1" $# "${2-}"
       BASE_REF="$2"
       shift 2
       ;;
     --head)
+      require_value "$1" $# "${2-}"
       HEAD_REF="$2"
       shift 2
       ;;
     --since)
+      require_value "$1" $# "${2-}"
       SINCE_REF="$2"
       shift 2
       ;;
@@ -105,14 +123,12 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --result-file)
+      require_value "$1" $# "${2-}"
       RESULT_FILE="$2"
       shift 2
       ;;
     -h | --help) usage 0 ;;
-    *)
-      echo "unknown arg: $1" >&2
-      usage
-      ;;
+    *) usage_error "unknown arg: $1" "see this script's --help for the flags it takes" ;;
   esac
 done
 

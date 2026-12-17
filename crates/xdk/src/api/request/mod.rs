@@ -20,6 +20,7 @@ mod builder;
 mod call;
 mod source;
 mod transport;
+mod unserved;
 mod url;
 
 pub use auth_header::AuthPreflight;
