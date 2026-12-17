@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # paginate.sh: cursor-paginate any `xr` list-style verb.
 #
 # Runs the verb with `--output json --quiet`, streams `.data[]?` records as

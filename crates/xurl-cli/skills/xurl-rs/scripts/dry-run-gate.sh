@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # dry-run-gate.sh: enforce the dry-run-then-live discipline for `xr` write ops.
 #
 # Runs the verb with `--dry-run --output json --quiet` first. Refuses to

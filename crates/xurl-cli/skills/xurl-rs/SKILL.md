@@ -1,6 +1,7 @@
 ---
 name: xurl-rs
 description: Drive the X (Twitter) API from the command line via `xr`, the xurl-rs CLI. Use when the user wants to post or thread, reply, quote, delete, like, repost, bookmark, follow, mute, block, list who they have muted or blocked, send DMs, search recent posts, read a timeline or mentions, look up a user, upload media, add alt text or subtitles to uploaded media, stream filtered tweets, list, add, or remove the moderators of their broadcast chat, hit a raw `/2/...` endpoint, manage OAuth2 / OAuth1 / Bearer auth, register multiple X apps, inspect token state, check API usage or credits, or validate a tweet/user JSON payload against the typed response schema. Triggers on "post to X", "post to Twitter", "tweet from CLI", "X API call", "X CLI", "OAuth2 X", "xurl", "xr command", "search tweets", "send DM", "follow on X", "block on X", "mute on X", "broadcast moderators", "alt text on X", "image description", "video subtitles", "captions on X".
+license: MIT OR Apache-2.0
 metadata:
   xr-version: "4.11.0"
 ---
