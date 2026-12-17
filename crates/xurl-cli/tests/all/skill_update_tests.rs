@@ -39,10 +39,7 @@ fn skill_manifest() -> Value {
 }
 
 fn bundle_url() -> String {
-    skill_manifest()["source"]["url"]
-        .as_str()
-        .expect("source.url")
-        .to_string()
+    "https://github.com/brettdavies/xurl-rs-skill.git".to_string()
 }
 
 /// A `.git/config` of the shape `git clone --depth 1` writes.
@@ -146,11 +143,8 @@ impl Home {
 
     fn dest(&self, host: &str) -> PathBuf {
         let manifest = skill_manifest();
-        let template = manifest["install"][host]
+        let template = manifest["destinations"][host]
             .as_str()
-            .expect("install command")
-            .split_whitespace()
-            .last()
             .expect("a destination");
         self.dir
             .path()

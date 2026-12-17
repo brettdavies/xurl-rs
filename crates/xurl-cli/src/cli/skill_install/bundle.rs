@@ -11,6 +11,9 @@ use std::path::{Path, PathBuf};
 use super::git::spawn_git_clone;
 use super::{DestinationStatus, InstallError, build_clone_command};
 
+/// The repository a clone of the bundle names as its `origin`.
+pub(super) const REPOSITORY_URL: &str = "https://github.com/brettdavies/xurl-rs-skill.git";
+
 /// What [`Occupant::of`] found at a path, read without following a link.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Occupant {
@@ -126,13 +129,13 @@ fn repository_path(url: &str) -> Option<String> {
 
 /// A directory beside the destination, on its filesystem so a rename out of it
 /// is atomic. Removed when dropped, unless it is left holding the only copy.
-struct Staging {
+pub(super) struct Staging {
     path: PathBuf,
     keep: bool,
 }
 
 impl Staging {
-    fn beside(dest: &Path) -> io::Result<Self> {
+    pub(super) fn beside(dest: &Path) -> io::Result<Self> {
         let name = dest
             .file_name()
             .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?
@@ -140,6 +143,10 @@ impl Staging {
         let path = dest.with_file_name(format!(".{name}.update-{}", std::process::id()));
         fs::create_dir(&path)?;
         Ok(Self { path, keep: false })
+    }
+
+    pub(super) fn path(&self) -> &Path {
+        &self.path
     }
 
     fn remove(mut self) -> io::Result<()> {

@@ -30,7 +30,10 @@ pub(super) fn render_envelope(env: &InstallEnvelope, format: &OutputFormat) -> S
             "The real run would fail with exit code {}: {reason}: {dir}",
             env.exit_code.unwrap_or(1)
         ),
-        STATUS_DRY_RUN => env.command_preview.clone(),
+        STATUS_DRY_RUN => env
+            .command_preview
+            .clone()
+            .unwrap_or_else(|| format!("Would write the xurl-rs skill into {}", env.install_dir)),
         STATUS_OK => format!("Installed xurl-rs skill bundle into {}", env.install_dir),
         _ => format!("error: {reason}: {dir}"),
     };
@@ -75,12 +78,12 @@ pub(super) fn failure_message(env: &InstallEnvelope) -> Option<String> {
              Set one, or the host's own config-directory variable; `xr --help` lists them."
         ),
         "destination-not-empty" => format!(
-            "{dir} already holds files, so nothing was cloned. `xr skill update {host}` replaces \
-             a clone of the bundle there and refuses anything else."
+            "{dir} already holds files, so nothing was written. `xr skill update {host}` \
+             replaces a clone of the bundle there and refuses anything else."
         ),
         "destination-is-file" => {
             format!(
-                "{dir} is a file, so nothing was cloned. Move it elsewhere, then run this again."
+                "{dir} is a file, so nothing was written. Move it elsewhere, then run this again."
             )
         }
         "git-not-found" => {
@@ -159,7 +162,7 @@ mod tests {
             action,
             host: "codex",
             install_dir: "/new/xurl-rs".to_string(),
-            command_preview: "git clone --depth 1 URL /new/xurl-rs".to_string(),
+            command_preview: None,
             destination_status: "absent",
             status,
             would_succeed: None,

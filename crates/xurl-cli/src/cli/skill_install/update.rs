@@ -8,7 +8,7 @@ use std::path::Path;
 
 use crate::cli::output::OutputConfig;
 
-use super::bundle::{Occupant, replace_with_clone};
+use super::bundle::{Occupant, REPOSITORY_URL, replace_with_clone};
 use super::git::spawn_git_clone;
 use super::{
     ACTION_UPDATE, DestinationStatus, InstallEnvelope, InstallError, InstallMultiEnvelope,
@@ -40,8 +40,8 @@ fn compute_update_envelope(
 }
 
 fn update_envelope(host: SkillHost, dry_run: bool, skill_env: &SkillEnv) -> InstallEnvelope {
-    let (url, dest_template) = resolve_host(host);
-    let clone_url = skill_env.clone_url.as_deref().unwrap_or(url);
+    let dest_template = resolve_host(host);
+    let clone_url = skill_env.clone_url.as_deref().unwrap_or(REPOSITORY_URL);
     let host_str = host_envelope_str(host);
 
     let dest = match skill_env.destination(host) {
@@ -53,7 +53,7 @@ fn update_envelope(host: SkillHost, dry_run: bool, skill_env: &SkillEnv) -> Inst
                 action: ACTION_UPDATE,
                 host: host_str,
                 install_dir: dest_template.to_string(),
-                command_preview: format_clone_command(clone_url, dest_template),
+                command_preview: Some(format_clone_command(clone_url, dest_template)),
                 destination_status: DestinationStatus::Absent.as_envelope_str(),
                 status: refused_status(dry_run),
                 would_succeed: if dry_run { Some(false) } else { None },
@@ -69,12 +69,12 @@ fn update_envelope(host: SkillHost, dry_run: bool, skill_env: &SkillEnv) -> Inst
     };
 
     let dest_display = dest.display().to_string();
-    let occupant = Occupant::of(&dest, url);
+    let occupant = Occupant::of(&dest, REPOSITORY_URL);
     let legacy = skill_env.legacy_copy(host);
     let base = InstallEnvelope {
         action: ACTION_UPDATE,
         host: host_str,
-        command_preview: format_clone_command(clone_url, &dest_display),
+        command_preview: Some(format_clone_command(clone_url, &dest_display)),
         install_dir: dest_display,
         destination_status: occupant.status().as_envelope_str(),
         status: STATUS_OK,
@@ -92,7 +92,7 @@ fn update_envelope(host: SkillHost, dry_run: bool, skill_env: &SkillEnv) -> Inst
         .map(|error| (error, dest.as_path()))
         .or_else(|| {
             let legacy = legacy.as_deref()?;
-            let error = Occupant::of(legacy, url).refusal()?;
+            let error = Occupant::of(legacy, REPOSITORY_URL).refusal()?;
             Some((error, legacy))
         });
     if let Some((error, dir)) = refusal {
@@ -151,7 +151,7 @@ fn remove_legacy_copy(legacy: Option<&Path>) -> Result<(), InstallError> {
 /// The envelope for a host `--all` passes over because nothing is installed
 /// there. Carries exit code 0: a host with no installation is not a failure.
 fn skipped_envelope(host: SkillHost, skill_env: &SkillEnv, out: &OutputConfig) -> InstallEnvelope {
-    let (url, dest_template) = resolve_host(host);
+    let dest_template = resolve_host(host);
     let install_dir = skill_env
         .destination(host)
         .map(|p| p.display().to_string())
@@ -160,7 +160,7 @@ fn skipped_envelope(host: SkillHost, skill_env: &SkillEnv, out: &OutputConfig) -
     InstallEnvelope {
         action: ACTION_UPDATE,
         host: host_envelope_str(host),
-        command_preview: format_clone_command(url, &install_dir),
+        command_preview: Some(format_clone_command(REPOSITORY_URL, &install_dir)),
         install_dir,
         destination_status: DestinationStatus::Absent.as_envelope_str(),
         status: STATUS_SKIPPED,
@@ -320,7 +320,7 @@ mod tests {
     fn update_all_refreshes_an_installed_host_and_skips_the_others() {
         let home = TempDir::new().expect("tempdir");
         let installed = first_host();
-        let (_, dest_template) = resolve_host(installed);
+        let dest_template = resolve_host(installed);
         let dest = expand_tilde_with(dest_template, home.path().to_str())
             .expect("home is set in the test");
         std::fs::create_dir_all(&dest).expect("create destination");

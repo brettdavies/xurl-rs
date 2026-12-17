@@ -1,13 +1,13 @@
-args: ["--output", "json", "skill", "install", "claude_code"]
+args: ["--output", "json", "skill", "update", "claude_code"]
 env: PATH={{SCRATCH}}/refusing-git
 env: XURL_SKILL_HOME={{SKILL_HOME}}
 store: empty
 exit_code: 128
-stdout_len: 530
+stdout_len: 529
 stderr_len: 28
 --- stdout ---
 {
-  "action": "skill-install",
+  "action": "skill-update",
   "host": "claude_code",
   "install_dir": "{{SKILL_HOME}}/.claude/skills/xurl-rs",
   "command_preview": "git clone --depth 1 https://github.com/brettdavies/xurl-rs-skill.git {{SKILL_HOME}}/.claude/skills/xurl-rs",

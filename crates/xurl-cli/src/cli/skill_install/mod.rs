@@ -1,6 +1,6 @@
-//! `xr skill install <host>` — clone the xurl-rs skill bundle into a host's
-//! canonical skills directory using a build-generated host map and a
-//! hardened `git clone` invocation.
+//! `xr skill install <host>` — write the skill `xr` carries into a host's
+//! canonical skills directory, with no network and no git. `xr skill update`
+//! fetches the bundle with a hardened `git clone`.
 //!
 //! Pipeline:
 //!
@@ -8,7 +8,7 @@
 //!   clap parse (host, --dry-run, --output)
 //!         |
 //!         v
-//!   resolve_host(SkillHost) -> (url, dest_template)
+//!   resolve_host(SkillHost) -> dest_template
 //!         |
 //!         v
 //!   skill_env.destination(host)
@@ -24,13 +24,10 @@
 //!    (canonicalize)
 //!         |
 //!         v
-//!   build_clone_command(url, dest) with hardening
+//!   embedded::install_into(dest) -- failed write --> reason=io
 //!         |
 //!         v
-//!      spawn git -- NotFound ---> reason=git-not-found
-//!         |     -- nonzero ----> reason=git-clone-failed
-//!         v
-//!      exit 0 --> success envelope
+//!      success envelope
 //! ```
 //!
 //! Hardening surface:
@@ -53,6 +50,7 @@ use crate::cli::rerun::CarriedStep;
 
 mod bundle;
 mod destination;
+mod embedded;
 mod git;
 mod render;
 mod update;
@@ -64,7 +62,6 @@ pub use git::{
 };
 pub use update::{run_update, run_update_multi};
 
-use git::spawn_git_clone;
 use render::{emit_envelope, render_envelope, render_multi, render_structured};
 
 // `SkillHost`, `KNOWN_HOSTS`, `resolve_host`, `host_envelope_str`,
@@ -105,6 +102,8 @@ pub enum InstallError {
     /// `skill update` could not swap a fresh clone in for the bundle at the
     /// destination, or remove the copy it replaced.
     RemoveFailed,
+    /// `skill install` could not write the skill at the destination.
+    WriteFailed,
 }
 
 impl InstallError {
@@ -117,6 +116,7 @@ impl InstallError {
             InstallError::GitNotFound => "git-not-found",
             InstallError::GitCloneFailed { .. } => "git-clone-failed",
             InstallError::RemoveFailed => "remove-failed",
+            InstallError::WriteFailed => "io",
         }
     }
 
@@ -140,8 +140,9 @@ pub struct InstallEnvelope {
     /// Resolved destination path, with `~` expanded or a host config- or
     /// base-directory variable applied.
     pub install_dir: String,
-    /// Human-visible `git clone` command (hardening flags omitted).
-    pub command_preview: String,
+    /// The `git clone` command `skill update` runs (hardening flags omitted).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub command_preview: Option<String>,
     /// Pre-clone state of `install_dir` per [`DestinationStatus`].
     pub destination_status: &'static str,
     /// Outcome discriminator: `"ok"`, `"error"`, or `"dry_run"`.
@@ -182,7 +183,8 @@ impl InstallEnvelope {
     /// with nothing installed is `skill install`'s to fill, so those two name
     /// the sibling verb. That refusal from `skill update` itself has no
     /// sibling left to name. A clone that failed is tried again. The rest are
-    /// the machine's state, which no `xr` command changes.
+    /// the machine's state, which no `xr` command changes, and a failed write
+    /// also names the README section on the skill.
     fn with_next_step(mut self, out: &OutputConfig) -> Self {
         let host = self.host;
         let action = self.action;
@@ -196,6 +198,7 @@ impl InstallEnvelope {
             "home-not-set" | "destination-is-file" | "git-not-found" | "remove-failed" => {
                 Some(NextStep::fix_input(None))
             }
+            "io" => Some(NextStep::fix_input(Some(SKILL_DOCS.to_string()))),
             _ => None,
         });
         self.next_step = step.map(|step| out.carry(step));
@@ -211,6 +214,16 @@ impl InstallEnvelope {
         self
     }
 
+    /// This envelope as a run that `error` ends, and a dry run's report of
+    /// the run it would end.
+    fn refused(mut self, error: &InstallError, dry_run: bool) -> Self {
+        self.status = refused_status(dry_run);
+        self.would_succeed = dry_run.then_some(false);
+        self.exit_code = Some(error.exit_code());
+        self.reason = Some(error.reason());
+        self
+    }
+
     /// Whether this reports a failure: a real run's, or the one a dry run says
     /// its real run would end on.
     fn is_failure(&self) -> bool {
@@ -218,8 +231,8 @@ impl InstallEnvelope {
     }
 }
 
-/// The `status` of a run refused before anything was cloned: the error of a
-/// real run, and a dry run's own, which reports the refusal in its other keys.
+/// The `status` of a run that failed: the error of a real run, and a dry run's
+/// own, which reports the refusal in its other keys.
 fn refused_status(dry_run: bool) -> &'static str {
     if dry_run {
         STATUS_DRY_RUN
@@ -300,6 +313,10 @@ impl InstallMultiEnvelope {
     }
 }
 
+/// The README section on installing and updating the skill.
+const SKILL_DOCS: &str =
+    "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#skill-bundle";
+
 const ACTION_INSTALL: &str = "skill-install";
 const ACTION_UPDATE: &str = "skill-update";
 const STATUS_DRY_RUN: &str = "dry_run";
@@ -312,8 +329,8 @@ const STATUS_SKIPPED: &str = "skipped";
 /// installing everywhere is what `skill install --all` is for.
 const REASON_NOT_INSTALLED: &str = "not-installed";
 
-/// Compute the envelope without performing I/O (dry-run) or, in install mode,
-/// after spawning `git`. A copy at the host's legacy location is named in the
+/// Compute the envelope without writing (dry-run) or, in a real run, after
+/// writing the skill. A copy at the host's legacy location is named in the
 /// envelope and left in place.
 pub fn compute_install_envelope(
     host: SkillHost,
@@ -329,137 +346,55 @@ pub fn compute_install_envelope(
 }
 
 fn install_envelope(host: SkillHost, dry_run: bool, skill_env: &SkillEnv) -> InstallEnvelope {
-    let (url, dest_template) = resolve_host(host);
-    let clone_url = skill_env.clone_url.as_deref().unwrap_or(url);
-    let host_str = host_envelope_str(host);
-
-    // Step 1: resolve the destination. MissingHome surfaces as an envelope error.
-    let dest = match skill_env.destination(host) {
-        Ok(p) => p,
-        Err(InstallError::MissingHome) => {
-            // Without a home we cannot show the resolved destination. Surface
-            // the template (with its literal `~`) and the matching command.
-            let command_preview = format_clone_command(clone_url, dest_template);
-            return InstallEnvelope {
-                action: ACTION_INSTALL,
-                host: host_str,
-                install_dir: dest_template.to_string(),
-                command_preview,
-                destination_status: DestinationStatus::Absent.as_envelope_str(),
-                status: refused_status(dry_run),
-                would_succeed: if dry_run { Some(false) } else { None },
-                exit_code: Some(1),
-                reason: Some(InstallError::MissingHome.reason()),
-                legacy_install_dir: None,
-                refused_dir: None,
-                message: None,
-                next_step: None,
-            };
-        }
-        Err(_) => unreachable!("expand_tilde_with only emits MissingHome"),
+    let mut envelope = InstallEnvelope {
+        action: ACTION_INSTALL,
+        host: host_envelope_str(host),
+        // Without a home the destination cannot be resolved, so the template
+        // and its literal `~` are the most specific thing to report.
+        install_dir: resolve_host(host).to_string(),
+        command_preview: None,
+        destination_status: DestinationStatus::Absent.as_envelope_str(),
+        status: STATUS_OK,
+        would_succeed: None,
+        exit_code: Some(0),
+        reason: None,
+        legacy_install_dir: None,
+        refused_dir: None,
+        message: None,
+        next_step: None,
     };
 
-    let dest_display = dest.display().to_string();
-    let command_preview = format_clone_command(clone_url, &dest_display);
-
-    // Step 2: destination check.
-    let dest_status = match check_destination(&dest) {
-        Ok(s) => s,
-        Err(e @ InstallError::DestIsFile) | Err(e @ InstallError::DestNotEmpty) => {
-            let status_label = match e {
-                InstallError::DestIsFile => DestinationStatus::File,
-                InstallError::DestNotEmpty => DestinationStatus::NonEmptyDir,
-                _ => unreachable!(),
-            };
-            return InstallEnvelope {
-                action: ACTION_INSTALL,
-                host: host_str,
-                install_dir: dest_display,
-                command_preview,
-                destination_status: status_label.as_envelope_str(),
-                status: refused_status(dry_run),
-                would_succeed: if dry_run { Some(false) } else { None },
-                exit_code: Some(1),
-                reason: Some(e.reason()),
-                legacy_install_dir: None,
-                refused_dir: None,
-                message: None,
-                next_step: None,
-            };
-        }
-        Err(_) => unreachable!("check_destination only emits DestIsFile / DestNotEmpty"),
+    let Ok(dest) = skill_env.destination(host) else {
+        return envelope.refused(&InstallError::MissingHome, dry_run);
     };
+    envelope.install_dir = dest.display().to_string();
 
-    let dest_status_str = dest_status.as_envelope_str();
+    match check_destination(&dest) {
+        Ok(status) => envelope.destination_status = status.as_envelope_str(),
+        Err(error) => {
+            let status = if error == InstallError::DestIsFile {
+                DestinationStatus::File
+            } else {
+                DestinationStatus::NonEmptyDir
+            };
+            envelope.destination_status = status.as_envelope_str();
+            return envelope.refused(&error, dry_run);
+        }
+    }
 
     if dry_run {
-        return InstallEnvelope {
-            action: ACTION_INSTALL,
-            host: host_str,
-            install_dir: dest_display,
-            command_preview,
-            destination_status: dest_status_str,
-            status: STATUS_DRY_RUN,
-            would_succeed: Some(true),
-            exit_code: Some(0),
-            reason: None,
-            legacy_install_dir: None,
-            refused_dir: None,
-            message: None,
-            next_step: None,
-        };
+        envelope.status = STATUS_DRY_RUN;
+        envelope.would_succeed = Some(true);
+    } else if let Err(failed) = embedded::install_into(&dest) {
+        envelope.message = Some(format!(
+            "{} could not be written: {}. Check the permissions and free space there, then run \
+             this again.",
+            failed.path.display(),
+            failed.source
+        ));
+        return envelope.refused(&InstallError::WriteFailed, dry_run);
     }
-
-    // Step 3: spawn `git`.
-    let mut cmd = build_clone_command(clone_url, &dest);
-    match spawn_git_clone(&mut cmd) {
-        Ok(()) => InstallEnvelope {
-            action: ACTION_INSTALL,
-            host: host_str,
-            install_dir: dest_display,
-            command_preview,
-            destination_status: dest_status_str,
-            status: STATUS_OK,
-            would_succeed: None,
-            exit_code: Some(0),
-            reason: None,
-            legacy_install_dir: None,
-            refused_dir: None,
-            message: None,
-            next_step: None,
-        },
-        Err(InstallError::GitCloneFailed { code }) => InstallEnvelope {
-            action: ACTION_INSTALL,
-            host: host_str,
-            install_dir: dest_display,
-            command_preview,
-            destination_status: dest_status_str,
-            status: STATUS_ERROR,
-            would_succeed: None,
-            exit_code: Some(code),
-            reason: Some(InstallError::GitCloneFailed { code }.reason()),
-            legacy_install_dir: None,
-            refused_dir: None,
-            message: None,
-            next_step: None,
-        },
-        Err(InstallError::GitNotFound) => InstallEnvelope {
-            action: ACTION_INSTALL,
-            host: host_str,
-            install_dir: dest_display,
-            command_preview,
-            destination_status: dest_status_str,
-            status: STATUS_ERROR,
-            would_succeed: None,
-            exit_code: Some(1),
-            reason: Some(InstallError::GitNotFound.reason()),
-            legacy_install_dir: None,
-            refused_dir: None,
-            message: None,
-            next_step: None,
-        },
-        Err(_) => unreachable!("spawn_git_clone only emits GitCloneFailed / GitNotFound"),
-    }
+    envelope
 }
 
 /// Orchestrate the install pipeline for a single host. Writes the envelope to
@@ -573,30 +508,19 @@ mod tests {
     }
 
     #[test]
-    fn resolve_host_returns_expected_pair_for_every_variant() {
-        let fixture_text = include_str!("skill.json");
-        let fixture: serde_json::Value =
-            serde_json::from_str(fixture_text).expect("fixture is valid JSON");
-        let install = fixture
-            .get("install")
-            .and_then(|v| v.as_object())
-            .expect("fixture has install map");
+    fn resolve_host_returns_the_manifest_destination_for_every_variant() {
+        let manifest: serde_json::Value =
+            serde_json::from_str(include_str!("skill.json")).expect("the manifest is valid JSON");
 
         for &host_name in KNOWN_HOSTS {
-            let cmd = install
-                .get(host_name)
-                .and_then(|v| v.as_str())
-                .unwrap_or_else(|| panic!("fixture missing install.{host_name}"));
-            let tokens: Vec<&str> = cmd.split_whitespace().collect();
-            let expected_url = tokens[4];
-            let expected_dest = tokens[5];
-
             let host = SkillHost::from_key(host_name)
                 .unwrap_or_else(|| panic!("KNOWN_HOSTS entry {host_name:?} unparseable"));
-            let (url, dest) = resolve_host(host);
 
-            assert_eq!(url, expected_url, "url mismatch for {host_name}");
-            assert_eq!(dest, expected_dest, "dest mismatch for {host_name}");
+            assert_eq!(
+                manifest["destinations"][host_name].as_str(),
+                Some(resolve_host(host)),
+                "destination mismatch for {host_name}"
+            );
         }
     }
 

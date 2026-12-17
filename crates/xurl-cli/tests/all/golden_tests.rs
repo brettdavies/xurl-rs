@@ -756,7 +756,7 @@ fn reason_cases(scratch: &Scratch) -> Vec<Case> {
             env: vec![("PATH", scratch.path_without_git())],
             ..reason_case(
                 "git-not-found",
-                &["--output", "json", "skill", "install", "claude_code"],
+                &["--output", "json", "skill", "update", "claude_code"],
             )
         },
         Case {
@@ -768,7 +768,7 @@ fn reason_cases(scratch: &Scratch) -> Vec<Case> {
             ),
             ..reason_case(
                 "git-clone-failed",
-                &["--output", "json", "skill", "install", "claude_code"],
+                &["--output", "json", "skill", "update", "claude_code"],
             )
         },
         Case {

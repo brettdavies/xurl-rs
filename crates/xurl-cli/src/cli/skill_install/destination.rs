@@ -33,7 +33,7 @@ impl SkillEnv {
     /// `host`'s install directory, resolved from its `~`-prefixed destination
     /// template.
     pub fn destination(&self, host: SkillHost) -> Result<PathBuf, InstallError> {
-        let template = resolve_host(host).1;
+        let template = resolve_host(host);
         if let Some(dir) = self.relocated(template, config_dir_env(host)) {
             return Ok(dir);
         }
@@ -78,11 +78,11 @@ impl SkillEnv {
 pub enum DestinationStatus {
     /// Nothing exists at the resolved path.
     Absent,
-    /// An empty directory exists; safe to clone into.
+    /// An empty directory exists; safe to write into.
     EmptyDir,
-    /// A directory with at least one entry blocks the clone.
+    /// A directory with at least one entry blocks the write.
     NonEmptyDir,
-    /// A regular file (or device / socket / fifo) blocks the clone.
+    /// A regular file (or device / socket / fifo) blocks the write.
     File,
 }
 
@@ -232,7 +232,6 @@ mod tests {
             .find_map(|&host| {
                 let (var, replaces) = base_dir_env(host)?;
                 let rest = resolve_host(host)
-                    .1
                     .strip_prefix(replaces)
                     .and_then(|rest| rest.strip_prefix('/'))
                     .expect("replaces is a directory prefix of the template");
@@ -256,7 +255,7 @@ mod tests {
     #[test]
     fn a_host_config_dir_resolves_without_home_and_wins_over_skill_home() {
         let (host, var, replaces) = host_with_var();
-        let template = resolve_host(host).1;
+        let template = resolve_host(host);
         let rest = &template[replaces.len() + 1..];
         let got = env(None, Some("/skill"), &[(var, "/cfg")])
             .destination(host)
@@ -274,10 +273,7 @@ mod tests {
     #[test]
     fn a_base_dir_var_stands_in_only_while_skill_home_is_unset() {
         let (host, var, rest) = host_with_base_var();
-        let home_rest = resolve_host(host)
-            .1
-            .strip_prefix("~/")
-            .expect("~/ template");
+        let home_rest = resolve_host(host).strip_prefix("~/").expect("~/ template");
 
         let base_only = env(None, None, &[(var, "/base")]).destination(host);
         assert_eq!(base_only, Ok(Path::new("/base").join(rest)));
@@ -303,7 +299,6 @@ mod tests {
         };
         let (_, replaces) = config_dir_env(host).expect("checked above");
         let rest = resolve_host(host)
-            .1
             .strip_prefix(replaces)
             .and_then(|rest| rest.strip_prefix('/'))
             .expect("replaces is a directory prefix of the template");
