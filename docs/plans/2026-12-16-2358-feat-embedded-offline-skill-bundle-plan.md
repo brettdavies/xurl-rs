@@ -105,9 +105,10 @@ network. The skill text on the old repository's `main` documents `xr` 4.3.0, its
 **Update**
 
 - R10. `xr skill update <host>` replaces a copy, at the destination or at Codex's legacy location, only when it is
-  unedited: every regular file in it, apart from `.git/` and the install record, matches the content its source holds
-  for that path. The source is the install record for a new install, and the old repository's `main` history for a clone
-  whose origin names the old repository.
+  unedited: every regular file in it, apart from the install record, matches the content its source holds for that path.
+  The source is the install record for a new install, and the old repository's `main` history for a clone whose origin
+  names the old repository. Only a clone's own `.git/` is left out of the comparison; in a new install, a `.git/` is
+  something the user added.
 - R11. `xr skill update <host>` refuses every other occupant with reason `destination-not-empty`, `refused_dir`, and a
   `fix-input` step whose `docs` is the README's "Skill Bundle" section, and changes nothing at either location. Its
   message names the first file that differs. Install's `run-command` step naming `xr skill update <host>` therefore
@@ -310,7 +311,7 @@ crates/xurl-cli/
 
 | Risk                                                                                                                                                                                                                                   | Mitigation                                                                                                                   |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| The release-profile `xr` built from `dev` at `a59c3b2f` is 10,645,328 bytes against the release PR's 11,000,000-byte ceiling, and the 19 consumer files are 226,067 bytes, leaving about 128 KB for the legacy table and the new code. | U5 measures the release build before and after; going over is a stop condition, and raising the ceiling is Brett's decision. |
+| The release-profile `xr` built from `dev` at `a59c3b2f` is 10,645,328 bytes against the release PR's 11,000,000-byte ceiling, and the 18 consumer files are 226,067 bytes, leaving about 128 KB for the legacy table and the new code. | U5 measures the release build before and after; going over is a stop condition, and raising the ceiling is Brett's decision. |
 | A macOS `.DS_Store` or other stray file in an install makes update refuse it.                                                                                                                                                          | The refusal is safe and its message names the first file that differs, so the user knows what to move.                       |
 | A host ignores or rejects the frontmatter's `metadata` map.                                                                                                                                                                            | The Agent Skills specification defines it; U3 confirms each host's documented loader accepts it.                             |
 | The fixed stub port 18099 collides with another listener.                                                                                                                                                                              | The CI job runs alone on its runner; a local collision shows as a harness failure naming the port.                           |
@@ -453,7 +454,7 @@ PR2 is a separate PR under Brett's standing instruction (2026-12-01) to stack PR
   - A symbolic link inside the directory is refused, as is a link standing in for the directory.
   - A directory with neither `.xr-skill.json` nor `.git` is refused, as is one whose record does not parse.
   - An unedited new install is replaced and its record rewritten, the path every later upgrade of `xr` takes; a new
-    install holding a file the user added is refused.
+    install holding a file the user added, or a `.git/` directory, is refused.
   - A new install missing one listed file is replaced.
   - On unix, a FIFO inside the directory is refused without the walk blocking, and a file with mode `000` is refused.
   - AE6, both halves.
@@ -528,7 +529,8 @@ closed port and `stub-api.py`.
 - Both PRs are green, out of draft, with every review's verdict in a PR comment and a line in the Review log below.
 - AE1 to AE6 each pass as a test.
 - The release-profile `xr` is at or under 11,000,000 bytes, measured.
-- The U7 `rg` check finds only the KTD5 constant, and R3's check finds nothing.
+- The U7 `git grep` check finds only the KTD5 constant and the old-clone origins in `skill_update_tests.rs`, and R3's
+  check finds nothing.
 - No code from an abandoned approach remains in either diff.
 
 | Unit | Done when                                                                                            |
@@ -658,7 +660,8 @@ No TODOS.md entries: each item above is a scope decision, not deferred debt.
 
 ### What already exists
 
-- `skill.json` and `destination.rs`: the host table and destinations, reused unchanged.
+- `skill.json` and `destination.rs`: the host table and destinations, kept; `skill.json` trades its clone commands for a
+  `destinations` map (KTD7).
 - `bundle.rs`: `Occupant::of` (a `symlink_metadata` walk), `Staging`, and the swap, which the embedded write reuses.
 - The `destination-not-empty` refusal with its `run-command` step for an existing bundle (R11 keeps it).
 - `OutputConfig::carry` and the `--dry-run` envelope, so new steps carry the caller's format with no new code.
@@ -715,10 +718,10 @@ with a test and 30x for docs.
 
 From the eng review (estimates assume about 20x for a fix with a test, 50x for tests alone):
 
-- [ ] **T7 (P1, human: ~30min / CC: ~3min)**: skill: copy only the 19 consumer files, naming each path to `git archive`
+- [ ] **T7 (P1, human: ~30min / CC: ~3min)**: skill: copy only the 18 consumer files, naming each path to `git archive`
   - Surfaced by: Scope Challenge S1; U1
   - Files: `crates/xurl-cli/skills/xurl-rs/`
-  - Verify: the release-profile size in U5, and `git ls-files crates/xurl-cli/skills/xurl-rs | wc -l` prints 19
+  - Verify: the release-profile size in U5, and `git ls-files crates/xurl-cli/skills/xurl-rs | wc -l` prints 18
 - [ ] **T8 (P1, human: ~1h / CC: ~5min)**: cli: create the destination's missing parents before staging
   - Surfaced by: Architecture A1; KTD3, R13
   - Files: `crates/xurl-cli/src/cli/skill_install/bundle.rs`, `crates/xurl-cli/src/cli/skill_install/mod.rs`
@@ -924,8 +927,8 @@ is at `~/.gstack/projects/brettdavies-xurl-rs/brett-dev-eng-review-test-plan-202
 
 ### Performance
 
-No issues. Update hashes at most the 19 listed files (226 KB) per location, and only after the path check passes;
-`build.rs` reads the same 19 files and the 218-line table.
+No issues. Update hashes at most the 18 listed files (226 KB) per location, and only after the path check passes;
+`build.rs` reads the same 18 files and the 218-line table.
 
 ### Failure modes
 
@@ -993,6 +996,9 @@ Approval readiness: PASS (S1, S2, A1 to A5, C1 to C3, G1 to G5; evidence-settled
   gaps) plus 2 from the scope challenge, each applied in the plan body and listed as T7 to T16; 0 critical gaps; no
   unresolved decisions.
 - 2026-12-17: `/compound-engineering:ce-doc-review` started.
+- 2026-12-17: `/compound-engineering:ce-doc-review` ended: full depth, four lenses in-context (not independent); 4
+  fixes applied (file count 18, `.git/` compared in a new install, the Definition of Done's `git grep` check, the
+  `skill.json` note); no open items.
 
 ## GSTACK REVIEW REPORT
 
