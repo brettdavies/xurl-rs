@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/xr-sandbox.sh: run one ad-hoc `xr` probe under the contract
+# tests/skill/xr-sandbox.sh: run one ad-hoc `xr` probe under the contract
 # harness's isolation. XURL_SKILL_HOME and XURL_TOKEN_STORE point into a
 # scratch directory that is removed on exit; the host config-directory
 # variables that outrank XURL_SKILL_HOME and the variables that change
@@ -7,10 +7,10 @@
 # closed port. A probe reads and writes nothing real and sends nothing to X.
 #
 # Usage:
-#     XR_BIN=/abs/path/to/xr bash tests/xr-sandbox.sh media alt-text 1 "A dog" --dry-run --output json
+#     XR_BIN=/abs/path/to/xr bash crates/xurl-cli/tests/skill/xr-sandbox.sh media alt-text 1 "A dog" --dry-run --output json
 #
 # XR_SANDBOX_API overrides the API origin, such as a running
-# tests/stub-api.py for a success path.
+# tests/skill/stub-api.py for a success path.
 
 set -u
 

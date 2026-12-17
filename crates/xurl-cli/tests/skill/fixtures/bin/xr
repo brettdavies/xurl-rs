@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# fixtures/bin/xr: `xr` stub used by tests/run.sh.
+# fixtures/bin/xr: `xr` stub used by tests/skill/run.sh.
 #
 # Models the real binary's streams: a body paired with exit code 0 is
 # written to stdout (a success document or a dry_run envelope); a body

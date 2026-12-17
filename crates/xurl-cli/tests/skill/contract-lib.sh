@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# tests/contract-lib.sh: the scaffolding tests/contract.sh runs its rows
-# with. Not directly executable; sourced by contract.sh, and by tests/run.sh
+# tests/skill/contract-lib.sh: the scaffolding tests/skill/contract.sh runs its rows
+# with. Not directly executable; sourced by contract.sh, and by tests/skill/run.sh
 # to test `check` itself.
 #
 # The sourcing script sets, before the first `check`:

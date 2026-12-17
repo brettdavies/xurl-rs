@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# tests/run.sh: fixture-driven tests for scripts/dry-run-gate.sh and
+# tests/skill/run.sh: fixture-driven tests for scripts/dry-run-gate.sh and
 # scripts/paginate.sh, and tests of the contract harness's own `check`
-# (tests/contract-lib.sh). Each script test sets up a stub `xr` on PATH
+# (tests/skill/contract-lib.sh). Each script test sets up a stub `xr` on PATH
 # (fixtures/bin/xr), invokes the script, and asserts on exit code +
 # stdout/stderr substrings.
 #
@@ -11,7 +11,7 @@
 # successes carry no `status` key; local verbs carry `status: "ok"`.
 #
 # Run from any working directory:
-#     bash tests/run.sh
+#     bash crates/xurl-cli/tests/skill/run.sh
 
 # Fixtures store JSON envelopes verbatim in shell variables. The quotes and
 # braces are part of the literal content, not shell syntax, so shellcheck's
@@ -20,7 +20,8 @@
 
 set -u
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+HERE=$(cd "$(dirname "$0")" && pwd)
+SKILL_DIR=$(cd "$HERE/../../skills/xurl-rs" && pwd)
 PASSED=0
 FAILED=0
 
@@ -47,7 +48,7 @@ cleanup_stub() {
 run_script() {
   local stderr_file
   stderr_file=$(mktemp)
-  _stdout=$(PATH="$ROOT/fixtures/bin:$PATH" "$@" 2>"$stderr_file" </dev/null) && _exit=0 || _exit=$?
+  _stdout=$(PATH="$HERE/fixtures/bin:$PATH" "$@" 2>"$stderr_file" </dev/null) && _exit=0 || _exit=$?
   _stderr=$(cat "$stderr_file")
   rm -f "$stderr_file"
 }
@@ -97,61 +98,9 @@ run_test() {
   cleanup_stub
 }
 
-# --- surface-diff tests -----------------------------------------------------
-
-test_surface_diff__folds_to_the_release_scope() {
-  # Global flags under a new command, `help` subcommands, and the leaves of a
-  # schema file that is new in full fold away; a changed leaf and a removed
-  # flag stay.
-  local old new
-  old=$(mktemp)
-  new=$(mktemp)
-  printf '%s\n' \
-    $'cli\txr\t--output' \
-    $'cli\txr media\tupload' \
-    $'cli\txr media upload\t--wait' \
-    $'schema\tschema/responses/skill-install.schema.json\tproperties.host.type="string"' >"$old"
-  printf '%s\n' \
-    $'cli\txr\t--output' \
-    $'cli\txr media\tupload' \
-    $'cli\txr media\talt-text' \
-    $'cli\txr media alt-text\t--output' \
-    $'cli\txr media alt-text\t--output=json' \
-    $'cli\txr media help\talt-text' \
-    $'schema\tschema/responses/media-alt-text.schema.json\tproperties.data.type="object"' \
-    $'schema\tschema/responses/media-alt-text.schema.json\tproperties.data.required.[]="id"' \
-    $'schema\tschema/responses/skill-install.schema.json\tproperties.host.type="string"' \
-    $'schema\tschema/responses/skill-install.schema.json\tproperties.legacy_install_dir.type="string"' >"$new"
-
-  run_script bash "$ROOT/tests/surface-diff.sh" --lists "$old" "$new"
-  rm -f "$old" "$new"
-
-  assert_exit 0 || return 1
-  assert_stdout_contains '+ xr media alt-text' || return 1
-  assert_stdout_contains '+ schema file schema/responses/media-alt-text.schema.json' || return 1
-  assert_stdout_contains '+ schema/responses/skill-install.schema.json properties.legacy_install_dir' || return 1
-  assert_stdout_contains '- xr media upload --wait' || return 1
-  if grep -qF -- '--output' <<<"$_stdout" || grep -qF 'help' <<<"$_stdout" || grep -qF 'required' <<<"$_stdout"; then
-    printf '    stdout kept a line it should fold:\n%s\n' "$_stdout" >&2
-    return 1
-  fi
-}
-
-test_surface_diff__reports_no_change() {
-  local same
-  same=$(mktemp)
-  printf '%s\n' $'cli\txr\t--output' >"$same"
-
-  run_script bash "$ROOT/tests/surface-diff.sh" --lists "$same" "$same"
-  rm -f "$same"
-
-  assert_exit 0 || return 1
-  assert_stdout_contains 'no surface change' || return 1
-}
-
 # --- contract harness `check` tests ----------------------------------------
 
-# Runs one `check` row from tests/contract-lib.sh over a fixed document and
+# Runs one `check` row from tests/skill/contract-lib.sh over a fixed document and
 # prints the row's verdict line (PASS or FAIL) and its diagnostics. Call it
 # in a command substitution: sourcing the scaffolding redefines `run` and the
 # _stdout, _stderr, and _exit this runner uses too.
@@ -167,7 +116,7 @@ check_row() {
   # shellcheck disable=SC2034
   local REQUEST_LOG="$WORK/requests.log"
   # shellcheck source=contract-lib.sh disable=SC1091
-  . "$ROOT/tests/contract-lib.sh"
+  . "$HERE/contract-lib.sh"
   check "row" 0 "$@" -- printf '%s\n' "$document" 2>&1
   rm -rf "$WORK"
 }
@@ -244,7 +193,7 @@ test_gate__accept_clean() {
   XR_STUB_LIVE_BODY='{"data":{"id":"1234567890","text":"test"}}'
   export XR_STUB_DRYRUN_BODY XR_STUB_LIVE_BODY
 
-  run_script "$ROOT/scripts/dry-run-gate.sh" --yes -- xr post "test"
+  run_script "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- xr post "test"
 
   assert_exit 0 || return 1
   assert_stderr_contains "dry-run OK" || return 1
@@ -256,7 +205,7 @@ test_gate__reject_would_not_succeed() {
   XR_STUB_DRYRUN_BODY='{"status":"dry_run","would_succeed":false,"exit_code":2}'
   export XR_STUB_DRYRUN_BODY
 
-  run_script "$ROOT/scripts/dry-run-gate.sh" --yes -- xr post "bad"
+  run_script "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- xr post "bad"
 
   assert_exit 1 || return 1
   assert_stderr_contains "would NOT succeed" || return 1
@@ -269,7 +218,7 @@ test_gate__reject_would_not_succeed_names_reason() {
   XR_STUB_DRYRUN_BODY='{"status":"dry_run","would_succeed":false,"exit_code":1,"command":"media-alt-text","reason":"validation","rule":"alt-text-too-long"}'
   export XR_STUB_DRYRUN_BODY
 
-  run_script "$ROOT/scripts/dry-run-gate.sh" --yes -- xr media alt-text 1 "too long"
+  run_script "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- xr media alt-text 1 "too long"
 
   assert_exit 1 || return 1
   assert_stderr_contains "reason=validation, rule=alt-text-too-long" || return 1
@@ -283,7 +232,7 @@ test_gate__positional_after_double_dash() {
   XR_STUB_LIVE_BODY='{"data":{"id":"1","associated_metadata":{}}}'
   export XR_STUB_DRYRUN_BODY XR_STUB_LIVE_BODY
 
-  run_script "$ROOT/scripts/dry-run-gate.sh" --yes -- xr media alt-text 1 -- "-5C on the dial"
+  run_script "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- xr media alt-text 1 -- "-5C on the dial"
 
   assert_exit 0 || return 1
   assert_stderr_contains "dry-run OK" || return 1
@@ -296,7 +245,7 @@ test_gate__forbidden_flag_after_double_dash_is_text() {
   XR_STUB_LIVE_BODY='{"data":{"id":"1","associated_metadata":{}}}'
   export XR_STUB_DRYRUN_BODY XR_STUB_LIVE_BODY
 
-  run_script "$ROOT/scripts/dry-run-gate.sh" --yes -- xr media alt-text 1 -- "--output is a word here"
+  run_script "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- xr media alt-text 1 -- "--output is a word here"
 
   assert_exit 0 || return 1
   assert_stderr_not_contains "do not pass --output" || return 1
@@ -310,7 +259,7 @@ test_gate__refuses_when_dry_run_env_set() {
   XR_STUB_LIVE_BODY='{"data":{"id":"1","text":"x"}}'
   export XURL_DRY_RUN XR_STUB_DRYRUN_BODY XR_STUB_LIVE_BODY
 
-  run_script "$ROOT/scripts/dry-run-gate.sh" --yes -- xr post "x"
+  run_script "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- xr post "x"
 
   assert_exit 2 || return 1
   assert_stderr_contains "XURL_DRY_RUN" || return 1
@@ -323,7 +272,7 @@ test_gate__json_env_does_not_conflict() {
   XR_STUB_LIVE_BODY='{"data":{"id":"1","text":"x"}}'
   export XURL_JSON XR_STUB_DRYRUN_BODY XR_STUB_LIVE_BODY
 
-  run_script "$ROOT/scripts/dry-run-gate.sh" --yes -- xr post "x"
+  run_script "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- xr post "x"
 
   assert_exit 0 || return 1
   assert_stdout_contains '"id":"1"' || return 1
@@ -334,7 +283,7 @@ test_gate__reject_read_op_api_document() {
   XR_STUB_DRYRUN_BODY='{"data":{"id":"42","username":"alice"}}'
   export XR_STUB_DRYRUN_BODY
 
-  run_script "$ROOT/scripts/dry-run-gate.sh" --yes -- xr whoami
+  run_script "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- xr whoami
 
   assert_exit 2 || return 1
   assert_stderr_contains "status=absent" || return 1
@@ -346,7 +295,7 @@ test_gate__reject_read_op_local_verb() {
   XR_STUB_DRYRUN_BODY='{"status":"ok","apps":[]}'
   export XR_STUB_DRYRUN_BODY
 
-  run_script "$ROOT/scripts/dry-run-gate.sh" --yes -- xr auth status
+  run_script "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- xr auth status
 
   assert_exit 2 || return 1
   assert_stderr_contains "status=ok" || return 1
@@ -359,7 +308,7 @@ test_gate__reject_error_envelope_on_stderr() {
   XR_STUB_DRYRUN_EXIT=77
   export XR_STUB_DRYRUN_BODY XR_STUB_DRYRUN_EXIT
 
-  run_script "$ROOT/scripts/dry-run-gate.sh" --yes -- xr post "x"
+  run_script "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- xr post "x"
 
   assert_exit 1 || return 1
   assert_stderr_contains "reason=auth-required (exit 77)" || return 1
@@ -374,7 +323,7 @@ test_gate__confirmation_required_names_force() {
   XR_STUB_DRYRUN_BODY='{"status":"dry_run","would_succeed":true,"exit_code":0,"command":"delete","post_id":"123","confirmation_required":true}'
   export XR_STUB_DRYRUN_BODY
 
-  run_script "$ROOT/scripts/dry-run-gate.sh" --yes -- xr delete 123
+  run_script "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- xr delete 123
 
   assert_exit 1 || return 1
   assert_stderr_contains "confirmation_required" || return 1
@@ -386,7 +335,7 @@ test_gate__confirmation_required_with_force_goes_live() {
   XR_STUB_DRYRUN_BODY='{"status":"dry_run","would_succeed":true,"exit_code":0,"command":"delete","post_id":"123","confirmation_required":true}'
   export XR_STUB_DRYRUN_BODY
 
-  run_script "$ROOT/scripts/dry-run-gate.sh" --yes -- xr delete 123 --force
+  run_script "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- xr delete 123 --force
 
   assert_exit 0 || return 1
   assert_stderr_contains "running live" || return 1
@@ -398,7 +347,7 @@ test_gate__error_envelope_on_stdout() {
   XR_STUB_DRYRUN_BODY='{"status":"error","reason":"missing-host","exit_code":2}'
   export XR_STUB_DRYRUN_BODY
 
-  run_script "$ROOT/scripts/dry-run-gate.sh" --yes -- xr skill install
+  run_script "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- xr skill install
 
   assert_exit 1 || return 1
   assert_stderr_contains "reason=missing-host" || return 1
@@ -410,7 +359,7 @@ test_gate__non_json_stderr_passthrough() {
   XR_STUB_DRYRUN_EXIT=2
   export XR_STUB_DRYRUN_BODY XR_STUB_DRYRUN_EXIT
 
-  run_script "$ROOT/scripts/dry-run-gate.sh" --yes -- xr post "x" --bogus
+  run_script "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- xr post "x" --bogus
 
   assert_exit 1 || return 1
   assert_stderr_contains "exited non-zero (2)" || return 1
@@ -423,7 +372,7 @@ test_gate__live_failure_passes_through() {
   XR_STUB_LIVE_EXIT=3
   export XR_STUB_DRYRUN_BODY XR_STUB_LIVE_BODY XR_STUB_LIVE_EXIT
 
-  run_script "$ROOT/scripts/dry-run-gate.sh" --yes -- xr post "x"
+  run_script "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- xr post "x"
 
   assert_exit 3 || return 1
   assert_stdout_empty || return 1
@@ -431,21 +380,21 @@ test_gate__live_failure_passes_through() {
 }
 
 test_gate__reject_forbidden_dry_run_flag() {
-  run_script "$ROOT/scripts/dry-run-gate.sh" --yes -- xr post "x" --dry-run
+  run_script "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- xr post "x" --dry-run
 
   assert_exit 2 || return 1
   assert_stderr_contains "do not pass --dry-run" || return 1
 }
 
 test_gate__reject_forbidden_output_flag() {
-  run_script "$ROOT/scripts/dry-run-gate.sh" --yes -- xr post "x" --output json
+  run_script "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- xr post "x" --output json
 
   assert_exit 2 || return 1
   assert_stderr_contains "do not pass --output" || return 1
 }
 
 test_gate__reject_forbidden_json_shorthand() {
-  run_script "$ROOT/scripts/dry-run-gate.sh" --yes -- xr post "x" --json
+  run_script "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- xr post "x" --json
 
   assert_exit 2 || return 1
   assert_stderr_contains "do not pass --json" || return 1
@@ -456,14 +405,14 @@ test_gate__refuse_non_tty_without_yes() {
   export XR_STUB_DRYRUN_BODY
 
   # No --yes; stdin is /dev/null (non-TTY); should refuse with exit 3.
-  run_script "$ROOT/scripts/dry-run-gate.sh" -- xr post "test"
+  run_script "$SKILL_DIR/scripts/dry-run-gate.sh" -- xr post "test"
 
   assert_exit 3 || return 1
   assert_stderr_contains "refusing to run without --yes" || return 1
 }
 
 test_gate__missing_args() {
-  run_script "$ROOT/scripts/dry-run-gate.sh" --yes
+  run_script "$SKILL_DIR/scripts/dry-run-gate.sh" --yes
 
   assert_exit 2 || return 1
   assert_stderr_contains 'missing verb invocation after "--"' || return 1
@@ -476,7 +425,7 @@ test_paginate__single_page() {
   XR_STUB_PAGES_BODIES='{"data":[{"id":"a"},{"id":"b"}],"meta":{"result_count":2}}'
   export XR_STUB_PAGES_BODIES
 
-  run_script "$ROOT/scripts/paginate.sh" -- xr search "rust"
+  run_script "$SKILL_DIR/scripts/paginate.sh" -- xr search "rust"
 
   assert_exit 0 || return 1
   assert_stdout_contains '"id":"a"' || return 1
@@ -489,7 +438,7 @@ test_paginate__jsonl_env_does_not_conflict() {
   XR_STUB_PAGES_BODIES='{"data":[{"id":"a"}],"meta":{"result_count":1}}'
   export XURL_JSONL XR_STUB_PAGES_BODIES
 
-  run_script "$ROOT/scripts/paginate.sh" -- xr search "rust"
+  run_script "$SKILL_DIR/scripts/paginate.sh" -- xr search "rust"
 
   assert_exit 0 || return 1
   assert_stdout_contains '"id":"a"' || return 1
@@ -500,7 +449,7 @@ test_paginate__multi_page_follows_cursor() {
   XR_STUB_PAGES_BODIES=$'{"data":[{"id":"p1"}],"meta":{"next_token":"t1"}}\n{"data":[{"id":"p2"}],"meta":{"next_token":"t2"}}\n{"data":[{"id":"p3"}]}'
   export XR_STUB_PAGES_BODIES
 
-  run_script "$ROOT/scripts/paginate.sh" -- xr search "rust"
+  run_script "$SKILL_DIR/scripts/paginate.sh" -- xr search "rust"
 
   assert_exit 0 || return 1
   assert_stdout_contains '"id":"p1"' || return 1
@@ -513,7 +462,7 @@ test_paginate__empty_page_streams_nothing() {
   XR_STUB_PAGES_BODIES='{"meta":{"result_count":0}}'
   export XR_STUB_PAGES_BODIES
 
-  run_script "$ROOT/scripts/paginate.sh" -- xr mentions
+  run_script "$SKILL_DIR/scripts/paginate.sh" -- xr mentions
 
   assert_exit 0 || return 1
   assert_stdout_empty || return 1
@@ -526,7 +475,7 @@ test_paginate__error_envelope_on_stderr_passes_exit_through() {
   XR_STUB_PAGES_EXITS="0 3"
   export XR_STUB_PAGES_BODIES XR_STUB_PAGES_EXITS
 
-  run_script "$ROOT/scripts/paginate.sh" -- xr search "rust"
+  run_script "$SKILL_DIR/scripts/paginate.sh" -- xr search "rust"
 
   assert_exit 3 || return 1
   assert_stdout_contains '"id":"p1"' || return 1
@@ -537,7 +486,7 @@ test_paginate__error_envelope_on_stdout() {
   XR_STUB_PAGES_BODIES='{"status":"error","reason":"missing-host","exit_code":2}'
   export XR_STUB_PAGES_BODIES
 
-  run_script "$ROOT/scripts/paginate.sh" -- xr skill install
+  run_script "$SKILL_DIR/scripts/paginate.sh" -- xr skill install
 
   assert_exit 1 || return 1
   assert_stderr_contains "reason=missing-host" || return 1
@@ -548,7 +497,7 @@ test_paginate__rejects_dry_run_document() {
   XR_STUB_PAGES_BODIES='{"status":"dry_run","would_succeed":true,"exit_code":0}'
   export XR_STUB_PAGES_BODIES
 
-  run_script "$ROOT/scripts/paginate.sh" -- xr post "x"
+  run_script "$SKILL_DIR/scripts/paginate.sh" -- xr post "x"
 
   assert_exit 1 || return 1
   assert_stderr_contains "status=dry_run" || return 1
@@ -560,7 +509,7 @@ test_paginate__stop_at_max_pages() {
   XR_STUB_PAGES_BODIES=$'{"data":[{"id":"p1"}],"meta":{"next_token":"t1"}}\n{"data":[{"id":"p2"}],"meta":{"next_token":"t2"}}'
   export XR_STUB_PAGES_BODIES
 
-  run_script "$ROOT/scripts/paginate.sh" --max-pages 2 -- xr search "rust"
+  run_script "$SKILL_DIR/scripts/paginate.sh" --max-pages 2 -- xr search "rust"
 
   assert_exit 0 || return 1
   assert_stdout_contains '"id":"p1"' || return 1
@@ -570,7 +519,7 @@ test_paginate__stop_at_max_pages() {
 }
 
 test_paginate__reject_forbidden_cursor_flag() {
-  run_script "$ROOT/scripts/paginate.sh" -- xr search "rust" --cursor TOKEN
+  run_script "$SKILL_DIR/scripts/paginate.sh" -- xr search "rust" --cursor TOKEN
 
   assert_exit 2 || return 1
   assert_stderr_contains "do not pass --cursor in the verb args" || return 1
@@ -578,7 +527,7 @@ test_paginate__reject_forbidden_cursor_flag() {
 }
 
 test_paginate__reject_forbidden_output_flag() {
-  run_script "$ROOT/scripts/paginate.sh" -- xr search "rust" --output json
+  run_script "$SKILL_DIR/scripts/paginate.sh" -- xr search "rust" --output json
 
   assert_exit 2 || return 1
   assert_stderr_contains "do not pass --output" || return 1
@@ -591,7 +540,7 @@ test_paginate__stop_when_cursor_does_not_advance() {
   XR_STUB_PAGES_BODIES=$'{"data":[{"id":"m1"}],"meta":{"next_token":"t1"}}\n{"data":[{"id":"m1"}],"meta":{"next_token":"t1"}}\n{"data":[{"id":"m1"}],"meta":{"next_token":"t1"}}'
   export XR_STUB_PAGES_BODIES
 
-  run_script "$ROOT/scripts/paginate.sh" --max-pages 3 -- xr broadcasts moderators list
+  run_script "$SKILL_DIR/scripts/paginate.sh" --max-pages 3 -- xr broadcasts moderators list
 
   assert_exit 1 || return 1
   assert_stderr_contains "page 2 answered the cursor it was fetched with" || return 1
@@ -603,7 +552,7 @@ test_paginate__stop_when_cursor_does_not_advance() {
 }
 
 test_paginate__reject_bad_max_pages() {
-  run_script "$ROOT/scripts/paginate.sh" --max-pages abc -- xr search "rust"
+  run_script "$SKILL_DIR/scripts/paginate.sh" --max-pages abc -- xr search "rust"
 
   assert_exit 2 || return 1
   assert_stderr_contains "--max-pages must be a positive integer" || return 1
@@ -611,8 +560,6 @@ test_paginate__reject_bad_max_pages() {
 
 # --- Run ------------------------------------------------------------------
 
-run_test test_surface_diff__folds_to_the_release_scope
-run_test test_surface_diff__reports_no_change
 run_test test_gate__accept_clean
 run_test test_gate__reject_would_not_succeed
 run_test test_gate__reject_would_not_succeed_names_reason

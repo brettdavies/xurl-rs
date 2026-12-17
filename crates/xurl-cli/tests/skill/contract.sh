@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# tests/contract.sh: run the invocations this bundle documents against a
+# tests/skill/contract.sh: run the invocations this bundle documents against a
 # real `xr` binary and assert the exit code, the stream, and the body: a
 # field of a JSON document, the document's layout, or a substring of text.
-# Every claim in SKILL.md, references/, and templates/ about what the binary
+# Every claim in the skill's SKILL.md, references/, and templates/
+# (crates/xurl-cli/skills/xurl-rs/) about what the binary
 # emits has a row here; a refresh of the bundle starts by running this
 # against the target build.
 #
@@ -10,12 +11,12 @@
 # directory, and the host config-directory variables that outrank
 # XURL_SKILL_HOME in skill destinations are unset (XDG_CONFIG_HOME ranks
 # below it and stays). The failure group talks to a closed port, and the
-# success group talks to tests/stub-api.py (standard-library Python) whose
+# success group talks to tests/skill/stub-api.py (standard-library Python) whose
 # request log the harness reads back. No live X API call is made and nothing
 # under the real ~/.xurl or any skill host's directory is touched.
 #
 # Usage:
-#     XR_BIN=/abs/path/to/xr bash tests/contract.sh
+#     XR_BIN=/abs/path/to/xr bash crates/xurl-cli/tests/skill/contract.sh
 #
 # XR_BIN is required; there is no PATH fallback, because a Homebrew install
 # and a development build both answer to `xr`, and the bundle documents one
@@ -38,7 +39,8 @@ if ! command -v python3 >/dev/null 2>&1; then
   exit 2
 fi
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+HERE=$(cd "$(dirname "$0")" && pwd)
+SKILL_DIR=$(cd "$HERE/../../skills/xurl-rs" && pwd)
 PASSED=0
 FAILED=0
 ASSERTIONS=0
@@ -58,7 +60,7 @@ REQUEST_LOG="$WORK/requests.log"
 # --- Scaffolding -----------------------------------------------------------
 
 # shellcheck source=contract-lib.sh disable=SC1091
-. "$ROOT/tests/contract-lib.sh"
+. "$HERE/contract-lib.sh"
 if [ -z "$CONTRACT_JQ" ]; then
   printf 'contract.sh: jaq or jq is required to read JSON output.\n' >&2
   exit 2
@@ -457,7 +459,7 @@ export XURL_TOKEN_STORE="$WORK/user.yaml"
 cp "$WORK/user.yaml" "$WORK/user-noid.yaml"
 export API_BASE_URL="http://127.0.0.1:$STUB_PORT"
 
-PYTHONDONTWRITEBYTECODE=1 python3 -B "$ROOT/tests/stub-api.py" "$STUB_PORT" "$REQUEST_LOG" &
+PYTHONDONTWRITEBYTECODE=1 python3 -B "$HERE/stub-api.py" "$STUB_PORT" "$REQUEST_LOG" &
 STUB_PID=$!
 for _ in 1 2 3 4 5 6 7 8 9 10; do
   # `run`, in contract-lib.sh, sets _exit.
@@ -805,58 +807,58 @@ check "paginate.sh: streams statusless pages; follows next_token; cap message" 0
   out.json .id $'1\n1' \
   log 'pagination_token=T2' \
   err 'stopped after 2 pages' \
-  -- "$ROOT/scripts/paginate.sh" --max-pages 2 -- "$X" search x
-check "paginate.sh: third page carries the advanced cursor" 0 log 'pagination_token=T3' -- "$ROOT/scripts/paginate.sh" --max-pages 3 -- "$X" search x
-check "paginate.sh: a search with no results ends at exit 0 with no lines" 0 out.shape empty -- "$ROOT/scripts/paginate.sh" --max-pages 3 -- "$X" search noresults
-check "paginate.sh: blocked" 0 out.json .username u -- "$ROOT/scripts/paginate.sh" --max-pages 1 -- "$X" blocked -n 5
-check "paginate.sh: 429 passes exit 3 through" 3 err 'reason=rate-limited (exit 3)' -- "$ROOT/scripts/paginate.sh" -- "$X" /2/ratelimit
+  -- "$SKILL_DIR/scripts/paginate.sh" --max-pages 2 -- "$X" search x
+check "paginate.sh: third page carries the advanced cursor" 0 log 'pagination_token=T3' -- "$SKILL_DIR/scripts/paginate.sh" --max-pages 3 -- "$X" search x
+check "paginate.sh: a search with no results ends at exit 0 with no lines" 0 out.shape empty -- "$SKILL_DIR/scripts/paginate.sh" --max-pages 3 -- "$X" search noresults
+check "paginate.sh: blocked" 0 out.json .username u -- "$SKILL_DIR/scripts/paginate.sh" --max-pages 1 -- "$X" blocked -n 5
+check "paginate.sh: 429 passes exit 3 through" 3 err 'reason=rate-limited (exit 3)' -- "$SKILL_DIR/scripts/paginate.sh" -- "$X" /2/ratelimit
 check "dry-run-gate.sh: post goes live; dry_run envelope on stderr" 0 \
   out.json .data.id 777 \
   err '"status": "dry_run"' \
-  -- "$ROOT/scripts/dry-run-gate.sh" --yes -- "$X" post "hello"
-check "dry-run-gate.sh: a verb with no dry run is refused" 2 err 'has no dry run' -- "$ROOT/scripts/dry-run-gate.sh" --yes -- "$X" auth status
-check "dry-run-gate.sh: a read dry-runs, then goes live" 0 out.json .data.username alice -- "$ROOT/scripts/dry-run-gate.sh" --yes -- "$X" whoami
+  -- "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- "$X" post "hello"
+check "dry-run-gate.sh: a verb with no dry run is refused" 2 err 'has no dry run' -- "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- "$X" auth status
+check "dry-run-gate.sh: a read dry-runs, then goes live" 0 out.json .data.username alice -- "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- "$X" whoami
 check "dry-run-gate.sh: delete without --force: refused before the live call" 1 \
   err 'pass --force' \
   log '!"path": "/2/tweets/123"' \
-  -- "$ROOT/scripts/dry-run-gate.sh" --yes -- "$X" delete 123
+  -- "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- "$X" delete 123
 check "dry-run-gate.sh: auth clear --all without --force: refused before the live call" 1 \
   err 'pass --force' \
-  -- bash -c "cp '$WORK/user.yaml' '$WORK/gate-clear.yaml' && XURL_TOKEN_STORE='$WORK/gate-clear.yaml' '$ROOT/scripts/dry-run-gate.sh' --yes -- '$X' auth clear --all"
+  -- bash -c "cp '$WORK/user.yaml' '$WORK/gate-clear.yaml' && XURL_TOKEN_STORE='$WORK/gate-clear.yaml' '$SKILL_DIR/scripts/dry-run-gate.sh' --yes -- '$X' auth clear --all"
 check "dry-run-gate.sh: auth clear refused: the store still holds the login" 0 \
   out.json '.apps[0].oauth2_users' '["alice"]' \
   -- env XURL_TOKEN_STORE="$WORK/gate-clear.yaml" "$X" auth status --output json
 check "dry-run-gate.sh: auth apps remove without --force: refused before the live call" 1 \
   err 'pass --force' \
-  -- bash -c "cp '$WORK/user.yaml' '$WORK/gate-remove.yaml' && XURL_TOKEN_STORE='$WORK/gate-remove.yaml' '$ROOT/scripts/dry-run-gate.sh' --yes -- '$X' auth apps remove demo"
+  -- bash -c "cp '$WORK/user.yaml' '$WORK/gate-remove.yaml' && XURL_TOKEN_STORE='$WORK/gate-remove.yaml' '$SKILL_DIR/scripts/dry-run-gate.sh' --yes -- '$X' auth apps remove demo"
 check "dry-run-gate.sh: auth apps remove refused: the app is still registered" 0 \
   out.json '[.apps[].name]' '["demo"]' \
   -- env XURL_TOKEN_STORE="$WORK/gate-remove.yaml" "$X" auth status --output json
-check "dry-run-gate.sh: delete --force goes live" 0 log '"path": "/2/tweets/123"' -- "$ROOT/scripts/dry-run-gate.sh" --yes -- "$X" delete 123 --force
-check "dry-run-gate.sh: block goes live" 0 log '"path": "/2/users/42/blocking"' -- "$ROOT/scripts/dry-run-gate.sh" --yes -- "$X" block @spammer
-check "dry-run-gate.sh: moderators add goes live" 0 log '"path": "/2/broadcasts/chat/moderators"' -- "$ROOT/scripts/dry-run-gate.sh" --yes -- "$X" broadcasts moderators add @helper
-check "dry-run-gate.sh: alt-text goes live" 0 log '"path": "/2/media/metadata"' -- "$ROOT/scripts/dry-run-gate.sh" --yes -- "$X" media alt-text 1 "A dog"
-check "dry-run-gate.sh: subtitles remove goes live" 0 log '"path": "/2/media/subtitles"' -- "$ROOT/scripts/dry-run-gate.sh" --yes -- "$X" media subtitles remove 1 --language en
-check "dry-run-gate.sh: dash-leading text after -- goes live" 0 log '{"id":"1","metadata":{"alt_text":{"text":"-5C on the dial"}}}' -- "$ROOT/scripts/dry-run-gate.sh" --yes -- "$X" media alt-text 1 -- "-5C on the dial"
+check "dry-run-gate.sh: delete --force goes live" 0 log '"path": "/2/tweets/123"' -- "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- "$X" delete 123 --force
+check "dry-run-gate.sh: block goes live" 0 log '"path": "/2/users/42/blocking"' -- "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- "$X" block @spammer
+check "dry-run-gate.sh: moderators add goes live" 0 log '"path": "/2/broadcasts/chat/moderators"' -- "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- "$X" broadcasts moderators add @helper
+check "dry-run-gate.sh: alt-text goes live" 0 log '"path": "/2/media/metadata"' -- "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- "$X" media alt-text 1 "A dog"
+check "dry-run-gate.sh: subtitles remove goes live" 0 log '"path": "/2/media/subtitles"' -- "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- "$X" media subtitles remove 1 --language en
+check "dry-run-gate.sh: dash-leading text after -- goes live" 0 log '{"id":"1","metadata":{"alt_text":{"text":"-5C on the dial"}}}' -- "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- "$X" media alt-text 1 -- "-5C on the dial"
 check "media alt-text: dash-leading text needs --" 2 err.json .reason invalid-args -- "$X" media alt-text 1 "-5C on the dial" --dry-run --output json
-check "dry-run-gate.sh: XURL_DRY_RUN set: refused before the preflight" 2 err 'XURL_DRY_RUN is set' -- env XURL_DRY_RUN=true "$ROOT/scripts/dry-run-gate.sh" --yes -- "$X" post "hello"
-check "dry-run-gate.sh: XURL_JSON set: still goes live" 0 log '"path": "/2/tweets"' -- env XURL_JSON=true "$ROOT/scripts/dry-run-gate.sh" --yes -- "$X" post "hello"
-check "paginate.sh: XURL_JSONL set: still streams" 0 out.json .id 1 -- env XURL_JSONL=true "$ROOT/scripts/paginate.sh" --max-pages 1 -- "$X" search x
+check "dry-run-gate.sh: XURL_DRY_RUN set: refused before the preflight" 2 err 'XURL_DRY_RUN is set' -- env XURL_DRY_RUN=true "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- "$X" post "hello"
+check "dry-run-gate.sh: XURL_JSON set: still goes live" 0 log '"path": "/2/tweets"' -- env XURL_JSON=true "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- "$X" post "hello"
+check "paginate.sh: XURL_JSONL set: still streams" 0 out.json .id 1 -- env XURL_JSONL=true "$SKILL_DIR/scripts/paginate.sh" --max-pages 1 -- "$X" search x
 check "XURL_JSON beside --output: invalid-args" 2 err.json '.message | contains("cannot be used with")' true -- env XURL_JSON=true "$X" whoami --output json
 check "XURL_DRY_RUN: the live form answers a dry_run envelope" 0 out.json .status dry_run -- env XURL_DRY_RUN=true "$X" post "hello" --output json
-check "dry-run-gate.sh: refused preflight names its reason and rule" 1 err 'reason=validation, rule=alt-text-too-long' -- "$ROOT/scripts/dry-run-gate.sh" --yes -- "$X" media alt-text 1 "$LONG_ALT"
+check "dry-run-gate.sh: refused preflight names its reason and rule" 1 err 'reason=validation, rule=alt-text-too-long' -- "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- "$X" media alt-text 1 "$LONG_ALT"
 check "paginate.sh: moderators list stops on a repeated cursor; moderators list streams the page once before stopping" 1 \
   err 'answered the cursor it was fetched with' \
   out.shape lines \
   out.json .username $'u\nu' \
-  -- "$ROOT/scripts/paginate.sh" --max-pages 5 -- "$X" broadcasts moderators list
+  -- "$SKILL_DIR/scripts/paginate.sh" --max-pages 5 -- "$X" broadcasts moderators list
 
 # The pattern-match sample in references/output-envelope.md, run as written
 # with its `xr post "hi"` swapped for the row's command.
 {
   printf 'xr() { "%s" "$@"; }\njaq() { "%s" "$@"; }\n' "$X" "$CONTRACT_JQ"
   awk '/^## Pattern-match in scripts/ { f = 1 } f && /^```bash/ { s = 1; next } s && /^```/ { exit } s { print }' \
-    "$ROOT/references/output-envelope.md" | sed 's|xr post "hi" --dry-run|xr "$@" --dry-run|'
+    "$SKILL_DIR/references/output-envelope.md" | sed 's|xr post "hi" --dry-run|xr "$@" --dry-run|'
   cat <<'EOF'
 printf 'force=[%s]\n' "${FORCE:-}"
 EOF

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Stub X API for tests/contract.sh.
+"""Stub X API for tests/skill/contract.sh.
 
 Answers the endpoints the bundle's documented invocations reach with
 minimal bodies that deserialize into xr's typed responses, and appends one
 JSON line per request (method, path, body) to the log file so the harness
 can assert on what xr sent. Standard library only.
 
-Usage: python3 -B tests/stub-api.py <port> <log-file>
+Usage: python3 -B crates/xurl-cli/tests/skill/stub-api.py <port> <log-file>
 """
 
 import json
