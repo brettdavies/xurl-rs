@@ -2,7 +2,7 @@ args: ["--output", "json", "skill", "install", "claude_code"]
 env: XURL_SKILL_HOME={{SKILL_HOME}}
 store: empty
 exit_code: 1
-stdout_len: 535
+stdout_len: 543
 stderr_len: 0
 --- stdout ---
 {
@@ -13,7 +13,7 @@ stderr_len: 0
   "status": "error",
   "exit_code": 1,
   "reason": "destination-not-empty",
-  "message": "{{SKILL_HOME}}/.claude/skills/xurl-rs already holds files, so nothing was written. `xr skill update claude_code` replaces a clone of the bundle there and refuses anything else.",
+  "message": "{{SKILL_HOME}}/.claude/skills/xurl-rs already holds files, so nothing was written. `xr skill update claude_code` replaces an unedited copy of the skill there and refuses anything else.",
   "next_step": {
     "action": "run-command",
     "command": "xr --output json skill update claude_code"

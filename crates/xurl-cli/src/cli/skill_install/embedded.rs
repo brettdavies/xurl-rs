@@ -18,23 +18,34 @@ include!(concat!(env!("OUT_DIR"), "/skill_bundle.rs"));
 pub(super) const RECORD: &str = ".xr-skill.json";
 
 /// What an install leaves beside the files: the `xr` that wrote them and the
-/// content hash of each, so a later `xr` can tell an edited copy.
-#[derive(serde::Serialize)]
-struct Record {
-    xr_version: &'static str,
-    files: BTreeMap<&'static str, String>,
+/// content hash of each, so a later `xr` can tell an edited copy. A reader
+/// ignores any key it does not know.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(super) struct Record {
+    xr_version: String,
+    pub(super) files: BTreeMap<String, String>,
 }
 
 /// A write that failed: the path it failed on and what the system said.
 pub(super) struct WriteError {
-    pub(super) path: PathBuf,
-    pub(super) source: io::Error,
+    path: PathBuf,
+    source: io::Error,
 }
 
 impl WriteError {
     fn at(path: &Path) -> impl FnOnce(io::Error) -> Self {
         let path = path.to_path_buf();
         move |source| Self { path, source }
+    }
+
+    /// The envelope's sentence for this failure.
+    pub(super) fn message(&self) -> String {
+        format!(
+            "{} could not be written: {}. Check the permissions and free space there, then run \
+             this again.",
+            self.path.display(),
+            self.source
+        )
     }
 }
 
@@ -77,9 +88,9 @@ pub(super) fn install_into(dest: &Path) -> Result<(), WriteError> {
 }
 
 /// Writes every embedded file under `root`, then the record that lists them.
-fn write_files(root: &Path) -> io::Result<()> {
+pub(super) fn write_files(root: &Path) -> io::Result<()> {
     let mut record = Record {
-        xr_version: env!("CARGO_PKG_VERSION"),
+        xr_version: env!("CARGO_PKG_VERSION").to_string(),
         files: BTreeMap::new(),
     };
     for &(relative, bytes, executable) in FILES {
@@ -91,7 +102,7 @@ fn write_files(root: &Path) -> io::Result<()> {
         if executable {
             make_executable(&path)?;
         }
-        record.files.insert(relative, sha256_hex(bytes));
+        record.files.insert(relative.to_string(), sha256_hex(bytes));
     }
     let json = serde_json::to_string_pretty(&record).map_err(io::Error::other)?;
     fs::write(root.join(RECORD), json + "\n")

@@ -366,15 +366,6 @@ fn install(skill_home: &Path, host: &str) -> assert_cmd::Command {
     cmd
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
-    use sha2::Digest as _;
-
-    sha2::Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
-
 #[test]
 fn an_install_writes_every_skill_file_and_the_record_without_git() {
     let skill_home = TempDir::new().expect("tempdir");
@@ -414,7 +405,7 @@ fn an_install_writes_every_skill_file_and_the_record_without_git() {
         serde_json::from_value(record["files"].clone()).expect("path to hash");
     let hashed: BTreeMap<String, String> = sources
         .iter()
-        .map(|(path, bytes)| (path.clone(), sha256_hex(bytes)))
+        .map(|(path, bytes)| (path.clone(), common::sha256_hex(bytes)))
         .collect();
     assert_eq!(recorded, hashed);
 

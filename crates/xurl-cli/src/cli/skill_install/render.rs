@@ -30,10 +30,7 @@ pub(super) fn render_envelope(env: &InstallEnvelope, format: &OutputFormat) -> S
             "The real run would fail with exit code {}: {reason}: {dir}",
             env.exit_code.unwrap_or(1)
         ),
-        STATUS_DRY_RUN => env
-            .command_preview
-            .clone()
-            .unwrap_or_else(|| format!("Would write the xurl-rs skill into {}", env.install_dir)),
+        STATUS_DRY_RUN => format!("Would write the xurl-rs skill into {}", env.install_dir),
         STATUS_OK => format!("Installed xurl-rs skill bundle into {}", env.install_dir),
         _ => format!("error: {reason}: {dir}"),
     };
@@ -45,7 +42,7 @@ pub(super) fn render_envelope(env: &InstallEnvelope, format: &OutputFormat) -> S
         && env.destination_status == DestinationStatus::NonEmptyDir.as_envelope_str()
     {
         lines.push(format!(
-            "note: replaces the bundle at {}, along with any file added to it",
+            "note: replaces the copy `xr` installed at {}",
             env.install_dir
         ));
     }
@@ -79,23 +76,15 @@ pub(super) fn failure_message(env: &InstallEnvelope) -> Option<String> {
         ),
         "destination-not-empty" => format!(
             "{dir} already holds files, so nothing was written. `xr skill update {host}` \
-             replaces a clone of the bundle there and refuses anything else."
+             replaces an unedited copy of the skill there and refuses anything else."
         ),
         "destination-is-file" => {
             format!(
                 "{dir} is a file, so nothing was written. Move it elsewhere, then run this again."
             )
         }
-        "git-not-found" => {
-            "`git` was not found on PATH, so nothing was cloned. Install it, then run this again."
-                .to_string()
-        }
-        "git-clone-failed" => format!(
-            "`git clone` exited with code {}, so {dir} is as it was. Its own error is on stderr.",
-            env.exit_code.unwrap_or(1)
-        ),
         "remove-failed" => format!(
-            "A fresh clone could not be swapped in at {dir}, or the copy it replaced could not be \
+            "The skill could not be swapped in at {dir}, or the copy it replaced could not be \
              removed. Check the permissions on its parent directory, then run this again."
         ),
         _ => return None,
@@ -162,7 +151,6 @@ mod tests {
             action,
             host: "codex",
             install_dir: "/new/xurl-rs".to_string(),
-            command_preview: None,
             destination_status: "absent",
             status,
             would_succeed: None,
@@ -214,7 +202,7 @@ mod tests {
 
     #[test]
     fn only_a_dry_run_of_an_update_that_would_succeed_over_a_bundle_says_it_replaces_it() {
-        let note = "note: replaces the bundle at /new/xurl-rs, along with any file added to it";
+        let note = "note: replaces the copy `xr` installed at /new/xurl-rs";
         let non_empty = DestinationStatus::NonEmptyDir.as_envelope_str();
         let cases = [
             (ACTION_UPDATE, STATUS_DRY_RUN, Some(true), non_empty, true),

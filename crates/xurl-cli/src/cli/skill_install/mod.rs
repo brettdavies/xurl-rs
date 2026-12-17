@@ -1,6 +1,6 @@
 //! `xr skill install <host>` — write the skill `xr` carries into a host's
 //! canonical skills directory, with no network and no git. `xr skill update`
-//! fetches the bundle with a hardened `git clone`.
+//! replaces a copy only when it holds nothing but what `xr` installed.
 //!
 //! Pipeline:
 //!
@@ -29,17 +29,6 @@
 //!         v
 //!      success envelope
 //! ```
-//!
-//! Hardening surface:
-//! - `GIT_HARDEN_FLAGS` — five `-c key=value` pairs (`credential.helper`,
-//!   `core.askPass`, `protocol.allow=never`, `protocol.https.allow=always`,
-//!   `http.followRedirects=false`).
-//! - `GIT_HARDEN_ENV_REMOVE` — fourteen env vars stripped before spawn (SSH /
-//!   proxy / askpass / exec-path / protocol / injected-config / template /
-//!   repository-path / TLS-verification overrides).
-//! - `GIT_HARDEN_ENV_SET` — `GIT_CONFIG_GLOBAL=/dev/null`,
-//!   `GIT_CONFIG_SYSTEM=/dev/null`, `GIT_TERMINAL_PROMPT=0` — disable every
-//!   layer of user-controlled git config and block credential prompts.
 
 use std::io::Write;
 
@@ -51,15 +40,11 @@ use crate::cli::rerun::CarriedStep;
 mod bundle;
 mod destination;
 mod embedded;
-mod git;
 mod render;
+mod unedited;
 mod update;
 
 pub use destination::{DestinationStatus, SkillEnv, check_destination, expand_tilde_with};
-pub use git::{
-    GIT_HARDEN_ENV_REMOVE, GIT_HARDEN_ENV_SET, GIT_HARDEN_FLAGS, build_clone_command,
-    format_clone_command,
-};
 pub use update::{run_update, run_update_multi};
 
 use render::{emit_envelope, render_envelope, render_multi, render_structured};
@@ -91,18 +76,10 @@ pub enum InstallError {
     /// The resolved destination path exists as a regular file (or device /
     /// socket / fifo).
     DestIsFile,
-    /// `git` was not found on `$PATH` when the spawn was attempted.
-    GitNotFound,
-    /// `git clone` exited with a non-zero status. `code` carries the
-    /// observed exit code (1 when the process terminated without one).
-    GitCloneFailed {
-        /// Exit code reported by the failed `git clone` invocation.
-        code: i32,
-    },
-    /// `skill update` could not swap a fresh clone in for the bundle at the
-    /// destination, or remove the copy it replaced.
+    /// `skill update` could not swap the skill in for the copy at the
+    /// destination, or remove a copy it replaced.
     RemoveFailed,
-    /// `skill install` could not write the skill at the destination.
+    /// The skill could not be written at the destination.
     WriteFailed,
 }
 
@@ -113,18 +90,8 @@ impl InstallError {
             InstallError::MissingHome => "home-not-set",
             InstallError::DestNotEmpty => "destination-not-empty",
             InstallError::DestIsFile => "destination-is-file",
-            InstallError::GitNotFound => "git-not-found",
-            InstallError::GitCloneFailed { .. } => "git-clone-failed",
             InstallError::RemoveFailed => "remove-failed",
             InstallError::WriteFailed => "io",
-        }
-    }
-
-    /// The exit code a run that fails this way ends on.
-    fn exit_code(&self) -> i32 {
-        match self {
-            InstallError::GitCloneFailed { code } => *code,
-            _ => 1,
         }
     }
 }
@@ -140,10 +107,7 @@ pub struct InstallEnvelope {
     /// Resolved destination path, with `~` expanded or a host config- or
     /// base-directory variable applied.
     pub install_dir: String,
-    /// The `git clone` command `skill update` runs (hardening flags omitted).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub command_preview: Option<String>,
-    /// Pre-clone state of `install_dir` per [`DestinationStatus`].
+    /// State of `install_dir` before any write, per [`DestinationStatus`].
     pub destination_status: &'static str,
     /// Outcome discriminator: `"ok"`, `"error"`, or `"dry_run"`.
     pub status: &'static str,
@@ -163,7 +127,7 @@ pub struct InstallEnvelope {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub legacy_install_dir: Option<String>,
     /// The directory `skill update` refused to replace because it holds
-    /// something other than the bundle: `install_dir` or
+    /// something other than an unedited copy of the skill: `install_dir` or
     /// `legacy_install_dir`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refused_dir: Option<String>,
@@ -179,23 +143,24 @@ impl InstallEnvelope {
     /// Fills [`Self::next_step`] from the failure this envelope reports.
     ///
     /// A destination that already holds files is `skill update`'s to look
-    /// at, since it replaces a bundle and refuses anything else, and a host
-    /// with nothing installed is `skill install`'s to fill, so those two name
-    /// the sibling verb. That refusal from `skill update` itself has no
-    /// sibling left to name. A clone that failed is tried again. The rest are
-    /// the machine's state, which no `xr` command changes, and a failed write
-    /// also names the README section on the skill.
+    /// at, since it replaces an unedited copy and refuses anything else, and a
+    /// host with nothing installed is `skill install`'s to fill, so those two
+    /// name the sibling verb. That refusal from `skill update` itself has no
+    /// sibling left to name. The rest are the machine's state, which no `xr`
+    /// command changes; a refused copy and a failed write also name the README
+    /// section on the skill.
     fn with_next_step(mut self, out: &OutputConfig) -> Self {
         let host = self.host;
         let action = self.action;
         let step = self.reason.and_then(|reason| match reason {
-            "destination-not-empty" if action == ACTION_UPDATE => Some(NextStep::fix_input(None)),
+            "destination-not-empty" if action == ACTION_UPDATE => {
+                Some(NextStep::fix_input(Some(SKILL_DOCS.to_string())))
+            }
             "destination-not-empty" => {
                 Some(NextStep::run_command(format!("xr skill update {host}")))
             }
             REASON_NOT_INSTALLED => Some(NextStep::run_command(format!("xr skill install {host}"))),
-            "git-clone-failed" => Some(NextStep::retry(None)),
-            "home-not-set" | "destination-is-file" | "git-not-found" | "remove-failed" => {
+            "home-not-set" | "destination-is-file" | "remove-failed" => {
                 Some(NextStep::fix_input(None))
             }
             "io" => Some(NextStep::fix_input(Some(SKILL_DOCS.to_string()))),
@@ -219,7 +184,7 @@ impl InstallEnvelope {
     fn refused(mut self, error: &InstallError, dry_run: bool) -> Self {
         self.status = refused_status(dry_run);
         self.would_succeed = dry_run.then_some(false);
-        self.exit_code = Some(error.exit_code());
+        self.exit_code = Some(1);
         self.reason = Some(error.reason());
         self
     }
@@ -352,7 +317,6 @@ fn install_envelope(host: SkillHost, dry_run: bool, skill_env: &SkillEnv) -> Ins
         // Without a home the destination cannot be resolved, so the template
         // and its literal `~` are the most specific thing to report.
         install_dir: resolve_host(host).to_string(),
-        command_preview: None,
         destination_status: DestinationStatus::Absent.as_envelope_str(),
         status: STATUS_OK,
         would_succeed: None,
@@ -386,12 +350,7 @@ fn install_envelope(host: SkillHost, dry_run: bool, skill_env: &SkillEnv) -> Ins
         envelope.status = STATUS_DRY_RUN;
         envelope.would_succeed = Some(true);
     } else if let Err(failed) = embedded::install_into(&dest) {
-        envelope.message = Some(format!(
-            "{} could not be written: {}. Check the permissions and free space there, then run \
-             this again.",
-            failed.path.display(),
-            failed.source
-        ));
+        envelope.message = Some(failed.message());
         return envelope.refused(&InstallError::WriteFailed, dry_run);
     }
     envelope

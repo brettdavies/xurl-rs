@@ -26,6 +26,16 @@ pub mod token_endpoint;
 
 pub use offline::{CLOSED, offline};
 
+/// The lowercase hex sha256 the skill's install record holds for `bytes`.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::Digest as _;
+
+    sha2::Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 /// Store path for spawns that never touch credentials. Its parent directory
 /// does not exist, so a read loads an empty store and a write fails loudly
 /// instead of landing in a file another test could see.

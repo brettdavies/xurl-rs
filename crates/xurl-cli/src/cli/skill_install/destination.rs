@@ -1,4 +1,4 @@
-//! Destination resolution and inspection. Owns the pre-clone status
+//! Destination resolution and inspection. Owns the pre-write status
 //! taxonomy and the path functions that resolve and vet an install directory.
 
 use std::collections::BTreeMap;
@@ -23,10 +23,6 @@ pub struct SkillEnv {
     pub skill_home: Option<String>,
     /// The host config- and base-directory variables that are set, by name.
     pub config_dirs: BTreeMap<String, String>,
-    /// Where a clone fetches the bundle from, in place of the host's
-    /// repository. No variable sets it, so `xr` always clones the repository,
-    /// and an installed bundle is recognized by the repository's URL either way.
-    pub clone_url: Option<String>,
 }
 
 impl SkillEnv {
@@ -57,7 +53,16 @@ impl SkillEnv {
             .filter(|dir| !dir.is_empty())
             .or(self.home.as_deref());
         let path = expand_tilde_with(template, base).ok()?;
-        path.exists().then_some(path)
+        if !path.exists() {
+            return None;
+        }
+        // A skills directory linked to the other one makes both names one
+        // copy, and removing the legacy one would remove the install.
+        let installed = self
+            .destination(host)
+            .ok()
+            .and_then(|dest| fs::canonicalize(dest).ok());
+        (installed.is_none() || installed != fs::canonicalize(&path).ok()).then_some(path)
     }
 
     /// `template` with the `(var, replaces)` prefix swapped for `var`'s value,
@@ -248,7 +253,6 @@ mod tests {
                 .iter()
                 .map(|(var, dir)| ((*var).to_string(), (*dir).to_string()))
                 .collect(),
-            clone_url: None,
         }
     }
 

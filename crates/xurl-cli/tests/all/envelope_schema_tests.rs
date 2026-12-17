@@ -231,7 +231,6 @@ fn every_key_a_skill_verb_can_carry_is_declared_on_the_error_variant() {
         action: "skill-update",
         host: "codex",
         install_dir: "/new/xurl-rs".to_string(),
-        command_preview: Some("git clone --depth 1 URL /new/xurl-rs".to_string()),
         destination_status: "non-empty-dir",
         status: "error",
         would_succeed: Some(false),
