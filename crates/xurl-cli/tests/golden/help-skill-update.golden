@@ -1,12 +1,12 @@
 args: ["skill", "update", "--help"]
 store: empty
 exit_code: 0
-stdout_len: 7401
+stdout_len: 7510
 stderr_len: 0
 --- stdout ---
-Refresh an existing skill-bundle install in place.
+Replace an installed copy of the skill with the one this `xr` carries.
 
-Clones the bundle beside the destination and swaps the clone in once it succeeds, so a failed clone leaves the current install as it was. The swap replaces the whole directory, along with any file added to it. Only a clone of the bundle's repository is replaced: anything else at the destination is refused and left alone, and the `refused_dir` key names it. The destination and hardening surface are identical to `install`. A copy at a location the host still reads but xr does not install to, such as Codex's `~/.codex/skills/xurl-rs`, follows the same rule, is removed after the swap, and is named in `legacy_install_dir`. The envelope's `action` is `"skill-update"` so agents can distinguish from a first-time install.
+The new copy is written beside the destination and swapped in once it is complete, so a failed write leaves the current install as it was. Only an unedited copy is replaced: one `xr` installed with no file changed or added since, or an unedited clone of the repository an earlier `xr` installed from. Anything else at the destination is refused and left alone, and the `refused_dir` key names it. A host with nothing installed gets the skill, except under `--all`, which skips it. The destination is the one `install` writes to. A copy at a location the host still reads but xr does not install to, such as Codex's `~/.codex/skills/xurl-rs`, follows the same rule, is removed after the swap, and is named in `legacy_install_dir`. The envelope's `action` is `"skill-update"` so agents can distinguish from a first-time install.
 
 Usage: xr skill update [OPTIONS] [HOST]
 
@@ -21,7 +21,7 @@ Options:
           Update every known host in one invocation
 
       --dry-run
-          Print the resolved plan without removing or cloning
+          Report what would be done, without changing anything
 
   -h, --help
           Print help (see a summary with '-h')
@@ -162,8 +162,8 @@ Global Options:
           [env: XURL_AFTER]
 
 Examples:
-  xr skill update claude_code                      # refresh Claude Code's xurl-rs bundle
-  xr skill update claude_code --dry-run            # show the resolved plan without touching disk
+  xr skill update claude_code                      # replace Claude Code's copy
+  xr skill update claude_code --dry-run            # say what it would do, changing nothing
   xr skill update --all                            # refresh every known host
   xr skill update codex --output json              # JSON envelope for agent consumption
 

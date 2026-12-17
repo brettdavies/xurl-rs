@@ -1791,12 +1791,12 @@ pub enum Commands {
     // ── Skill bundle ─────────────────────────────────────────────────
     /// Install or manage the xurl-rs skill bundle
     ///
-    /// Namespace for bundle operations. `xr skill install <host>` shallow-clones
-    /// the xurl-rs repository into a host's canonical skills directory so the
-    /// bundled `AGENTS.md` becomes discoverable to local agents.
+    /// Namespace for bundle operations. `xr skill install <host>` writes the
+    /// skill that `xr` carries into a host's canonical skills directory, where
+    /// agents find its `SKILL.md`.
     #[command(after_help = "Examples:
   xr skill install claude_code                 # install bundle to Claude Code
-  xr skill install claude_code --dry-run       # print the resolved git command without spawning
+  xr skill install claude_code --dry-run       # say where it would be written, without writing
   xr skill install --all                       # install across every known host
   xr skill install codex --output json         # JSON envelope for agent consumption
   xr skill install --all --dry-run --output json  # multi-host dry-run envelope")]

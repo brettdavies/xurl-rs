@@ -473,7 +473,9 @@ PR2 is a separate PR under Brett's standing instruction (2026-12-01) to stack PR
   - Delete `skill_install/git.rs`.
   - Edit `crates/xurl-cli/src/cli/families/skill.rs`: the `skill`, `skill install`, and `skill update` long help, both
     `--dry-run` helps ("Print the resolved git command without spawning", "Print the resolved plan without removing or
-    cloning"), and the `Examples:` lines. The long help also names `AGENTS.md` where the skill's file is `SKILL.md`.
+    cloning"), and the `Examples:` lines.
+  - Edit `crates/xurl-cli/src/cli/mod.rs`, the doc comment and `after_help` of `Commands::Skill` only: it holds the
+    `skill` long help and its examples, and that long help names `AGENTS.md` where the skill's file is `SKILL.md`.
   - Edit `skill_install/render.rs`, `crates/xurl-cli/src/cli/envelope.rs`, `schema/output.schema.json`,
     `crates/xurl-cli/tests/all/next_step_tests.rs`, `crates/xurl-cli/tests/all/envelope_schema_tests.rs`, and
     `crates/xurl-cli/tests/all/golden_tests.rs`.
