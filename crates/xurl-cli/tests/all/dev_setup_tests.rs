@@ -723,6 +723,7 @@ const STUBBED_COMMANDS: &[&str] = &[
     "bash",
     "bats",
     "check-jsonschema",
+    "jaq",
     "shellcheck",
     "markdownlint-cli2",
     "actionlint",
