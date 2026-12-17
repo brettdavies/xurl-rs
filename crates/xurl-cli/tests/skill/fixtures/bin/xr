@@ -21,6 +21,8 @@
 #         XR_STUB_LIVE_BODY      Body when called without `--dry-run`.
 #         XR_STUB_LIVE_EXIT      Exit code for the live call (default 0).
 #
+# XR_STUB_ARGV_LOG, when set, takes one line per call: the arguments as given.
+#
 # Like the binary, a truthy XURL_DRY_RUN acts as --dry-run. A truthy XURL_JSON or
 # XURL_JSONL beside an explicit --output is a usage error here, as some xr
 # releases make it, so run.sh shows that the scripts clear both.
@@ -43,6 +45,10 @@ emit() {
   fi
   exit "$code"
 }
+
+if [ -n "${XR_STUB_ARGV_LOG:-}" ]; then
+  printf '%s\n' "$*" >>"$XR_STUB_ARGV_LOG"
+fi
 
 if truthy "${XURL_JSON:-}" || truthy "${XURL_JSONL:-}"; then
   for arg in "$@"; do

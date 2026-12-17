@@ -551,6 +551,27 @@ test_paginate__stop_when_cursor_does_not_advance() {
   }
 }
 
+test_paginate__positional_after_double_dash() {
+  # A query that starts with `-` reaches the verb only after `--`; the flags the
+  # paginator adds must land before that separator or the verb reads them as text.
+  XR_STUB_PAGES_BODIES=$'{"data":[{"id":"p1"}],"meta":{"next_token":"t1"}}\n{"data":[{"id":"p2"}]}'
+  XR_STUB_ARGV_LOG=$(mktemp)
+  export XR_STUB_PAGES_BODIES XR_STUB_ARGV_LOG
+
+  run_script "$SKILL_DIR/scripts/paginate.sh" -- xr search -n 10 -- --json
+
+  local calls
+  calls=$(cat "$XR_STUB_ARGV_LOG")
+  rm -f "$XR_STUB_ARGV_LOG"
+  unset XR_STUB_ARGV_LOG
+  assert_exit 0 || return 1
+  assert_stderr_not_contains "do not pass --json" || return 1
+  [ "$calls" = $'search -n 10 --output json --quiet -- --json\nsearch -n 10 --cursor t1 --output json --quiet -- --json' ] || {
+    printf '    unexpected calls:\n%s\n' "$calls" >&2
+    return 1
+  }
+}
+
 test_paginate__reject_bad_max_pages() {
   run_script "$SKILL_DIR/scripts/paginate.sh" --max-pages abc -- xr search "rust"
 
@@ -599,6 +620,7 @@ run_test test_paginate__stop_at_max_pages
 run_test test_paginate__stop_when_cursor_does_not_advance
 run_test test_paginate__reject_forbidden_cursor_flag
 run_test test_paginate__reject_forbidden_output_flag
+run_test test_paginate__positional_after_double_dash
 run_test test_paginate__reject_bad_max_pages
 
 printf '\n'

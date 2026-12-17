@@ -87,7 +87,9 @@ What it does:
 4. On `--max-pages` cap, exits 0 and prints the next cursor on stderr so you can resume.
 
 Do NOT pass `--cursor`, `--after`, `--page`, `--output`, `--json`, `--jsonl`, or `--dry-run` to the verb; the script
-controls them. The script refuses if they appear in args.
+controls them and refuses any of them that appears before the verb's own `--`. Text that starts with `-` goes after that
+`--` (`-- xr search -- "-is:retweet rust"`): the script inserts its flags before the separator and does not inspect what
+follows it.
 
 Defaults:
 

@@ -56,6 +56,9 @@ ignores --cursor (broadcasts moderators list does), so run it bare instead.
 The script adds --cursor and --output json itself; do NOT pass --cursor,
 --after, --page, --output, --json, --jsonl, or --dry-run in the verb args.
 
+Text that starts with "-" goes after the verb's own "--"; the script adds its
+flags before that separator.
+
 Example:
     $PROG --max-pages 10 -- xr search "rustlang" -n 100
 EOF
@@ -112,7 +115,26 @@ if [ $# -eq 0 ]; then
   exit 2
 fi
 
-for arg in "$@"; do
+# Arguments from the verb's own `--` on are positionals (a query may start with
+# `-`), so the script inspects and extends only the flags before it.
+VERB=()
+POSITIONAL=()
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--" ]; then
+    POSITIONAL=("$@")
+    break
+  fi
+  VERB+=("$1")
+  shift
+done
+
+if [ ${#VERB[@]} -eq 0 ]; then
+  printf '%s: missing verb before the verb'"'"'s own "--"\n' "$PROG" >&2
+  usage
+  exit 2
+fi
+
+for arg in "${VERB[@]}"; do
   case "$arg" in
     --cursor | --cursor=* | --after | --after=* | --page | --page=*)
       printf '%s: do not pass %s in the verb args; to start from a cursor, pass --cursor TOKEN before "--".\n' "$PROG" "$arg" >&2
@@ -160,9 +182,9 @@ while [ "$PAGE" -lt "$MAX_PAGES" ]; do
   EC=0
   : >"$ERR_FILE"
   if [ -n "$CURSOR" ]; then
-    RESP=$("$@" --cursor "$CURSOR" --output json --quiet 2>"$ERR_FILE") || EC=$?
+    RESP=$("${VERB[@]}" --cursor "$CURSOR" --output json --quiet ${POSITIONAL[@]+"${POSITIONAL[@]}"} 2>"$ERR_FILE") || EC=$?
   else
-    RESP=$("$@" --output json --quiet 2>"$ERR_FILE") || EC=$?
+    RESP=$("${VERB[@]}" --output json --quiet ${POSITIONAL[@]+"${POSITIONAL[@]}"} 2>"$ERR_FILE") || EC=$?
   fi
   if [ "$EC" -ne 0 ]; then
     report_failure "$PAGE" "$EC"
