@@ -919,6 +919,9 @@ jobs:
           echo "XR_BIN=$PWD/target/debug/xr" >> "$GITHUB_ENV"
       - name: Core environment guard
         run: bash crates/xurl-cli/tests/skill/core-env-guard.sh crates/xurl-cli/tests/skill/*.sh
+      - name: Install shellcheck
+        timeout-minutes: 1 # slowest healthy run: 1 s
+        uses: brettdavies/.github/actions/shellcheck@d2a43ed94bdc4add4c38c270b1d59dac9d44e16d # main
       - name: Shellcheck the stand-in xr
         run: shellcheck --severity=warning crates/xurl-cli/tests/skill/fixtures/bin/xr
       - name: Script tests
