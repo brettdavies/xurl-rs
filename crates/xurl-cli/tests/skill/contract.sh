@@ -306,6 +306,19 @@ check "SKILL.md: a differing xr --version sends the reader to skill update" 0 \
   out 'xr --version' \
   out 'xr skill update' \
   -- awk 'BEGIN{RS=""} /metadata\.xr-version/' "$SKILL_DIR/SKILL.md"
+# The root commands that no `xr <command>` in SKILL.md, or in a file it links, names.
+unrouted_commands() {
+  local link word words files=(SKILL.md)
+  while read -r link; do
+    [ -f "$SKILL_DIR/$link" ] && files+=("$link")
+  done < <(grep -oE '\]\([^)#]+' "$SKILL_DIR/SKILL.md" | cut -c3-)
+  words=$("$X" --help | sed -n '/^Commands:$/,/^$/s/^  \([a-z][a-z-]*\).*/\1/p' | grep -vx help)
+  [ -n "$words" ] || echo 'xr --help lists no commands'
+  for word in $words; do
+    (cd "$SKILL_DIR" && grep -qE "(^|[^[:alnum:]_-])xr $word(\$|[^[:alnum:]_-])" "${files[@]}") || printf '%s ' "$word"
+  done
+}
+check "SKILL.md: every xr command is named there or in a file it links" 0 out.shape empty -- unrouted_commands
 check "version --verbose: names xdk-rs" 0 out '(xdk-rs ' -- "$X" version --verbose
 check "version --output json: version key; xdk_rs key; no status key" 0 \
   out.json '.version | startswith("4.")' true \
