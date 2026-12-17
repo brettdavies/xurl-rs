@@ -32,8 +32,8 @@ pub const OVERRIDES: &[(&str, &[&str])] = &[
     ),
     ("validate", &["{file}", "--schema", "envelope"]),
     ("schema", &["--list"]),
-    ("skill install", &["claude_code"]),
-    ("skill update", &["claude_code"]),
+    ("skill install", &["claude"]),
+    ("skill update", &["claude"]),
     ("webhooks add", &["https://example.com/webhook"]),
     (
         "webhooks replay",

@@ -31,7 +31,7 @@ fn a_walk_ends_after_a_visit_spends_the_tasks_budget() {
 
 /// `run_xr` reaches no X origin on a skill command, which sends no request.
 async fn skill_install(dry_run: bool) -> Ran {
-    let host = vec!["claude_code".to_string()];
+    let host = vec!["claude".to_string()];
     run_xr(
         "http://127.0.0.1:9",
         &Seed::of(nothing),

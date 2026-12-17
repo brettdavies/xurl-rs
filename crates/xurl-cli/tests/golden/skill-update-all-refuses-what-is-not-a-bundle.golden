@@ -2,7 +2,7 @@ args: ["--output", "json", "skill", "update", "--all"]
 env: XURL_SKILL_HOME={{SKILL_HOME}}
 store: empty
 exit_code: 1
-stdout_len: 2973
+stdout_len: 4111
 stderr_len: 0
 --- stdout ---
 {
@@ -11,14 +11,27 @@ stderr_len: 0
   "installations": [
     {
       "action": "skill-update",
-      "host": "claude_code",
+      "host": "antigravity",
+      "install_dir": "{{SKILL_HOME}}/.gemini/antigravity-cli/skills/xurl-rs",
+      "destination_status": "absent",
+      "status": "skipped",
+      "exit_code": 0,
+      "reason": "not-installed",
+      "next_step": {
+        "action": "run-command",
+        "command": "xr --output json skill install antigravity"
+      }
+    },
+    {
+      "action": "skill-update",
+      "host": "claude",
       "install_dir": "{{SKILL_HOME}}/.claude/skills/xurl-rs",
       "destination_status": "non-empty-dir",
       "status": "error",
       "exit_code": 1,
       "reason": "destination-not-empty",
       "refused_dir": "{{SKILL_HOME}}/.claude/skills/xurl-rs",
-      "message": "{{SKILL_HOME}}/.claude/skills/xurl-rs is not a copy of the skill that `xr` installed, so nothing was changed. Move it elsewhere, then run `xr skill update claude_code` again.",
+      "message": "{{SKILL_HOME}}/.claude/skills/xurl-rs is not a copy of the skill that `xr` installed, so nothing was changed. Move it elsewhere, then run `xr skill update claude` again.",
       "next_step": {
         "action": "fix-input",
         "docs": "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#skill-bundle"
@@ -39,6 +52,19 @@ stderr_len: 0
     },
     {
       "action": "skill-update",
+      "host": "copilot",
+      "install_dir": "{{SKILL_HOME}}/.copilot/skills/xurl-rs",
+      "destination_status": "absent",
+      "status": "skipped",
+      "exit_code": 0,
+      "reason": "not-installed",
+      "next_step": {
+        "action": "run-command",
+        "command": "xr --output json skill install copilot"
+      }
+    },
+    {
+      "action": "skill-update",
       "host": "cursor",
       "install_dir": "{{SKILL_HOME}}/.cursor/skills/xurl-rs",
       "destination_status": "absent",
@@ -52,7 +78,7 @@ stderr_len: 0
     },
     {
       "action": "skill-update",
-      "host": "factory",
+      "host": "droid",
       "install_dir": "{{SKILL_HOME}}/.factory/skills/xurl-rs",
       "destination_status": "absent",
       "status": "skipped",
@@ -60,20 +86,33 @@ stderr_len: 0
       "reason": "not-installed",
       "next_step": {
         "action": "run-command",
-        "command": "xr --output json skill install factory"
+        "command": "xr --output json skill install droid"
       }
     },
     {
       "action": "skill-update",
-      "host": "kiro",
-      "install_dir": "{{SKILL_HOME}}/.kiro/skills/xurl-rs",
+      "host": "hermes",
+      "install_dir": "{{SKILL_HOME}}/.hermes/skills/xurl-rs",
       "destination_status": "absent",
       "status": "skipped",
       "exit_code": 0,
       "reason": "not-installed",
       "next_step": {
         "action": "run-command",
-        "command": "xr --output json skill install kiro"
+        "command": "xr --output json skill install hermes"
+      }
+    },
+    {
+      "action": "skill-update",
+      "host": "openclaw",
+      "install_dir": "{{SKILL_HOME}}/.openclaw/skills/xurl-rs",
+      "destination_status": "absent",
+      "status": "skipped",
+      "exit_code": 0,
+      "reason": "not-installed",
+      "next_step": {
+        "action": "run-command",
+        "command": "xr --output json skill install openclaw"
       }
     },
     {
@@ -92,7 +131,7 @@ stderr_len: 0
   ],
   "exit_code": 1,
   "reason": "destination-not-empty",
-  "message": "1 of 6 hosts failed: claude_code (destination-not-empty). Each entry in `installations` says what to do about it.",
+  "message": "1 of 9 hosts failed: claude (destination-not-empty). Each entry in `installations` says what to do about it.",
   "next_step": {
     "action": "fix-input",
     "docs": "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#skill-bundle"

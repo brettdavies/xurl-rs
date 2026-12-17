@@ -1,7 +1,7 @@
 args: ["skill", "update", "--help"]
 store: empty
 exit_code: 0
-stdout_len: 7514
+stdout_len: 7536
 stderr_len: 0
 --- stdout ---
 Replace an installed copy of the skill with the one this `xr` carries.
@@ -12,9 +12,9 @@ Usage: xr skill update [OPTIONS] [HOST]
 
 Arguments:
   [HOST]
-          Target host (e.g. claude_code, codex, cursor). Required unless `--all`
+          Target host (e.g. claude, codex, cursor). Required unless `--all`
           
-          [possible values: claude_code, codex, cursor, factory, kiro, opencode]
+          [possible values: antigravity, claude, codex, copilot, cursor, droid, hermes, openclaw, opencode]
 
 Options:
       --all
@@ -162,8 +162,8 @@ Global Options:
           [env: XURL_AFTER]
 
 Examples:
-  xr skill update claude_code                      # replace Claude Code's copy
-  xr skill update claude_code --dry-run            # say what it would do, changing nothing
+  xr skill update claude                           # replace Claude Code's copy
+  xr skill update claude --dry-run                 # say what it would do, changing nothing
   xr skill update --all                            # refresh every installed copy
   xr skill update codex --output json              # JSON envelope for agent consumption
 

@@ -703,7 +703,7 @@ fn reason_cases(scratch: &Scratch) -> Vec<Case> {
                     "json",
                     "skill",
                     "install",
-                    "claude_code",
+                    "claude",
                     "--dry-run",
                 ],
             )
@@ -713,21 +713,21 @@ fn reason_cases(scratch: &Scratch) -> Vec<Case> {
             unix_only: Some("Windows ignores a directory's read-only attribute"),
             ..reason_case(
                 "remove-failed",
-                &["--output", "json", "skill", "update", "claude_code"],
+                &["--output", "json", "skill", "update", "claude"],
             )
         },
         Case {
             skill_home: Some(SkillHome::PopulatedSkillDir),
             ..reason_case(
                 "destination-not-empty",
-                &["--output", "json", "skill", "install", "claude_code"],
+                &["--output", "json", "skill", "install", "claude"],
             )
         },
         Case {
             skill_home: Some(SkillHome::BlockedSkillDir),
             ..reason_case(
                 "destination-is-file",
-                &["--output", "json", "skill", "install", "claude_code"],
+                &["--output", "json", "skill", "install", "claude"],
             )
         },
         Case {
@@ -750,7 +750,7 @@ fn skill_update_refusal_cases() -> Vec<Case> {
     vec![
         refused(
             "skill-update-refuses-what-is-not-a-bundle",
-            &["--output", "json", "skill", "update", "claude_code"],
+            &["--output", "json", "skill", "update", "claude"],
         ),
         refused(
             "skill-update-all-refuses-what-is-not-a-bundle",
@@ -758,14 +758,7 @@ fn skill_update_refusal_cases() -> Vec<Case> {
         ),
         refused(
             "skill-update-dry-run-refuses-what-is-not-a-bundle",
-            &[
-                "--output",
-                "json",
-                "skill",
-                "update",
-                "claude_code",
-                "--dry-run",
-            ],
+            &["--output", "json", "skill", "update", "claude", "--dry-run"],
         ),
     ]
 }

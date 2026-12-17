@@ -102,7 +102,7 @@ impl InstallError {
 pub struct InstallEnvelope {
     /// Action discriminator: `"skill-install"` or `"skill-update"`.
     pub action: &'static str,
-    /// Target host slug (e.g. `"claude_code"`).
+    /// Target host slug (e.g. `"claude"`).
     pub host: &'static str,
     /// Resolved destination path, with `~` expanded or a host config- or
     /// base-directory variable applied.

@@ -402,7 +402,8 @@ fn host_map<'a>(
 /// Vet one entry's `source`, string `var`, and `replaces`, returning the
 /// `(var, replaces)` pair. `var` must be an upper-case name other than `HOME`
 /// and `XURL_SKILL_HOME` that no earlier entry in either section claimed;
-/// `replaces` must be a `~/` directory prefix of `dest`.
+/// `replaces` must be `~`, for a variable that stands in for the home directory, or a
+/// `~/` directory prefix of `dest`.
 fn parse_var(
     section: &str,
     key: &str,
@@ -424,12 +425,10 @@ fn parse_var(
     }
     seen.push(var.to_string());
     let replaces = entry.get("replaces").and_then(|v| v.as_str()).unwrap_or("");
-    if !replaces.starts_with("~/")
-        || replaces.ends_with('/')
-        || !dest.starts_with(&format!("{replaces}/"))
-    {
+    let a_prefix = replaces == "~" || (replaces.starts_with("~/") && !replaces.ends_with('/'));
+    if !a_prefix || !dest.starts_with(&format!("{replaces}/")) {
         panic!(
-            "{}: {section}.{key:?}.replaces {replaces:?} must be a ~/ directory prefix of the destination {dest:?}",
+            "{}: {section}.{key:?}.replaces {replaces:?} must be ~ or a ~/ directory prefix of the destination {dest:?}",
             path.display()
         );
     }

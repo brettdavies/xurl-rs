@@ -157,7 +157,7 @@ pub fn check_destination(path: &Path) -> Result<DestinationStatus, InstallError>
 
 #[cfg(test)]
 mod tests {
-    use super::super::base_dir_env;
+    use super::super::{KNOWN_HOSTS, base_dir_env};
     use super::*;
 
     #[test]
@@ -313,5 +313,83 @@ mod tests {
         )
         .destination(host);
         assert_eq!(got, Ok(Path::new("/cfg").join(rest)));
+    }
+
+    fn host(key: &str) -> SkillHost {
+        SkillHost::from_key(key).unwrap_or_else(|| panic!("{key} is a known host"))
+    }
+
+    #[test]
+    fn each_host_resolves_to_the_folder_its_product_reads() {
+        let table = [
+            ("antigravity", "/h/.gemini/antigravity-cli/skills/xurl-rs"),
+            ("claude", "/h/.claude/skills/xurl-rs"),
+            ("codex", "/h/.agents/skills/xurl-rs"),
+            ("copilot", "/h/.copilot/skills/xurl-rs"),
+            ("cursor", "/h/.cursor/skills/xurl-rs"),
+            ("droid", "/h/.factory/skills/xurl-rs"),
+            ("hermes", "/h/.hermes/skills/xurl-rs"),
+            ("openclaw", "/h/.openclaw/skills/xurl-rs"),
+            ("opencode", "/h/.config/opencode/skills/xurl-rs"),
+        ];
+        let at_home = env(Some("/h"), None, &[]);
+
+        for (key, folder) in table {
+            assert_eq!(
+                at_home.destination(host(key)),
+                Ok(PathBuf::from(folder)),
+                "{key}"
+            );
+        }
+        let keys: Vec<&str> = table.iter().map(|(key, _)| *key).collect();
+        assert_eq!(KNOWN_HOSTS, keys.as_slice(), "the hosts `xr` knows");
+    }
+
+    #[test]
+    fn a_hosts_own_variable_stands_in_for_its_hidden_directory() {
+        let table = [
+            ("copilot", "COPILOT_HOME", "/c/skills/xurl-rs"),
+            ("hermes", "HERMES_HOME", "/c/skills/xurl-rs"),
+            ("openclaw", "OPENCLAW_STATE_DIR", "/c/skills/xurl-rs"),
+        ];
+
+        for (key, var, folder) in table {
+            let got = env(Some("/h"), Some("/skill"), &[(var, "/c")]).destination(host(key));
+            assert_eq!(got, Ok(PathBuf::from(folder)), "{key}");
+        }
+    }
+
+    #[test]
+    fn openclaw_state_dir_wins_over_openclaw_home_and_over_skill_home() {
+        let claw = host("openclaw");
+        let both = [
+            ("OPENCLAW_STATE_DIR", "/state"),
+            ("OPENCLAW_HOME", "/clawhome"),
+        ];
+
+        let got = env(Some("/h"), None, &both).destination(claw);
+        assert_eq!(got, Ok(PathBuf::from("/state/skills/xurl-rs")));
+
+        let with_skill_home = env(Some("/h"), Some("/skill"), &both).destination(claw);
+        assert_eq!(
+            with_skill_home,
+            Ok(PathBuf::from("/state/skills/xurl-rs")),
+            "a host's own variable wins over XURL_SKILL_HOME"
+        );
+    }
+
+    #[test]
+    fn openclaw_home_stands_in_for_the_home_directory_below_skill_home() {
+        let claw = host("openclaw");
+        let home = [("OPENCLAW_HOME", "/clawhome")];
+
+        let got = env(Some("/h"), None, &home).destination(claw);
+        assert_eq!(got, Ok(PathBuf::from("/clawhome/.openclaw/skills/xurl-rs")));
+
+        let with_skill_home = env(Some("/h"), Some("/skill"), &home).destination(claw);
+        assert_eq!(
+            with_skill_home,
+            Ok(PathBuf::from("/skill/.openclaw/skills/xurl-rs"))
+        );
     }
 }
