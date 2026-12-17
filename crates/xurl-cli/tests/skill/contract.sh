@@ -862,6 +862,11 @@ check "media alt-text: dash-leading text needs --" 2 err.json .reason invalid-ar
 check "dry-run-gate.sh: XURL_DRY_RUN set: refused before the preflight" 2 err 'XURL_DRY_RUN is set' -- env XURL_DRY_RUN=true "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- "$X" post "hello"
 check "dry-run-gate.sh: XURL_JSON set: still goes live" 0 log '"path": "/2/tweets"' -- env XURL_JSON=true "$SKILL_DIR/scripts/dry-run-gate.sh" --yes -- "$X" post "hello"
 check "paginate.sh: XURL_JSONL set: still streams" 0 out.json .id 1 -- env XURL_JSONL=true "$SKILL_DIR/scripts/paginate.sh" --max-pages 1 -- "$X" search x
+check "paginate.sh: XURL_CURSOR set: starts at the first page" 0 log '!pagination_token' -- env XURL_CURSOR=T5 "$SKILL_DIR/scripts/paginate.sh" --max-pages 1 -- "$X" search x
+check "a write that gets no answer: network-error with retry, and nothing saying whether it landed" 5 \
+  err.json .reason network-error \
+  err.json .next_step.action retry \
+  -- env API_BASE_URL="http://127.0.0.1:$CLOSED_PORT" "$X" post "hello" --output json
 check "XURL_JSON beside --output: the typed flag wins" 0 out 'username: alice' -- env XURL_JSON=true "$X" whoami --output yaml
 check "two output variables, nothing typed: invalid-args" 2 err.json .reason invalid-args -- env XURL_JSON=true XURL_OUTPUT=yaml "$X" whoami
 check "XURL_JSON=0 reads as unset" 0 out 'username: alice' -- env XURL_JSON=0 XURL_OUTPUT=yaml "$X" whoami

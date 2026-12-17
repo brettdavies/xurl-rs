@@ -53,12 +53,9 @@ before going live.
 
 ### 2. Live
 
-```bash
-xr post "<TEXT>" --output json
-```
-
-Capture the response. The live answer is the API document (`{"data":{"id":"…","text":"…"}}`, no `status` key); the new
-post ID is at `data.id`:
+Once the user has confirmed. This is the one live call, so capture what it answers: running `xr post` again to read the
+ID would post again. The answer is the API document (`{"data":{"id":"…","text":"…"}}`, no `status` key), with the new
+post ID at `data.id`:
 
 ```bash
 POST_ID=$(xr post "<TEXT>" --output json | jaq -r '.data.id')
@@ -187,8 +184,9 @@ If a live call returns `status: "error"`:
   `--media-id`); `message` carries X's problem document. Fix the input; the same call will not pass on retry.
 - `reason: "forbidden"` (exit `1`) → X refused the write (HTTP 403). With `next_step.action: "enroll-app"`, open its
   `docs`; without a `next_step`, the token lacks a scope or the tier lacks the endpoint, and re-running does not help.
-- `reason: "server-error"` (exit `1`) → HTTP 5xx; one retry after a pause is reasonable.
-- `reason: "network-error"` (exit `5`) → the request never got an answer; retry once, then check `--timeout`.
+- `reason: "server-error"` (exit `1`, HTTP 5xx) or `"network-error"` (exit `5`, no answer came back) → the post may
+  exist anyway. Look first (`xr user-posts <your handle>`; `xr dms` for a DM), and send again only once the user says
+  to. Check `--timeout` on a slow network.
 - `reason: "serialization"` (exit `1`) → X answered with a success body the typed shape could not hold, so the post most
   likely exists. Do not re-run the write; tell the user, and read the post back in raw mode once its id is known
   (`xr /2/tweets/<id> --output json` prints the body as sent) to compare against `xr schema post --output json`.

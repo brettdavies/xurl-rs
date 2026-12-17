@@ -126,8 +126,8 @@ for arg in "$@"; do
 done
 
 # Some xr releases reject XURL_JSON / XURL_JSONL beside the --output this
-# script passes.
-unset XURL_JSON XURL_JSONL
+# script passes, and a page variable would set a start page it did not ask for.
+unset XURL_JSON XURL_JSONL XURL_CURSOR XURL_AFTER XURL_PAGE
 
 if ! pick_jq; then
   print_jq_install_advice "$PROG"

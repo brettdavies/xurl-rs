@@ -51,7 +51,8 @@ the confirmation step.
 
 The environment counts too. With `XURL_DRY_RUN` set to a true value, the live call would only dry-run, so the gate
 refuses at exit `2` before the preflight; unset it to go live. Both scripts pass `--output` themselves and unset
-`XURL_JSON` and `XURL_JSONL` for their own calls.
+`XURL_JSON` and `XURL_JSONL` for their own calls. `paginate.sh` also unsets `XURL_CURSOR`, `XURL_AFTER`, and
+`XURL_PAGE`, so a start cursor comes from `--cursor` alone.
 
 Examples:
 

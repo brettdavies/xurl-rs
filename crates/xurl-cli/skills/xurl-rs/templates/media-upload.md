@@ -221,11 +221,11 @@ xr post "<TEXT>" --media-id "$MEDIA_ID" --output json
 For multiple attachments:
 
 ```bash
-xr post "<TEXT>" \
+~/.claude/skills/xurl-rs/scripts/dry-run-gate.sh -- \
+  xr post "<TEXT>" \
   --media-id "$MEDIA_ID_A" \
   --media-id "$MEDIA_ID_B" \
-  --media-id "$MEDIA_ID_C" \
-  --output json
+  --media-id "$MEDIA_ID_C"
 ```
 
 X enforces per-post attachment limits (typically up to 4 images, or 1 video, or 1 GIF). Verify the current limit at
@@ -257,12 +257,12 @@ X does not currently expose a media-delete endpoint via the public API. An unatt
 
 ## Validating the response
 
-`xr validate` has no schema for the upload answer, so gate on the field you need before relying on the ID (the alt-text
-and subtitle answers validate as `alt-text`, `subtitles`, and `delete`):
+`xr validate` has no schema for the upload answer, so gate on the field you need before relying on the ID, reading the
+`$RESP` the upload captured rather than uploading again (the alt-text and subtitle answers validate as `alt-text`,
+`subtitles`, and `delete`):
 
 ```bash
-xr media upload <FILE> --media-type <MIME> --category <CATEGORY> --output json \
-  | jaq -e '.data.id | strings' >/dev/null || { echo "upload answered no media id" >&2; exit 1; }
+printf '%s' "$RESP" | jaq -e '.data.id | strings' >/dev/null || { echo "upload answered no media id" >&2; exit 1; }
 ```
 
 If the field is missing on a `0` exit, the typed response may be drifting from the live API; file `[skill]`-prefixed at

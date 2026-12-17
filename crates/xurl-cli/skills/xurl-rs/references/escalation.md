@@ -124,7 +124,8 @@ Full recipe: [errors.md § Exit 77 recipe](errors.md#exit-77-recipe).
    scope the token does not carry (re-run `xr auth oauth2` after the portal grants it) or a tier that does not include
    the endpoint; both are answered by the per-endpoint page on docs.x.com, not by retrying.
 3. Neither `forbidden` nor `invalid-request` (400 / 422) is transient. Only `server-error` (5xx) and `network-error`
-   (exit `5`, no answer at all) earn one retry.
+   (exit `5`, no answer at all) earn one retry, and a write that ended either way may have landed: look for it first,
+   and send it again only once the user says to.
 
 ### "What scope does `xr dm` need?"
 
