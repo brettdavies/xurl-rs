@@ -725,16 +725,17 @@ Unresolved decisions: none.
 - 2026-12-17: `/plan-devex-review` started.
 - 2026-12-17: `/plan-devex-review` ended: 6.6/10 to 8/10, six tasks folded into R11, R13, R15, KTD3, and U7; no
   unresolved decisions.
+- 2026-12-17: `/plan-eng-review` started.
 
 ## GSTACK REVIEW REPORT
 
-| Review         | Trigger                       | Why                             | Runs | Status   | Findings                                    |
-| -------------- | ----------------------------- | ------------------------------- | ---- | -------- | ------------------------------------------- |
-| CEO Review     | `/plan-ceo-review`            | Scope & strategy                | 0    | not run  | n/a                                         |
-| Outside Review | codex, plan-review phase      | Independent 2nd opinion         | 1    | disabled | n/a                                         |
-| Eng Review     | `/plan-eng-review`            | Architecture & tests (required) | 0    | not run  | n/a                                         |
-| Design Review  | `/plan-design-review`         | UI/UX gaps                      | 0    | not run  | n/a                                         |
-| DX Review      | `/plan-devex-review`          | Developer experience gaps       | 1    | clean    | score: 6.6/10 → 8/10, TTHW: never → <1 min  |
+| Review         | Trigger                  | Why                             | Runs | Status   | Findings                                   |
+| -------------- | ------------------------ | ------------------------------- | ---- | -------- | ------------------------------------------ |
+| CEO Review     | `/plan-ceo-review`       | Scope & strategy                | 0    | not run  | n/a                                        |
+| Outside Review | codex, plan-review phase | Independent 2nd opinion         | 1    | disabled | n/a                                        |
+| Eng Review     | `/plan-eng-review`       | Architecture & tests (required) | 0    | not run  | n/a                                        |
+| Design Review  | `/plan-design-review`    | UI/UX gaps                      | 0    | not run  | n/a                                        |
+| DX Review      | `/plan-devex-review`     | Developer experience gaps       | 1    | clean    | score: 6.6/10 → 8/10, TTHW: never → <1 min |
 
 - **OUTSIDE COVERAGE:** codex, plan-review phase, disabled by `codex_reviews`; no outside findings.
 - **VERDICT:** DX CLEARED; eng review required.
