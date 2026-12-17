@@ -26,18 +26,16 @@ Walk these in order. Stop at the first one that answers the question.
    When a verb exits `77`, its own envelope's `next_step` already names the fix.
 7. **`xr usage --output json`**: current API caps and daily breakdown. When you hit `rate-limited`, this tells you
    whether you're at the daily wall or the per-window one.
-8. **Companion skill `x-api`** (if installed): endpoint reference for X API v2, scopes, billing tiers, rate-limit
-   tables. Activates automatically when `xr` is in context.
-9. **Official X docs**: every page supports markdown by appending `.md` to the URL. <https://docs.x.com/llms.txt> is a
+8. **Official X docs**: every page supports markdown by appending `.md` to the URL. <https://docs.x.com/llms.txt> is a
    short index of nested indexes; the X API v2 reference index is <https://docs.x.com/x-api/llms.txt>, and
    <https://docs.x.com/AGENTS.md> carries X's own instructions for agents reading the docs. Use `defuddle` (or the
    agent's `fetch-web` skill) to clean MDX.
-10. **Upstream repository**: the CLI reference is `crates/xurl-cli/README.md` and its changelog
-    `crates/xurl-cli/CHANGELOG.md` in <https://github.com/brettdavies/xurl-rs> (the root README routes between the `xr`
-    CLI and the `xdk-rs` Rust library; a Rust program that wants the X API embeds `xdk-rs`, not the CLI). Issues:
-    <https://github.com/brettdavies/xurl-rs/issues>. Skill-bundle issues (stale references, wrong invocations, missing
-    templates) **also** file here with a `[skill]` title prefix; this bundle's own issue tracker is disabled by design.
-11. **Ask the user**: last resort, only when the answer requires user-side context (which thread to post in, which app
+9. **Upstream repository**: the CLI reference is `crates/xurl-cli/README.md` and its changelog
+   `crates/xurl-cli/CHANGELOG.md` in <https://github.com/brettdavies/xurl-rs> (the root README routes between the `xr`
+   CLI and the `xdk-rs` Rust library; a Rust program that wants the X API embeds `xdk-rs`, not the CLI). Issues:
+   <https://github.com/brettdavies/xurl-rs/issues>. Skill-bundle issues (stale references, wrong invocations, missing
+   templates) **also** file here with a `[skill]` title prefix; this bundle's own issue tracker is disabled by design.
+10. **Ask the user**: last resort, only when the answer requires user-side context (which thread to post in, which app
     to act as, whether to proceed with a destructive op).
 
 ## Iron rule: what to never invent
@@ -132,8 +130,7 @@ Full recipe: [errors.md § Exit 77 recipe](errors.md#exit-77-recipe).
 
 1. `xr dm --help` → describes the CLI surface, not the scope.
 2. `xr examples` → shows the invocation, not the scope.
-3. Companion `x-api` skill → likely has DM scope details under `references/`.
-4. Fall through to <https://docs.x.com/x-api/direct-messages/manage/introduction.md>.
+3. Fall through to <https://docs.x.com/x-api/direct-messages/manage/introduction.md>.
 
 Do not guess the scope name. The agent that guesses a plausible-looking scope is the agent that wastes a token refresh
 and an hour debugging an `auth-required` envelope; the catalog is a closed set X publishes, and the per-endpoint page

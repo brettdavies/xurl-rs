@@ -115,16 +115,11 @@ xurl-rs/
     └── README.md                         # the two scripts' contract
 ```
 
-## Companion: the `x-api` skill
+## X API reference
 
-This bundle is about **using** `xr`. For X API endpoint shapes, scope catalogs, and rate-limit tables, install the
-separate `x-api` skill; it auto-loads alongside `xurl-rs`. The two are complementary:
-
-- `xurl-rs` (this bundle): how to drive `xr`.
-- `x-api`: what the X API itself offers.
-
-If you don't have the `x-api` skill, fall through to <https://docs.x.com/> (append `.md` to any docs URL for
-agent-friendly markdown; see [`references/x-api-essentials.md`](references/x-api-essentials.md)).
+This bundle is about **using** `xr`. For what the X API itself offers (endpoint shapes, scopes, rate limits), read
+<https://docs.x.com/> (append `.md` to any docs URL for agent-friendly markdown);
+[`references/x-api-essentials.md`](references/x-api-essentials.md) lists the entry points.
 
 ## Reporting issues
 

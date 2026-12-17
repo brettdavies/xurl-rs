@@ -34,12 +34,6 @@ High-value entry points:
 - <https://docs.x.com/x-api/getting-started/about-x-api.md>: tier overview.
 - <https://developer.x.com/en/portal/products>: current pricing and tier configuration.
 
-### Companion skill: `x-api`
-
-If the user has the separate `x-api` reference skill installed at `~/.claude/skills/x-api/`, it auto-loads when an
-`xr`-flavored task is in scope. The companion carries the X API OpenAPI spec, a scope catalog, billing notes, and
-rate-limit tables, making it the second-best stop after the official docs above and before guessing.
-
 ## API versions
 
 X serves two coexisting versions plus streaming endpoints:
