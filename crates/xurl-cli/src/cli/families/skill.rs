@@ -20,13 +20,12 @@ fn skill_host_parser() -> impl clap::builder::TypedValueParser<Value = SkillHost
 pub enum SkillCmd {
     /// Install the skill bundle into a host's canonical skills directory.
     ///
-    /// Writes the skill that `xr` carries, so it runs no `git` and reaches no
-    /// network. A directory that already holds something is refused, and
-    /// `skill update` replaces a copy that is there. The destination is the
-    /// host's skills directory: under the host's own config-directory variable
-    /// when it is set, else under `XURL_SKILL_HOME`, else under a
-    /// base-directory variable the host follows or `~` (ENVIRONMENT VARIABLES
-    /// in `xr --help` lists every variable).
+    /// Writes the skill that `xr` carries, with no network access. A directory
+    /// that already holds something is refused, and `skill update` replaces a
+    /// copy that is there. The destination is the host's skills directory: under
+    /// the host's own config-directory variable when it is set, else under
+    /// `XURL_SKILL_HOME`, else under a base-directory variable the host follows
+    /// or `~` (ENVIRONMENT VARIABLES in `xr --help` lists every variable).
     #[command(after_help = "Examples:
   xr skill install claude_code                     # install bundle to Claude Code
   xr skill install claude_code --dry-run           # say where it would be written
