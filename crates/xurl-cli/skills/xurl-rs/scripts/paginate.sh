@@ -160,6 +160,14 @@ fi
 ERR_FILE=$(mktemp)
 trap 'rm -f "$ERR_FILE"' EXIT
 
+# Names the cursor that fetched the failed page, so a run that stops after
+# streaming records can continue where it stopped.
+resume_hint() {
+  if [ -n "$CURSOR" ]; then
+    printf '%s: resume with: %s --cursor %s -- <same verb invocation>\n' "$PROG" "$PROG" "$CURSOR" >&2
+  fi
+}
+
 # Re-emits a failed page's stderr. When it is an error envelope, the reason
 # is named first so a caller reading the diagnostics sees it without parsing.
 report_failure() {
@@ -173,6 +181,7 @@ report_failure() {
   if [ -s "$ERR_FILE" ]; then
     cat "$ERR_FILE" >&2
   fi
+  resume_hint
 }
 
 PAGE=0
@@ -205,6 +214,7 @@ while [ "$PAGE" -lt "$MAX_PAGES" ]; do
       REASON=$(printf '%s' "$RESP" | "$JQ_BIN" -r '.reason // ""')
       printf '%s: page %d returned status=error (reason=%s).\n' "$PROG" "$PAGE" "$REASON" >&2
       printf '%s\n' "$RESP" >&2
+      resume_hint
       exit 1
       ;;
     *)
@@ -215,6 +225,12 @@ while [ "$PAGE" -lt "$MAX_PAGES" ]; do
   esac
 
   printf '%s' "$RESP" | "$JQ_BIN" -c '.data[]?'
+
+  PARTIAL=$(printf '%s' "$RESP" | "$JQ_BIN" -c '.errors // empty')
+  if [ -n "$PARTIAL" ]; then
+    printf '%s: page %d carried partial errors; the records it lacks are not in the stream: %s\n' \
+      "$PROG" "$PAGE" "$PARTIAL" >&2
+  fi
 
   PREV_CURSOR=$CURSOR
   CURSOR=$(printf '%s' "$RESP" | "$JQ_BIN" -r '.meta.next_token // ""')

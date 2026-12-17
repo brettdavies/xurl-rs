@@ -482,6 +482,50 @@ test_paginate__error_envelope_on_stderr_passes_exit_through() {
   assert_stderr_contains "page 2 failed: reason=rate-limited (exit 3)" || return 1
 }
 
+test_paginate__failed_page_names_the_cursor_to_resume_from() {
+  XR_STUB_PAGES_BODIES=$'{"data":[{"id":"p1"}],"meta":{"next_token":"t1"}}\n{"status":"error","reason":"rate-limited","exit_code":3}'
+  XR_STUB_PAGES_EXITS="0 3"
+  export XR_STUB_PAGES_BODIES XR_STUB_PAGES_EXITS
+
+  run_script "$SKILL_DIR/scripts/paginate.sh" -- xr search "rust"
+
+  assert_exit 3 || return 1
+  assert_stderr_contains "resume with: paginate.sh --cursor t1 -- <same verb invocation>" || return 1
+}
+
+test_paginate__status_error_page_names_the_cursor_to_resume_from() {
+  XR_STUB_PAGES_BODIES=$'{"data":[{"id":"p1"}],"meta":{"next_token":"t1"}}\n{"status":"error","reason":"forbidden","exit_code":1}'
+  export XR_STUB_PAGES_BODIES
+
+  run_script "$SKILL_DIR/scripts/paginate.sh" -- xr search "rust"
+
+  assert_exit 1 || return 1
+  assert_stderr_contains "resume with: paginate.sh --cursor t1 -- <same verb invocation>" || return 1
+}
+
+test_paginate__a_first_page_failure_has_no_cursor_to_name() {
+  XR_STUB_PAGES_BODIES='{"status":"error","reason":"rate-limited","exit_code":3}'
+  XR_STUB_PAGES_EXITS="3"
+  export XR_STUB_PAGES_BODIES XR_STUB_PAGES_EXITS
+
+  run_script "$SKILL_DIR/scripts/paginate.sh" -- xr search "rust"
+
+  assert_exit 3 || return 1
+  assert_stderr_not_contains "resume with" || return 1
+}
+
+test_paginate__partial_errors_beside_data_are_reported() {
+  XR_STUB_PAGES_BODIES='{"data":[{"id":"a"}],"errors":[{"title":"Not Found Error","detail":"Could not find user with id: [9]."}],"meta":{"result_count":1}}'
+  export XR_STUB_PAGES_BODIES
+
+  run_script "$SKILL_DIR/scripts/paginate.sh" -- xr search "rust"
+
+  assert_exit 0 || return 1
+  assert_stdout_contains '"id":"a"' || return 1
+  assert_stderr_contains "page 1 carried partial errors" || return 1
+  assert_stderr_contains "Could not find user with id" || return 1
+}
+
 test_paginate__error_envelope_on_stdout() {
   XR_STUB_PAGES_BODIES='{"status":"error","reason":"missing-host","exit_code":2}'
   export XR_STUB_PAGES_BODIES
@@ -614,6 +658,10 @@ run_test test_paginate__jsonl_env_does_not_conflict
 run_test test_paginate__multi_page_follows_cursor
 run_test test_paginate__empty_page_streams_nothing
 run_test test_paginate__error_envelope_on_stderr_passes_exit_through
+run_test test_paginate__failed_page_names_the_cursor_to_resume_from
+run_test test_paginate__status_error_page_names_the_cursor_to_resume_from
+run_test test_paginate__a_first_page_failure_has_no_cursor_to_name
+run_test test_paginate__partial_errors_beside_data_are_reported
 run_test test_paginate__error_envelope_on_stdout
 run_test test_paginate__rejects_dry_run_document
 run_test test_paginate__stop_at_max_pages

@@ -7,7 +7,7 @@ into a typed processor like `jaq`. Read-only, so no `--dry-run` needed.
 
 ```bash
 xr auth status --output json                 # .apps[]: search works on bearer: true OR an oauth2_users entry
-xr usage --output json                       # check remaining caps; search counts against tweet caps
+xr usage --output json                       # remaining caps (needs a bearer token); search counts against tweet caps
 ```
 
 `auth status` reads the token store only. A bearer staged through `XURL_BEARER_TOKEN` does not appear there (an empty
@@ -19,7 +19,8 @@ If only the Bearer is staged, force it:
 xr search "<QUERY>" --auth app --output json
 ```
 
-Search is one of the most rate-limited endpoints. Verify your `xr usage` daily breakdown before running a batch.
+Search is one of the most rate-limited endpoints. Verify your `xr usage` daily breakdown (it needs an app bearer token)
+before running a batch.
 
 ## Single page
 
@@ -40,9 +41,11 @@ search in raw mode
 prints X's fields as sent. `post.fields` is the parameter typed `xr search` sends. Raw mode takes its paging in the URL
 (`max_results`, `pagination_token`): it ignores `-n`, `--limit`, and `--cursor`.
 
-Capture and pipe:
+Capture and pipe. A pipe ends with its last command's exit, so a failed `xr` still leaves `0`; run `set -o pipefail`
+first and the pipe takes the failure:
 
 ```bash
+set -o pipefail
 xr search "<QUERY>" -n 50 --output json \
   | jaq '.data[] | {id, text, created_at, author_id}'
 ```
@@ -65,6 +68,9 @@ The bundle ships a deterministic paginator that streams `.data[]?` records as co
   -- xr search "<QUERY>" -n 100 \
   | jaq -c '{id, text, author_id}'
 ```
+
+The `pipefail` above applies here too: without it this line exits `0` after a failed page. A failed page names its
+cursor on stderr, and `--cursor` continues from it.
 
 The script streams `.data[]` only, so `includes` (the `users` a typed search expands from `author_id`) does not reach
 its output; join authors with the enrich pattern below, or read `includes` from a single-page `--output json` call.
@@ -106,11 +112,16 @@ while [ "$PAGE" -lt "$MAX_PAGES" ]; do
   if [ "$EC" -ne 0 ]; then
     printf 'Page %d failed (%s): %s\n' "$PAGE" \
       "$(jaq -r '.reason // "usage"' "$ERR")" "$(cat "$ERR")" >&2
+    [ -z "$CURSOR" ] || printf 'Resume with cursor %s\n' "$CURSOR" >&2
     exit "$EC"
   fi
 
   # Stream this page's records. A success has no status key; .data[] is the page.
   printf '%s' "$RESP" | jaq -c '.data[]?'
+
+  # A page can hold records and an `errors` array: the records it lacks are not in the stream.
+  PARTIAL=$(printf '%s' "$RESP" | jaq -c '.errors // empty')
+  [ -z "$PARTIAL" ] || printf 'Page %d carried partial errors: %s\n' "$PAGE" "$PARTIAL" >&2
 
   # Continue or stop.
   CURSOR=$(printf '%s' "$RESP" | jaq -r '.meta.next_token // empty')
