@@ -15566,6 +15566,10 @@
             "$ref": "#/components/schemas/JoinCallMediaAudio",
             "description": "The audio format your agent sends and receives."
           },
+          "screen_share": {
+            "$ref": "#/components/schemas/JoinCallMediaScreenShare",
+            "description": "Set to receive other participants' shared screens and publish your agent's own screen share on the media WebSocket. Only for apps enabled for video."
+          },
           "type": {
             "description": "websocket (default): your agent over the media WebSocket.",
             "enum": [
@@ -15593,6 +15597,28 @@
           "sample_rate": {
             "description": "8000, 16000, 24000 (default) or 48000.",
             "type": "integer"
+          },
+          "streams": {
+            "description": "Downlink audio streams on the media WebSocket: mixed (default: one bare binary PCM16 mix of everyone else), per_speaker (each active speaker as an audio.frame event followed by a binary PCM16 frame), or both.",
+            "enum": [
+              "mixed",
+              "per_speaker",
+              "both"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "JoinCallMediaScreenShare": {
+        "additionalProperties": false,
+        "properties": {
+          "encoding": {
+            "description": "Screen share video encoding: H.264 Annex B access units (both directions).",
+            "enum": [
+              "h264"
+            ],
+            "type": "string"
           }
         },
         "type": "object"
