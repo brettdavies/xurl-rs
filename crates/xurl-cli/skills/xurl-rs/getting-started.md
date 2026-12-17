@@ -41,11 +41,13 @@ A host's own variable moves its row: `CLAUDE_CONFIG_DIR` stands in for `~/.claud
 `HERMES_HOME` for `~/.hermes`, `OPENCLAW_STATE_DIR` for `~/.openclaw`, and `OPENCODE_CONFIG_DIR` for
 `~/.config/opencode`. Otherwise `XURL_SKILL_HOME`, when set, stands in for `~` in every row (useful for a sandbox or a
 test that must not touch your real home). Below that, `XDG_CONFIG_HOME` stands in for `~/.config` in the `opencode` row
-and `OPENCLAW_HOME` for `~` in the `openclaw` row. `--dry-run` prints the resolved path, so check it before the first
-install.
+and `OPENCLAW_HOME` for `~` in the `openclaw` row. A value of any of them that is `~` or starts with `~/` stands for
+your home directory. `--dry-run` prints the resolved path, so check it before the first install.
 
 On native Windows, Hermes reads `%LOCALAPPDATA%\hermes`, so set `HERMES_HOME` there. The `antigravity` folder reaches
-the Antigravity CLI and not the Antigravity App.
+the Antigravity CLI and not the Antigravity App. OpenClaw, on its default state directory, reads `~/.agents/skills` (the
+`codex` row) ahead of `~/.openclaw/skills`, so an older `codex` copy hides a newer `openclaw` one; run
+`xr skill update --all` after an upgrade so the two match.
 
 Codex also reads the older `~/.codex/skills/xurl-rs`. When a copy sits there, `xr skill install codex` leaves it and
 says so (`legacy_install_dir` under `--output json`), so Codex sees two copies; `xr skill update codex` removes it and

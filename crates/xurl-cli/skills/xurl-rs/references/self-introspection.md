@@ -169,6 +169,9 @@ wins, and an empty value counts as unset:
 3. `XDG_CONFIG_HOME` stands in for `~/.config`, for `opencode` only, and `OPENCLAW_HOME` for `~`, for `openclaw` only.
 4. `HOME` stands in for `~`. When no rule applies, the verb answers `reason: "home-not-set"`.
 
+A value in rules 1 to 3 that is `~` or starts with `~/` stands for `HOME` as well, so with `HOME` unset it answers
+`home-not-set` too.
+
 On native Windows, Hermes reads `%LOCALAPPDATA%\hermes`, so set `HERMES_HOME` there. The `antigravity` folder reaches
 the Antigravity CLI and not the Antigravity App.
 
