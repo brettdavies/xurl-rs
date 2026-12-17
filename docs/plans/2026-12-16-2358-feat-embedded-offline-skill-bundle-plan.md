@@ -1044,6 +1044,8 @@ Approval readiness: PASS (S1, S2, A1 to A5, C1 to C3, G1 to G5; evidence-settled
 - 2026-12-17: PR2 `/compound-engineering:ce-code-review`, `/devex-review`, and a security audit started at `881bbe3`.
 - 2026-12-17: U8 added: Brett directed a full brownfield rewrite of the skill, `SKILL.md`'s format included, before any
   of the stack merges.
+- 2026-12-17: PR3 `/compound-engineering:ce-code-review` and the first adversarial review of the rewritten skill
+  started at `78ba9c4`.
 - 2026-12-17: PR2 `/compound-engineering:ce-code-review` ended: ready to merge, no P0 to P2; 2 P3 (a finished swap
   reported as unfinished, and update's refusal of a link that install writes through), both fixed.
 - 2026-12-17: PR2 security audit ended: no P0 or P1; 2 P2 (update deleting the work in an old clone's `.git/`, and
