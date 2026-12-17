@@ -108,7 +108,9 @@ network. The skill text on the old repository's `main` documents `xr` 4.3.0, its
   unedited: every regular file in it, apart from the install record, matches the content its source holds for that path.
   The source is the install record for a new install, and the old repository's `main` history for a clone whose origin
   names the old repository. Only a clone's own `.git/` is left out of the comparison; in a new install, a `.git/` is
-  something the user added.
+  something the user added. A clone whose `.git/` holds a branch besides `main`, a stash, a linked worktree, a hook git
+  did not ship, or a `HEAD` off `main` is edited, since replacing it would delete that work. A regular file named
+  `.DS_Store`, which Finder writes, is left out of the comparison too; a link or a directory under that name is not.
 - R11. `xr skill update <host>` refuses every other occupant with reason `destination-not-empty`, `refused_dir`, and a
   `fix-input` step whose `docs` is the README's "Skill Bundle" section, and changes nothing at either location. Its
   message names the first file that differs. Install's `run-command` step naming `xr skill update <host>` therefore
@@ -1007,6 +1009,14 @@ Approval readiness: PASS (S1, S2, A1 to A5, C1 to C3, G1 to G5; evidence-settled
 - 2026-12-17: PR1 `/compound-engineering:ce-code-review` ended: ready with fixes, no P0 or P1; 1 P2 (RELEASES.md's
   sync step for the skill's version) and 2 P3 (`XURL_*` in the harness, `--` in `paginate.sh`), all fixed.
 - 2026-12-17: PR2 `/compound-engineering:ce-code-review`, `/devex-review`, and a security audit started at `881bbe3`.
+- 2026-12-17: PR2 `/compound-engineering:ce-code-review` ended: ready to merge, no P0 to P2; 2 P3 (a finished swap
+  reported as unfinished, and update's refusal of a link that install writes through), both fixed.
+- 2026-12-17: PR2 security audit ended: no P0 or P1; 2 P2 (update deleting the work in an old clone's `.git/`, and
+  `build.rs` embedding hidden files and following links) and 7 P3; 8 fixed, 1 accepted as designed (the record's
+  hashes are not verified, since whoever can write the record can write or delete the files beside it).
+- 2026-12-17: PR2 `/devex-review` ended: 7/10, done with concerns; fixed, except writability under `--dry-run` (not in
+  scope), the root `README.md` line (it links to the CLI README's section), and naming only the first differing file
+  (R11).
 
 ## GSTACK REVIEW REPORT
 
