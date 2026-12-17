@@ -147,10 +147,12 @@ agent work.
 
 ### `xr skill install <host>` and `xr skill update <host>`
 
-Bundle management. `install` shallow-clones <https://github.com/brettdavies/xurl-rs-skill> into the host's canonical
-skills directory; `update` removes that directory and clones again. Both honor `--dry-run` to preview the resolved
-`git clone` command (`command_preview`) and `install_dir` without spawning a process. Hosts: `claude_code`, `codex`,
-`cursor`, `factory`, `kiro`, `opencode`.
+Skill management. Both verbs write the skill that `xr` carries, so neither needs `git` or reaches the network. `install`
+fills a directory that is missing or empty and refuses one that holds anything. `update` replaces an unedited copy (one
+`xr` installed with no file changed or added since, or an unedited clone of the repository an earlier `xr` installed
+from) and refuses anything else with `destination-not-empty`, naming it in `refused_dir`. An installed copy holds the
+skill's files and `.xr-skill.json`, the record of what `xr` wrote. Both honor `--dry-run`, which reports `install_dir`
+and writes nothing. Hosts: `claude_code`, `codex`, `cursor`, `factory`, `kiro`, `opencode`.
 
 The destinations are `~/.claude/skills/xurl-rs` (`claude_code`), `~/.agents/skills/xurl-rs` (`codex`),
 `~/.cursor/skills/xurl-rs`, `~/.factory/skills/xurl-rs`, `~/.kiro/skills/xurl-rs`, and
@@ -175,8 +177,8 @@ sits there, the `codex` record carries `legacy_install_dir` naming it: `install`
   "action": "skill-update",
   "status": "ok",
   "installations": [
-    { "host": "claude_code", "status": "ok",      "exit_code": 0, "install_dir": "…", "command_preview": "git clone --depth 1 …", "destination_status": "non-empty-dir", "action": "skill-update" },
-    { "host": "codex",       "status": "skipped", "exit_code": 0, "reason": "not-installed", "install_dir": "…", "command_preview": "…", "destination_status": "absent", "action": "skill-update" }
+    { "host": "claude_code", "status": "ok",      "exit_code": 0, "install_dir": "…", "destination_status": "non-empty-dir", "action": "skill-update" },
+    { "host": "codex",       "status": "skipped", "exit_code": 0, "reason": "not-installed", "install_dir": "…", "destination_status": "absent", "action": "skill-update" }
   ],
   "exit_code": 0
 }
@@ -186,8 +188,9 @@ sits there, the `codex` record carries `legacy_install_dir` naming it: `install`
   and reports the rest as `status: "skipped"`, `reason: "not-installed"`, exit code `0`.
 - Scripts read the per-host records from `.installations[]`; the top-level `exit_code` is the worst one observed.
 - A single-host call answers the per-host record alone, with the same fields.
-- A failed removal during `update` answers `reason: "remove-failed"`, exit `1`, with no operating-system error text
-  appended; `install` into an occupied path answers `destination-not-empty` or `destination-is-file`.
+- A skill that cannot be written answers `reason: "io"`, exit `1`, with the path in `message`. A swap or a removal
+  that fails during `update` answers `remove-failed`, exit `1`. `install` into an occupied path answers
+  `destination-not-empty` or `destination-is-file`.
 
 ```bash
 xr skill update --all --output json | jaq -r '.installations[] | "\(.host): \(.status) \(.reason // "")"'

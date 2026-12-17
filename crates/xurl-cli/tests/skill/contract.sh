@@ -253,7 +253,14 @@ check "skill install over a non-empty install dir: destination-not-empty; run-co
   out.json .next_step.action run-command \
   out.json .next_step.command 'xr --output json skill update claude_code' \
   -- bash -c "mkdir -p '$WORK/occupied/.claude/skills/xurl-rs' && printf 'mine\n' >'$WORK/occupied/.claude/skills/xurl-rs/notes.txt' && XURL_SKILL_HOME='$WORK/occupied' '$X' skill install claude_code --output json"
-check "skill install --dry-run: command_preview" 0 out.json '.command_preview | startswith("git clone --depth 1 ")' true -- "$X" skill install claude_code --dry-run --output json
+check "skill install --dry-run: dry_run naming install_dir" 0 \
+  out.json .status dry_run \
+  out.json '.install_dir | endswith("skills/xurl-rs")' true \
+  -- "$X" skill install claude_code --dry-run --output json
+check "skill install: writes the skill and its record" 0 \
+  out '.xr-skill.json' \
+  out 'SKILL.md' \
+  -- bash -c "XURL_SKILL_HOME='$WORK/fresh' '$X' skill install claude_code --output json >/dev/null && ls -A '$WORK/fresh/.claude/skills/xurl-rs'"
 check "skill update --all --dry-run: installations; not-installed" 0 \
   out.json '.installations | length > 0' true \
   out.json '[.installations[].reason] | index("not-installed") != null' true \
@@ -295,6 +302,10 @@ check "version: xr <semver>" 0 out 'xr 4.' -- "$X" version
 SKILL_VERSION=$(sed -n 's/^  xr-version: "\(.*\)"$/\1/p' "$SKILL_DIR/SKILL.md")
 check "xr --version is the skill's metadata.xr-version" 0 out.json . "xr $SKILL_VERSION" \
   -- bash -c "'$X' --version | '$CONTRACT_JQ' -R ."
+check "SKILL.md: a differing xr --version sends the reader to skill update" 0 \
+  out 'xr --version' \
+  out 'xr skill update' \
+  -- awk 'BEGIN{RS=""} /metadata\.xr-version/' "$SKILL_DIR/SKILL.md"
 check "version --verbose: names xdk-rs" 0 out '(xdk-rs ' -- "$X" version --verbose
 check "version --output json: version key; xdk_rs key; no status key" 0 \
   out.json '.version | startswith("4.")' true \

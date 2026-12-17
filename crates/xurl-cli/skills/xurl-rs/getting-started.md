@@ -19,7 +19,7 @@ The `xr` binary ships its own bundle-installer:
 xr skill install claude_code             # install for Claude Code
 xr skill install codex                   # install for Codex
 xr skill install --all                   # install across every known host
-xr skill install claude_code --dry-run   # preview the git command without running it
+xr skill install claude_code --dry-run   # say where it would be written, without writing
 ```
 
 Hosts and install paths:
@@ -42,10 +42,10 @@ Codex also reads the older `~/.codex/skills/xurl-rs`. When a copy sits there, `x
 says so (`legacy_install_dir` under `--output json`), so Codex sees two copies; `xr skill update codex` removes it and
 installs at `~/.agents/skills/xurl-rs`.
 
-Update in place:
+Update after upgrading `xr`, since an installed copy does not change on its own:
 
 ```bash
-xr skill update claude_code              # remove the install dir and clone fresh
+xr skill update claude_code              # replace an unedited copy with this xr's
 xr skill update --all                    # refresh hosts with an install (an old ~/.codex copy counts)
 ```
 

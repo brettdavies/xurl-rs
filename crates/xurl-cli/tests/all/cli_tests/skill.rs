@@ -79,7 +79,6 @@ async fn skill_install_dry_run_reports_the_destination_and_writes_nothing() {
     assert_eq!(v["would_succeed"], true);
     assert_eq!(v["exit_code"], 0);
     assert_eq!(v["action"], "skill-install");
-    assert!(v.get("command_preview").is_none(), "envelope: {v}");
     let install_dir = v["install_dir"].as_str().expect("install_dir string");
     assert!(
         install_dir.contains(".claude/skills/xurl-rs"),

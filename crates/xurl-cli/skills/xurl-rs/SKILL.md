@@ -12,6 +12,9 @@ metadata:
 describes itself and is the source of truth. This skill routes you to its helpers and adds the workflow rules it cannot
 state.
 
+`metadata.xr-version` in this file's frontmatter names the `xr` this copy describes. When `xr --version` differs, run
+`xr skill update <host>` (`--all` for every host) before relying on a detail here.
+
 ## Hard guardrail: production credentials
 
 The `xr` binary on the user's machine is configured against **real X API credentials**, not a sandbox. Every command
@@ -51,11 +54,10 @@ Under `--output json`:
   `77` no usable credential, `1` the rest.
 
 Branch on the exit code, then `reason`, then `next_step.action`; never guess a credential fix. A `next_step.command` is
-safe to run verbatim, with two exceptions that go back to the user first: `run-command` on `destination-not-empty`,
-which replaces a directory, and a command that repeats a write, which takes the dry run and confirmation again. `retry`
-after a write may repeat one that landed: look first, and ask. A `template` needs values or a decision only the user
-has. An `action` or `reason` you do not recognize takes your default branch: show the user `message` and the step, and
-run nothing.
+safe to run verbatim, with one exception that goes back to the user first: a command that repeats a write, which takes
+the dry run and confirmation again. `retry` after a write may repeat one that landed: look first, and ask. A `template`
+needs values or a decision only the user has. An `action` or `reason` you do not recognize takes your default branch:
+show the user `message` and the step, and run nothing.
 
 ```bash
 xr whoami --output json 2>&1 >/dev/null      # the failure itself, carrying next_step
