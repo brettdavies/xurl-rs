@@ -536,6 +536,39 @@ together, so no merged state carries a skill that leaves command families out.
   - No behavior eval runs: the before-and-after trigger eval over `tests/skill/evals/` is skipped by Brett's decision,
     and PR3's body lists it under "Not in scope".
 
+### PR4: Change the host set
+
+**Waits on:** PR3, merge order only. PR4 stacks on PR3's branch, and the four PRs merge together.
+
+### U9. Change the hosts `xr skill` knows (PR4)
+
+- **Goal:** `xr skill install` and `xr skill update` know nine hosts, named as Compound Engineering names them, each
+  with the skills folder its product documents: `antigravity`, `claude`, `codex`, `copilot`, `cursor`, `droid`,
+  `hermes`, `openclaw`, and `opencode`. `claude_code` is `claude`, `factory` is `droid`, `kiro` is gone, and
+  `antigravity`, `copilot`, `hermes`, and `openclaw` are new.
+- **Requirements:** R3 and R15 hold for the changed text; the Decision ledger line of 2026-12-17 sets the host set.
+- **Files:** `crates/xurl-cli/src/cli/skill_install/skill.json`, `crates/xurl-cli/build.rs`,
+  `crates/xurl-cli/src/cli/families/skill.rs`, `crates/xurl-cli/src/cli/mod.rs` (the `Skill` doc comment and
+  `after_help`), `crates/xurl-cli/src/cli/commands/examples.rs`, `crates/xurl-cli/skills/**`, `crates/xurl-cli/tests/**`,
+  `completions/**`, `crates/xurl-cli/README.md`, `.github/ISSUE_TEMPLATE/skill-bundle.yml`, `MIGRATING.md`,
+  `docs/migrating/v4.12.0.md`, and this plan. `AGENTS.md`, `SECURITY.md`, and `CONCEPTS.md` name no host and need no edit.
+- **Approach:** the model is gstack's install hosts, with CE's names. Each new host's folder is checked against the
+  product's own documentation, and a documented variable that moves it goes in `config_dir_env` or `base_dir_env` with
+  its source: `COPILOT_HOME`, `HERMES_HOME`, and `OPENCLAW_STATE_DIR` replace the hidden directory, and `OPENCLAW_HOME`
+  stands in for `~`, which `build.rs` accepts as a `replaces` value. An old name gets clap's ordinary unknown-host error,
+  which may carry its own similar-value tip: no table of retired names and no message of `xr`'s that names a
+  replacement. A copy under `~/.kiro/skills/xurl-rs` is left
+  alone, and the `MIGRATING.md` row says so.
+- **Test scenarios:**
+  - Each host resolves to its folder, and the hosts `xr` knows are exactly the nine.
+  - `OPENCLAW_STATE_DIR` wins over `OPENCLAW_HOME` and over `XURL_SKILL_HOME`; `OPENCLAW_HOME` stands in for `~` only
+    while `XURL_SKILL_HOME` is unset.
+  - `claude_code`, `factory`, and `kiro` are refused as any unknown word is, for `install` and for `update`.
+  - `install --all` and `update --all` leave a copy under `~/.kiro` untouched and report no `kiro`.
+  - The goldens, the completions, and the harness rows match, and the harness passes.
+- **Not in scope:** `OPENCLAW_PROFILE`, which moves OpenClaw to `~/.openclaw-<profile>` and would need a templated
+  destination; Hermes's native Windows folder, which `HERMES_HOME` reaches; the Antigravity App's folders.
+
 ---
 
 ## Verification Contract
@@ -560,7 +593,7 @@ closed port and `stub-api.py`.
 
 ## Definition of Done
 
-- All three PRs are green, out of draft, with every review's verdict in a PR comment and a line in the Review log below.
+- All four PRs are green, out of draft, with every review's verdict in a PR comment and a line in the Review log below.
 - AE1 to AE6 each pass as a test.
 - The release-profile `xr` is at or under 11,000,000 bytes, measured.
 - The U7 `git grep` check finds only the KTD5 constant and the old-clone origins in `skill_update_tests.rs`, and R3's
@@ -577,6 +610,7 @@ closed port and `stub-api.py`.
 | U6   | AE2, AE3, AE4, and AE6 pass, AE3 and AE4 having been observed failing first.                         |
 | U7   | The git path is gone, the goldens and docs match, and the migration guide exists.                    |
 | U8   | The rewritten skill names every command family and passes its gates; PR3 records the skipped eval.   |
+| U9   | The nine hosts resolve to their folders, an old name is an unknown host, and the harness passes.     |
 
 ---
 
@@ -1023,6 +1057,8 @@ Approval readiness: PASS (S1, S2, A1 to A5, C1 to C3, G1 to G5; evidence-settled
 - 2026-12-17: Brett chose a `license` field in `SKILL.md`'s frontmatter and an SPDX line in each shell script over
   license files shipped in the skill.
 - 2026-12-17: Brett skipped the before-and-after trigger eval for U8.
+- 2026-12-17: Brett chose gstack's install hosts as the model for the host set, with Compound Engineering's names; to
+  keep the Codex folder at `~/.agents/skills`; and to drop Kiro and not add Gemini.
 
 ## Review log
 

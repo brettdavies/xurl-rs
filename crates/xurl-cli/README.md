@@ -772,29 +772,32 @@ Built for AI agents and automation:
 ### Skill Bundle
 
 ```bash
-xr skill install claude_code                   # Write the skill into a host's skills directory
+xr skill install claude                        # Write the skill into a host's skills directory
 xr skill update --all                          # Replace every installed copy with this xr's
 ```
 
 `xr skill install <host>` writes the agent skill that `xr` carries into a host's canonical skills directory, so the
 command surface, the auth paths, and the error contract are discoverable without a prompt. The skill is built into `xr`,
-so neither verb needs `git` or reaches the network. Hosts: `claude_code`, `codex`, `cursor`, `factory`, `kiro`,
-`opencode`. `xr skill update --all` replaces every installed copy with the running `xr`'s, and both verbs take
-`--dry-run`. Run it after upgrading `xr`, since an installed copy does not change on its own. A host's destination
-follows that host's own config-directory variable when it is set (for example `CLAUDE_CONFIG_DIR`; `xr --help` lists
-them all); otherwise it sits under `XURL_SKILL_HOME` when that is set, and under `~` when it is not, where a
-base-directory variable the host follows (such as `XDG_CONFIG_HOME` for OpenCode) relocates its part of the path.
-Codex's destination is `~/.agents/skills/xurl-rs`; `xr skill update codex` also removes a copy at
-`~/.codex/skills/xurl-rs`, a deprecated location Codex still reads.
-
-`install` writes into a directory that is missing or empty and refuses anything else. An installed copy holds the
-skill's files and `.xr-skill.json`, the record of what `xr` wrote. `xr skill update` replaces a copy only when it is
-unedited: one `xr` installed with no file changed or added since (Finder's `.DS_Store` aside), or an unedited clone of
-the repository an earlier `xr` installed from. Such a clone is unedited only while its `.git/` holds no branch besides
-`main`, stash, linked worktree, or hook of yours, and its `HEAD` is on `main`. It writes the new copy beside the
-destination and swaps it in once it is complete, so a failed write leaves the current install as it was. Anything else,
-such as an edited copy, a fork, another directory, a file, or a symlink, is refused with `refused_dir` naming it and
-nothing changed, and the same goes for a copy at a legacy location: move it elsewhere and run the command again.
+so neither verb needs `git` or reaches the network. Hosts: `antigravity`, `claude`, `codex`, `copilot`, `cursor`,
+`droid`, `hermes`, `openclaw`, and `opencode`; any other word is refused as an unknown host. `xr skill update --all`
+replaces every installed copy with the running `xr`'s, and both verbs take `--dry-run`. Run it after upgrading `xr`,
+since an installed copy does not change on its own. A host's destination follows that host's own config-directory
+variable when it is set (for example `CLAUDE_CONFIG_DIR`; `xr --help` lists them all); otherwise it sits under
+`XURL_SKILL_HOME` when that is set, and under `~` when it is not, where a base-directory variable the host follows (such
+as `XDG_CONFIG_HOME` for OpenCode, or `OPENCLAW_HOME` for OpenClaw) relocates its part of the path. Codex's destination
+is `~/.agents/skills/xurl-rs`; `xr skill update codex` also removes a copy at `~/.codex/skills/xurl-rs`, a deprecated
+location Codex still reads. Hermes's destination is `~/.hermes/skills/xurl-rs` on every platform, and on native Windows,
+where Hermes reads `%LOCALAPPDATA%\hermes`, setting `HERMES_HOME` points `xr` at it. The `antigravity` destination,
+`~/.gemini/antigravity-cli/skills/xurl-rs`, reaches the Antigravity CLI and not the Antigravity App. An earlier `xr`
+installed to `~/.kiro/skills/xurl-rs`; `xr` leaves a copy there as it is. `install` writes into a directory that is
+missing or empty and refuses anything else. An installed copy holds the skill's files and `.xr-skill.json`, the record
+of what `xr` wrote. `xr skill update` replaces a copy only when it is unedited: one `xr` installed with no file changed
+or added since (Finder's `.DS_Store` aside), or an unedited clone of the repository an earlier `xr` installed from. Such
+a clone is unedited only while its `.git/` holds no branch besides `main`, stash, linked worktree, or hook of yours, and
+its `HEAD` is on `main`. It writes the new copy beside the destination and swaps it in once it is complete, so a failed
+write leaves the current install as it was. Anything else, such as an edited copy, a fork, another directory, a file, or
+a symlink, is refused with `refused_dir` naming it and nothing changed, and the same goes for a copy at a legacy
+location: move it elsewhere and run the command again.
 
 Under `--all`, each entry in `installations` reports one host. A failure is an error envelope at the top level as well:
 its `reason`, `exit_code`, and `next_step` speak for the first host with the worst exit code, and `message` names every
