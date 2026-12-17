@@ -118,9 +118,10 @@ impl Drop for Staging {
 /// back. Directories cannot be renamed over one another on every platform, so
 /// the swap is two renames, and `dest` is briefly absent between them.
 ///
-/// `Err` holds the path the old copy is left at, when it is not back at `dest`
-/// and could not be removed.
-pub(super) fn replace(dest: &Path) -> Result<(), Option<PathBuf>> {
+/// `Ok` holds the staging directory when the new copy is in place and the old
+/// one could not be deleted from it. `Err` holds the path the old copy is left
+/// at when it is not back at `dest`.
+pub(super) fn replace(dest: &Path) -> Result<Option<PathBuf>, Option<PathBuf>> {
     let mut staging = Staging::beside(dest).map_err(|_| None)?;
     let fresh = staging.path.join("new");
     let replaced = staging.path.join("old");
@@ -128,11 +129,28 @@ pub(super) fn replace(dest: &Path) -> Result<(), Option<PathBuf>> {
     embedded::write_files(&fresh).map_err(|_| None)?;
 
     fs::rename(dest, &replaced).map_err(|_| None)?;
-    if fs::rename(&fresh, dest).is_err() {
+    // What moved aside is read again, so an edit made since the first check is
+    // put back rather than deleted.
+    if Occupant::of(&replaced).refusal().is_some() || fs::rename(&fresh, dest).is_err() {
         staging.keep = fs::rename(&replaced, dest).is_err();
         return Err(staging.keep.then_some(replaced));
     }
-    staging.remove().map_err(|_| Some(replaced))
+    let staged = staging.path.clone();
+    Ok(staging.remove().err().map(|_| staged))
+}
+
+/// Deletes the copy at `dir`, moving it aside and reading it again first, so
+/// what is deleted is what was read. `Ok` and `Err` read as [`replace`]'s do.
+pub(super) fn remove(dir: &Path) -> Result<Option<PathBuf>, Option<PathBuf>> {
+    let mut staging = Staging::beside(dir).map_err(|_| None)?;
+    let moved = staging.path.join("old");
+    fs::rename(dir, &moved).map_err(|_| None)?;
+    if Occupant::of(&moved).refusal().is_some() {
+        staging.keep = fs::rename(&moved, dir).is_err();
+        return Err(staging.keep.then_some(moved));
+    }
+    let staged = staging.path.clone();
+    Ok(staging.remove().err().map(|_| staged))
 }
 
 #[cfg(test)]
@@ -152,6 +170,25 @@ mod tests {
         let dest = tmp.path().join("no-such-parent").join("xurl-rs");
         assert_eq!(replace(&dest), Err(None));
         assert!(!dest.parent().expect("a parent").exists());
+    }
+
+    /// Both run only after a check passed, so a copy that fails it here was
+    /// edited since.
+    #[test]
+    fn a_copy_edited_since_it_was_checked_is_put_back() {
+        for delete in [replace, remove] {
+            let tmp = tempfile::tempdir().expect("tempdir");
+            let dest = tmp.path().join("xurl-rs");
+            fs::create_dir(&dest).expect("the copy");
+            fs::write(dest.join("notes.md"), "mine").expect("the edit");
+
+            assert_eq!(delete(&dest), Err(None));
+            assert_eq!(
+                fs::read_to_string(dest.join("notes.md")).expect("still there"),
+                "mine"
+            );
+            assert_eq!(fs::read_dir(tmp.path()).expect("list").count(), 1);
+        }
     }
 
     #[cfg(unix)]

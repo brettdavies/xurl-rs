@@ -7,7 +7,7 @@ use crate::cli::output::OutputFormat;
 
 use super::{
     ACTION_UPDATE, DestinationStatus, InstallEnvelope, InstallMultiEnvelope, STATUS_DRY_RUN,
-    STATUS_OK,
+    STATUS_OK, STATUS_SKIPPED,
 };
 
 /// Render a single install envelope per the active output format.
@@ -31,7 +31,18 @@ pub(super) fn render_envelope(env: &InstallEnvelope, format: &OutputFormat) -> S
             env.exit_code.unwrap_or(1)
         ),
         STATUS_DRY_RUN => format!("Would write the xurl-rs skill into {}", env.install_dir),
+        STATUS_OK
+            if env.action == ACTION_UPDATE
+                && env.destination_status == DestinationStatus::NonEmptyDir.as_envelope_str() =>
+        {
+            format!(
+                "Replaced the skill at {} with the one xr {} carries",
+                env.install_dir,
+                env!("CARGO_PKG_VERSION")
+            )
+        }
         STATUS_OK => format!("Installed xurl-rs skill bundle into {}", env.install_dir),
+        STATUS_SKIPPED => format!("Skipped {}: no copy of the skill at {dir}", env.host),
         _ => format!("error: {reason}: {dir}"),
     };
     let mut lines = vec![summary];
@@ -198,6 +209,34 @@ mod tests {
         );
 
         assert_eq!(text, "Installed xurl-rs skill bundle into /new/xurl-rs");
+    }
+
+    #[test]
+    fn text_of_a_skipped_host_reads_as_skipped_and_not_as_an_error() {
+        let text = render_envelope(
+            &InstallEnvelope {
+                reason: Some("not-installed"),
+                ..replacing(ACTION_UPDATE, "skipped", None, "absent")
+            },
+            &OutputFormat::Text,
+        );
+
+        assert_eq!(text, "Skipped codex: no copy of the skill at /new/xurl-rs");
+    }
+
+    #[test]
+    fn text_of_an_update_over_a_copy_names_the_xr_it_came_from() {
+        let non_empty = DestinationStatus::NonEmptyDir.as_envelope_str();
+        let text = render_envelope(
+            &replacing(ACTION_UPDATE, STATUS_OK, None, non_empty),
+            &OutputFormat::Text,
+        );
+
+        let version = env!("CARGO_PKG_VERSION");
+        assert_eq!(
+            text,
+            format!("Replaced the skill at /new/xurl-rs with the one xr {version} carries")
+        );
     }
 
     #[test]

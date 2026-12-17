@@ -3,12 +3,12 @@
 //! repository's `main` held.
 //!
 //! Only regular files and directories are read. A link, a pipe, or a device
-//! inside is an edit and is never followed or opened, and no path a record
+//! inside is an edit and is never followed or waited on, and no path a record
 //! names is opened, so nothing in a record leads out of the directory.
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io;
+use std::io::{self, Read};
 use std::path::Path;
 
 use super::embedded::{RECORD, Record, sha256_hex};
@@ -19,6 +19,9 @@ const CLONE_ORIGIN: &str = "https://github.com/brettdavies/xurl-rs-skill.git";
 /// `<sha256>  <path>` for every file in each commit of that repository's
 /// `main`.
 const CLONE_FILES: &str = include_str!("legacy_clone_files.txt");
+
+/// Larger than any file the skill or the old repository holds.
+const MAX_FILE_BYTES: u64 = 1 << 20;
 
 /// What the files of a directory are compared with.
 enum Source {
@@ -38,6 +41,11 @@ pub(super) fn check(dir: &Path) -> Result<(), Option<String>> {
     let Some(source) = Source::of(dir).map_err(Some)? else {
         return Err(None);
     };
+    if matches!(source, Source::Clone)
+        && let Some(work) = local_git_work(dir)
+    {
+        return Err(Some(work));
+    }
     source
         .first_edit(dir, "")
         .map_or(Ok(()), |path| Err(Some(path)))
@@ -50,8 +58,7 @@ impl Source {
         let record = dir.join(RECORD);
         let unreadable = || RECORD.to_string();
         match fs::symlink_metadata(&record) {
-            Ok(metadata) if metadata.is_file() => fs::read(&record)
-                .ok()
+            Ok(metadata) if metadata.is_file() => read_regular(&record)
                 .and_then(|bytes| serde_json::from_slice::<Record>(&bytes).ok())
                 .map(|recorded| Some(Self::Record(recorded.files)))
                 .ok_or_else(unreadable),
@@ -97,6 +104,10 @@ impl Source {
             if prefix.is_empty() && name == self.own_entry() {
                 return None;
             }
+            // Finder writes one into a directory it has shown.
+            if name == ".DS_Store" && entry.file_type().is_ok_and(|kind| kind.is_file()) {
+                return None;
+            }
             self.judge(&entry.path(), format!("{prefix}{name}"))
         })
     }
@@ -117,12 +128,86 @@ impl Source {
         }
         let as_written = metadata.is_file()
             && self.any(|path, _| path == relative)
-            && fs::read(full).is_ok_and(|bytes| {
+            && read_regular(full).is_some_and(|bytes| {
                 let hash = sha256_hex(&bytes);
                 self.any(|path, listed| path == relative && listed == hash)
             });
         (!as_written).then_some(relative)
     }
+}
+
+/// The bytes of the regular file at `path`. `None` for anything else, for a
+/// file over [`MAX_FILE_BYTES`], and for one that cannot be read. On unix the
+/// open neither follows a link nor waits on a pipe, so a file swapped for
+/// either after it was looked at reads as nothing.
+fn read_regular(path: &Path) -> Option<Vec<u8>> {
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let file = options.open(path).ok()?;
+    let metadata = file.metadata().ok()?;
+    if !metadata.is_file() || metadata.len() > MAX_FILE_BYTES {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_FILE_BYTES).read_to_end(&mut bytes).ok()?;
+    Some(bytes)
+}
+
+/// The first thing in a clone's `.git/` that may hold work of the user's: a
+/// `HEAD` off `main`, another local branch, a stash, a linked worktree, or a
+/// hook git did not ship. `git clone` writes none of them.
+fn local_git_work(dir: &Path) -> Option<String> {
+    let git = dir.join(".git");
+    let there = |name: &str| fs::symlink_metadata(git.join(name)).is_ok();
+    let other_than = |name: &str, wanted: fn(&str) -> bool| {
+        let entries = fs::read_dir(git.join(name)).ok()?;
+        entries
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|entry| !wanted(entry))
+            .min()
+            .map(|entry| format!(".git/{name}/{entry}"))
+    };
+
+    let head_moved = there("HEAD")
+        && read_regular(&git.join("HEAD"))
+            .is_none_or(|head| head.trim_ascii() != b"ref: refs/heads/main");
+    if head_moved {
+        return Some(".git/HEAD".to_string());
+    }
+    if let Some(name) = ["refs/stash", "worktrees"]
+        .into_iter()
+        .find(|name| there(name))
+    {
+        return Some(format!(".git/{name}"));
+    }
+    other_than("refs/heads", |branch| branch == "main")
+        .or_else(|| other_than("hooks", |hook| hook.ends_with(".sample")))
+        .or_else(|| packed_work(&git))
+}
+
+/// The first branch besides `main`, or stash, that `.git/packed-refs` lists.
+fn packed_work(git: &Path) -> Option<String> {
+    let path = git.join("packed-refs");
+    fs::symlink_metadata(&path).ok()?;
+    let Some(packed) = read_regular(&path) else {
+        return Some(".git/packed-refs".to_string());
+    };
+    String::from_utf8_lossy(&packed)
+        .lines()
+        .filter_map(|line| line.split_once(' ').map(|(_, name)| name))
+        .find(|name| {
+            *name == "refs/stash"
+                || name
+                    .strip_prefix("refs/heads/")
+                    .is_some_and(|branch| branch != "main")
+        })
+        .map(|name| format!(".git/{name}"))
 }
 
 /// Whether `dir` is a clone of the old repository, read from the `origin` git
@@ -139,7 +224,8 @@ fn origin_url(dir: &Path) -> Option<String> {
     let config = git.join("config");
     let own = fs::symlink_metadata(&git).is_ok_and(|m| m.is_dir())
         && fs::symlink_metadata(&config).is_ok_and(|m| m.is_file());
-    let config = own.then(|| fs::read_to_string(config).ok()).flatten()?;
+    let config = own.then(|| read_regular(&config)).flatten()?;
+    let config = String::from_utf8(config).ok()?;
     let mut in_origin = false;
     for line in config.lines().map(str::trim) {
         if line.starts_with('[') {
@@ -183,6 +269,26 @@ fn repository_path(url: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_read_takes_no_link_and_waits_on_no_pipe() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let file = tmp.path().join("file");
+        fs::write(&file, "x").expect("write the file");
+        let link = tmp.path().join("link");
+        std::os::unix::fs::symlink(&file, &link).expect("symlink");
+        let pipe = tmp.path().join("pipe");
+        let made = std::process::Command::new("mkfifo")
+            .arg(&pipe)
+            .status()
+            .expect("mkfifo");
+        assert!(made.success(), "mkfifo failed");
+
+        assert_eq!(read_regular(&file).as_deref(), Some(b"x".as_slice()));
+        assert_eq!(read_regular(&link), None);
+        assert_eq!(read_regular(&pipe), None);
+    }
 
     #[test]
     fn anything_else_is_another_repository() {

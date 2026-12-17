@@ -51,7 +51,7 @@ Under `--output json`:
   second document with the run's `cost` or `warnings`, so never merge the two streams on a success path.
 - **Failure** (non-zero): stderr holds a `status: "error"` envelope with `reason`, `exit_code`, and, when a recovery
   exists, a `next_step`. Exit `2` is a usage or auth-method fault, `3` rate-limited, `4` not found, `5` network or file,
-  `77` no usable credential, `1` the rest.
+  `77` no usable credential, `1` the rest, a skill that `skill install` or `update` cannot write included.
 
 Branch on the exit code, then `reason`, then `next_step.action`; never guess a credential fix. A `next_step.command` is
 safe to run verbatim, with one exception that goes back to the user first: a command that repeats a write, which takes

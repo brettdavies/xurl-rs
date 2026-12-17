@@ -21,8 +21,8 @@ pub enum SkillCmd {
     /// Install the skill bundle into a host's canonical skills directory.
     ///
     /// Writes the skill that `xr` carries, with no network access. A directory
-    /// that already holds something is refused, and `skill update` replaces a
-    /// copy that is there. The destination is the host's skills directory: under
+    /// that already holds something is refused, and `skill update` replaces an
+    /// unedited copy there. The destination is the host's skills directory: under
     /// the host's own config-directory variable when it is set, else under
     /// `XURL_SKILL_HOME`, else under a base-directory variable the host follows
     /// or `~` (ENVIRONMENT VARIABLES in `xr --help` lists every variable).
@@ -63,7 +63,7 @@ pub enum SkillCmd {
     #[command(after_help = "Examples:
   xr skill update claude_code                      # replace Claude Code's copy
   xr skill update claude_code --dry-run            # say what it would do, changing nothing
-  xr skill update --all                            # refresh every known host
+  xr skill update --all                            # refresh every installed copy
   xr skill update codex --output json              # JSON envelope for agent consumption")]
     Update {
         /// Target host (e.g. claude_code, codex, cursor). Required unless `--all`.

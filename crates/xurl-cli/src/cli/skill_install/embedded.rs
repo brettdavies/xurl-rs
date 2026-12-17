@@ -76,6 +76,10 @@ pub(super) fn install_into(dest: &Path) -> Result<(), WriteError> {
     let written = staging.path().join("new");
     write_files(&written).map_err(WriteError::at(&target))?;
 
+    // An empty directory already there keeps the permissions it was given.
+    if let Ok(metadata) = fs::metadata(&target) {
+        fs::set_permissions(&written, metadata.permissions()).map_err(WriteError::at(&target))?;
+    }
     // Windows cannot rename a directory over one that exists. `remove_dir`
     // removes only an empty one.
     let emptied = fs::remove_dir(&target).is_ok();

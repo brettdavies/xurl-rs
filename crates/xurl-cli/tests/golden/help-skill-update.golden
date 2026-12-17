@@ -1,7 +1,7 @@
 args: ["skill", "update", "--help"]
 store: empty
 exit_code: 0
-stdout_len: 7510
+stdout_len: 7514
 stderr_len: 0
 --- stdout ---
 Replace an installed copy of the skill with the one this `xr` carries.
@@ -164,7 +164,7 @@ Global Options:
 Examples:
   xr skill update claude_code                      # replace Claude Code's copy
   xr skill update claude_code --dry-run            # say what it would do, changing nothing
-  xr skill update --all                            # refresh every known host
+  xr skill update --all                            # refresh every installed copy
   xr skill update codex --output json              # JSON envelope for agent consumption
 
 --- stderr ---

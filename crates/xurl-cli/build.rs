@@ -86,7 +86,21 @@ fn collect_files(dir: &Path, prefix: &str, files: &mut Vec<(String, String)>) {
             .to_str()
             .unwrap_or_else(|| panic!("{}: not a UTF-8 name", path.display()));
         let relative = format!("{prefix}{name}");
-        if path.is_dir() {
+        let kind = entry
+            .file_type()
+            .unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+        // Finder writes one into a directory it has shown.
+        if name == ".DS_Store" && kind.is_file() {
+            continue;
+        }
+        // A link reads through to whatever it names on the build machine, and a
+        // hidden file is one git ignores as often as not.
+        assert!(
+            !kind.is_symlink() && !name.starts_with('.'),
+            "{}: the skill embeds plain files and directories, and no hidden ones",
+            path.display()
+        );
+        if kind.is_dir() {
             collect_files(&path, &format!("{relative}/"), files);
         } else {
             let absolute = path

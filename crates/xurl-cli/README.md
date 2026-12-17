@@ -789,11 +789,12 @@ Codex's destination is `~/.agents/skills/xurl-rs`; `xr skill update codex` also 
 
 `install` writes into a directory that is missing or empty and refuses anything else. An installed copy holds the
 skill's files and `.xr-skill.json`, the record of what `xr` wrote. `xr skill update` replaces a copy only when it is
-unedited: one `xr` installed with no file changed or added since, or an unedited clone of the repository an earlier `xr`
-installed from. It writes the new copy beside the destination and swaps it in once it is complete, so a failed write
-leaves the current install as it was. Anything else, such as an edited copy, a fork, another directory, a file, or a
-symlink, is refused with `refused_dir` naming it and nothing changed, and the same goes for a copy at a legacy location:
-move it elsewhere and run the command again.
+unedited: one `xr` installed with no file changed or added since (Finder's `.DS_Store` aside), or an unedited clone of
+the repository an earlier `xr` installed from. Such a clone is unedited only while its `.git/` holds no branch besides
+`main`, stash, linked worktree, or hook of yours, and its `HEAD` is on `main`. It writes the new copy beside the
+destination and swaps it in once it is complete, so a failed write leaves the current install as it was. Anything else,
+such as an edited copy, a fork, another directory, a file, or a symlink, is refused with `refused_dir` naming it and
+nothing changed, and the same goes for a copy at a legacy location: move it elsewhere and run the command again.
 
 Under `--all`, each entry in `installations` reports one host. A failure is an error envelope at the top level as well:
 its `reason`, `exit_code`, and `next_step` speak for the first host with the worst exit code, and `message` names every

@@ -182,7 +182,7 @@ carries a `template`, the invocation with `--force`, under the `--app` the refus
 the sibling skill verb that
 repairs `destination-not-empty` or `not-installed`, and on a `webhooks listen` `forward-failed` record it carries the
 `xr webhooks replay` template that delivers the event again. Under `destination-not-empty` from `skill update`
-itself, whose directory holds something other than the bundle, the step is `fix-input` and `refused_dir` names the
+itself, whose directory holds anything but an unedited copy, the step is `fix-input` and `refused_dir` names the
 directory, since nothing but the caller moves what `xr` did not install.
 
 `crates/xdk/src/auth/` holds the four implementations. OAuth1 signing follows RFC 5849 (HMAC-SHA1, percent-encoded base

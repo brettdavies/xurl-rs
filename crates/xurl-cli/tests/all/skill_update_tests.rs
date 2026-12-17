@@ -409,6 +409,107 @@ fn an_unedited_install_from_another_xr_is_replaced_and_its_record_rewritten() {
     assert_holds_the_skill(&dest);
 }
 
+/// The record says which bytes `xr` wrote, not how many of them to read.
+#[test]
+fn a_file_over_the_size_cap_is_an_edit_whatever_the_record_says() {
+    let home = Home::new();
+    let dest = home.install(HOST);
+    let large = "x".repeat((1 << 20) + 1);
+    std::fs::write(dest.join("SKILL.md"), &large).expect("write");
+    let record = std::fs::read(dest.join(RECORD)).expect("the record");
+    let mut record: Value = serde_json::from_slice(&record).expect("a JSON record");
+    record["files"]["SKILL.md"] = common::sha256_hex(large.as_bytes()).into();
+    std::fs::write(dest.join(RECORD), record.to_string()).expect("write");
+
+    let message = assert_refused(&home, HOST, &dest);
+
+    assert!(message.contains("SKILL.md"), "{message}");
+}
+
+#[test]
+fn a_file_name_with_control_characters_reaches_the_message_without_them() {
+    let home = Home::new();
+    let dest = home.install(HOST);
+    std::fs::write(dest.join("a\u{1b}[2J\u{7}.md"), "mine").expect("write");
+
+    let message = assert_refused(&home, HOST, &dest);
+
+    assert!(!message.chars().any(char::is_control), "{message:?}");
+}
+
+#[test]
+fn an_empty_directory_keeps_its_permissions_through_an_install() {
+    let home = Home::new();
+    let dest = home.dest(HOST);
+    std::fs::create_dir_all(&dest).expect("the empty directory");
+    set_mode(&dest, 0o700);
+
+    home.install(HOST);
+
+    let mode = std::fs::metadata(&dest)
+        .expect("metadata")
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o700);
+}
+
+/// Writes `content` at `name` under the clone's `.git/`.
+fn git_file(clone: &Path, name: &str, content: &str) {
+    let path = clone.join(".git").join(name);
+    std::fs::create_dir_all(path.parent().expect("a parent")).expect("parent");
+    std::fs::write(path, content).expect("write");
+}
+
+#[rstest::rstest]
+#[case::a_branch("refs/heads/my-work", "1111\n", ".git/refs/heads/my-work")]
+#[case::a_nested_branch("refs/heads/fix/typo", "1111\n", ".git/refs/heads/fix")]
+#[case::a_stash("refs/stash", "1111\n", ".git/refs/stash")]
+#[case::a_packed_stash("packed-refs", "1111 refs/stash\n", ".git/refs/stash")]
+#[case::a_packed_branch("packed-refs", "1111 refs/heads/my-work\n", ".git/refs/heads/my-work")]
+#[case::a_linked_worktree("worktrees/other/HEAD", "1111\n", ".git/worktrees")]
+#[case::a_hook("hooks/pre-push", "#!/bin/sh\n", ".git/hooks/pre-push")]
+#[case::a_detached_head("HEAD", "1111\n", ".git/HEAD")]
+fn an_old_clone_holding_git_work_is_refused(
+    #[case] file: &str,
+    #[case] content: &str,
+    #[case] named: &str,
+) {
+    let home = Home::new();
+    let dest = home.dest(HOST);
+    write_old_clone(&dest);
+    git_file(&dest, file, content);
+
+    let message = assert_refused(&home, HOST, &dest);
+
+    assert!(message.contains(named), "{message}");
+}
+
+/// What `git clone --depth 1` leaves in `.git/` is not work of the user's.
+#[test]
+fn an_old_clone_as_git_leaves_it_is_replaced() {
+    let home = Home::new();
+    let dest = home.dest(HOST);
+    write_old_clone(&dest);
+    git_file(&dest, "HEAD", "ref: refs/heads/main\n");
+    git_file(&dest, "refs/heads/main", "1111\n");
+    git_file(
+        &dest,
+        "refs/remotes/origin/HEAD",
+        "ref: refs/remotes/origin/main\n",
+    );
+    git_file(&dest, "hooks/pre-push.sample", "#!/bin/sh\n");
+    git_file(
+        &dest,
+        "packed-refs",
+        "# pack-refs with: peeled fully-peeled sorted\n1111 refs/remotes/origin/main\n",
+    );
+
+    let (code, v) = home.update(HOST);
+
+    assert_eq!(code, 0, "{v}");
+    assert_holds_the_skill(&dest);
+}
+
 #[test]
 fn an_install_missing_a_file_is_replaced() {
     let home = Home::new();
@@ -484,6 +585,56 @@ fn a_copy_that_cannot_be_swapped_stays_as_it_was() {
     assert_eq!(siblings(&dest), ["xurl-rs"]);
 }
 
+/// The new copy is in place when only the old one cannot be deleted, so the
+/// message names what to delete and never says to move anything back.
+#[test]
+fn an_old_copy_that_cannot_be_deleted_is_named_once_the_new_one_is_in_place() {
+    let home = Home::new();
+    let dest = home.install(HOST);
+    let skills = dest.parent().expect("a parent").to_path_buf();
+    set_mode(&dest.join("references"), 0o555);
+    if std::fs::create_dir(dest.join("references/probe")).is_ok() {
+        return;
+    }
+
+    let (code, v) = home.update(HOST);
+    let left: Vec<String> = siblings(&dest)
+        .into_iter()
+        .filter(|name| name != "xurl-rs")
+        .collect();
+    let staged = skills.join(left.first().expect("the old copy is left"));
+    set_mode(&staged.join("old/references"), 0o755);
+
+    assert_eq!(code, 1, "{v}");
+    assert_eq!(v["reason"], "remove-failed", "{v}");
+    let message = v["message"].as_str().expect("a message");
+    assert!(message.contains("is updated"), "{message}");
+    assert!(message.contains(&*staged.to_string_lossy()), "{message}");
+    assert!(!message.contains("Move it back"), "{message}");
+    assert_holds_the_skill(&dest);
+}
+
+/// `skill install` writes through a link to an empty directory, so the update
+/// that follows names the link as what stops it.
+#[test]
+fn an_install_through_a_link_is_refused_by_update_naming_the_link() {
+    let home = Home::new();
+    let dest = home.dest(HOST);
+    let elsewhere = home.dir.path().join("linked");
+    std::fs::create_dir_all(&elsewhere).expect("the link's target");
+    std::fs::create_dir_all(dest.parent().expect("a parent")).expect("parent");
+    symlink(&elsewhere, &dest).expect("symlink");
+    home.install(HOST);
+
+    let (code, v) = home.update(HOST);
+
+    assert_eq!(code, 1, "{v}");
+    assert_eq!(v["reason"], "destination-not-empty", "{v}");
+    let message = v["message"].as_str().expect("a message");
+    assert!(message.contains("is a symbolic link"), "{message}");
+    assert_holds_the_skill(&elsewhere);
+}
+
 /// What sits at the destination in each case below: nothing `xr` wrote.
 fn plain_files(dir: &Path) {
     std::fs::create_dir_all(dir).expect("dir");
@@ -554,7 +705,50 @@ fn a_file_at_the_destination_is_refused_and_left_untouched() {
     assert_eq!(v["reason"], "destination-is-file", "{v}");
     assert_eq!(v["destination_status"], "file", "{v}");
     assert_eq!(v["next_step"]["action"], "fix-input", "{v}");
+    let message = v["message"].as_str().expect("a message");
+    assert!(message.contains("is a file"), "{message}");
     assert_eq!(std::fs::read_to_string(&dest).expect("file"), "mine");
+}
+
+#[test]
+fn update_with_no_host_answers_as_update() {
+    let home = Home::new();
+
+    let (code, v) = home.run(&["skill", "update", "--output", "json"]);
+
+    assert_eq!(code, 2, "{v}");
+    assert_eq!(v["reason"], "missing-host", "{v}");
+    assert_eq!(v["action"], "skill-update", "{v}");
+    assert_eq!(v["next_step"]["command"], "xr skill update --help", "{v}");
+}
+
+/// Finder leaves `.DS_Store` in a directory it has shown, which is no edit of
+/// the user's.
+#[test]
+fn a_finder_metadata_file_is_not_an_edit() {
+    let home = Home::new();
+    let dest = home.install(HOST);
+    for dir in [dest.clone(), dest.join("references")] {
+        std::fs::write(dir.join(".DS_Store"), "finder").expect("file");
+    }
+
+    let (code, v) = home.update(HOST);
+
+    assert_eq!(code, 0, "{v}");
+    assert_holds_the_skill(&dest);
+}
+
+#[rstest::rstest]
+#[case::a_link(|path: &Path| symlink("elsewhere", path).expect("symlink"))]
+#[case::a_directory(|path: &Path| std::fs::create_dir(path).expect("dir"))]
+fn anything_else_under_the_finder_name_is_an_edit(#[case] make: fn(&Path)) {
+    let home = Home::new();
+    let dest = home.install(HOST);
+    make(&dest.join(".DS_Store"));
+
+    let message = assert_refused(&home, HOST, &dest);
+
+    assert!(message.contains(".DS_Store"), "{message}");
 }
 
 /// `skill install` never writes a link, so one is someone's wiring even when

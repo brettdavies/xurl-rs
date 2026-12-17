@@ -391,7 +391,7 @@ pub fn run_install_multi(
         return run_for_all_hosts(dry_run, out, stdout, skill_env);
     }
     let Some(host) = host else {
-        return emit_missing_host_envelope(out, stdout);
+        return emit_missing_host_envelope(ACTION_INSTALL, out, stdout);
     };
     run_install(host, dry_run, out, stdout, skill_env)
 }
@@ -415,16 +415,25 @@ fn run_for_all_hosts(
 
 /// Emit a hint envelope listing the known hosts. Returned when neither a host
 /// nor `--all` is supplied.
-fn emit_missing_host_envelope(out: &OutputConfig, stdout: &mut dyn Write) -> i32 {
+fn emit_missing_host_envelope(
+    action: &'static str,
+    out: &OutputConfig,
+    stdout: &mut dyn Write,
+) -> i32 {
     if out.format.is_structured() {
+        let verb = if action == ACTION_UPDATE {
+            "update"
+        } else {
+            "install"
+        };
         let json = serde_json::json!({
-            "action": ACTION_INSTALL,
+            "action": action,
             "status": "error",
             "reason": Reason::MissingHost,
             "exit_code": 2,
             "message": "missing target host; pass <host> or --all",
             "known_hosts": KNOWN_HOSTS,
-            "next_step": out.carry(NextStep::show_help("xr skill install --help".to_string())),
+            "next_step": out.carry(NextStep::show_help(format!("xr skill {verb} --help"))),
         });
         let _ = writeln!(stdout, "{}", render_structured(&json, &out.format));
     } else {

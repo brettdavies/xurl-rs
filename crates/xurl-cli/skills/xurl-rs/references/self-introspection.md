@@ -149,10 +149,10 @@ agent work.
 
 Skill management. Both verbs write the skill that `xr` carries, so neither needs `git` or reaches the network. `install`
 fills a directory that is missing or empty and refuses one that holds anything. `update` replaces an unedited copy (one
-`xr` installed with no file changed or added since, or an unedited clone of the repository an earlier `xr` installed
-from) and refuses anything else with `destination-not-empty`, naming it in `refused_dir`. An installed copy holds the
-skill's files and `.xr-skill.json`, the record of what `xr` wrote. Both honor `--dry-run`, which reports `install_dir`
-and writes nothing. Hosts: `claude_code`, `codex`, `cursor`, `factory`, `kiro`, `opencode`.
+`xr` installed with no file changed or added since, Finder's `.DS_Store` aside, or an unedited clone of the repository
+an earlier `xr` installed from) and refuses anything else with `destination-not-empty`, naming it in `refused_dir`. An
+installed copy holds the skill's files and `.xr-skill.json`, the record of what `xr` wrote. Both honor `--dry-run`,
+which reports `install_dir` and writes nothing. Hosts: `claude_code`, `codex`, `cursor`, `factory`, `kiro`, `opencode`.
 
 The destinations are `~/.claude/skills/xurl-rs` (`claude_code`), `~/.agents/skills/xurl-rs` (`codex`),
 `~/.cursor/skills/xurl-rs`, `~/.factory/skills/xurl-rs`, `~/.kiro/skills/xurl-rs`, and
