@@ -521,3 +521,4 @@ closed port and `stub-api.py`.
 ## Review log
 
 - 2026-12-16: plan written.
+- 2026-12-17: `/plan-devex-review` started.
