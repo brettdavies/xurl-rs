@@ -99,6 +99,8 @@ network. The skill text on the old repository's `main` documents `xr` 4.3.0, its
 - R8. The skill is refreshed against `xr` built from `dev`: each stale claim is corrected, and each `xr` regression the
   harness finds is reported rather than written into the skill.
 - R9. The skill's body names no `xr` version; the frontmatter is the one place that does.
+- R15. `SKILL.md` tells the agent to compare `metadata.xr-version` with `xr --version` and to run
+  `xr skill update <host>` when they differ, since an `xr` upgrade leaves the installed skill describing the old binary.
 
 **Update**
 
@@ -107,15 +109,17 @@ network. The skill text on the old repository's `main` documents `xr` 4.3.0, its
   for that path. The source is the install record for a new install, and the old repository's `main` history for a clone
   whose origin names the old repository.
 - R11. `xr skill update <host>` refuses every other occupant with reason `destination-not-empty`, `refused_dir`, and a
-  `fix-input` step, and changes nothing at either location. Install's `run-command` step naming `xr skill update <host>`
-  therefore never deletes what install refused to touch.
+  `fix-input` step whose `docs` is the README's "Skill Bundle" section, and changes nothing at either location. Its
+  message names the first file that differs. Install's `run-command` step naming `xr skill update <host>` therefore
+  never deletes what install refused to touch.
 - R12. An absent or empty destination behaves as today: `update <host>` installs fresh, and `update --all` reports the
   host `skipped` with reason `not-installed`.
 
 **Envelope**
 
 - R13. No skill verb's dry run or failure carries `command_preview`, `git-not-found`, or `git-clone-failed`. A failed
-  write reports `io` on install and `remove-failed` on update's swap, each with the step it carries today.
+  write reports `io` on install, its message naming the path and the operating system's error and its `fix-input` step
+  carrying R11's `docs`; update's swap keeps reporting `remove-failed`.
 
 **CI**
 
@@ -132,7 +136,8 @@ network. The skill text on the old repository's `main` documents `xr` 4.3.0, its
   exits 0 and the destination holds the embedded skill and its record, with no `.git`.
 - AE3. **Covers R11.** **Given** a new install whose `references/auth-modes.md` the user edited, **when**
   `xr skill update claude_code --output json` runs, **then** it exits 1 with reason `destination-not-empty`,
-  `refused_dir` names the destination, `next_step.action` is `fix-input`, and the edited file is unchanged.
+  `refused_dir` names the destination, the message names `references/auth-modes.md`, `next_step.action` is `fix-input`
+  with `docs` set, and the edited file is unchanged.
 - AE4. **Covers R11.** **Given** a clean old clone plus a file `notes.md` the user added, **when**
   `xr skill update claude_code` runs, **then** it refuses as in AE3 and `notes.md` is unchanged.
 - AE5. **Covers R6.** **Given** an `xr` built at crate version 4.12.0, **when** `xr skill install codex` runs, **then**
@@ -178,7 +183,8 @@ network. The skill text on the old repository's `main` documents `xr` 4.3.0, its
   harness out of the package. `.gitattributes` (`* text=auto eol=lf`) keeps the embedded bytes LF on Windows checkouts.
 - KTD3. **Install writes through the staged swap in `bundle.rs`.** Every file and then the install record go into a
   directory from `Staging::beside(dest)`, and one rename puts it in place. A failed write leaves the destination as it
-  was and no staging directory beside it, and reports `io`.
+  was and no staging directory beside it, and reports `io`. When update's swap cannot put the old copy back, the
+  `remove-failed` message names the staging directory that still holds it, so the user can recover it; no key is added.
 - KTD4. **The install record is `.xr-skill.json`:**
   `{"xr_version": "<x.y.z>", "files": {"<relative path>": "<sha256 hex>"}}`, paths always joined with `/`. `sha2` joins
   `xurl-rs`'s dependencies; it is already in the lockfile through `xdk-rs`. A newer `xr` cannot know what an older one
@@ -397,8 +403,8 @@ PR2 is a separate PR under Brett's standing instruction (2026-12-01) to stack PR
   - `install --all` writes every host's destination under `XURL_SKILL_HOME`.
   - A destination that is a file gives `destination-is-file`, and a non-empty one gives `destination-not-empty` with
     `run-command` `xr skill update <host>`, both as today.
-  - A read-only parent directory (unix) gives `io` at exit 1 with a `fix-input` step, the destination still absent and
-    no staging directory left.
+  - A read-only parent directory (unix) gives `io` at exit 1, its message naming the path, with a `fix-input` step
+    carrying `docs`, the destination still absent and no staging directory left.
   - `--dry-run` reports `would_succeed: true`, carries no `command_preview`, and writes nothing.
 - **Verification:** the release-profile `xr` measured before and after, both sizes quoted in the PR body, at or under
   11,000,000 bytes.
@@ -429,10 +435,14 @@ PR2 is a separate PR under Brett's standing instruction (2026-12-01) to stack PR
 
 ### U7. Remove the git path; move the docs and the harness with the code
 
-- **Goal:** nothing in xurl-rs installs through git or documents doing so (R13).
-- **Requirements:** R13; KD7; KTD11.
+- **Goal:** nothing in xurl-rs installs through git or documents doing so (R13), and the skill tells an agent when to
+  update it (R15).
+- **Requirements:** R13, R15; KD3, KD7; KTD11.
 - **Files:**
   - Delete `skill_install/git.rs`.
+  - Edit `crates/xurl-cli/src/cli/families/skill.rs`: the `skill`, `skill install`, and `skill update` long help, both
+    `--dry-run` helps ("Print the resolved git command without spawning", "Print the resolved plan without removing or
+    cloning"), and the `Examples:` lines. The long help also names `AGENTS.md` where the skill's file is `SKILL.md`.
   - Edit `skill_install/render.rs`, `crates/xurl-cli/src/cli/envelope.rs`, `schema/output.schema.json`,
     `crates/xurl-cli/tests/all/next_step_tests.rs`, `crates/xurl-cli/tests/all/envelope_schema_tests.rs`, and
     `crates/xurl-cli/tests/all/golden_tests.rs`.
@@ -445,10 +455,13 @@ PR2 is a separate PR under Brett's standing instruction (2026-12-01) to stack PR
   - In the skill: `SKILL.md`, `references/self-introspection.md`, `references/output-envelope.md`, and the skill-verb
     rows of `crates/xurl-cli/tests/skill/contract.sh`.
 - **Approach:** re-bless only where AGENTS.md § "Adding a command family" says content moved. Regenerate completions and
-  response schemas if their inputs changed.
+  response schemas if their inputs changed. The README's "Skill Bundle" section and the migration guide tell a user who
+  upgrades `xr` to run `xr skill update --all`, which replaces an unedited clone of the old repository; the guide also
+  says what replaces `command_preview` and the two reasons for an agent that branched on them.
 - **Test scenarios:**
   - `next_step_tests.rs` holds the closed set without the two reasons.
-  - `xr skill install --help` and `xr skill update --help` do not mention git.
+  - `xr skill install --help` and `xr skill update --help` mention neither git nor `AGENTS.md`.
+  - A harness row asserts `SKILL.md` carries R15's instruction next to the frontmatter version it compares.
   - `rg -n 'git-clone-failed|git-not-found|command_preview|xurl-rs-skill' --glob '!docs/plans/**' --glob
     '!**/CHANGELOG.md' --glob '!docs/migrating/**'` finds only the KTD5 constant.
   - The harness passes against PR2's binary.
@@ -518,7 +531,212 @@ closed port and `stub-api.py`.
 - Prior art for `destinations`: brettdavies/agentnative-cli `src/skill_install.rs` (KTD7).
 - Refresh procedure: the create-agent-skills skill's `references/brownfield-skill-update.md` (U3).
 
+## Developer Experience Review
+
+### Persona
+
+| Field        | Value                                                                                               |
+| ------------ | --------------------------------------------------------------------------------------------------- |
+| Who          | An AI coding agent that installs or updates the skill, then loads it to drive `xr`                  |
+| Also         | A developer who runs `xr skill install <host>` once by hand                                         |
+| Context      | Non-interactive shell, often no network policy guarantees, reads `--output json` and branches on it |
+| Goal         | A skill on disk that matches the `xr` it drives, in one command                                     |
+| Tolerance    | Low: an error without a runnable step or a `docs` link ends in a guess or an escalation             |
+| Product type | CLI tool (primary) and the Claude Code skill it ships                                               |
+| Mode         | DX POLISH, within the settled decisions; no new verbs or flags                                      |
+
+### Empathy narrative
+
+I am an agent asked to set up the X skill. I run `xr skill install claude_code --output json`. Today that clones a
+repository that is private, so I get `git-clone-failed` and a `retry` step that fails the same way every time; on a host
+without git I get `git-not-found` instead. Nothing I can run fixes it. After this plan the same command writes the files
+from the binary with no network and no git, and the envelope names the destination. When I load the skill,
+`metadata.xr-version` tells me which `xr` it describes, and `SKILL.md` tells me to compare it with `xr --version` and to
+run `xr skill update <host>` when they differ. If I edited a file, update refuses, names the file, and points me at the
+README section that explains why.
+
+### Competitive benchmark
+
+| Tool                  | How the skill reaches disk                     | Offline | Version recorded                 | Replaces an older copy          |
+| --------------------- | ---------------------------------------------- | ------- | -------------------------------- | ------------------------------- |
+| mpyw/go-skill-embed   | Embedded; `skill install`, `uninstall`, `list` | yes     | not stated                       | not stated                      |
+| mpyw/rust-skill-embed | Embedded; agent-to-directory table             | yes     | not stated                       | not stated                      |
+| work-cli PR #11       | Embedded `SKILL.md` and references             | yes     | not stated                       | not stated                      |
+| berthy issue #338     | Embedded with `go:embed`; `--dir`              | yes     | written into the file at install | not stated                      |
+| unifly PR #57         | Embedded; `--claude` or `--dir`                | yes     | not stated                       | not stated                      |
+| anc                   | Downloads an archive                           | no      | not stated                       | not stated                      |
+| `xr` 4.11.0           | `git clone` of a private repository            | no      | `VERSION` file (bundle's own)    | `git pull`, which now fails     |
+| `xr` after this plan  | Embedded; host table                           | yes     | `metadata.xr-version` = `xr`'s   | unedited copy or old clone only |
+
+Rank after the plan: Champion. The time to a working install goes from never (the clone fails) to one command that
+finishes in well under a minute (an estimate until U5 measures it).
+
+### Magical moment
+
+`xr skill install claude_code` works with the network off, at once, and the installed `SKILL.md` names the exact `xr`
+version it describes. The vehicle is the existing command; R1, R2, KD3, and AE1 carry it, and U5's test runs it with no
+network and no git on `PATH`.
+
+### Journey map
+
+| Stage    | What the agent does                    | Friction in the plan as written                              | Resolution                    |
+| -------- | -------------------------------------- | ------------------------------------------------------------ | ----------------------------- |
+| Discover | Reads `xr skill --help`                | Help says it clones a repository and names `AGENTS.md`       | U7 rewrites the help          |
+| Install  | `xr skill install <host>`              | A write failure did not name the path                        | R13: message names the path   |
+| Load     | Reads `SKILL.md` and its frontmatter   | None                                                         | KD3, U2                       |
+| Use      | Runs `xr` commands from the references | Claims stale since 4.5.2                                     | U3 refresh, the harness in CI |
+| Upgrade  | Upgrades `xr`                          | Nothing tells the agent the skill now describes the old `xr` | R15                           |
+| Update   | `xr skill update --all`                | An edited copy was refused without naming the file or `docs` | R11, AE3                      |
+| Recover  | Reads a failed swap                    | The staging directory holding the old copy was not named     | KTD3                          |
+| Migrate  | Branches on the removed reasons        | Nothing said what replaces them                              | U7 migration guide            |
+
+### First-time confusion report
+
+1. "Print the resolved git command" in `--dry-run` help, with no git in the product. Addressed: U7.
+2. The long help names `AGENTS.md`; the file is `SKILL.md`. Addressed: U7.
+3. Update refuses an edited copy without saying which file. Addressed: R11, AE3.
+4. An install write failure names no path. Addressed: R13.
+5. After an `xr` upgrade nothing flags the skill as stale. Addressed on the skill side: R15. An `xr`-side warning is not
+   in scope.
+6. An agent that branched on `git-clone-failed` or read `command_preview` loses both. Addressed: U7's migration guide.
+7. A failed restore leaves the old copy in a staging directory nobody names. Addressed: KTD3.
+
+### Error path matrix
+
+| Path                            | Reason                  | Step                   | Before this review  | After        |
+| ------------------------------- | ----------------------- | ---------------------- | ------------------- | ------------ |
+| Install over an existing bundle | `destination-not-empty` | `run-command` (update) | passes              | passes       |
+| Update over an edited copy      | `destination-not-empty` | `fix-input`            | no `docs`, no file  | R11, AE3     |
+| Install write fails             | `io`                    | `fix-input`            | no path             | R13, U5 test |
+| Update swap cannot restore      | `remove-failed`         | `fix-input`            | staging dir unnamed | KTD3         |
+
+### NOT in scope
+
+- A `differing_path` envelope key: the message names the file, and the smallest change adds no key.
+- An `xr`-side warning when an installed skill is older than the binary: R15 puts the check in the skill.
+- A `--dir` flag like berthy's and unifly's: the host table picks the directory, and the brief adds no flag.
+- Moving the skill verbs' errors off stdout: a documented contract that predates this plan.
+- Any fix for released `xr` 4.11.0 and earlier: KD2 settles that users upgrade.
+- A repository-root `SKILL.md`.
+- A test for the swap's failed restore: a rare path, covered by KTD3's message alone.
+
+No TODOS.md entries: each item above is a scope decision, not deferred debt.
+
+### What already exists
+
+- `skill.json` and `destination.rs`: the host table and destinations, reused unchanged.
+- `bundle.rs`: `Occupant::of` (a `symlink_metadata` walk), `Staging`, and the swap, which the embedded write reuses.
+- The `destination-not-empty` refusal with its `run-command` step for an existing bundle (R11 keeps it).
+- `OutputConfig::carry` and the `--dry-run` envelope, so new steps carry the caller's format with no new code.
+- The harness from the old repository: `contract.sh`, `stub-api.py`, `core-env-guard.sh`, `run.sh` (U1).
+- README § "Skill Bundle", `.github/ISSUE_TEMPLATE/skill-bundle.yml`, and the three learnings in Sources.
+
+### Implementation checklist
+
+```text
+[x] Time to a working install: one command, no network, no git (U5 measures it)
+[x] Installation is one command: xr skill install <host>
+[x] First run produces meaningful output: the envelope names each destination
+[x] Magical moment via the existing command (AE1)
+[x] Every error carries reason, exit_code, message, value, and next_step (R11, R13, KTD3)
+[x] CLI naming unchanged: install, update, --all, --dry-run
+[x] Defaults: the host table picks each directory
+[x] Docs examples run as written (U7 rewrites them; the harness checks the skill's)
+[x] Upgrade path: README and docs/migrating/v4.12.0.md (U7)
+[ ] Deprecation warnings: none; the removed reasons go in one release with the guide (OQ1)
+[-] TypeScript types, free tier, docs search, community channel: not applicable
+[x] Works in CI: the Skill contract job (U4)
+[x] Changelog: generated from each PR's Changelog section
+```
+
+## Implementation Tasks
+
+Synthesized from this review's findings. Each task derives from a finding above. Estimates assume about 20x for a fix
+with a test and 30x for docs.
+
+- [ ] **T1 (P1, human: ~1h / CC: ~5min)**: skill: tell the agent to compare `metadata.xr-version` with `xr --version`
+  - Surfaced by: Pass 5 (Upgrade), journey stage Upgrade; R15
+  - Files: `crates/xurl-cli/skills/xurl-rs/SKILL.md`, `crates/xurl-cli/tests/skill/contract.sh`
+  - Verify: the harness row R15 names passes
+- [ ] **T2 (P1, human: ~2h / CC: ~10min)**: cli: name the first differing file and carry `docs` on update's refusal
+  - Surfaced by: Pass 3 (Errors), CAP6:fix on the edited-copy refusal; R11, AE3
+  - Files: `crates/xurl-cli/src/cli/skill_install/update.rs`, `crates/xurl-cli/src/cli/skill_install/mod.rs`
+  - Verify: AE3's test, observed failing first
+- [ ] **T3 (P1, human: ~1h / CC: ~5min)**: cli: name the path and the OS error on an install write failure
+  - Surfaced by: Pass 3 (Errors), CAP6:context; R13
+  - Files: `crates/xurl-cli/src/cli/skill_install/mod.rs`, `crates/xurl-cli/src/cli/skill_install/bundle.rs`
+  - Verify: U5's read-only-parent test
+- [ ] **T4 (P2, human: ~30min / CC: ~3min)**: cli: name the staging directory when the swap cannot restore
+  - Surfaced by: Pass 3 (Errors), CAP6:recovery; KTD3
+  - Files: `crates/xurl-cli/src/cli/skill_install/bundle.rs`
+  - Verify: read the message in review; no test (NOT in scope)
+- [ ] **T5 (P1, human: ~1h / CC: ~5min)**: cli: drop git and `AGENTS.md` from the skill family's help
+  - Surfaced by: confusion items 1 and 2; U7
+  - Files: `crates/xurl-cli/src/cli/families/skill.rs`, the `help-skill*` golden fixtures
+  - Verify: U7's help test and the re-blessed goldens
+- [ ] **T6 (P2, human: ~1h / CC: ~5min)**: docs: upgrade guidance and replacements for the removed reasons
+  - Surfaced by: Pass 5 (Upgrade), confusion item 6; U7
+  - Files: `crates/xurl-cli/README.md`, `docs/migrating/v4.12.0.md`
+  - Verify: markdownlint, and U7's `rg` check
+
+## DX Review Scorecard
+
+```text
++====================================================================+
+|              DX PLAN REVIEW — SCORECARD                             |
++====================================================================+
+| Dimension            | Score  | Prior  | Trend  |
+|----------------------|--------|--------|--------|
+| Getting Started      |  9/10  |  6/10  | +3 ↑   |
+| API/CLI/SDK          |  8/10  |  8/10  |  0     |
+| Error Messages       |  8/10  |  6/10  | +2 ↑   |
+| Documentation        |  8/10  |  6/10  | +2 ↑   |
+| Upgrade Path         |  8/10  |  6/10  | +2 ↑   |
+| Dev Environment      |  8/10  |  8/10  |  0     |
+| Community            |  7/10  |  7/10  |  0     |
+| DX Measurement       |  7/10  |  6/10  | +1 ↑   |
++--------------------------------------------------------------------+
+| TTHW                 | <1 min | never  | ↑      |
+| Competitive Rank     | Champion                                    |
+| Magical Moment       | designed via xr skill install <host>        |
+| Product Type         | CLI tool + Claude Code skill                |
+| Mode                 | POLISH                                      |
+| Overall DX           |  8/10  | 6.6/10 | +1.4 ↑ |
++====================================================================+
+| DX PRINCIPLE COVERAGE                                               |
+| Zero Friction      | covered                                        |
+| Learn by Doing     | covered                                        |
+| Fight Uncertainty  | covered                                        |
+| Opinionated + Escape Hatches | gap: no --dir (NOT in scope)         |
+| Code in Context    | covered                                        |
+| Magical Moments    | covered                                        |
+| Agents Are Users   | covered                                        |
++====================================================================+
+```
+
+Prior is the plan as written, before this review. No pass is below 6; Community and DX Measurement stay at 7, since the
+plan adds no channel or metric and the brief names none. TTHW `<1 min` is an estimate until U5 measures it.
+
+Unresolved decisions: none.
+
 ## Review log
 
 - 2026-12-16: plan written.
 - 2026-12-17: `/plan-devex-review` started.
+- 2026-12-17: `/plan-devex-review` ended: 6.6/10 to 8/10, six tasks folded into R11, R13, R15, KTD3, and U7; no
+  unresolved decisions.
+
+## GSTACK REVIEW REPORT
+
+| Review         | Trigger                       | Why                             | Runs | Status   | Findings                                    |
+| -------------- | ----------------------------- | ------------------------------- | ---- | -------- | ------------------------------------------- |
+| CEO Review     | `/plan-ceo-review`            | Scope & strategy                | 0    | not run  | n/a                                         |
+| Outside Review | codex, plan-review phase      | Independent 2nd opinion         | 1    | disabled | n/a                                         |
+| Eng Review     | `/plan-eng-review`            | Architecture & tests (required) | 0    | not run  | n/a                                         |
+| Design Review  | `/plan-design-review`         | UI/UX gaps                      | 0    | not run  | n/a                                         |
+| DX Review      | `/plan-devex-review`          | Developer experience gaps       | 1    | clean    | score: 6.6/10 → 8/10, TTHW: never → <1 min  |
+
+- **OUTSIDE COVERAGE:** codex, plan-review phase, disabled by `codex_reviews`; no outside findings.
+- **VERDICT:** DX CLEARED; eng review required.
+
+NO UNRESOLVED DECISIONS
