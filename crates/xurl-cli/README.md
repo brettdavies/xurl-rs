@@ -795,9 +795,10 @@ Codex's destination is `~/.agents/skills/xurl-rs`; `xr skill update codex` also 
 on every platform, and on native Windows, where Hermes reads `%LOCALAPPDATA%\hermes`, setting `HERMES_HOME` points `xr`
 at it. The `antigravity` destination, `~/.gemini/config/skills/xurl-rs`, is read by the Antigravity App, CLI, and IDE,
 and the App and the CLI load it ahead of a copy of the same name in `~/.agents/skills` (Codex's destination), so an
-`antigravity` copy that outlives an update of the `codex` one is the copy they use. OpenClaw, on its default state
-directory, loads `~/.agents/skills` ahead of `~/.openclaw/skills`, so a Codex copy that outlives an update of the
-`openclaw` one is the copy OpenClaw uses; `xr skill update --all` refreshes every copy. An earlier `xr` installed to
+`antigravity` copy that outlives an update of the `codex` one is the copy they use. In the CLI, a same-named copy in
+`~/.gemini/antigravity-cli/skills` or `~/.gemini/skills` wins over this one. OpenClaw, on its default state directory,
+loads `~/.agents/skills` ahead of `~/.openclaw/skills`, so a Codex copy that outlives an update of the `openclaw` one is
+the copy OpenClaw uses; `xr skill update --all` refreshes every copy. An earlier `xr` installed to
 `~/.kiro/skills/xurl-rs`; `xr` leaves a copy there as it is, so a copy Kiro still loads stays at the version it was, and
 you delete it or keep it yourself.
 

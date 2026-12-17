@@ -31,7 +31,7 @@
     "antigravity": {
       "var": null,
       "source": "https://antigravity.google/docs/skills",
-      "note": "No documented variable relocates ~/.gemini/config/skills, which the Antigravity App, CLI, and IDE read; the App and the CLI load it ahead of a same-named skill in ~/.agents/skills."
+      "note": "No documented variable relocates ~/.gemini/config/skills, which the Antigravity App, CLI, and IDE read; the App and the CLI load it ahead of a same-named skill in ~/.agents/skills. In the CLI, a same-named copy in ~/.gemini/antigravity-cli/skills or ~/.gemini/skills wins over this one."
     },
     "claude": {
       "var": "CLAUDE_CONFIG_DIR",

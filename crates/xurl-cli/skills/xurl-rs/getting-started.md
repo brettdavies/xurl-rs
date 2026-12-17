@@ -46,7 +46,8 @@ your home directory. `--dry-run` prints the resolved path, so check it before th
 
 On native Windows, Hermes reads `%LOCALAPPDATA%\hermes`, so set `HERMES_HOME` there. The `antigravity` folder is read by
 the Antigravity App, CLI, and IDE, and the App and the CLI load it ahead of a same-named copy in `~/.agents/skills` (the
-`codex` row), so an older `antigravity` copy hides a newer `codex` one there. OpenClaw, on its default state directory,
+`codex` row), so an older `antigravity` copy hides a newer `codex` one there. In the CLI, a same-named copy in
+`~/.gemini/antigravity-cli/skills` or `~/.gemini/skills` wins over this one. OpenClaw, on its default state directory,
 reads `~/.agents/skills` ahead of `~/.openclaw/skills`, so an older `codex` copy hides a newer `openclaw` one; run
 `xr skill update --all` after an upgrade so the copies match.
 
