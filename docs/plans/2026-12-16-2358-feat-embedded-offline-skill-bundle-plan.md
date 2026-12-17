@@ -1101,6 +1101,7 @@ Approval readiness: PASS (S1, S2, A1 to A5, C1 to C3, G1 to G5; evidence-settled
 - 2026-12-17: PR3 second adversarial review ended: not ready; 2 P1 (double-quoted text rewritten by the shell, and a
   thread resume that could post a text twice), 4 P2, and 7 P3, none in `xr`; all 13 fixed. No third round runs. The
   contract harness now runs the thread template as written.
+- 2026-12-17: PR4 `/compound-engineering:ce-code-review` and `/devex-review` started at `3953396`.
 
 ## GSTACK REVIEW REPORT
 
