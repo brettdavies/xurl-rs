@@ -2,7 +2,7 @@ args: ["--output", "json", "skill", "update", "--all"]
 env: XURL_SKILL_HOME={{SKILL_HOME}}
 store: empty
 exit_code: 1
-stdout_len: 4111
+stdout_len: 4102
 stderr_len: 0
 --- stdout ---
 {
@@ -12,7 +12,7 @@ stderr_len: 0
     {
       "action": "skill-update",
       "host": "antigravity",
-      "install_dir": "{{SKILL_HOME}}/.gemini/antigravity-cli/skills/xurl-rs",
+      "install_dir": "{{SKILL_HOME}}/.gemini/config/skills/xurl-rs",
       "destination_status": "absent",
       "status": "skipped",
       "exit_code": 0,

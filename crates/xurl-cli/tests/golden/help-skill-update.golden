@@ -1,7 +1,7 @@
 args: ["skill", "update", "--help"]
 store: empty
 exit_code: 0
-stdout_len: 7818
+stdout_len: 7807
 stderr_len: 0
 --- stdout ---
 Replace an installed copy of the skill with the one this `xr` carries.
@@ -162,7 +162,7 @@ Global Options:
           [env: XURL_AFTER]
 
 Hosts:
-  antigravity  Antigravity CLI, not the Antigravity App
+  antigravity  Antigravity App, CLI, and IDE
   claude       Claude Code
   codex        OpenAI Codex
   copilot      GitHub Copilot CLI

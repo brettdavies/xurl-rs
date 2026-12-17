@@ -1,7 +1,7 @@
 args: ["skill", "install", "--help"]
 store: empty
 exit_code: 0
-stdout_len: 7507
+stdout_len: 7496
 stderr_len: 0
 --- stdout ---
 Install the skill bundle into a host's canonical skills directory.
@@ -162,7 +162,7 @@ Global Options:
           [env: XURL_AFTER]
 
 Hosts:
-  antigravity  Antigravity CLI, not the Antigravity App
+  antigravity  Antigravity App, CLI, and IDE
   claude       Claude Code
   codex        OpenAI Codex
   copilot      GitHub Copilot CLI
