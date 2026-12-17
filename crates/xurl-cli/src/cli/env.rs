@@ -124,7 +124,6 @@ pub fn skill_from_process(overrides: &EnvOverrides) -> SkillEnv {
                     .map(|value| ((*var).to_string(), value))
             })
             .collect(),
-        clone_url: None,
     }
 }
 

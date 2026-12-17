@@ -7,7 +7,7 @@ use crate::cli::output::OutputFormat;
 
 use super::{
     ACTION_UPDATE, DestinationStatus, InstallEnvelope, InstallMultiEnvelope, STATUS_DRY_RUN,
-    STATUS_OK,
+    STATUS_OK, STATUS_SKIPPED,
 };
 
 /// Render a single install envelope per the active output format.
@@ -30,8 +30,19 @@ pub(super) fn render_envelope(env: &InstallEnvelope, format: &OutputFormat) -> S
             "The real run would fail with exit code {}: {reason}: {dir}",
             env.exit_code.unwrap_or(1)
         ),
-        STATUS_DRY_RUN => env.command_preview.clone(),
+        STATUS_DRY_RUN => format!("Would write the xurl-rs skill into {}", env.install_dir),
+        STATUS_OK
+            if env.action == ACTION_UPDATE
+                && env.destination_status == DestinationStatus::NonEmptyDir.as_envelope_str() =>
+        {
+            format!(
+                "Replaced the skill at {} with the one xr {} carries",
+                env.install_dir,
+                env!("CARGO_PKG_VERSION")
+            )
+        }
         STATUS_OK => format!("Installed xurl-rs skill bundle into {}", env.install_dir),
+        STATUS_SKIPPED => format!("Skipped {}: no copy of the skill at {dir}", env.host),
         _ => format!("error: {reason}: {dir}"),
     };
     let mut lines = vec![summary];
@@ -42,7 +53,7 @@ pub(super) fn render_envelope(env: &InstallEnvelope, format: &OutputFormat) -> S
         && env.destination_status == DestinationStatus::NonEmptyDir.as_envelope_str()
     {
         lines.push(format!(
-            "note: replaces the bundle at {}, along with any file added to it",
+            "note: replaces the copy `xr` installed at {}",
             env.install_dir
         ));
     }
@@ -75,24 +86,16 @@ pub(super) fn failure_message(env: &InstallEnvelope) -> Option<String> {
              Set one, or the host's own config-directory variable; `xr --help` lists them."
         ),
         "destination-not-empty" => format!(
-            "{dir} already holds files, so nothing was cloned. `xr skill update {host}` replaces \
-             a clone of the bundle there and refuses anything else."
+            "{dir} already holds files, so nothing was written. `xr skill update {host}` \
+             replaces an unedited copy of the skill there and refuses anything else."
         ),
         "destination-is-file" => {
             format!(
-                "{dir} is a file, so nothing was cloned. Move it elsewhere, then run this again."
+                "{dir} is a file, so nothing was written. Move it elsewhere, then run this again."
             )
         }
-        "git-not-found" => {
-            "`git` was not found on PATH, so nothing was cloned. Install it, then run this again."
-                .to_string()
-        }
-        "git-clone-failed" => format!(
-            "`git clone` exited with code {}, so {dir} is as it was. Its own error is on stderr.",
-            env.exit_code.unwrap_or(1)
-        ),
         "remove-failed" => format!(
-            "A fresh clone could not be swapped in at {dir}, or the copy it replaced could not be \
+            "The skill could not be swapped in at {dir}, or the copy it replaced could not be \
              removed. Check the permissions on its parent directory, then run this again."
         ),
         _ => return None,
@@ -159,7 +162,6 @@ mod tests {
             action,
             host: "codex",
             install_dir: "/new/xurl-rs".to_string(),
-            command_preview: "git clone --depth 1 URL /new/xurl-rs".to_string(),
             destination_status: "absent",
             status,
             would_succeed: None,
@@ -210,8 +212,36 @@ mod tests {
     }
 
     #[test]
+    fn text_of_a_skipped_host_reads_as_skipped_and_not_as_an_error() {
+        let text = render_envelope(
+            &InstallEnvelope {
+                reason: Some("not-installed"),
+                ..replacing(ACTION_UPDATE, "skipped", None, "absent")
+            },
+            &OutputFormat::Text,
+        );
+
+        assert_eq!(text, "Skipped codex: no copy of the skill at /new/xurl-rs");
+    }
+
+    #[test]
+    fn text_of_an_update_over_a_copy_names_the_xr_it_came_from() {
+        let non_empty = DestinationStatus::NonEmptyDir.as_envelope_str();
+        let text = render_envelope(
+            &replacing(ACTION_UPDATE, STATUS_OK, None, non_empty),
+            &OutputFormat::Text,
+        );
+
+        let version = env!("CARGO_PKG_VERSION");
+        assert_eq!(
+            text,
+            format!("Replaced the skill at /new/xurl-rs with the one xr {version} carries")
+        );
+    }
+
+    #[test]
     fn only_a_dry_run_of_an_update_that_would_succeed_over_a_bundle_says_it_replaces_it() {
-        let note = "note: replaces the bundle at /new/xurl-rs, along with any file added to it";
+        let note = "note: replaces the copy `xr` installed at /new/xurl-rs";
         let non_empty = DestinationStatus::NonEmptyDir.as_envelope_str();
         let cases = [
             (ACTION_UPDATE, STATUS_DRY_RUN, Some(true), non_empty, true),

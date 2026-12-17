@@ -1,6 +1,7 @@
 use crate::common;
 
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 
@@ -55,7 +56,7 @@ async fn skill_install_help_advertises_host_all_dry_run() {
 }
 
 #[tokio::test]
-async fn skill_install_dry_run_emits_envelope_without_spawning_git() {
+async fn skill_install_dry_run_reports_the_destination_and_writes_nothing() {
     let tmp = TempDir::new().expect("tempdir");
     let home = tmp.path().to_string_lossy().into_owned();
     let (code, stdout, stderr) = run_with_home(
@@ -78,27 +79,17 @@ async fn skill_install_dry_run_emits_envelope_without_spawning_git() {
     assert_eq!(v["would_succeed"], true);
     assert_eq!(v["exit_code"], 0);
     assert_eq!(v["action"], "skill-install");
-    let preview = v["command_preview"]
-        .as_str()
-        .expect("command_preview string");
-    assert!(
-        preview.starts_with("git clone --depth 1 "),
-        "command_preview shape unexpected: {preview}"
-    );
-    assert!(
-        preview.contains("github.com/brettdavies/xurl-rs-skill.git"),
-        "command_preview missing repo URL: {preview}"
-    );
     let install_dir = v["install_dir"].as_str().expect("install_dir string");
     assert!(
         install_dir.contains(".claude/skills/xurl-rs"),
         "install_dir not under .claude/skills/xurl-rs: {install_dir}"
     );
-    // The dry-run path must not have created the destination — it only
-    // resolves and reports.
-    assert!(
-        !std::path::Path::new(install_dir).exists(),
-        "dry-run created the destination directory: {install_dir}"
+    assert_eq!(
+        std::fs::read_dir(tmp.path())
+            .expect("read the home")
+            .count(),
+        0,
+        "a dry run writes nothing"
     );
 }
 
@@ -161,7 +152,7 @@ async fn skill_install_all_dry_run_lists_every_host() {
 }
 
 #[tokio::test]
-async fn skill_install_dry_run_text_output_is_single_line_command() {
+async fn skill_install_dry_run_text_names_the_directory_it_would_write() {
     let tmp = TempDir::new().expect("tempdir");
     let home = tmp.path().to_string_lossy().into_owned();
     let (code, stdout, stderr) = run_with_home(
@@ -170,14 +161,10 @@ async fn skill_install_dry_run_text_output_is_single_line_command() {
     )
     .await;
     assert_eq!(code, 0, "stderr: {stderr}");
-    let line = stdout.trim();
-    assert!(
-        line.starts_with("git clone --depth 1 "),
-        "text dry-run output shape unexpected: {line}"
-    );
-    assert!(
-        line.contains("xurl-rs-skill.git"),
-        "text dry-run missing repo URL: {line}"
+    let dest = tmp.path().join(".claude").join("skills").join("xurl-rs");
+    assert_eq!(
+        stdout.trim(),
+        format!("Would write the xurl-rs skill into {}", dest.display())
     );
 }
 
@@ -209,14 +196,11 @@ fn skill_manifest() -> serde_json::Value {
     serde_json::from_str(&text).expect("skill.json must parse")
 }
 
-/// The `~`-prefixed destination template in `host`'s install command.
+/// The `~`-prefixed destination template the manifest gives `host`.
 fn install_template(manifest: &serde_json::Value, host: &str) -> String {
-    let cmd = manifest["install"][host]
+    manifest["destinations"][host]
         .as_str()
-        .expect("install command string");
-    cmd.split_whitespace()
-        .last()
-        .expect("install command ends in its destination")
+        .expect("a destination string")
         .to_string()
 }
 
@@ -344,5 +328,249 @@ fn a_base_dir_env_applies_only_while_skill_home_is_unset() {
         under_skill_home,
         skill_home.path().join(home_rest).to_string_lossy(),
         "XURL_SKILL_HOME replaces the whole home, XDG_CONFIG_HOME included"
+    );
+}
+
+// ── What an install writes ─────────────────────────────────────────────────
+
+/// Every file under `dir`, by `/`-separated relative path.
+fn files_under(dir: &Path) -> BTreeMap<String, Vec<u8>> {
+    fn walk(dir: &Path, prefix: &str, out: &mut BTreeMap<String, Vec<u8>>) {
+        for entry in std::fs::read_dir(dir).expect("read_dir") {
+            let path = entry.expect("entry").path();
+            let name = path.file_name().expect("a name").to_string_lossy();
+            let relative = format!("{prefix}{name}");
+            if path.is_dir() {
+                walk(&path, &format!("{relative}/"), out);
+            } else {
+                out.insert(relative, std::fs::read(&path).expect("read"));
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    walk(dir, "", &mut out);
+    out
+}
+
+/// The skill's files as the repository holds them.
+fn skill_sources() -> BTreeMap<String, Vec<u8>> {
+    files_under(&common::workspace_root().join("crates/xurl-cli/skills/xurl-rs"))
+}
+
+/// The built `xr`, installing under `skill_home`.
+fn install(skill_home: &Path, host: &str) -> assert_cmd::Command {
+    let mut cmd = common::xr();
+    cmd.env("XURL_SKILL_HOME", skill_home)
+        .args(["skill", "install", host, "--output", "json"]);
+    cmd
+}
+
+#[test]
+fn an_install_writes_every_skill_file_and_the_record_without_git() {
+    let skill_home = TempDir::new().expect("tempdir");
+    let no_git = TempDir::new().expect("tempdir");
+
+    let out = install(skill_home.path(), "claude_code")
+        .env("PATH", no_git.path())
+        .output()
+        .expect("run xr");
+
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let dest = skill_home.path().join(".claude/skills/xurl-rs");
+    let mut installed = files_under(&dest);
+    let record = installed
+        .remove(".xr-skill.json")
+        .expect("the install record");
+    let sources = skill_sources();
+    assert_eq!(
+        installed.keys().collect::<Vec<_>>(),
+        sources.keys().collect::<Vec<_>>()
+    );
+    for (path, bytes) in &sources {
+        assert!(
+            installed[path] == *bytes,
+            "{path} differs from the repository's"
+        );
+    }
+
+    let record: serde_json::Value = serde_json::from_slice(&record).expect("a JSON record");
+    assert_eq!(record["xr_version"], env!("CARGO_PKG_VERSION"));
+    let recorded: BTreeMap<String, String> =
+        serde_json::from_value(record["files"].clone()).expect("path to hash");
+    let hashed: BTreeMap<String, String> = sources
+        .iter()
+        .map(|(path, bytes)| (path.clone(), common::sha256_hex(bytes)))
+        .collect();
+    assert_eq!(recorded, hashed);
+
+    #[cfg(unix)]
+    for path in sources.keys() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let mode = std::fs::metadata(dest.join(path))
+            .expect("metadata")
+            .permissions()
+            .mode();
+        assert_eq!(
+            mode & 0o100 != 0,
+            path.starts_with("scripts/") && path.ends_with(".sh"),
+            "{path} has mode {mode:o}"
+        );
+    }
+}
+
+#[test]
+fn an_installed_skill_names_the_version_of_the_xr_that_wrote_it() {
+    let skill_home = TempDir::new().expect("tempdir");
+
+    install(skill_home.path(), "codex").assert().code(0);
+
+    let skill = std::fs::read_to_string(skill_home.path().join(".agents/skills/xurl-rs/SKILL.md"))
+        .expect("the installed SKILL.md");
+    let version = format!("  xr-version: \"{}\"", env!("CARGO_PKG_VERSION"));
+    let frontmatter = skill.split("---").nth(1).expect("frontmatter");
+    assert!(frontmatter.contains("\nmetadata:\n"), "{frontmatter}");
+    assert!(
+        frontmatter.lines().any(|line| line == version),
+        "{frontmatter}"
+    );
+}
+
+#[test]
+fn install_all_writes_every_host_and_fills_an_empty_directory() {
+    let skill_home = TempDir::new().expect("tempdir");
+    let manifest = skill_manifest();
+    let under_home = |host: &str| -> PathBuf {
+        let template = install_template(&manifest, host);
+        skill_home
+            .path()
+            .join(template.strip_prefix("~/").expect("~/ template"))
+    };
+    std::fs::create_dir_all(under_home("claude_code")).expect("an empty destination");
+
+    common::xr()
+        .env("XURL_SKILL_HOME", skill_home.path())
+        .args(["skill", "install", "--all", "--output", "json"])
+        .assert()
+        .code(0);
+
+    for &host in xurl::cli::skill_install::KNOWN_HOSTS {
+        let dest = under_home(host);
+        assert!(dest.join("SKILL.md").is_file(), "{host}: {dest:?}");
+        assert!(dest.join(".xr-skill.json").is_file(), "{host}: {dest:?}");
+        let siblings = std::fs::read_dir(dest.parent().expect("a parent"))
+            .expect("read the skills directory")
+            .count();
+        assert_eq!(siblings, 1, "{host}: a staging directory is left behind");
+    }
+}
+
+/// The envelope of an install that could not write, after checking the parts
+/// every failed write shares.
+#[cfg(unix)]
+fn failed_write(skill_home: &Path) -> serde_json::Value {
+    let out = install(skill_home, "claude_code").output().expect("run xr");
+    assert_eq!(out.status.code(), Some(1));
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).expect("JSON envelope");
+    assert_eq!(v["status"], "error", "{v}");
+    assert_eq!(v["reason"], "io", "{v}");
+    assert_eq!(v["exit_code"], 1, "{v}");
+    assert_eq!(v["next_step"]["action"], "fix-input", "{v}");
+    assert!(
+        v["next_step"]["docs"]
+            .as_str()
+            .is_some_and(|docs| docs.ends_with("#skill-bundle")),
+        "{v}"
+    );
+    v
+}
+
+/// Makes `dir` read-only, and says whether that stops this process writing in
+/// it. A process that may write anyway (root) cannot be refused this way.
+#[cfg(unix)]
+fn lock(dir: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o500)).expect("lock");
+    std::fs::create_dir(dir.join("probe")).is_err()
+}
+
+#[cfg(unix)]
+fn unlock(dir: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).expect("unlock");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_read_only_parent_is_io_naming_the_destination() {
+    let skill_home = TempDir::new().expect("tempdir");
+    let parent = skill_home.path().join(".claude/skills");
+    std::fs::create_dir_all(&parent).expect("the skills directory");
+    if !lock(&parent) {
+        return;
+    }
+
+    let v = failed_write(skill_home.path());
+
+    let dest = parent.join("xurl-rs");
+    assert!(
+        v["message"]
+            .as_str()
+            .is_some_and(|message| message.starts_with(&format!("{} ", dest.display()))),
+        "{v}"
+    );
+    assert_eq!(std::fs::read_dir(&parent).expect("read_dir").count(), 0);
+    unlock(&parent);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_parent_that_cannot_be_created_is_io_naming_the_nearest_that_exists() {
+    let skill_home = TempDir::new().expect("tempdir");
+    if !lock(skill_home.path()) {
+        return;
+    }
+
+    let v = failed_write(skill_home.path());
+
+    let nearest = format!("{} ", skill_home.path().display());
+    assert!(
+        v["message"]
+            .as_str()
+            .is_some_and(|message| message.starts_with(&nearest)),
+        "{v}"
+    );
+    unlock(skill_home.path());
+}
+
+/// A dangling link reads as nothing there until the last rename meets it, so
+/// the files are already staged when the write fails.
+#[cfg(unix)]
+#[test]
+fn a_failed_swap_leaves_no_staging_directory() {
+    let skill_home = TempDir::new().expect("tempdir");
+    let parent = skill_home.path().join(".claude/skills");
+    std::fs::create_dir_all(&parent).expect("the skills directory");
+    let dest = parent.join("xurl-rs");
+    std::os::unix::fs::symlink(skill_home.path().join("gone"), &dest).expect("a dangling link");
+
+    failed_write(skill_home.path());
+
+    let left: Vec<_> = std::fs::read_dir(&parent)
+        .expect("read_dir")
+        .map(|entry| entry.expect("entry").path())
+        .collect();
+    assert_eq!(left, std::slice::from_ref(&dest));
+    assert!(
+        std::fs::symlink_metadata(&dest)
+            .expect("the link stays")
+            .is_symlink()
     );
 }

@@ -326,17 +326,14 @@ pub enum Reason {
     /// A skill destination names the home directory and none is set.
     HomeNotSet,
     /// The skill destination already holds files: anything, under `skill
-    /// install`, or something other than the bundle, under `skill update`.
+    /// install`, or something other than an unedited copy of the skill, under
+    /// `skill update`.
     DestinationNotEmpty,
     /// The skill destination exists and is not a directory.
     DestinationIsFile,
-    /// `git` was not found on `PATH`.
-    GitNotFound,
-    /// `git clone` exited with a non-zero status.
-    GitCloneFailed,
     /// `skill update --all` passed over a host with nothing installed.
     NotInstalled,
-    /// `skill update` could not swap a fresh clone in for the copy it was
+    /// `skill update` could not swap the skill in for the copy it was
     /// replacing, or remove that copy.
     RemoveFailed,
 }
@@ -520,8 +517,7 @@ pub struct ErrorBody {
     /// `confirmation-required`, `no-tty`, `unsupported-pagination`, and the
     /// verb-local `invalid-json`, `unknown-schema`, `validation-failed`,
     /// `missing-host`, `home-not-set`, `destination-not-empty`,
-    /// `destination-is-file`, `git-not-found`, `git-clone-failed`,
-    /// `not-installed`, and `remove-failed`. The set is closed, and a newer
+    /// `destination-is-file`, `not-installed`, and `remove-failed`. The set is closed, and a newer
     /// release can add to it: treat a value you do not recognize as your
     /// default branch.
     // The schema keeps a plain string: a closed list there would make this
@@ -785,10 +781,7 @@ pub struct ErrorBody {
     /// Directory a skill verb would install into.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub install_dir: Option<String>,
-    /// The `git clone` a skill verb would run, its hardening flags omitted.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub command_preview: Option<String>,
-    /// What a skill verb found at `install_dir` before it cloned: `absent`,
+    /// What a skill verb found at `install_dir` before any write: `absent`,
     /// `empty-dir`, `non-empty-dir`, or `file`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub destination_status: Option<String>,
@@ -797,7 +790,7 @@ pub struct ErrorBody {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub legacy_install_dir: Option<String>,
     /// Directory `skill update` refused to replace, because it holds
-    /// something other than the bundle.
+    /// something other than an unedited copy of the skill.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refused_dir: Option<String>,
     /// Whether a dry-run skill verb would have succeeded.

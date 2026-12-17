@@ -708,13 +708,6 @@
             "null"
           ]
         },
-        "command_preview": {
-          "description": "The `git clone` a skill verb would run, its hardening flags omitted.",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
         "cost": {
           "anyOf": [
             {
@@ -727,7 +720,7 @@
           "description": "What the run's requests bill, present when X billed one of them\nbefore the failure."
         },
         "destination_status": {
-          "description": "What a skill verb found at `install_dir` before it cloned: `absent`,\n`empty-dir`, `non-empty-dir`, or `file`.",
+          "description": "What a skill verb found at `install_dir` before any write: `absent`,\n`empty-dir`, `non-empty-dir`, or `file`.",
           "type": [
             "string",
             "null"
@@ -930,11 +923,11 @@
           ]
         },
         "reason": {
-          "description": "Typed kebab-case kind; agents pattern-match on this.\n\nThe runtime emits: `auth-required`, `auth-method-mismatch`,\n`client-credentials-missing`, `rate-limited`, `not-found`, `forbidden`,\n`invalid-request`, `server-error`, `api-error`, `network-error`,\n`invalid-args`, `unknown-command`, `invalid-method`,\n`invalid-url`, `invalid-path-param`, `validation`, `serialization`,\n`io`, `address-in-use`, `token-store`, `internal`, `processing-timeout`,\n`confirmation-required`, `no-tty`, `unsupported-pagination`, and the\nverb-local `invalid-json`, `unknown-schema`, `validation-failed`,\n`missing-host`, `home-not-set`, `destination-not-empty`,\n`destination-is-file`, `git-not-found`, `git-clone-failed`,\n`not-installed`, and `remove-failed`. The set is closed, and a newer\nrelease can add to it: treat a value you do not recognize as your\ndefault branch.",
+          "description": "Typed kebab-case kind; agents pattern-match on this.\n\nThe runtime emits: `auth-required`, `auth-method-mismatch`,\n`client-credentials-missing`, `rate-limited`, `not-found`, `forbidden`,\n`invalid-request`, `server-error`, `api-error`, `network-error`,\n`invalid-args`, `unknown-command`, `invalid-method`,\n`invalid-url`, `invalid-path-param`, `validation`, `serialization`,\n`io`, `address-in-use`, `token-store`, `internal`, `processing-timeout`,\n`confirmation-required`, `no-tty`, `unsupported-pagination`, and the\nverb-local `invalid-json`, `unknown-schema`, `validation-failed`,\n`missing-host`, `home-not-set`, `destination-not-empty`,\n`destination-is-file`, `not-installed`, and `remove-failed`. The set is closed, and a newer\nrelease can add to it: treat a value you do not recognize as your\ndefault branch.",
           "type": "string"
         },
         "refused_dir": {
-          "description": "Directory `skill update` refused to replace, because it holds\nsomething other than the bundle.",
+          "description": "Directory `skill update` refused to replace, because it holds\nsomething other than an unedited copy of the skill.",
           "type": [
             "string",
             "null"

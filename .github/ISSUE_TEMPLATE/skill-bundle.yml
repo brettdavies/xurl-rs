@@ -1,5 +1,5 @@
 name: "Skill bundle report"
-description: "Report a problem with the agent skill bundle installed by `xr skill install` (routed here from xurl-rs-skill)."
+description: "Report a problem with the agent skill bundle installed by `xr skill install`."
 title: "[skill] "
 labels: ["documentation"]
 body:
@@ -30,7 +30,7 @@ body:
     id: host
     attributes:
       label: Agent host
-      description: "Which host the bundle is installed into (`xr skill install <host>`), for example `claude` or `codex`."
+      description: "Which host the bundle is installed into (`xr skill install <host>`), for example `claude_code` or `codex`."
     validations:
       required: false
   - type: textarea

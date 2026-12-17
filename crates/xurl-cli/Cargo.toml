@@ -59,6 +59,9 @@ open = "5"
 # Diagnostics
 tracing.workspace = true
 
+# Content hashes in the skill install record
+sha2 = "0.11"
+
 # Schema generation
 schemars.workspace = true
 

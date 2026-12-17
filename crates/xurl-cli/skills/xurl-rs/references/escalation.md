@@ -34,7 +34,7 @@ Walk these in order. Stop at the first one that answers the question.
    `crates/xurl-cli/CHANGELOG.md` in <https://github.com/brettdavies/xurl-rs> (the root README routes between the `xr`
    CLI and the `xdk-rs` Rust library; a Rust program that wants the X API embeds `xdk-rs`, not the CLI). Issues:
    <https://github.com/brettdavies/xurl-rs/issues>. Skill-bundle issues (stale references, wrong invocations, missing
-   templates) **also** file here with a `[skill]` title prefix; this bundle's own issue tracker is disabled by design.
+   templates) file here too, with a `[skill]` title prefix.
 10. **Ask the user**: last resort, only when the answer requires user-side context (which thread to post in, which app
     to act as, whether to proceed with a destructive op).
 

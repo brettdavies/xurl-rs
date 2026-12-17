@@ -7012,7 +7012,7 @@ Register-ArgumentCompleter -Native -CommandName 'xr' -ScriptBlock {
             [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
             [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
             [CompletionResult]::new('install', 'install', [CompletionResultType]::ParameterValue, 'Install the skill bundle into a host''s canonical skills directory')
-            [CompletionResult]::new('update', 'update', [CompletionResultType]::ParameterValue, 'Refresh an existing skill-bundle install in place')
+            [CompletionResult]::new('update', 'update', [CompletionResultType]::ParameterValue, 'Replace an installed copy of the skill with the one this `xr` carries')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
         }
@@ -7034,7 +7034,7 @@ Register-ArgumentCompleter -Native -CommandName 'xr' -ScriptBlock {
             [CompletionResult]::new('--page', '--page', [CompletionResultType]::ParameterName, 'Documented alias for `--cursor`')
             [CompletionResult]::new('--after', '--after', [CompletionResultType]::ParameterName, 'Documented alias for `--cursor` [env: XURL_AFTER]')
             [CompletionResult]::new('--all', '--all', [CompletionResultType]::ParameterName, 'Install into every known host in one invocation')
-            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Print the resolved git command without spawning')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Report where the skill would be written, without writing it')
             [CompletionResult]::new('--json', '--json', [CompletionResultType]::ParameterName, 'Shorthand for `--output json` [env: XURL_JSON]')
             [CompletionResult]::new('--jsonl', '--jsonl', [CompletionResultType]::ParameterName, 'Shorthand for `--output jsonl` [env: XURL_JSONL]')
             [CompletionResult]::new('--no-pager', '--no-pager', [CompletionResultType]::ParameterName, 'Documented no-op. `xr` writes directly to stdout and never invokes `$PAGER`; this flag is advertised so agents can pass `--no-pager` unconditionally without xr rejecting it')
@@ -7060,7 +7060,7 @@ Register-ArgumentCompleter -Native -CommandName 'xr' -ScriptBlock {
             [CompletionResult]::new('--page', '--page', [CompletionResultType]::ParameterName, 'Documented alias for `--cursor`')
             [CompletionResult]::new('--after', '--after', [CompletionResultType]::ParameterName, 'Documented alias for `--cursor` [env: XURL_AFTER]')
             [CompletionResult]::new('--all', '--all', [CompletionResultType]::ParameterName, 'Update every known host in one invocation')
-            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Print the resolved plan without removing or cloning')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Report what would be done, without changing anything')
             [CompletionResult]::new('--json', '--json', [CompletionResultType]::ParameterName, 'Shorthand for `--output json` [env: XURL_JSON]')
             [CompletionResult]::new('--jsonl', '--jsonl', [CompletionResultType]::ParameterName, 'Shorthand for `--output jsonl` [env: XURL_JSONL]')
             [CompletionResult]::new('--no-pager', '--no-pager', [CompletionResultType]::ParameterName, 'Documented no-op. `xr` writes directly to stdout and never invokes `$PAGER`; this flag is advertised so agents can pass `--no-pager` unconditionally without xr rejecting it')
@@ -7070,7 +7070,7 @@ Register-ArgumentCompleter -Native -CommandName 'xr' -ScriptBlock {
         }
         'xr;skill;help' {
             [CompletionResult]::new('install', 'install', [CompletionResultType]::ParameterValue, 'Install the skill bundle into a host''s canonical skills directory')
-            [CompletionResult]::new('update', 'update', [CompletionResultType]::ParameterValue, 'Refresh an existing skill-bundle install in place')
+            [CompletionResult]::new('update', 'update', [CompletionResultType]::ParameterValue, 'Replace an installed copy of the skill with the one this `xr` carries')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
         }
@@ -7991,7 +7991,7 @@ Register-ArgumentCompleter -Native -CommandName 'xr' -ScriptBlock {
         }
         'xr;help;skill' {
             [CompletionResult]::new('install', 'install', [CompletionResultType]::ParameterValue, 'Install the skill bundle into a host''s canonical skills directory')
-            [CompletionResult]::new('update', 'update', [CompletionResultType]::ParameterValue, 'Refresh an existing skill-bundle install in place')
+            [CompletionResult]::new('update', 'update', [CompletionResultType]::ParameterValue, 'Replace an installed copy of the skill with the one this `xr` carries')
             break
         }
         'xr;help;skill;install' {
