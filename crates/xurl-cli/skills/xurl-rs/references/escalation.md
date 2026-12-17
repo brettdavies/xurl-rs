@@ -24,8 +24,8 @@ Walk these in order. Stop at the first one that answers the question.
 6. **`xr auth status --output json`**: `{"status":"ok","apps":[...]}` with the registered apps, which is default, which
    OAuth2 users and which credential kinds each holds. When OAuth feels broken, look here before re-running the flow.
    When a verb exits `77`, its own envelope's `next_step` already names the fix.
-7. **`xr usage --output json`**: current API caps and daily breakdown. When you hit `rate-limited`, this tells you
-   whether you're at the daily wall or the per-window one.
+7. **`xr usage --output json`**: current API caps and daily breakdown, read with an app bearer token only. When you hit
+   `rate-limited`, this tells you whether you're at the daily wall or the per-window one.
 8. **Official X docs**: every page supports markdown by appending `.md` to the URL. <https://docs.x.com/llms.txt> is a
    short index of nested indexes; the X API v2 reference index is <https://docs.x.com/x-api/llms.txt>, and
    <https://docs.x.com/AGENTS.md> carries X's own instructions for agents reading the docs. Use `defuddle` (or the
@@ -56,8 +56,8 @@ This rule has two carve-outs so it doesn't over-constrain:
 
 **Halt and ask the user** when:
 
-- The action is destructive (`delete`, `block`, `unfollow`, `dm` to anyone unfamiliar, `post` to anything besides a
-  thread the user named).
+- The action is a write, which needs the user's confirmation every time (SKILL.md's boundary), destructive ones such as
+  `delete`, `block`, and `unfollow` most of all.
 - Authentication is missing for a verb that requires a user-scoped scope (Bearer can't post; OAuth2 PKCE needs the
   appropriate scope grants).
 - The user's intent ambiguously maps to multiple X API endpoints (e.g., "show me my recent activity": timeline,
@@ -92,7 +92,7 @@ Done at step 1; the lookup short-circuits.
 2. Check whether the user passed `--limit` globally; the per-command `-n` wins when both are set, per `xr --help`'s
    `--limit` description. (`search` also floors the value at 10, the X API's minimum, so `-n 3` sends 10.)
 3. If both are set and the result count is still capped, the API itself may have been the cap. Check
-   `xr usage --output json` to confirm we aren't tier-limited.
+   `xr usage --output json` (it needs an app bearer token) to confirm we aren't tier-limited.
 4. If still puzzled, the answer is at <https://docs.x.com/x-api/posts/search/introduction.md>; fetch it.
 
 ### "The JSON from `xr timeline --output json` has no `status` field. Did it fail?"
@@ -110,7 +110,8 @@ Done at step 1; nothing to escalate.
 1. Capture the failure itself: `xr whoami --output json 2>&1`. It carries `reason: "auth-required"` and a `next_step`.
 2. `xr auth status --output json` → `.apps[]`: is the default app the intended one, and does it list an `oauth2_users`
    entry? (Expiry is not reported; `xr` refreshes silently when a refresh token exists.)
-3. Branch on `next_step.action`: `sign-in` / `select-app` / `inspect-store` carry a `command` to run verbatim;
+3. Branch on `next_step.action`: `sign-in` / `select-app` / `inspect-store` carry a `command` to run (a `select-app`
+   command for a failed write repeats the write, so it takes the dry run and the user's confirmation again);
    `register-app` carries a `template` whose placeholders only the user can fill; ask, do not invent.
 4. Re-verify with `xr whoami --output json`; expect exit `0` and the `{"data":{…}}` document (no `status` key).
 

@@ -46,9 +46,10 @@ Under `--output json`:
 - **Success** (exit `0`): stdout is the X API document itself (`data`, plus `meta` / `includes` / `errors` when sent),
   with **no `status` key**; only local verbs (`auth …`, `validate`, `skill …`) add `status: "ok"`. stderr may carry a
   second document with the run's `cost` or `warnings`, so never merge the two streams on a success path.
-- **Failure** (non-zero): stderr holds a `status: "error"` envelope with `reason`, `exit_code`, and, when a recovery
-  exists, a `next_step`. Exit `2` is a usage or auth-method fault, `3` rate-limited, `4` not found, `5` network or file,
-  `77` no usable credential, `1` the rest, a skill that `skill install` or `update` cannot write included.
+- **Failure** (non-zero): stderr holds a `status: "error"` envelope (the `skill` verbs write it to stdout) with `reason`,
+  `exit_code`, and, when a recovery exists, a `next_step`. Exit `2` is a usage or auth-method fault, `3` rate-limited,
+  `4` not found, `5` network or file, `77` no usable credential, `1` the rest, a skill that `skill install` or `update`
+  cannot write included.
 
 Branch on the exit code, then `reason`, then `next_step.action`; never guess a credential fix. A `next_step.command` is
 safe to run verbatim, except one that repeats a write, which takes the dry run and confirmation again. `retry` after a
@@ -84,7 +85,7 @@ xr whoami --output json 2>&1 >/dev/null      # the failure itself, carrying next
 - Post, reply, thread: the gate, with [templates/post-reply-thread.md](templates/post-reply-thread.md)
 - Search and pipe to a tool: the paginator, with [templates/search-and-process.md](templates/search-and-process.md)
 - Attach media, alt text, subtitles: the gate, with [templates/media-upload.md](templates/media-upload.md)
-- Block or mute, or list who is: `scripts/dry-run-gate.sh -- xr block @user`; `scripts/paginate.sh -- xr muted` (or
+- Block or mute, or list who is: `scripts/dry-run-gate.sh -- xr block @user`; `scripts/paginate.sh -- xr muted -n 100` (or
   `blocked`)
 - Broadcast chat moderators: `scripts/dry-run-gate.sh -- xr broadcasts moderators add @user`; `list` is one page, run it
   bare
@@ -100,10 +101,11 @@ xr whoami --output json 2>&1 >/dev/null      # the failure itself, carrying next
 
 Prefer the two bundled scripts; they enforce what the prose only asks.
 
-- `scripts/dry-run-gate.sh [--yes] -- xr <write-verb> [args]`: every write but one that reads a secret from stdin.
+- `scripts/dry-run-gate.sh [--yes] -- xr <write-verb> [args]`: every write but one that reads stdin.
   Preflight, refusal on `would_succeed: false` or a missing `--force`, confirmation, then the live call. With no TTY, as
   in an agent's shell, it needs `--yes`: pass it once the user has confirmed.
 - `scripts/paginate.sh [--max-pages N] -- xr <list-verb>`: every paged read, as JSONL, following `meta.next_token`.
+  After `--max-pages` (20) it stops at exit `0` and says so on stderr: that list is incomplete.
 
 They sit beside this file: `~/.claude/skills/xurl-rs/scripts/` after `xr skill install claude_code`, the path the
 examples write. Loaded from somewhere else, use that directory's `scripts/`. Contract:

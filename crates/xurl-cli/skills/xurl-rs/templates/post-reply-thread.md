@@ -72,6 +72,11 @@ xr schema post --output json | jaq '.properties'
 
 ```bash
 xr reply <PARENT_ID> "<TEXT>" --dry-run --output json
+```
+
+Show the user the preview. Run the live call only once they confirm and `would_succeed` is `true`:
+
+```bash
 xr reply <PARENT_ID> "<TEXT>" --output json
 ```
 
@@ -82,16 +87,23 @@ the live request (`reply.in_reply_to_tweet_id`). The dry-run envelope echoes the
 
 ```bash
 xr quote <SOURCE_ID> "<TEXT>" --dry-run --output json
+```
+
+Run the live call only once the user confirms and `would_succeed` is `true`:
+
+```bash
 xr quote <SOURCE_ID> "<TEXT>" --output json
 ```
 
 ## Threading loop
 
-A thread is a chain: each reply targets the previous post's ID. Use `scripts/dry-run-gate.sh --yes` per post so each
-link is gated.
+A thread is a chain: each reply targets the previous post's ID, so a thread that stops part way leaves its first posts
+live. Check every post first, then post them one at a time. `scripts/dry-run-gate.sh --yes` gates each link, and the
+script prints each ID as it goes, so a stop leaves the last live ID to resume from.
 
 ```bash
 #!/usr/bin/env bash
+# thread.sh check | post
 set -euo pipefail
 
 GATE=~/.claude/skills/xurl-rs/scripts/dry-run-gate.sh
@@ -103,25 +115,41 @@ THREAD=(
   "<POST 3 TEXT>"
 )
 
-# After user-side confirmation in chat, go live one post at a time.
-PARENT=""
-for TEXT in "${THREAD[@]}"; do
-  if [ -z "$PARENT" ]; then
-    RESP=$("$GATE" --yes -- xr post "$TEXT")
-  else
-    RESP=$("$GATE" --yes -- xr reply "$PARENT" "$TEXT")
-  fi
-  PARENT=$(printf '%s' "$RESP" | "$JQ" -r '.data.id')
-  printf 'Posted %s\n' "$PARENT"
+# To resume, set RESUME_DONE to the number of posts already live and RESUME_PARENT to the last one's ID.
+DONE=${RESUME_DONE:-0}
+PARENT=${RESUME_PARENT:-}
+
+for i in "${!THREAD[@]}"; do
+  if [ "$i" -lt "$DONE" ]; then continue; fi
+  case "${1:?check or post}" in
+    check)   # nothing is sent; a reply to an ID that does not exist yet is checked against a placeholder
+      if [ -z "$PARENT" ] && [ "$i" -eq 0 ]; then ARGS=(post "${THREAD[$i]}")
+      else ARGS=(reply "${PARENT:-1}" "${THREAD[$i]}"); fi
+      xr "${ARGS[@]}" --dry-run --output json | "$JQ" -e '.would_succeed' >/dev/null \
+        || { printf 'post %s would fail: stop\n' "$((i + 1))" >&2; exit 1; }
+      ;;
+    post)    # only after the user confirms the whole thread in chat
+      if [ -z "$PARENT" ]; then RESP=$("$GATE" --yes -- xr post "${THREAD[$i]}")
+      else RESP=$("$GATE" --yes -- xr reply "$PARENT" "${THREAD[$i]}"); fi
+      PARENT=$(printf '%s' "$RESP" | "$JQ" -r '.data.id')
+      printf 'Posted %s of %s: %s\n' "$((i + 1))" "${#THREAD[@]}" "$PARENT"
+      ;;
+  esac
 done
 ```
 
+Run `check`, show the user the thread, and run `post` only once they confirm it. A stop part way (an expired login, a
+rate limit) leaves the posts already printed live: resume with `RESUME_DONE` and `RESUME_PARENT` from the last
+`Posted` line, never from the top, which would post the first posts again.
+
 Notes:
 
-- **Always pause for user confirmation between the dry-run pass and the live pass.** A thread sends N writes; a wrong
-  thread is N times harder to clean up than a wrong single post.
-- **Don't try to post a thread in a tight loop without inspecting rate limits.** Check `xr usage --output json` first if
-  you're posting more than a couple in quick succession.
+- **The dry run does not check length.** X refuses an over-long post at the live call, which is how a thread stops part
+  way; count each post against the account's limit before `post`.
+- **Always pause for user confirmation between `check` and `post`.** A thread sends N writes; a wrong thread is N times
+  harder to clean up than a wrong single post.
+- **Don't try to post a thread in a tight loop without inspecting rate limits.** Check `xr usage --output json` (it takes
+  an app bearer token) first if you're posting more than a couple in quick succession.
 - The dry-run envelope does NOT return a real post ID (none exists yet). The preview is
   `{"status":"dry_run", "would_succeed":true,"exit_code":0,"command":"post","body":"…","media_ids":[]}`; the variant is
   declared in `xr schema --envelope --output json`.
@@ -134,8 +162,15 @@ Upload media first, capture the IDs, then attach via `--media-id` (repeatable):
 GATE=~/.claude/skills/xurl-rs/scripts/dry-run-gate.sh   # --yes: the user has confirmed the uploads
 MEDIA_ID_A=$("$GATE" --yes -- xr media upload ./a.png --media-type image/png --category tweet_image | jaq -r '.data.id')
 MEDIA_ID_B=$("$GATE" --yes -- xr media upload ./b.png --media-type image/png --category tweet_image | jaq -r '.data.id')
+: "${MEDIA_ID_A:?the first upload failed}" "${MEDIA_ID_B:?the second upload failed}"
 
 xr post "<TEXT>" --media-id "$MEDIA_ID_A" --media-id "$MEDIA_ID_B" --dry-run --output json
+```
+
+An empty id passes the dry run, so the line above it stops the block first. Run the live call only once the user
+confirms and `would_succeed` is `true`:
+
+```bash
 xr post "<TEXT>" --media-id "$MEDIA_ID_A" --media-id "$MEDIA_ID_B" --output json
 ```
 
@@ -161,7 +196,11 @@ Manual path:
 
 ```bash
 xr delete <POST_ID> --dry-run --output json             # confirmation_required: true; no --force needed here
-# User confirms.
+```
+
+Run the live call only once the user confirms:
+
+```bash
 xr delete <POST_ID> --force --output json
 ```
 
@@ -172,9 +211,10 @@ Deleted posts cannot be restored from the X side.
 If a live call returns `status: "error"`:
 
 - `reason: "rate-limited"` (exit `3`) → wait `retry_after_secs` when the envelope carries it, else see
-  `xr usage --output json`.
-- `reason: "auth-required"` (exit `77`) → the envelope carries `next_step`; run its `command` verbatim or fill its
-  `template` with the user's values, per [templates/oauth2-setup.md](oauth2-setup.md).
+  `xr usage --output json`, which needs an app bearer token.
+- `reason: "auth-required"` (exit `77`) → the envelope carries `next_step`. Run its `command`, except that a `select-app`
+  command repeats the failed write under another app, so it takes the dry run and the user's confirmation again; or
+  fill its `template` with the user's values, per [templates/oauth2-setup.md](oauth2-setup.md).
 - `reason: "auth-method-mismatch"` (exit `2`) → only a Bearer is staged, or `--auth` names a scheme the endpoint
   rejects; `supported` lists what it accepts.
 - `reason: "confirmation-required"` (exit `1`) → the verb could not prompt; `next_step` is `confirm`, a `template` of

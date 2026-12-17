@@ -1,8 +1,9 @@
 # Command families
 
 What `xr <command> --help` does not tell you, by family. Run that help for flags and examples. A verb that changes
-something goes through the gate. One that destroys reports `confirmation_required: true` on its dry run and takes
-`--force` on the live call.
+something goes through the gate. Some that remove something report `confirmation_required: true` on their dry run and
+take `--force` on the live call; `unfollow`, `dm-block`, `lists members remove`, `broadcasts moderators remove`, and
+`media subtitles remove` report none and take none, so read each dry run.
 
 ## Posts and reading
 
@@ -14,7 +15,8 @@ something goes through the gate. One that destroys reports `confirmation_require
 - `xr drafts`: X may not serve post drafts yet. The error then carries `next_step.action` `wait-for-x`: stop and tell
   the user. `remove` deletes the whole draft for good, and answers `deleted: true` even for an id that is not yours.
   Leave a draft that lists `unsupported_content` alone unless its owner asks.
-- `xr whoami --cached` answers from the token store and sends nothing.
+- `xr whoami --cached` answers from the token store, and asks X only when the store holds no identity for the login. It
+  does not test the login.
 - `xr bookmark`, `xr unbookmark`, `xr bookmark-folders add`: OAuth2 login only.
 
 ## Lists, communities, news, Spaces, trends
@@ -26,7 +28,8 @@ something goes through the gate. One that destroys reports `confirmation_require
 
 ## Publishing
 
-- `xr articles`: `draft` takes plain text (`--body-file -` reads stdin). `publish` asks first and makes it public.
+- `xr articles`: `draft` takes plain text (`--body-file <path>`; `-` reads stdin, which the gate script cannot take).
+  `publish` asks first and makes it public.
 - `xr notes`: needs an app X has admitted to its AI Note Writer program. `--test` keeps a note off the public surface,
   `write` refuses a text with no source URL, and `quota` shows what is left of the limit.
 
@@ -35,9 +38,12 @@ something goes through the gate. One that destroys reports `confirmation_require
 `xr` manages and reads them. It takes no part in one that is live.
 
 - `xr broadcasts`: `sources add` and `sources stream-key` print a stream key. Whoever holds it can stream as the user:
-  hand it to the program that needs it (`--output json | jaq -r .data.stream_key`), never to chat or a log.
+  pipe it straight to the program that needs it, never to chat or a log: `add` through the gate as
+  `scripts/dry-run-gate.sh -- xr broadcasts sources add … | jaq -r .data.stream_key | <program>`, and `stream-key`, a
+  read, as `xr broadcasts sources stream-key <id> --output json | jaq -r .data.stream_key | <program>`.
   `moderators list` and `sources list` are one page.
-- `xr calls`: a preview whose requests and scopes may change. A call's `id` and `join_url` are also its join secret.
+- `xr calls`: a preview whose requests and scopes may change. The join secret is `id` from `calls get`,
+  `call_id` from `calls scheduled`, and `join_url` from either.
   Scheduling emails the invitees unless `--no-notify`. A login X refuses here lacks the calls scopes: sign in again.
 
 ## Webhooks and the filtered stream

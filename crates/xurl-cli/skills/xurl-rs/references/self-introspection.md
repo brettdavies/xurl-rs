@@ -125,9 +125,10 @@ confirm the right credential is staged. Full field list and the exit-77 recovery
 
 ### `xr usage --output json` and `xr usage credits --output json`
 
-Both call the X API. `usage` returns the project's post-cap usage with the daily breakdown; `usage credits` returns the
-credits-based usage for pay-per-use projects. Useful when chasing a `reason: "rate-limited"` envelope. Each counts
-against the app-level cap, so don't poll them from a tight loop.
+Both call the X API. `usage` returns the project's post-cap usage with the daily breakdown and takes only an app bearer
+token (`--auth app`); `usage credits` returns the credits-based usage for pay-per-use projects and also takes an
+OAuth2 login. Useful when chasing a `reason: "rate-limited"` envelope. Each counts against the app-level cap, so don't
+poll them from a tight loop.
 
 ### `xr version`
 

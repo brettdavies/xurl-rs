@@ -92,7 +92,8 @@ Branch on `next_step.action`:
   `<secret-command>` is whatever prints the client secret (`op read …`); ask the user for the values, never invent them.
 - `sign-in`: the app has client credentials but no usable login. `next_step.command` is the headless two-step form
   (`xr --output json auth oauth2 --no-browser --step 1 --app <name>`); run it verbatim, then step 2.
-- `select-app`: another registered app is the one to use. `next_step.command` names it with `--app`; run verbatim.
+- `select-app`: another registered app is the one to use. `next_step.command` names it with `--app`. When the failed
+  call was a write, the command repeats it: give it the dry run and the user's confirmation again.
 - `inspect-store`: the token store exists but could not be read. `next_step.command` is `xr auth status`, whose
   `message` names the file, and `next_step.docs` says how to recover it. Repair the file or move it aside, then re-run
   the flow; `xr auth clear` does not rewrite a store it could not load.
@@ -134,7 +135,8 @@ xr auth oauth2 --no-browser --step 1 --output json
 # User opens that URL in any browser, completes the grant, copy-pastes the redirect URL back.
 
 # Step 2: exchange. Use `-` to read the redirect URL from stdin (recommended on shared machines).
-echo "<paste redirect URL>" | xr auth oauth2 --no-browser --step 2 --auth-url - --output json
+printf 'Redirect URL: '; stty -echo; IFS= read -r REDIRECT_URL; stty echo; printf '\n'
+printf '%s\n' "$REDIRECT_URL" | xr auth oauth2 --no-browser --step 2 --auth-url - --output json
 ```
 
 The two-step shape is the only safe path for agents driving a remote machine. Never `--auth-url` on the command line on

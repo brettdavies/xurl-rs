@@ -30,8 +30,8 @@ file answers `would_succeed: false`, `reason: "io"`, `exit_code` `5`, the live c
 | Image (GIF, animated) | `image/gif`    | `tweet_gif`     | An animated GIF attached to post |
 | Short video           | `video/mp4`    | `tweet_video`   | A clip attached to a post        |
 | Longer video          | `video/mp4`    | `amplify_video` | Sponsored / longer-form video    |
-| DM image              | `image/png`    | `dm_image`      | Attach to a DM                   |
-| DM video              | `video/mp4`    | `dm_video`      | Attach to a DM                   |
+| DM image              | `image/png`    | `dm_image`      | Attach to a DM (raw request)     |
+| DM video              | `video/mp4`    | `dm_video`      | Attach to a DM (raw request)     |
 | Subtitles (SubRip)    | `text/srt`     | `subtitles`     | Track for `media subtitles add`  |
 | Subtitles (WebVTT)    | `text/vtt`     | `subtitles`     | Track for `media subtitles add`  |
 
@@ -203,8 +203,8 @@ Endpoint reference: <https://docs.x.com/x-api/media/create-media-subtitles.md> a
 
 ## Attaching to a post
 
-`--media-id` on `xr post` (or `xr reply` / `xr quote`) is repeatable. Gate the attach through `scripts/dry-run-gate.sh`
-so the post itself goes through the standard preflight:
+`--media-id` on `xr post` and `xr reply` is repeatable. `xr quote` and `xr dm` take no media flag. Gate the attach
+through `scripts/dry-run-gate.sh` so the post itself goes through the standard preflight:
 
 ```bash
 ~/.claude/skills/xurl-rs/scripts/dry-run-gate.sh -- \
@@ -215,6 +215,11 @@ Manual path:
 
 ```bash
 xr post "<TEXT>" --media-id "$MEDIA_ID" --dry-run --output json
+```
+
+Run the live call only once the user confirms and `would_succeed` is `true`:
+
+```bash
 xr post "<TEXT>" --media-id "$MEDIA_ID" --output json
 ```
 
@@ -231,6 +236,15 @@ For multiple attachments:
 X enforces per-post attachment limits (typically up to 4 images, or 1 video, or 1 GIF). Verify the current limit at
 <https://docs.x.com/x-api/posts/create-post.md>.
 
+A DM takes its media through a raw request, whose body names each upload in `attachments`; the account is a numeric
+user id, so look a handle up first with `xr user <handle>`:
+
+```bash
+~/.claude/skills/xurl-rs/scripts/dry-run-gate.sh -- \
+  xr -X POST /2/dm_conversations/with/<USER_ID>/messages \
+  -d '{"attachments":[{"media_id":"<MEDIA_ID>"}]}'
+```
+
 ## Errors and retries
 
 | Symptom                                                   | Likely cause                                                                                                          | Fix                                                                                                                         |
@@ -243,7 +257,7 @@ X enforces per-post attachment limits (typically up to 4 images, or 1 video, or 
 | `reason: "invalid-args"`, exit `2`                        | A flag was mistyped (`--wait false`, an unknown option)                                                               | `xr media upload --help`; a `--wait` value follows `=`                                                                      |
 | `reason: "processing-timeout"`, exit `1`                  | The wait ended with the video still processing; the upload is intact                                                  | Run `next_step.command`; it waits twice as long                                                                             |
 | `reason: "invalid-request"` naming a `media_id`, exit `1` | X failed the media after processing it (size, codec, duration)                                                        | Read X's detail in `message`; transcode, then upload again                                                                  |
-| `reason: "rate-limited"`                                  | Per-user media cap hit                                                                                                | Wait `retry_after_secs` when the envelope carries it; else `xr usage --output json`                                         |
+| `reason: "rate-limited"`                                  | Per-user media cap hit                                                                                                | Wait `retry_after_secs` when the envelope carries it; else `xr usage` (needs a bearer token)                                |
 | Attach to post fails after upload                         | `media_id` not yet ready                                                                                              | Let the upload's wait finish, or `xr media status <id> --wait`                                                              |
 | Repeated retries for same file                            | Network truncation; retry doesn't resume the same upload                                                              | New upload starts a new `media_id`; chain through the new id                                                                |
 | Preflight `would_succeed: false`                          | An input check (`reason: "validation"`, `rule` names it), the credential (`auth-required`), or the file (`io`) failed | Fix the id, the text, or `--language`; see the two sections above                                                           |

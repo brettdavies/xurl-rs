@@ -205,7 +205,12 @@ When `xr` does not ship a shortcut for an endpoint, the raw-mode pattern is:
 ```bash
 xr /2/<path>                            # GET
 xr -X POST /2/<path> -d '{"...": "..."}' --dry-run --output json   # preflight a write
-xr -X POST /2/<path> -d '{"...": "..."}'                            # live, once the user has confirmed
+```
+
+The live call is a separate command, run once the user has confirmed and `would_succeed` is `true`:
+
+```bash
+xr -X POST /2/<path> -d '{"...": "..."}'
 ```
 
 ## When the X API surprises you
