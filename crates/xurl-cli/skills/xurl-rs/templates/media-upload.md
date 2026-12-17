@@ -52,7 +52,9 @@ RESP=$(~/.claude/skills/xurl-rs/scripts/dry-run-gate.sh --yes -- \
   --media-type <MIME> \
   --category <CATEGORY>)
 
-MEDIA_ID=$(printf '%s' "$RESP" | jaq -r '.data.id')
+printf '%s\n' "$RESP" >&2
+MEDIA_ID=$(printf '%s' "$RESP" | jaq -r '.data.id // empty')
+: "${MEDIA_ID:?the upload gave no media id: read its answer before uploading again}"
 echo "Uploaded: $MEDIA_ID"
 ```
 
@@ -111,8 +113,11 @@ same `processing-timeout` envelope. To upload without blocking and poll yourself
 below is for when you need per-poll control:
 
 ```bash
-MEDIA_ID=$(~/.claude/skills/xurl-rs/scripts/dry-run-gate.sh --yes -- \
-  xr media upload ./clip.mp4 --media-type video/mp4 --category tweet_video --wait=false | jaq -r '.data.id')
+RESP=$(~/.claude/skills/xurl-rs/scripts/dry-run-gate.sh --yes -- \
+  xr media upload ./clip.mp4 --media-type video/mp4 --category tweet_video --wait=false)
+printf '%s\n' "$RESP" >&2
+MEDIA_ID=$(printf '%s' "$RESP" | jaq -r '.data.id // empty')
+: "${MEDIA_ID:?the upload gave no media id: read its answer before uploading again}"
 
 while true; do
   STATUS=$(xr media status "$MEDIA_ID" --output json | jaq -r '.data.processing_info.state // "succeeded"')
@@ -146,7 +151,7 @@ the gate:
 
 ```bash
 ~/.claude/skills/xurl-rs/scripts/dry-run-gate.sh -- \
-  xr media alt-text "$MEDIA_ID" "<DESCRIPTION>"
+  xr media alt-text "$MEDIA_ID" '<DESCRIPTION>'
 ```
 
 Write the description from what the media shows, never from the file name or the post text: the subject, the action, any
@@ -172,8 +177,11 @@ A subtitle track is its own upload (category `subtitles`, an `.srt` or `.vtt` fi
 id:
 
 ```bash
-SUBS_ID=$(~/.claude/skills/xurl-rs/scripts/dry-run-gate.sh --yes -- \
-  xr media upload ./captions.srt --media-type text/srt --category subtitles | jaq -r '.data.id')
+RESP=$(~/.claude/skills/xurl-rs/scripts/dry-run-gate.sh --yes -- \
+  xr media upload ./captions.srt --media-type text/srt --category subtitles)
+printf '%s\n' "$RESP" >&2
+SUBS_ID=$(printf '%s' "$RESP" | jaq -r '.data.id // empty')
+: "${SUBS_ID:?the upload gave no media id: read its answer before uploading again}"
 
 ~/.claude/skills/xurl-rs/scripts/dry-run-gate.sh -- \
   xr media subtitles add "$VIDEO_ID" "$SUBS_ID" --language en --name English
@@ -208,26 +216,26 @@ through `scripts/dry-run-gate.sh` so the post itself goes through the standard p
 
 ```bash
 ~/.claude/skills/xurl-rs/scripts/dry-run-gate.sh -- \
-  xr post "<TEXT>" --media-id "$MEDIA_ID"
+  xr post '<TEXT>' --media-id "$MEDIA_ID"
 ```
 
 Manual path:
 
 ```bash
-xr post "<TEXT>" --media-id "$MEDIA_ID" --dry-run --output json
+xr post '<TEXT>' --media-id "$MEDIA_ID" --dry-run --output json
 ```
 
 Run the live call only once the user confirms and `would_succeed` is `true`:
 
 ```bash
-xr post "<TEXT>" --media-id "$MEDIA_ID" --output json
+xr post '<TEXT>' --media-id "$MEDIA_ID" --output json
 ```
 
 For multiple attachments:
 
 ```bash
 ~/.claude/skills/xurl-rs/scripts/dry-run-gate.sh -- \
-  xr post "<TEXT>" \
+  xr post '<TEXT>' \
   --media-id "$MEDIA_ID_A" \
   --media-id "$MEDIA_ID_B" \
   --media-id "$MEDIA_ID_C"
@@ -257,7 +265,7 @@ user id, so look a handle up first with `xr user <handle>`:
 | `reason: "invalid-args"`, exit `2`                        | A flag was mistyped (`--wait false`, an unknown option)                                                               | `xr media upload --help`; a `--wait` value follows `=`                                                                      |
 | `reason: "processing-timeout"`, exit `1`                  | The wait ended with the video still processing; the upload is intact                                                  | Run `next_step.command`; it waits twice as long                                                                             |
 | `reason: "invalid-request"` naming a `media_id`, exit `1` | X failed the media after processing it (size, codec, duration)                                                        | Read X's detail in `message`; transcode, then upload again                                                                  |
-| `reason: "rate-limited"`                                  | Per-user media cap hit                                                                                                | Wait `retry_after_secs` when the envelope carries it; else `xr usage` (needs a bearer token)                                |
+| `reason: "rate-limited"`                                  | Per-user media cap hit                                                                                                | Run `next_step`'s `command` or `template` when it has one, else wait `retry_after_secs`; never upload the file again        |
 | Attach to post fails after upload                         | `media_id` not yet ready                                                                                              | Let the upload's wait finish, or `xr media status <id> --wait`                                                              |
 | Repeated retries for same file                            | Network truncation; retry doesn't resume the same upload                                                              | New upload starts a new `media_id`; chain through the new id                                                                |
 | Preflight `would_succeed: false`                          | An input check (`reason: "validation"`, `rule` names it), the credential (`auth-required`), or the file (`io`) failed | Fix the id, the text, or `--language`; see the two sections above                                                           |

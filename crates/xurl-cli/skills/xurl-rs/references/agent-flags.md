@@ -67,8 +67,9 @@ When stdout is not a TTY, color auto-strips even with `--color auto` (the defaul
 
 ### TTY behavior
 
-When stdout is not a TTY: color stripped, human-only banners suppressed, no prompts. Pipe-safe by construction, so
-agents do not need any extra flag.
+When stdout is not a TTY: color stripped and human-only banners suppressed. A confirmation prompt follows stdin, not
+stdout: `xr delete 1 | cat` on a terminal still asks. Add `--no-interactive` (or `XURL_NO_INTERACTIVE=1`) so a command
+that would ask fails with an envelope instead.
 
 ## Quiet, verbose, and tracing
 

@@ -12,24 +12,26 @@ The result is the X task the user asked for, done with `xr`, and a report of wha
 is answered from `xr`'s output, each confirmed write succeeded or its error reached the user, and nothing else changed
 on X.
 
-`xr` covers shortcut commands, a raw mode for any `/2/...` path, OAuth1 / OAuth2 / Bearer auth with a multi-app token
-store, media upload, streaming, and typed JSON. The binary describes itself and is the source of truth; this skill
-routes you to it and adds the rules it cannot state.
+`xr` covers shortcut commands, raw mode for any `/2/...` path, three auth modes, media upload, and streaming. The
+binary is the source of truth; this skill routes you to it and adds the rules it cannot state.
 
-`metadata.xr-version` in this file's frontmatter names the `xr` this copy describes. When `xr --version` differs, run
-`xr skill update <host>` (`--all` for every host) before relying on a detail here.
+When `xr --version` differs from `metadata.xr-version` above, run `xr skill update <host>` before relying on a detail
+here.
 
 ## Boundaries
 
 The credentials `xr` holds are **real**: every command that creates, changes, or removes something hits production.
 Reads and local probes (`--help`, `examples`, `schema`, `validate`, `auth status`, `version`, `usage`) need no
-confirmation. Never run a live write until both hold:
+confirmation, though a read bills per page: before a long one, tell the user one page's `--dry-run` `cost` times the
+pages. Never run a live write until both hold:
 
 1. The same command with `--dry-run --output json`, which sends nothing, answered `would_succeed: true` and
    `exit_code: 0`. A preflight that fails a check still exits `0`, so read those fields.
 2. The user confirmed its scope. `--force` and `dry-run-gate.sh --yes` stand in for a prompt, never for the user.
 
-Add `--no-interactive`, so a failure arrives as an envelope and never as a prompt. A command whose dry run reports
+Put text in single quotes (`'it'\''s'`): in double quotes the shell rewrites `$` and backticks before `xr` sees them.
+
+Add `--no-interactive`, so a failure is an envelope, never a prompt. A command whose dry run reports
 `confirmation_required: true` needs `--force` on the live call; `block`, `mute`, and the media verbs take no `--force`.
 
 - **Keep credentials out of chat, commits, and shell history**, both those you pass and those `xr` prints (a stream key,
@@ -107,6 +109,5 @@ Prefer the two bundled scripts; they enforce what the prose only asks.
 - `scripts/paginate.sh [--max-pages N] -- xr <list-verb>`: every paged read, as JSONL, following `meta.next_token`.
   After `--max-pages` (20) it stops at exit `0` and says so on stderr: that list is incomplete.
 
-They sit beside this file: `~/.claude/skills/xurl-rs/scripts/` after `xr skill install claude_code`, the path the
-examples write. Loaded from somewhere else, use that directory's `scripts/`. Contract:
-[scripts/README.md](scripts/README.md).
+They sit beside this file: `~/.claude/skills/xurl-rs/scripts/` after `xr skill install claude_code`. Loaded from
+somewhere else, use that directory's `scripts/`. Contract: [scripts/README.md](scripts/README.md).

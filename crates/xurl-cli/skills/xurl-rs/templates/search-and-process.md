@@ -16,7 +16,7 @@ store still answers `"apps": []`), yet `xr search` uses it; check the variable a
 If only the Bearer is staged, force it:
 
 ```bash
-xr search "<QUERY>" --auth app --output json
+xr search '<QUERY>' --auth app --output json
 ```
 
 Search is one of the most rate-limited endpoints. Verify your `xr usage` daily breakdown (it needs an app bearer token)
@@ -25,7 +25,7 @@ before running a batch.
 ## Single page
 
 ```bash
-xr search "<QUERY>" -n 50 --output json
+xr search '<QUERY>' -n 50 --output json
 ```
 
 The answer is the X API document, `{"data":[…],"meta":{"result_count":…,"next_token":…}}`, with no `status` key (see
@@ -46,7 +46,7 @@ first and the pipe takes the failure:
 
 ```bash
 set -o pipefail
-xr search "<QUERY>" -n 50 --output json \
+xr search '<QUERY>' -n 50 --output json \
   | jaq '.data[] | {id, text, created_at, author_id}'
 ```
 
@@ -54,7 +54,7 @@ For one record per line (easier to stream and `jaq -c`), filter the document; no
 `--output jsonl` prints the same whole document as `json`:
 
 ```bash
-xr search "<QUERY>" -n 50 --output json \
+xr search '<QUERY>' -n 50 --output json \
   | jaq -c '.data[] | {id, text}'
 ```
 
@@ -65,7 +65,7 @@ The bundle ships a deterministic paginator that streams `.data[]?` records as co
 
 ```bash
 ~/.claude/skills/xurl-rs/scripts/paginate.sh --max-pages 10 \
-  -- xr search "<QUERY>" -n 100 \
+  -- xr search '<QUERY>' -n 100 \
   | jaq -c '{id, text, author_id}'
 ```
 
@@ -91,7 +91,7 @@ inline shape is:
 #!/usr/bin/env bash
 set -euo pipefail
 
-QUERY="<QUERY>"
+QUERY='<QUERY>'
 CURSOR=""
 PAGE=0
 MAX_PAGES=10
@@ -145,7 +145,7 @@ authors, fetch once, join in memory:
 #!/usr/bin/env bash
 set -euo pipefail
 
-QUERY="<QUERY>"
+QUERY='<QUERY>'
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
@@ -172,7 +172,9 @@ jaq -s --slurpfile authors "$TMP/authors.jsonl" '
 
 ## Other list-style verbs
 
-The same cursor-pagination loop works for any verb whose `--help` shows `-n/--max-results`. The common ones:
+The same cursor-pagination loop works for any verb whose answer can carry `meta.next_token`. A verb with `-n` that never
+pages (`news search`, `spaces search`, `calls scheduled list`, `trends place`) answers one page, and the loop ends
+there. The common ones:
 
 | Verb        | Use                  |
 | ----------- | -------------------- |
@@ -213,7 +215,7 @@ After capturing, verify the shape matches what `xr` claims. A search success is 
 (`--schema envelope` rejects it because it carries no `status` key):
 
 ```bash
-xr search "<QUERY>" -n 10 --output json \
+xr search '<QUERY>' -n 10 --output json \
   | xr validate --schema posts --output json --quiet
 ```
 
@@ -222,14 +224,14 @@ Useful in CI when fixturing live captures.
 ## Output-format sketches
 
 ```bash
-xr search "<QUERY>" -n 10 --output text         # human-readable table on a TTY; the JSON document when piped
-xr search "<QUERY>" -n 10 --output json         # the document, pretty-printed
-xr search "<QUERY>" -n 10 --output json --raw   # the document, compact, one line
-xr search "<QUERY>" -n 10 --output jsonl        # identical to json --raw: the whole document on one line
-xr search "<QUERY>" -n 10 --output ndjson       # identical to jsonl
-xr search "<QUERY>" -n 10 --output yaml         # YAML serialization
-xr search "<QUERY>" -n 10 --output csv          # flat CSV: data and meta as JSON-stringified cells
-xr search "<QUERY>" -n 10 --output tsv          # flat TSV
+xr search '<QUERY>' -n 10 --output text         # human-readable table on a TTY; the JSON document when piped
+xr search '<QUERY>' -n 10 --output json         # the document, pretty-printed
+xr search '<QUERY>' -n 10 --output json --raw   # the document, compact, one line
+xr search '<QUERY>' -n 10 --output jsonl        # identical to json --raw: the whole document on one line
+xr search '<QUERY>' -n 10 --output ndjson       # identical to jsonl
+xr search '<QUERY>' -n 10 --output yaml         # YAML serialization
+xr search '<QUERY>' -n 10 --output csv          # flat CSV: data and meta as JSON-stringified cells
+xr search '<QUERY>' -n 10 --output tsv          # flat TSV
 ```
 
 `csv` and `tsv` flatten only the top level, so `data` arrives as one JSON-stringified cell. Use `json` plus a `jaq`

@@ -139,6 +139,9 @@ printf 'Redirect URL: '; stty -echo; IFS= read -r REDIRECT_URL; stty echo; print
 printf '%s\n' "$REDIRECT_URL" | xr auth oauth2 --no-browser --step 2 --auth-url - --output json
 ```
 
+The hidden prompt needs a terminal. With none (an agent's shell), write the pasted URL to a file with a file-writing
+tool, then `xr auth oauth2 --no-browser --step 2 --auth-url - --output json < redirect-url.txt`, and delete the file.
+
 The two-step shape is the only safe path for agents driving a remote machine. Never `--auth-url` on the command line on
 a multi-user host, because the URL contains the authorization code, which shell history will store.
 
