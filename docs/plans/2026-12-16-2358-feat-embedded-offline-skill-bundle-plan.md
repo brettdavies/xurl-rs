@@ -220,8 +220,10 @@ network. The skill text on the old repository's `main` documents `xr` 4.3.0, its
   `xr --version` equals it. The vendored release scripts keep their own carrier pattern
   (`scripts/release/preflight.sh:1191`, `scripts/release/cut-release-branch.sh:385`), so preflight's diff-B lists
   `SKILL.md` as differing from `dev` on every release, a non-blocking review line; the cut's tree check runs before the
-  bump and does not see it, and `scripts/sync-dev-after-release.sh` brings the bump back to `dev` as a release edit.
-  Step 1 says diff-B names the file.
+  bump and does not see it. `scripts/sync-dev-after-release.sh` writes the version into its own fixed carriers, not into
+  `VERSION_CARRIERS`, and classes a `SKILL.md` that `dev` changed since the previous tag as contested, so RELEASES.md §
+  "After publish: sync `dev` with the release" has the releaser bump that one line in the sync PR. Step 1 says diff-B
+  names the file.
 - KTD9. **The harness runs against the binary CI builds.** `contract.sh`, `contract-lib.sh`, `stub-api.py`, `run.sh`
   with `fixtures/bin/xr`, `xr-sandbox.sh`, and `core-env-guard.sh` with `core-env-allowlist.tsv` come across, and
   `XR_BIN` becomes required. `fetch-xr.sh`, `pinned-xr.sh`, and `refresh.sh` fetch a released binary, and
@@ -867,8 +869,8 @@ pair that U2's test holds together; the embedded file list is derived; the legac
 - **A4** [INFORMATIONAL] (confidence: 9/10) `scripts/release/preflight.sh:1191` —
   `grep -Ev '^((.*/)?(Cargo\.toml|Cargo\.lock|package\.json|…|VERSION|CHANGELOG\.md))$'` is canon's own carrier list,
   not release.env's, so diff-B names `SKILL.md` on every release. Non-blocking; the cut's check A runs before the bump
-  (`cut-release-branch.sh:379-393`), and `sync-dev-after-release.sh` adopts the bump as a release edit. Fixed: KTD8 and
-  RELEASES.md step 1 say so.
+  (`cut-release-branch.sh:379-393`), and `sync-dev-after-release.sh` does not carry the version into a contested
+  `SKILL.md`. Fixed: KTD8 and RELEASES.md say so.
 - **A5** [INFORMATIONAL] (confidence: 7/10) KTD1 — an absolute Windows path written raw into the generated source holds
   `\U` and fails the build on the Windows jobs. Fixed: paths go through `{:?}`.
 
@@ -1000,6 +1002,8 @@ Approval readiness: PASS (S1, S2, A1 to A5, C1 to C3, G1 to G5; evidence-settled
   applied (file count 18, `.git/` compared in a new install, the Definition of Done's `git grep` check, the `skill.json`
   note); no open items.
 - 2026-12-17: PR1 `/compound-engineering:ce-code-review` started at `fb5702a`.
+- 2026-12-17: PR1 `/compound-engineering:ce-code-review` ended: ready with fixes, no P0 or P1; 1 P2 (RELEASES.md's
+  sync step for the skill's version) and 2 P3 (`XURL_*` in the harness, `--` in `paginate.sh`), all fixed.
 
 ## GSTACK REVIEW REPORT
 
