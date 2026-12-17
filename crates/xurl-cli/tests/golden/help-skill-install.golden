@@ -1,7 +1,7 @@
 args: ["skill", "install", "--help"]
 store: empty
 exit_code: 0
-stdout_len: 7203
+stdout_len: 7507
 stderr_len: 0
 --- stdout ---
 Install the skill bundle into a host's canonical skills directory.
@@ -12,9 +12,9 @@ Usage: xr skill install [OPTIONS] [HOST]
 
 Arguments:
   [HOST]
-          Target host (e.g. claude_code, codex, cursor). Required unless `--all`
+          Target host (e.g. claude, codex, cursor). Required unless `--all`
           
-          [possible values: claude_code, codex, cursor, factory, kiro, opencode]
+          [possible values: antigravity, claude, codex, copilot, cursor, droid, hermes, openclaw, opencode]
 
 Options:
       --all
@@ -161,9 +161,20 @@ Global Options:
           
           [env: XURL_AFTER]
 
+Hosts:
+  antigravity  Antigravity CLI, not the Antigravity App
+  claude       Claude Code
+  codex        OpenAI Codex
+  copilot      GitHub Copilot CLI
+  cursor       Cursor
+  droid        Factory's Droid
+  hermes       Hermes Agent
+  openclaw     OpenClaw
+  opencode     OpenCode
+
 Examples:
-  xr skill install claude_code                     # install bundle to Claude Code
-  xr skill install claude_code --dry-run           # say where it would be written
+  xr skill install claude                          # install bundle to Claude Code
+  xr skill install claude --dry-run                # say where it would be written
   xr skill install --all                           # install across every known host
   xr skill install codex --output json             # JSON envelope for agent consumption
   xr skill install --all --dry-run --output json   # multi-host dry-run envelope

@@ -2,7 +2,7 @@ args: ["--output", "json", "skill", "update", "--all"]
 env: XURL_SKILL_HOME={{SKILL_HOME}}
 store: empty
 exit_code: 0
-stdout_len: 2342
+stdout_len: 3485
 stderr_len: 0
 --- stdout ---
 {
@@ -11,7 +11,20 @@ stderr_len: 0
   "installations": [
     {
       "action": "skill-update",
-      "host": "claude_code",
+      "host": "antigravity",
+      "install_dir": "{{SKILL_HOME}}/.gemini/antigravity-cli/skills/xurl-rs",
+      "destination_status": "absent",
+      "status": "skipped",
+      "exit_code": 0,
+      "reason": "not-installed",
+      "next_step": {
+        "action": "run-command",
+        "command": "xr --output json skill install antigravity"
+      }
+    },
+    {
+      "action": "skill-update",
+      "host": "claude",
       "install_dir": "{{SKILL_HOME}}/.claude/skills/xurl-rs",
       "destination_status": "absent",
       "status": "skipped",
@@ -19,7 +32,7 @@ stderr_len: 0
       "reason": "not-installed",
       "next_step": {
         "action": "run-command",
-        "command": "xr --output json skill install claude_code"
+        "command": "xr --output json skill install claude"
       }
     },
     {
@@ -37,6 +50,19 @@ stderr_len: 0
     },
     {
       "action": "skill-update",
+      "host": "copilot",
+      "install_dir": "{{SKILL_HOME}}/.copilot/skills/xurl-rs",
+      "destination_status": "absent",
+      "status": "skipped",
+      "exit_code": 0,
+      "reason": "not-installed",
+      "next_step": {
+        "action": "run-command",
+        "command": "xr --output json skill install copilot"
+      }
+    },
+    {
+      "action": "skill-update",
       "host": "cursor",
       "install_dir": "{{SKILL_HOME}}/.cursor/skills/xurl-rs",
       "destination_status": "absent",
@@ -50,7 +76,7 @@ stderr_len: 0
     },
     {
       "action": "skill-update",
-      "host": "factory",
+      "host": "droid",
       "install_dir": "{{SKILL_HOME}}/.factory/skills/xurl-rs",
       "destination_status": "absent",
       "status": "skipped",
@@ -58,20 +84,33 @@ stderr_len: 0
       "reason": "not-installed",
       "next_step": {
         "action": "run-command",
-        "command": "xr --output json skill install factory"
+        "command": "xr --output json skill install droid"
       }
     },
     {
       "action": "skill-update",
-      "host": "kiro",
-      "install_dir": "{{SKILL_HOME}}/.kiro/skills/xurl-rs",
+      "host": "hermes",
+      "install_dir": "{{SKILL_HOME}}/.hermes/skills/xurl-rs",
       "destination_status": "absent",
       "status": "skipped",
       "exit_code": 0,
       "reason": "not-installed",
       "next_step": {
         "action": "run-command",
-        "command": "xr --output json skill install kiro"
+        "command": "xr --output json skill install hermes"
+      }
+    },
+    {
+      "action": "skill-update",
+      "host": "openclaw",
+      "install_dir": "{{SKILL_HOME}}/.openclaw/skills/xurl-rs",
+      "destination_status": "absent",
+      "status": "skipped",
+      "exit_code": 0,
+      "reason": "not-installed",
+      "next_step": {
+        "action": "run-command",
+        "command": "xr --output json skill install openclaw"
       }
     },
     {

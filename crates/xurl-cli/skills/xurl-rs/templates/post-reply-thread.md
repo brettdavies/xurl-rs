@@ -29,9 +29,9 @@ RESP=$(~/.claude/skills/xurl-rs/scripts/dry-run-gate.sh --yes -- xr post '<TEXT>
 ID=$(printf '%s' "$RESP" | jaq -r '.data.id')   # or jq
 ```
 
-The script lives at `~/.claude/skills/xurl-rs/scripts/dry-run-gate.sh` after `xr skill install claude_code` (or the
-equivalent path on Codex / Cursor / Factory / Kiro / OpenCode). From the bundle directory, invoke
-`./scripts/dry-run-gate.sh`. See [scripts/README.md](../scripts/README.md) for the full contract.
+The script lives at `~/.claude/skills/xurl-rs/scripts/dry-run-gate.sh` after `xr skill install claude` (or the
+equivalent path on Codex / Cursor / Droid / OpenClaw / Hermes / Copilot / Antigravity / OpenCode). From the bundle
+directory, invoke `./scripts/dry-run-gate.sh`. See [scripts/README.md](../scripts/README.md) for the full contract.
 
 The rest of this template documents the manual path, useful when you need to inspect the dry-run envelope before
 deciding, or when you want a different output format on the live call.

@@ -130,7 +130,10 @@ fn collect_files(dir: &Path, prefix: &str, files: &mut Vec<(String, String)>) {
 ///   `base_dir_env` entry, with its variable in `BASE_DIR_VARS` and a help
 ///   line of its own;
 /// - a match arm in `legacy_destination(SkillHost)` from the host's optional
-///   `legacy_destinations` entry.
+///   `legacy_destinations` entry;
+/// - a line per host in `$OUT_DIR/skill_hosts_help.txt`, pairing its key with
+///   its `products` entry, which `skill install --help` and
+///   `skill update --help` print.
 fn emit_skill_hosts(manifest_dir: &Path) {
     let skill_json_path = manifest_dir.join("src/cli/skill_install/skill.json");
     println!("cargo:rerun-if-changed=src/cli/skill_install/skill.json");
@@ -180,6 +183,7 @@ fn emit_skill_hosts(manifest_dir: &Path) {
     let config_dirs = parse_config_dir_env(&manifest, &hosts, &mut seen_vars, &skill_json_path);
     let base_dirs = parse_base_dir_env(&manifest, &hosts, &mut seen_vars, &skill_json_path);
     let legacy = parse_legacy_destinations(&manifest, &hosts, &skill_json_path);
+    let products = parse_products(&manifest, &hosts, &skill_json_path);
 
     let mut src = String::new();
     src.push_str(
@@ -309,10 +313,14 @@ fn emit_skill_hosts(manifest_dir: &Path) {
             ));
         }
     }
-    for ((key, _, _), entry) in hosts.iter().zip(&base_dirs) {
+    for (((key, _, _), entry), config) in hosts.iter().zip(&base_dirs).zip(&config_dirs) {
         if let Some((var, replaces)) = entry {
+            let unset = match config {
+                Some((config_var, _)) => format!("{config_var} and XURL_SKILL_HOME are unset"),
+                None => "XURL_SKILL_HOME is unset".to_string(),
+            };
             help.push_str(&format!(
-                "  {var:<22} Stands in for {replaces} in the {key} skill destination when XURL_SKILL_HOME is unset\n"
+                "  {var:<22} Stands in for {replaces} in the {key} skill destination when {unset}\n"
             ));
         }
     }
@@ -324,6 +332,41 @@ fn emit_skill_hosts(manifest_dir: &Path) {
     let help_path = out_dir.join("skill_env_help.txt");
     fs::write(&help_path, help)
         .unwrap_or_else(|e| panic!("cannot write {}: {e}", help_path.display()));
+
+    let width = hosts.iter().map(|(key, _, _)| key.len()).max().unwrap_or(0);
+    let mut hosts_help = String::new();
+    for ((key, _, _), product) in hosts.iter().zip(&products) {
+        hosts_help.push_str(&format!("  {key:<width$}  {product}\n"));
+    }
+    let hosts_help_path = out_dir.join("skill_hosts_help.txt");
+    fs::write(&hosts_help_path, hosts_help)
+        .unwrap_or_else(|e| panic!("cannot write {}: {e}", hosts_help_path.display()));
+}
+
+/// Parse the manifest's `products` map, returning each host's product name in
+/// the order of `hosts`. Every host needs one.
+fn parse_products(
+    manifest: &serde_json::Value,
+    hosts: &[(String, String, String)],
+    path: &Path,
+) -> Vec<String> {
+    let map = host_map(manifest, "products", true, hosts, path)
+        .expect("host_map returns the map of a required section");
+    hosts
+        .iter()
+        .map(|(key, _, _)| {
+            map.get(key)
+                .and_then(|v| v.as_str())
+                .filter(|product| !product.is_empty())
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{}: products.{key:?} must name the product the host belongs to",
+                        path.display()
+                    )
+                })
+                .to_string()
+        })
+        .collect()
 }
 
 /// Emit `pub fn <name>(SkillHost) -> Option<(&str, &str)>` over `entries`
@@ -402,7 +445,8 @@ fn host_map<'a>(
 /// Vet one entry's `source`, string `var`, and `replaces`, returning the
 /// `(var, replaces)` pair. `var` must be an upper-case name other than `HOME`
 /// and `XURL_SKILL_HOME` that no earlier entry in either section claimed;
-/// `replaces` must be a `~/` directory prefix of `dest`.
+/// `replaces` must be `~`, for a variable that stands in for the home directory, or a
+/// `~/` directory prefix of `dest`.
 fn parse_var(
     section: &str,
     key: &str,
@@ -424,12 +468,10 @@ fn parse_var(
     }
     seen.push(var.to_string());
     let replaces = entry.get("replaces").and_then(|v| v.as_str()).unwrap_or("");
-    if !replaces.starts_with("~/")
-        || replaces.ends_with('/')
-        || !dest.starts_with(&format!("{replaces}/"))
-    {
+    let a_prefix = replaces == "~" || (replaces.starts_with("~/") && !replaces.ends_with('/'));
+    if !a_prefix || !dest.starts_with(&format!("{replaces}/")) {
         panic!(
-            "{}: {section}.{key:?}.replaces {replaces:?} must be a ~/ directory prefix of the destination {dest:?}",
+            "{}: {section}.{key:?}.replaces {replaces:?} must be ~ or a ~/ directory prefix of the destination {dest:?}",
             path.display()
         );
     }

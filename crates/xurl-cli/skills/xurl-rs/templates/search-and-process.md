@@ -79,8 +79,9 @@ Options: `--max-pages N` (default 20), `--cursor TOKEN` (resume), `--sleep SECS`
 `--cursor` / `--after` / `--page` / `--output` / `--json` / `--jsonl` / `--dry-run` to the verb; the script controls
 them. Full contract: [scripts/README.md](../scripts/README.md).
 
-The script lives at `~/.claude/skills/xurl-rs/scripts/paginate.sh` after `xr skill install claude_code` (or the
-equivalent path on Codex / Cursor / Factory / Kiro / OpenCode). From the bundle directory, use `./scripts/paginate.sh`.
+The script lives at `~/.claude/skills/xurl-rs/scripts/paginate.sh` after `xr skill install claude` (or the
+equivalent path on Codex / Cursor / Droid / OpenClaw / Hermes / Copilot / Antigravity / OpenCode). From the bundle
+directory, use `./scripts/paginate.sh`.
 
 ## Cursor pagination, manual path
 

@@ -9645,7 +9645,7 @@ never\:"Never emit ANSI color escapes"))' \
 '--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
-'::host -- Target host (e.g. claude_code, codex, cursor). Required unless `--all`:(claude_code codex cursor factory kiro opencode)' \
+'::host -- Target host (e.g. claude, codex, cursor). Required unless `--all`:(antigravity claude codex copilot cursor droid hermes openclaw opencode)' \
 && ret=0
 ;;
 (update)
@@ -9681,7 +9681,7 @@ never\:"Never emit ANSI color escapes"))' \
 '--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
-'::host -- Target host (e.g. claude_code, codex, cursor). Required unless `--all`:(claude_code codex cursor factory kiro opencode)' \
+'::host -- Target host (e.g. claude, codex, cursor). Required unless `--all`:(antigravity claude codex copilot cursor droid hermes openclaw opencode)' \
 && ret=0
 ;;
 (help)

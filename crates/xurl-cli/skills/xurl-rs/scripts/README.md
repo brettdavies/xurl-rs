@@ -1,9 +1,9 @@
 # scripts/
 
 Consumer-side helper scripts that ride along on every `xr skill install <host>`. They live next to the bundled
-`SKILL.md` at `~/.claude/skills/xurl-rs/scripts/` (and the equivalent path on Codex / Cursor / Factory / Kiro /
-OpenCode) once installed. A config-directory variable such as `CLAUDE_CONFIG_DIR` moves the bundle; the scripts are
-always in `scripts/` beside the `SKILL.md` that loaded.
+`SKILL.md` at `~/.claude/skills/xurl-rs/scripts/` (and the equivalent path on Codex / Cursor / Droid / OpenClaw /
+Hermes / Copilot / Antigravity / OpenCode) once installed. A config-directory variable such as `CLAUDE_CONFIG_DIR`
+moves the bundle; the scripts are always in `scripts/` beside the `SKILL.md` that loaded.
 
 Both scripts auto-detect [`jaq`](https://github.com/01mf02/jaq) (preferred) or `jq`. They are `#!/usr/bin/env bash`,
 shellcheck-clean, and meant to be invoked from any working directory.

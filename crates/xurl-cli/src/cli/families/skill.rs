@@ -26,14 +26,18 @@ pub enum SkillCmd {
     /// the host's own config-directory variable when it is set, else under
     /// `XURL_SKILL_HOME`, else under a base-directory variable the host follows
     /// or `~` (ENVIRONMENT VARIABLES in `xr --help` lists every variable).
-    #[command(after_help = "Examples:
-  xr skill install claude_code                     # install bundle to Claude Code
-  xr skill install claude_code --dry-run           # say where it would be written
+    #[command(after_help = concat!(
+        "Hosts:\n",
+        include_str!(concat!(env!("OUT_DIR"), "/skill_hosts_help.txt")),
+        "\nExamples:
+  xr skill install claude                          # install bundle to Claude Code
+  xr skill install claude --dry-run                # say where it would be written
   xr skill install --all                           # install across every known host
   xr skill install codex --output json             # JSON envelope for agent consumption
-  xr skill install --all --dry-run --output json   # multi-host dry-run envelope")]
+  xr skill install --all --dry-run --output json   # multi-host dry-run envelope"
+    ))]
     Install {
-        /// Target host (e.g. claude_code, codex, cursor). Required unless `--all`.
+        /// Target host (e.g. claude, codex, cursor). Required unless `--all`.
         #[arg(value_parser = skill_host_parser())]
         host: Option<SkillHost>,
 
@@ -60,13 +64,17 @@ pub enum SkillCmd {
     /// follows the same rule, is removed after the swap, and is named in
     /// `legacy_install_dir`. The envelope's `action` is `"skill-update"` so
     /// agents can distinguish from a first-time install.
-    #[command(after_help = "Examples:
-  xr skill update claude_code                      # replace Claude Code's copy
-  xr skill update claude_code --dry-run            # say what it would do, changing nothing
+    #[command(after_help = concat!(
+        "Hosts:\n",
+        include_str!(concat!(env!("OUT_DIR"), "/skill_hosts_help.txt")),
+        "\nExamples:
+  xr skill update claude                           # replace Claude Code's copy
+  xr skill update claude --dry-run                 # say what it would do, changing nothing
   xr skill update --all                            # refresh every installed copy
-  xr skill update codex --output json              # JSON envelope for agent consumption")]
+  xr skill update codex --output json              # JSON envelope for agent consumption"
+    ))]
     Update {
-        /// Target host (e.g. claude_code, codex, cursor). Required unless `--all`.
+        /// Target host (e.g. claude, codex, cursor). Required unless `--all`.
         #[arg(value_parser = skill_host_parser())]
         host: Option<SkillHost>,
 

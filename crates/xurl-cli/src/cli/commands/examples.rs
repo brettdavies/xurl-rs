@@ -334,7 +334,7 @@ MULTI-APP:
 
 TOOLING:
   Install the agent skill bundle into a host, or every known host:
-    xr skill install claude_code
+    xr skill install claude
     xr skill install --all --output json
 
   Shell completions (bash, elvish, fish, powershell, zsh):

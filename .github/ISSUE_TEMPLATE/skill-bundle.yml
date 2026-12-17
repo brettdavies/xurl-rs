@@ -30,7 +30,7 @@ body:
     id: host
     attributes:
       label: Agent host
-      description: "Which host the bundle is installed into (`xr skill install <host>`), for example `claude_code` or `codex`."
+      description: "Which host the bundle is installed into (`xr skill install <host>`), for example `claude` or `codex`."
     validations:
       required: false
   - type: textarea

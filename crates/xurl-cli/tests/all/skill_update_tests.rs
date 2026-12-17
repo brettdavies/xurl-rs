@@ -18,7 +18,7 @@ use std::process::Command;
 use serde_json::Value;
 use tempfile::TempDir;
 
-const HOST: &str = "claude_code";
+const HOST: &str = "claude";
 const LEGACY_HOST: &str = "codex";
 const RECORD: &str = ".xr-skill.json";
 const OLD_ORIGIN: &str = "https://github.com/brettdavies/xurl-rs-skill.git";
@@ -1003,7 +1003,7 @@ fn text_output_says_what_was_refused_and_what_to_do() {
         "{text}"
     );
     assert!(
-        text.contains("then run `xr skill update claude_code` again"),
+        text.contains("then run `xr skill update claude` again"),
         "{text}"
     );
     assert_eq!(tree(&dest).len(), 1, "the refusal touched the directory");

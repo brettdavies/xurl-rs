@@ -164,8 +164,8 @@ Global Options:
           [env: XURL_AFTER]
 
 Examples:
-  xr skill install claude_code                 # install bundle to Claude Code
-  xr skill install claude_code --dry-run       # say where it would be written, without writing
+  xr skill install claude                      # install bundle to Claude Code
+  xr skill install claude --dry-run            # say where it would be written, without writing
   xr skill install --all                       # install across every known host
   xr skill install codex --output json         # JSON envelope for agent consumption
   xr skill install --all --dry-run --output json  # multi-host dry-run envelope
