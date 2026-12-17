@@ -1062,6 +1062,9 @@ Approval readiness: PASS (S1, S2, A1 to A5, C1 to C3, G1 to G5; evidence-settled
   behaviors of `paginate.sh` carry four tests in `run.sh`; the 15 new contract rows pin claims the binary already
   meets.
 - 2026-12-17: PR3 second adversarial review started at `510d169`.
+- 2026-12-17: PR3 second adversarial review ended: not ready; 2 P1 (double-quoted text rewritten by the shell, and a
+  thread resume that could post a text twice), 4 P2, and 7 P3, none in `xr`; all 13 fixed. No third round runs. The
+  contract harness now runs the thread template as written.
 
 ## GSTACK REVIEW REPORT
 
