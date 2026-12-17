@@ -996,9 +996,10 @@ Approval readiness: PASS (S1, S2, A1 to A5, C1 to C3, G1 to G5; evidence-settled
   gaps) plus 2 from the scope challenge, each applied in the plan body and listed as T7 to T16; 0 critical gaps; no
   unresolved decisions.
 - 2026-12-17: `/compound-engineering:ce-doc-review` started.
-- 2026-12-17: `/compound-engineering:ce-doc-review` ended: full depth, four lenses in-context (not independent); 4
-  fixes applied (file count 18, `.git/` compared in a new install, the Definition of Done's `git grep` check, the
-  `skill.json` note); no open items.
+- 2026-12-17: `/compound-engineering:ce-doc-review` ended: full depth, four lenses in-context (not independent); 4 fixes
+  applied (file count 18, `.git/` compared in a new install, the Definition of Done's `git grep` check, the `skill.json`
+  note); no open items.
+- 2026-12-17: PR1 `/compound-engineering:ce-code-review` started at `fb5702a`.
 
 ## GSTACK REVIEW REPORT
 
