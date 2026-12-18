@@ -3,7 +3,7 @@ name: xurl-rs
 description: Drive the X (Twitter) API from the command line with `xr`, the xurl-rs CLI. Use when the work reads or changes anything on X, such as a post, thread, reply, quote, or delete; a search; a timeline, mentions, or a user; a like, repost, bookmark, follow, mute, or block; DMs; lists, communities, news, Spaces, or trends; broadcasts, calls, webhooks, or the filtered stream; Articles or Community Notes; media, alt text, or video subtitles; API usage; X OAuth setup, a raw `/2/...` request, or validating an X payload. Triggers on "post to X", "tweet", "Twitter", "X API", "X CLI", "xurl", "xr".
 license: MIT OR Apache-2.0
 metadata:
-  xr-version: "4.11.0"
+  xr-version: "4.12.0"
 ---
 
 # xurl-rs (`xr`)
