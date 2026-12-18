@@ -74,6 +74,7 @@ mod rerun_env_tests;
 mod rerun_walk;
 mod ruleset_partitions_guard;
 mod schema_tests;
+mod skill_bundle_tests;
 mod skill_update_tests;
 mod spaces_tests;
 mod status_document_guard;

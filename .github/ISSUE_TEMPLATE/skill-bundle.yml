@@ -1,5 +1,5 @@
 name: "Skill bundle report"
-description: "Report a problem with the agent skill bundle installed by `xr skill install` (routed here from xurl-rs-skill)."
+description: "Report a problem with the agent skill bundle installed by `xr skill install`."
 title: "[skill] "
 labels: ["documentation"]
 body:

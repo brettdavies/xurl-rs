@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Canonical version: 2026.12.06 (generic)
+# Canonical version: 2026.12.14 (generic)
 #
 # Run release preflight gates against the current checkout.
 #
@@ -18,11 +18,13 @@
 #                 The release binary's interactive `xr auth oauth2`, offline: under a pty, with a
 #                 fake browser and a stub for X (oauth2-interactive.py). Also runs the previous
 #                 release's xr, when installed, and reports whether the two behave differently
+#   surface-smoke Delegated to surface-smoke.sh: the deployed staging URL, else the local server
 #   changelog-sections
 #                 No PR this release carries leaves its changelog entry to its title for want
 #                 of a ## Changelog section (generate-changelog.py --audit-sections)
 #   mechanics     Release mechanics sanity (version, lockfile, advisories, toolchain age, leak check,
-#                 unguarded docs added to main, diff-B vs origin/dev)
+#                 unguarded docs added to main, diff-B vs the commit a site's verified deploy
+#                 stamp names, else origin/dev)
 #   all           Run drift, canon-drift, surface, api-contract, smoke, multi-app, oauth2-interactive,
 #                 changelog-sections, mechanics (and surface-smoke if present)
 #
@@ -43,7 +45,8 @@
 #                       when origin/dev does not exist)
 #   CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET
 #                       Access service token for a gated staging host. Set both for the one command;
-#                       only the surface smoke receives them
+#                       the script restarts without them in its environment, so no child can read
+#                       them, and hands them to the surface smoke alone, on a pipe
 #   PREVIOUS_BIN_PATH   The xr oauth2-interactive compares the release binary with (default:
 #                       Homebrew's)
 #
@@ -66,28 +69,36 @@
 
 set -euo pipefail
 
-# The Access service token is for the surface smoke alone, so it leaves the
-# environment before the first child (the dirname below). A copy into another
-# variable would print under `bash -x` and be re-exported by allexport;
-# un-exporting in place does neither. delegate_to_subscript --with-access-token
-# re-exports it for that one child.
-export -n CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET
-
-REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-readonly REPO_ROOT
-
 # Shared output helpers, gate counters, dependency checks, 1Password helper,
-# SMOKE_HOME cleanup. Same _lib.sh as postflight.sh.
+# SMOKE_HOME cleanup. Same _lib.sh as postflight.sh. It comes first, by parameter
+# expansion rather than dirname, because sourcing it takes the Access service token
+# out of this process's environment, and no child may start before that.
+RELEASE_DIR=${0%/*}
+[[ "$RELEASE_DIR" != "$0" ]] || RELEASE_DIR=.
+# shellcheck disable=SC2034  # read by _lib.sh
+RELEASE_TAKES_ACCESS_TOKEN=1
 # shellcheck disable=SC1091  # sibling _lib.sh, always vendored alongside
-. "$(dirname "$0")/_lib.sh"
+. "$RELEASE_DIR/_lib.sh"
 
 # A hand-merged skeleton can outpace a vendored library: delegate_to_subscript in
-# an older one reads a flag as the script's path and reports nothing, which passes.
-declare -F surface_reachable >/dev/null || {
+# an older one reads a flag as the script's path and reports nothing, which passes,
+# and one without take_access_token leaves the Access token in the environment.
+# --help reads this file alone, so it answers even then.
+declare -F take_access_token surface_reachable usage_error require_value >/dev/null || {
+  case " $* " in
+    *" -h "* | *" --help "*)
+      unset CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET
+      awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"
+      exit 0
+      ;;
+  esac
   echo "scripts/release/_lib.sh is older than this script" >&2
-  echo "fix: refresh it from github-repo-setup's templates/scripts/release/_lib.sh" >&2
+  echo "fix: refresh it from github-repo-setup's copy: cp ~/.claude/skills/github-repo-setup/templates/scripts/release/_lib.sh scripts/release/_lib.sh" >&2
   exit 2
 }
+
+REPO_ROOT="$(cd "$RELEASE_DIR/../.." && pwd)"
+readonly REPO_ROOT
 
 BIN_PATH="${BIN_PATH:-$REPO_ROOT/target/release/xr}"
 
@@ -431,7 +442,7 @@ gate_smoke() {
   store=$(smoke_store "$SMOKE_HOME")
 
   # OAuth1
-  out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" whoami --auth oauth1 --app bird_dev --output json 2>&1 | jaq -r '.data.username // ""')
+  out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" whoami --auth oauth1 --app bird_dev --output json 2>/dev/null | jaq -r '.data.username // ""')
   if [[ -n "$out" ]]; then
     gate_pass "OAuth1 whoami (HMAC-SHA1) → $out"
   else
@@ -447,7 +458,7 @@ gate_smoke() {
   local app_bearer empty
   app_bearer=$(read_1p "X App - Bird (dev)" credential)
   shreddable_dir empty xr-smoke-empty
-  out=$(XURL_TOKEN_STORE="$(smoke_store "$empty")" XURL_BEARER_TOKEN="$app_bearer" "$BIN_PATH" search "rust" --max-results 1 --auth app --output json 2>&1 | jaq -c '.data | length > 0')
+  out=$(XURL_TOKEN_STORE="$(smoke_store "$empty")" XURL_BEARER_TOKEN="$app_bearer" "$BIN_PATH" search "rust" --max-results 1 --auth app --output json 2>/dev/null | jaq -c '.data | length > 0')
   unset app_bearer
   if [[ "$out" == "true" ]]; then
     gate_pass "Bearer env one-shot"
@@ -459,7 +470,7 @@ gate_smoke() {
   shred_tmpdir "$empty"
 
   # Bearer stored
-  out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" search "rust" --max-results 1 --auth app --app bird_dev --output json 2>&1 | jaq -c '.data | length > 0')
+  out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" search "rust" --max-results 1 --auth app --app bird_dev --output json 2>/dev/null | jaq -c '.data | length > 0')
   if [[ "$out" == "true" ]]; then
     gate_pass "Bearer stored (per-app)"
   else
@@ -477,7 +488,7 @@ gate_smoke() {
   # Media upload
   out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" media upload crates/xurl-cli/tests/fixtures/media/smoke-test.jpg \
     --media-type image/jpeg --category tweet_image --wait \
-    --auth oauth1 --app bird_dev --output json 2>&1 | jaq -r '.data.id // ""')
+    --auth oauth1 --app bird_dev --output json 2>/dev/null | jaq -r '.data.id // ""')
   if [[ -n "$out" ]]; then
     gate_pass "Media upload (chunked INIT/APPEND/FINALIZE) → media_id=$out"
   else
@@ -536,7 +547,7 @@ gate_multi_app() {
   store=$(smoke_store "$SMOKE_HOME")
 
   # OAuth1 isolation
-  out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" whoami --app bird_dev --auth oauth1 --output json 2>&1 | jaq -r '.data.username // ""')
+  out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" whoami --app bird_dev --auth oauth1 --output json 2>/dev/null | jaq -r '.data.username // ""')
   if [[ -n "$out" ]]; then
     gate_pass "OAuth1 routes to bird_dev → $out"
   else
@@ -552,13 +563,13 @@ gate_multi_app() {
   fi
 
   # Bearer isolation
-  out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" search "rust" --max-results 1 --auth app --app bird_dev --output json 2>&1 | jaq -c '.data | length > 0')
+  out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" search "rust" --max-results 1 --auth app --app bird_dev --output json 2>/dev/null | jaq -c '.data | length > 0')
   if [[ "$out" == "true" ]]; then
     gate_pass "Bearer routes to bird_dev"
   else
     gate_fail "Bearer bird_dev" "no data"
   fi
-  out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" search "rust" --max-results 1 --auth app --app bird_prod --output json 2>&1 | jaq -c '.data | length > 0')
+  out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" search "rust" --max-results 1 --auth app --app bird_prod --output json 2>/dev/null | jaq -c '.data | length > 0')
   if [[ "$out" == "true" ]]; then
     gate_pass "Bearer routes to bird_prod"
   else
@@ -576,7 +587,7 @@ gate_multi_app() {
   # Auto-detect with --app NAME
   cp "$store" "$store.bak"
   yq -i 'del(.apps.bird_dev.oauth2_tokens) | del(.apps.bird_dev.default_user)' "$store"
-  out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" whoami --app bird_dev --output json 2>&1 | jaq -r '.data.username // ""' || true)
+  out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" whoami --app bird_dev --output json 2>/dev/null | jaq -r '.data.username // ""' || true)
   mv "$store.bak" "$store"
   if [[ -n "$out" ]]; then
     gate_pass "Auto-detect falls through OAuth2→OAuth1 when OAuth2 absent → $out"
@@ -868,6 +879,11 @@ gate_surface_smoke() {
   if ! repo_declares_surface && skip_unvendored "$surface_script"; then
     return
   fi
+  if ! repo_declares_surface && [[ ! -e "$surface_script" && ! -L "$surface_script" ]]; then
+    header "Surface smoke"
+    gate_fail "surface-smoke" "the repo declares no deployed URL and ships no surface-smoke.sh, so this gate never ran" "vendor surface-smoke.sh and set STAGING_URL_DEFAULT in scripts/release/release.env, or run all, which skips it: $0 all"
+    return
+  fi
   header "Surface smoke (delegated to surface-smoke.sh)"
   subscript_runnable "$surface_script" || return 0
   # Project picks the local URL the surface runs against; common defaults:
@@ -881,6 +897,9 @@ gate_surface_smoke() {
   if [[ -z "$url" ]]; then
     url="${LOCAL_URL:-http://localhost:8787}"
     surface_reachable "$url" || return 0
+    # The token is for a deployed staging host, so the local server gets none.
+    delegate_to_subscript "$surface_script" "$url"
+    return
   fi
   delegate_to_subscript --with-access-token "$surface_script" "$url"
 }
@@ -977,7 +996,7 @@ migration_guide_check() {
 
 gate_mechanics() {
   header "Release mechanics sanity"
-  local project_version changelog_version site=""
+  local project_version changelog_version site="" stamp_sha=""
 
   # The version a release tag names: the release manifest's for Rust, which a
   # virtual workspace names in release.env. A site's is the deploy stamp its
@@ -1040,6 +1059,9 @@ gate_mechanics() {
     fix: re-cut the release with scripts/release/cut-release-branch.sh, which writes the section for the next stamp"
       elif verified=$(scripts/release/site-version.sh --verify "v$changelog_version" 2>&1); then
         gate_pass "$release_changelog top section = [$changelog_version] (site-version.sh: ${verified#v"$changelog_version" })"
+        stamp_sha=${verified#* is the stamp of }
+        stamp_sha=${stamp_sha%% *}
+        [[ $stamp_sha =~ ^[0-9a-f]{40,64}$ ]] || stamp_sha=""
       else
         gate_fail "$release_changelog top section = [${changelog_version:-none}]" "$verified"
       fi
@@ -1121,7 +1143,7 @@ gate_mechanics() {
   # reports a real leak as clean.
   local guarded ship_base
   if ! guarded=$("$(dirname "$0")/guarded-paths.sh" 2>/dev/null); then
-    gate_fail "guarded-path list" "scripts/release/guarded-paths.sh resolved no pattern"
+    gate_fail "guarded-path list" "scripts/release/guarded-paths.sh resolved no pattern" "run scripts/release/guarded-paths.sh and fix what it reports, then rerun mechanics"
     return
   fi
   ship_base="${LAST_TAG:-origin/main}"
@@ -1132,11 +1154,11 @@ gate_mechanics() {
   # that removes a guarded doc main still carries from before the guard existed
   # lists the removal too, and that is cleanup, not a leak.
   local leaked
-  leaked=$(git diff --diff-filter=ACMR "$ship_base..HEAD" --name-only 2>/dev/null | grep -E "$guarded" || true)
+  leaked=$(git diff -z --diff-filter=ACMR "$ship_base..HEAD" --name-only 2>/dev/null | LC_ALL=C tr '\n\0' '\001\n' | LC_ALL=C grep -E "$guarded" || true)
   if [[ -z "$leaked" ]]; then
     gate_pass "leak check (guarded paths): clean"
   else
-    gate_fail "leak check" "guarded paths in diff vs $ship_base: $(echo "$leaked" | tr '\n' ' ')"
+    gate_fail "leak check" "guarded paths in diff vs $ship_base: $(echo "$leaked" | tr '\n' ' ')" "take them off the release branch: restore each to its copy on $ship_base, or remove the ones it lacks, then commit and rerun mechanics"
   fi
 
   # The leak check screens against the registered set, so it is blind to a
@@ -1146,27 +1168,31 @@ gate_mechanics() {
   # because rename detection reports a doc moved from one main carries as R,
   # and the A filter then drops it.
   local added_docs
-  added_docs=$(git diff --no-renames "$ship_base..HEAD" --diff-filter=A --name-only 2>/dev/null | grep -E '(^docs/|\.md$)' | grep -Ev "$guarded" || true)
+  added_docs=$(git diff -z --no-renames "$ship_base..HEAD" --diff-filter=A --name-only 2>/dev/null | LC_ALL=C tr '\n\0' '\001\n' \
+    | LC_ALL=C grep -E '(^docs/|\.md$)' | LC_ALL=C grep -Ev "$guarded" || true)
   if [[ -z "$added_docs" ]]; then
     gate_pass "no unguarded docs newly added to main"
   else
     gate_skip "unguarded docs added to main (confirm each is meant to ship)" "$(echo "$added_docs" | tr '\n' ' ')"
   fi
 
-  # diff-B: files on dev that this branch lacks. Excluding all of docs/ would
-  # hide a missed pick under a directory that ships to main, so exclude only
-  # the guarded set. Version files and the regenerated changelogs are
-  # release-only by design, at any depth, so a workspace member's bump and
-  # changelog read as release edits; cut-release-branch.sh's check A excludes
-  # the same set.
+  # diff-B: this branch against what dev holds. A site's verified stamp names
+  # the dev commit the release was cut from, and origin/dev can move past it
+  # after the cut, so that commit is the target when there is one. Excluding
+  # all of docs/ would hide a missed pick under a directory that ships to main,
+  # so exclude only the guarded set. Version files and the regenerated
+  # changelogs are release-only by design, at any depth, so a workspace
+  # member's bump and changelog read as release edits; cut-release-branch.sh's
+  # check A excludes the same set.
   if git rev-parse --verify --quiet origin/dev >/dev/null 2>&1; then
-    local missed
-    missed=$(git diff HEAD..origin/dev --name-only 2>/dev/null | grep -Ev "$guarded" \
-      | grep -Ev '^((.*/)?(Cargo\.toml|Cargo\.lock|package\.json|package-lock\.json|bun\.lock|pyproject\.toml|uv\.lock|VERSION|CHANGELOG\.md))$' || true)
+    local missed against="${stamp_sha:-origin/dev}" label="origin/dev"
+    [[ -z "$stamp_sha" ]] || label="${stamp_sha:0:12}, the commit the stamp names"
+    missed=$(git diff -z "HEAD..$against" --name-only 2>/dev/null | LC_ALL=C tr '\n\0' '\001\n' | LC_ALL=C grep -Ev "$guarded" \
+      | LC_ALL=C grep -Ev '^((.*/)?(Cargo\.toml|Cargo\.lock|package\.json|package-lock\.json|bun\.lock|pyproject\.toml|uv\.lock|VERSION|CHANGELOG\.md))$' || true)
     if [[ -z "$missed" ]]; then
-      gate_pass "diff-B: no missed picks vs origin/dev"
+      gate_pass "diff-B: no missed picks vs $label"
     else
-      gate_skip "diff-B: files on dev but not on this branch (review)" "$(echo "$missed" | head -5 | tr '\n' ' ')"
+      gate_skip "diff-B" "this branch differs from $label (review each): $(echo "$missed" | head -5 | tr '\n' ' ')"
     fi
   else
     gate_skip "diff-B" "no origin/dev branch"
@@ -1191,6 +1217,7 @@ while [[ $# -gt 0 ]]; do
   # shellcheck disable=SC2034
   case "$1" in
     --smoke-home)
+      require_value "$1" $# "${2-}"
       SMOKE_HOME=$(plain_dir "$2")
       shift 2
       ;;
@@ -1199,10 +1226,12 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --tag)
+      require_value "$1" $# "${2-}"
       LAST_TAG="$2"
       shift 2
       ;;
     --staging-url)
+      require_value "$1" $# "${2-}"
       STAGING_URL="$2"
       shift 2
       ;;
@@ -1215,15 +1244,15 @@ while [[ $# -gt 0 ]]; do
       echo "post-tag moved to scripts/release/postflight.sh, run that after the tag push" >&2
       exit 2
       ;;
-    *)
-      echo "unknown arg: $1" >&2
-      echo "fix: see this script's --help for the flags and subcommands it takes" >&2
-      usage
-      ;;
+    *) usage_error "unknown arg: $1" "see this script's --help for the flags and subcommands it takes" ;;
   esac
 done
 
-[[ -n "$SUBCMD" ]] || usage
+[[ -n "$SUBCMD" ]] || {
+  echo "no subcommand given" >&2
+  echo "fix: name a subcommand, for example 'all'; this script's --help lists them" >&2
+  usage
+}
 
 case "$SUBCMD" in
   drift) gate_drift ;;

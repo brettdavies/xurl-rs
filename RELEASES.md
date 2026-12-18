@@ -1,4 +1,4 @@
-<!-- Canonical version: 2026.12.06 (generic) -->
+<!-- Canonical version: 2026.12.14 (generic) -->
 <!-- canonical: version-scheme semver -->
 # Releasing `xurl-rs`
 
@@ -280,10 +280,18 @@ git commit
 cargo build --release --bin xr
 scripts/release/preflight.sh all
 
-# 4. Push and open the PR. Scrub the body in /tmp/ first.
+# 4. Push and open the PR. Scrub the body in /tmp/ first. Under its `- Issue:` label, add each
+#    `Fixes #N` line step 1's changelog run printed as a sub-bullet, or write `n/a` for `none`.
 git push -u origin release/v1.3.0
 gh pr create --base main --head release/v1.3.0 --title "release: v1.3.0" --body-file /tmp/body.md
 ```
+
+The release PR repeats those references because GitHub honors a closing keyword only when its PR merges into the default
+branch: a feature PR's `Fixes #N` does nothing on its merge into `dev`, and the issue closes when the release PR merges
+into `main`. An `unread:` line names PRs GitHub did not return: read each one and add what it closes. When the cut's
+output is gone, `scripts/generate-changelog.py --crate xurl-rs --from-dev-prs --dry-run --tag v<version>` on the release
+branch prints the references again and writes nothing. It exits 1 when the branch's changelog section differs from what
+the PR bodies produce, and prints the references either way. It exits 70 when the run crashes before it can compare.
 
 The script asserts `dev`'s tree onto the `main` base with `git read-tree -u --reset`, one operation that carries the
 deletions too, so a file `main` carries and `dev` deleted or moved cannot ship. It strips the paths `guard-main-docs`
@@ -317,6 +325,9 @@ git branch -D release/v1.3.0
 
 Then fix the cause and re-run. The script refuses a dirty worktree, so a failed cut left in place blocks the re-run.
 
+A changelog regenerated after step 3's commit, such as a member's that preflight names stale, goes into that commit with
+`git add <path>` and `git commit --amend --no-edit`: preflight reads the file from disk, and step 4 pushes the commit.
+
 The result is a single commit whose diff against `main` is the release, with `main` as an ancestor, so the PR merges
 with zero conflicts. The merge publishes nothing: no workflow here runs on a push to `main`, and every artifact comes
 from the annotated tags ([§ Tagging and publishing](#tagging-and-publishing)), so merge and tag in one sitting and
@@ -346,24 +357,28 @@ git log --oneline dev --not origin/main
 # 3. Cherry-pick the ones to ship. Docs commits stay on dev.
 git cherry-pick <sha1> <sha2> ...
 
-# 4. Triple-diff verification.
+# 4. Triple-diff verification. An empty pattern matches every path, so each
+#    check that reads GUARDED stops on its `:?` guard when it is empty. Each
+#    listing is NUL-delimited (-z) so git quotes no name.
 GUARDED="$(scripts/release/guarded-paths.sh)"
 
 git diff origin/main..HEAD --stat                                              # A: ship surface
-git diff HEAD..origin/dev --name-only | grep -Ev "$GUARDED" || echo "(none)"   # B: no missed picks
+: "${GUARDED:?scripts/release/guarded-paths.sh printed no pattern}" && git diff -z HEAD..origin/dev --name-only \
+  | LC_ALL=C tr '\n\0' '\001\n' | LC_ALL=C grep -Ev "$GUARDED" || echo "(none)"  # B: no missed picks
 git diff origin/dev..origin/main --stat | tail -5                              # C: phantom-commits sanity
 
 # Re-confirm no guarded paths leaked. --diff-filter=ACMR for the same reason as the
 # overlay's check B: a deletion of a guarded path main still carries is cleanup, not a
 # leak, and an unfiltered grep aborts a correct release over it.
-git diff origin/main..HEAD --diff-filter=ACMR --name-only \
-  | grep -E "$GUARDED" \
+: "${GUARDED:?scripts/release/guarded-paths.sh printed no pattern}" && git diff -z origin/main..HEAD --diff-filter=ACMR --name-only \
+  | LC_ALL=C tr '\n\0' '\001\n' | LC_ALL=C grep -E "$GUARDED" \
   && echo "LEAKED: reset and redo" || echo "(clean)"
 
 # D: what this release ADDS to main (see the overlay's check D for why).
 # `--no-renames` lists a doc moved from one main carries as added; rename detection
 # would report it as R, and the A filter would drop it.
-git diff --no-renames origin/main..HEAD --diff-filter=A --name-only | grep -E '(^docs/|\.md$)' | grep -Ev "$GUARDED" || echo "(none unguarded)"
+: "${GUARDED:?scripts/release/guarded-paths.sh printed no pattern}" && git diff -z --no-renames origin/main..HEAD --diff-filter=A --name-only \
+  | LC_ALL=C tr '\n\0' '\001\n' | LC_ALL=C grep -E '(^docs/|\.md$)' | LC_ALL=C grep -Ev "$GUARDED" || echo "(none unguarded)"
 
 # Patch-id cherry check (noisy in squash-merge workflow; triage per-line).
 git cherry HEAD origin/dev | grep '^+' || echo "(none)"
@@ -387,15 +402,24 @@ but are blocked from `main` by `guard-main-docs.yml`, so the cherry-pick sees th
 Resolution (the standard `git rm` is denied by repo policy; use the plumbing form):
 
 ```bash
-# 1. Mark every unmerged guarded path as deleted in the index.
-git update-index --remove $(git diff --name-only --diff-filter=U)
-
-# 2. Trash the orphan worktree files left by the rename target side.
-gio trash docs/plans/<leftover-paths>.md
-
-# 3. Continue the cherry-pick.
+# An empty pattern matches every path, so `:?` stops the listing if the helper printed nothing.
+GUARDED="$(scripts/release/guarded-paths.sh)"
+: "${GUARDED:?scripts/release/guarded-paths.sh printed no pattern}" && git diff -z --name-only --diff-filter=U \
+  | LC_ALL=C tr '\n\0' '\001\n' | LC_ALL=C grep -E "$GUARDED" | while IFS= read -r p; do
+  p=${p//$'\001'/$'\n'}   # the listing carries a newline inside a name as \001
+  # ./ keeps a name that starts with a dash from reading as an option to any trash.
+  # A DD conflict has no file to trash. -L covers a dangling symlink, which --remove would stage.
+  { [ ! -e "$p" ] && [ ! -L "$p" ] || trash "./$p"; } && git update-index --remove -- "$p"
+done
 git cherry-pick --continue --no-edit
 ```
+
+The order matters: while a file is still on disk, `git update-index --remove` stages its content as an addition,
+and the guarded path ships in the release commit. A conflict on any path outside the guarded set stays unmerged,
+and `--continue` stops on it for a person to resolve.
+
+If `--continue` still lists a guarded path, trash its file if one is on disk, run `git update-index --remove -- <path>`,
+and run `--continue` again.
 
 Repeat per conflicting commit. After all picks land, run `git ls-files docs/plans/ docs/brainstorms/`. If anything
 remains, drop it with the same two-step pattern and commit as `chore(release): drop stray plan spikes from cherry-pick
@@ -567,11 +591,23 @@ scripts/sync-dev-after-release.sh v3.0.0
 The script cuts a `chore/sync-dev-after-v3.0.0` branch, writes the released version into `crates/xurl-cli/Cargo.toml`,
 copies each crate's changelog from `main` verbatim (`crates/xurl-cli/CHANGELOG.md`, `crates/xdk/CHANGELOG.md`), adopts
 the release-prep paths it discovers, refreshes every workspace member's `Cargo.lock` entry from the synced manifests
-(refusing a lock that `cargo metadata --locked` rejects), and opens a PR against `dev` with the version in its title;
-merge it once CI is green. `scripts/release/postflight.sh backport` gates on that merged PR. Never merge `main` into
-`dev` or push to `dev` directly: the squash-merged histories share no recent ancestry, so the merge conflicts on every
-file both sides touched, and a direct push bypasses `dev`'s required checks. Dev-only content (`CONCEPTS.md`, the
-engineering docs) is never part of the copy, so the sync cannot remove it.
+(refusing a lock that `cargo metadata --locked` rejects), and opens a PR against `dev` with the version in its title,
+each changed path listed under Modified, Created, or Deleted with why it is in the sync; merge it once CI is green.
+`scripts/release/postflight.sh backport` gates on that merged PR. Never merge `main` into `dev` or push to `dev`
+directly: the squash-merged histories share no recent ancestry, so the merge conflicts on every file both sides touched,
+and a direct push bypasses `dev`'s required checks. What lives only on `dev` by design (`CONCEPTS.md`, the engineering
+docs) is never part of the copy, so the sync cannot remove it.
+
+The script does not write the skill's version. When `dev`'s `SKILL.md` changed since the previous tag, which is the
+usual case, the script lists it as contested and keeps `dev`'s copy, whose `xr-version` still names the previous
+release. Bump that one line on the sync branch and push it to the sync PR:
+
+```bash
+sed -i 's/^  xr-version: ".*"/  xr-version: "3.0.0"/' crates/xurl-cli/skills/xurl-rs/SKILL.md
+```
+
+Do not adopt `main`'s copy with `--only crates/xurl-cli/skills/xurl-rs/SKILL.md`: it reverts the skill text `dev` added
+after the cut. A sync PR that misses the bump fails `skill_bundle_tests`, so the omission cannot merge.
 
 When the release moved `xdk-rs`, the same PR deletes each `required-update` entry under
 `[package.metadata.cargo-semver-checks.lints]` in `crates/xdk/Cargo.toml` that the new `xdk-rs-v<version>` tag moves the
@@ -581,17 +617,29 @@ lint that still fires, and an entry whose lint it does not name goes: left stand
 of the same kind. `scripts/release/preflight.sh api-contract` runs the same probe and fails while such an entry stands.
 
 Discovery compares `origin/dev` with `origin/main` and classifies every differing path against the previous `v*` tag,
-the last point the two branches agreed. A path `dev` has not touched since that tag is release-prep and is adopted. A
-path `dev` has also changed since that tag is contested: the script lists it and leaves it out. `--only PATH`
-(repeatable) narrows the adopted set to the paths you name, release-prep or contested, and `--include-contested` adopts
-every contested path. Guarded paths (`scripts/release/guarded-paths.sh`) never enter either list. `--dry-run`
-fast-forwards the local `dev`, prints the contested paths and the paths it would sync, creates no branch, and returns to
-the branch it started on, its tree unchanged apart from that fast-forward, as does any run that stops before its commit.
-The lock refresh runs offline against the local registry cache, so a crate missing from it stops the run with exit 70
-before anything is committed (`cargo fetch` fills the cache), and a missing `cargo` stops it with exit 69. A `dev`
-already in sync exits 0 with nothing committed. After the commit, when the sync carried `crates/xurl-cli/CHANGELOG.md`,
-the script re-runs `scripts/generate-changelog.py --dry-run --tag v3.0.0 --crate xurl-rs`, the arguments the cut script
-uses, and, if that does not pass, warns with the generator's own reason line.
+the last point the two branches agreed, and against `dev`'s own history. A path's copy is its content and file mode, or
+its absence. A path where `main` has the tag's copy, or one `dev` ever had, is `dev-only`: it is listed and never
+adopted, since taking it would revert `dev`. Of the rest, one where `dev` still has the tag's copy is release-prep and
+adopted, and one `dev` changed too is contested: the script lists it and leaves it out. So a change `dev` makes after
+the cut stays on `dev`, a revert or deletion included. A release-branch edit that restores the prior tag's copy, or any
+copy `dev` had, however old, reads as `dev-only` too, so carry it to `dev` in a `dev` PR before the next cut.
+`--only PATH` (repeatable) narrows the adopted set to the paths you name, release-prep or contested, lists the contested
+paths you do not name as withheld, and refuses a `dev-only`, guarded, undiverged, or misspelled one with exit 64.
+`--include-contested` adopts every contested path, which is rarely right: it drops whatever `dev` changed in each of
+them. Guarded paths (`scripts/release/guarded-paths.sh`) never enter discovery. `--dry-run` fast-forwards the local
+`dev`, prints the `dev-only` and contested paths and the paths it would sync on stdout, creates no sync branch, and
+returns to the branch it started on, its tree unchanged apart from that fast-forward, as does any run that stops before
+its commit. A checkout with no local `dev` gets one for the run, and a run that stops before its commit deletes it
+again. The lock refresh runs offline against the local registry cache, so a crate missing from it stops the run with
+exit 70 before anything is committed (`cargo fetch` fills the cache), and a missing `cargo` stops it with exit 69. The
+script reads `dev`'s history, so a shallow clone is refused with exit 65 (`git fetch --unshallow origin` deepens it). It
+exits 66 when the tag is not found or is not reachable from `origin/main`, 67 when the GitHub Release is missing, still
+a draft, or not readable by `gh`, 68 when the sync branch already exists locally or on `origin`, and 78 when
+`scripts/release/guarded-paths.sh` prints no pattern. Exit 1 means a command it ran failed. A `dev` already in sync
+exits 0 with nothing committed and counts the `dev-only` and contested paths that stay as `dev` has them. After the
+commit, when the sync carried `crates/xurl-cli/CHANGELOG.md`, the script re-runs
+`scripts/generate-changelog.py --dry-run --tag v3.0.0 --crate xurl-rs`, the arguments the cut script uses, and, if that
+does not pass, warns with the generator's own reason line.
 
 → Rationale: [`RELEASES-RATIONALE.md` § Release pipeline](./RELEASES-RATIONALE.md#release-pipeline).
 
@@ -787,8 +835,12 @@ before the commit, in this order:
 
 ```bash
 # 1. Bump the CLI. The workspace root is a virtual manifest; the version the `vX.Y.Z`
-#    tag names lives in the binary crate. Use the version the cut was given.
+#    tag names lives in the binary crate. Use the version the cut was given. The
+#    skill's frontmatter names the same version, so it moves with the crate.
+#    Preflight's diff-B lists SKILL.md as differing from dev; that line is for
+#    review and does not block.
 sed -i 's/^version = ".*"/version = "1.3.0"/' crates/xurl-cli/Cargo.toml
+sed -i 's/^  xr-version: ".*"/  xr-version: "1.3.0"/' crates/xurl-cli/skills/xurl-rs/SKILL.md
 
 # 2. When the release moves the library, bump it together with the CLI's declared
 #    bound. The bound lives in the workspace manifest and must move with the library,

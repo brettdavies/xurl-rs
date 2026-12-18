@@ -1,15 +1,14 @@
-args: ["--output", "json", "skill", "install", "claude_code", "--dry-run"]
+args: ["--output", "json", "skill", "install", "claude", "--dry-run"]
 env: -HOME
 store: empty
 exit_code: 0
-stdout_len: 591
+stdout_len: 468
 stderr_len: 0
 --- stdout ---
 {
   "action": "skill-install",
-  "host": "claude_code",
+  "host": "claude",
   "install_dir": "~/.claude/skills/xurl-rs",
-  "command_preview": "git clone --depth 1 https://github.com/brettdavies/xurl-rs-skill.git ~/.claude/skills/xurl-rs",
   "destination_status": "absent",
   "status": "dry_run",
   "would_succeed": false,
