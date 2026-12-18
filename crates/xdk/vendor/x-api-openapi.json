@@ -15566,6 +15566,10 @@
             "$ref": "#/components/schemas/JoinCallMediaAudio",
             "description": "The audio format your agent sends and receives."
           },
+          "camera_downlink": {
+            "$ref": "#/components/schemas/JoinCallMediaCameraDownlink",
+            "description": "Set to receive other participants' camera video frames on the media WebSocket. Only for apps enabled for video."
+          },
           "screen_share": {
             "$ref": "#/components/schemas/JoinCallMediaScreenShare",
             "description": "Set to receive other participants' shared screens and publish your agent's own screen share on the media WebSocket. Only for apps enabled for video."
@@ -15604,6 +15608,19 @@
               "mixed",
               "per_speaker",
               "both"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "JoinCallMediaCameraDownlink": {
+        "additionalProperties": false,
+        "properties": {
+          "encoding": {
+            "description": "Remote participant camera video encoding: H.264 Annex B access units (downlink).",
+            "enum": [
+              "h264"
             ],
             "type": "string"
           }
