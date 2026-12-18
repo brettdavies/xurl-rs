@@ -2,6 +2,40 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.12.0] - 2026-12-17
+
+### Breaking changes
+
+- Remove the `command_preview` key from `xr skill install` and `xr skill update` output; `install_dir` names where the skill is written. See [Migrating to xr 4.12.0](https://github.com/brettdavies/xurl-rs/blob/main/docs/migrating/v4.12.0.md). by @brettdavies in [#767](https://github.com/brettdavies/xurl-rs/pull/767)
+- Remove the `git-not-found` and `git-clone-failed` reasons. `xr` runs no `git`, and a skill that cannot be written answers `io`.
+- Change `xr skill update` to refuse, with `destination-not-empty`, a copy that has a changed or added file, or an old clone whose `.git/` holds a branch, stash, worktree, or hook of yours. An earlier `xr` replaced any clone of the skill repository along with whatever had been added to it.
+- Rename the `claude_code` host of `xr skill install` and `xr skill update` to `claude`, and `factory` to `droid`. The old names are refused as unknown hosts, and each new name writes to the folder its old one did. See [Migrating to xr 4.12.0](https://github.com/brettdavies/xurl-rs/blob/main/docs/migrating/v4.12.0.md). by @brettdavies in [#770](https://github.com/brettdavies/xurl-rs/pull/770)
+- Remove the `kiro` host and the `KIRO_HOME` variable. A copy under `~/.kiro/skills/xurl-rs` is left as it is.
+
+### Added
+
+- Add the `next_step.action` `wait-for-x`, which says X documents the endpoint and does not serve it, so neither a change to the request nor another try succeeds until X does. It carries `docs` and no command. by @brettdavies in [#763](https://github.com/brettdavies/xurl-rs/pull/763)
+- Add `.xr-skill.json` to an installed skill, recording the `xr` version that wrote it and the SHA-256 of each file. by @brettdavies in [#767](https://github.com/brettdavies/xurl-rs/pull/767)
+- Add the `antigravity`, `copilot`, `hermes`, and `openclaw` hosts to `xr skill install` and `xr skill update`, with `COPILOT_HOME`, `HERMES_HOME`, `OPENCLAW_STATE_DIR`, and `OPENCLAW_HOME` to move their folders. by @brettdavies in [#770](https://github.com/brettdavies/xurl-rs/pull/770)
+- Add a `Hosts:` block to `xr skill install --help` and `xr skill update --help` that names each host's product.
+
+### Changed
+
+- Change `xr skill install` and `xr skill update` to write the skill that `xr` carries, with no `git` and no network access. Run `xr skill update --all` after upgrading `xr`. by @brettdavies in [#767](https://github.com/brettdavies/xurl-rs/pull/767)
+- Change the text output of `xr skill update` over an installed copy to say it was replaced, and by which `xr`.
+- Change the skill `xr` installs to lead to every command `xr` has, with `references/commands.md` on what `--help` does not say. by @brettdavies in [#769](https://github.com/brettdavies/xurl-rs/pull/769)
+- Change the installed skill to name its license in `SKILL.md` and each script, in place of license files.
+
+### Fixed
+
+- Fix `xr drafts list`, `drafts add`, and `drafts remove` to say that X does not serve post drafts yet, naming what X answered, when X's API answers as one that routes no drafts endpoint, with `next_step.action` `wait-for-x` and `docs` naming the README section, instead of a `fix-input` step that asked for an input change. The reason and exit code stay those of X's answer. by @brettdavies in [#763](https://github.com/brettdavies/xurl-rs/pull/763)
+- Fix `xr skill update` removing the copy it had just written when the older location a host reads is a link to the directory it installs to. by @brettdavies in [#767](https://github.com/brettdavies/xurl-rs/pull/767)
+- Fix `xr skill update --all` printing `error: not-installed` in text output for each host with no copy.
+- Fix `xr skill update` with no host answering as `skill install`, in `action` and `next_step`.
+- Fix `xr skill install` and `xr skill update` writing to a folder named `~` below the current directory when `XURL_SKILL_HOME` or a host's variable is `~` or starts with `~/`; the value now stands for the home directory. by @brettdavies in [#770](https://github.com/brettdavies/xurl-rs/pull/770)
+
+**Full Changelog**: [v4.11.0...v4.12.0](https://github.com/brettdavies/xurl-rs/compare/v4.11.0...v4.12.0)
+
 ## [4.11.0] - 2026-12-14
 
 ### Added
