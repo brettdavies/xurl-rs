@@ -136,14 +136,14 @@ behavior its rustdoc documents. Items marked `#[doc(hidden)]` are outside it.
 
 ### The six headings
 
-| Heading            | Holds                                                                   | Bump  |
-| ------------------ | ----------------------------------------------------------------------- | ----- |
+| Heading | Holds | Bump |
+| --- | --- | --- |
 | `Breaking changes` | a contract surface removed, renamed, or retyped, or its meaning changed | major |
-| `Added`            | a new contract surface                                                  | minor |
-| `Changed`          | a visible change outside the contract                                   | patch |
-| `Deprecated`       | a contract surface marked for removal                                   | minor |
-| `Fixed`            | behavior brought back to the documented contract                        | patch |
-| `Documentation`    | documentation only                                                      | patch |
+| `Added` | a new contract surface | minor |
+| `Changed` | a visible change outside the contract | patch |
+| `Deprecated` | a contract surface marked for removal | minor |
+| `Fixed` | behavior brought back to the documented contract | patch |
+| `Documentation` | documentation only | patch |
 
 `generate-changelog.py` writes them in this order and any other heading after them. A contract removal is a
 `Breaking changes` bullet that starts with "Remove"; a removal outside the contract goes under `Changed`, or is left
