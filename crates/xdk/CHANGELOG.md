@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.13.0] - 2026-12-17
+
+### Added
+
+- Add `Error::PostDraftsNotServed { status, body }`, which `get_post_drafts`, `create_post_draft`, and `delete_post_draft` return when X's API answers as one that routes no drafts endpoint: post lookup's 400 refusing `drafts` as the post id, or a 404 with an empty body. `kind()` and `exit_code()` are those of the answer (`invalid-request` and 1, or `not-found` and 4), `next_action()` is `NextAction::WaitForX`, and `docs_url()` names the CLI README section on the drafts endpoints. by @brettdavies in [#763](https://github.com/brettdavies/xurl-rs/pull/763)
+- Add `NextAction::WaitForX`: X documents the endpoint and its API does not route it, so neither a change to the request nor another try succeeds until X serves it.
+
+**Full Changelog**: [xdk-rs-v0.12.0...xdk-rs-v0.13.0](https://github.com/brettdavies/xurl-rs/compare/xdk-rs-v0.12.0...xdk-rs-v0.13.0)
+
 ## [0.12.0] - 2026-12-14
 
 ### Added
