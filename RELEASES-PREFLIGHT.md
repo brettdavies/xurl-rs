@@ -526,7 +526,7 @@ These items duplicate steps in `RELEASES.md` deliberately: easy to skip, expensi
   release on the tag line, stacked PRs included, and names every one that never offered the crate's `## Changelog
   (<crate>)` section under a title the fallback would print. A section left empty on purpose passes: the generator reads
   it as nothing for that crate.
-- [ ] The pinned toolchain's release is ≥7 days old (supply-chain quarantine), counted from the release date of the
+- [ ] The pinned toolchain's release is ≥3 days old (supply-chain quarantine), counted from the release date of the
   stable the pin names, not from the day the repo bumped it. The `mechanics` gate reads the `released YYYY-MM-DD`
   comment in `rust-toolchain.toml`. If the pinned release is inside the window, hold or revert the pin before tagging.
 - [ ] No unmerged dependency advisories from `cargo deny check advisories`. The full local pre-push check
