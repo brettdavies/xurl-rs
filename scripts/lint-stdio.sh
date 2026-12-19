@@ -28,8 +28,8 @@ set -euo pipefail
 # (empty to skip invariant 2).
 #
 # The two members that ship are searched; the unpublished consumer-check crate
-# is an embedder and prints like one. The exemption names the one file holding
-# a stdio macro rather than the whole `cli/output/` directory: `OutputConfig`
+# is an embedder and prints like one. The exemption names the output module's
+# root file rather than the whole `cli/output/` directory: `OutputConfig`
 # owns no I/O handles, since its print methods take `&mut dyn Write`, so a
 # sibling that trips this guard is bypassing that writer rather than needing an
 # exemption. Library diagnostics are `tracing` events.
