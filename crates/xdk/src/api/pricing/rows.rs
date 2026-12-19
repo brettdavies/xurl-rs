@@ -290,6 +290,8 @@ const TABLE: &[(Bills, &[Endpoint])] = &[
             e::GO_LIVE,
             e::GET_BROADCAST_CHAT,
             e::SEND_BROADCAST_CHAT,
+            e::GET_BROADCAST_COHOSTS,
+            e::SET_BROADCAST_COHOST_ON_AIR,
             e::MUTE_CHAT_USER,
             e::UNMUTE_CHAT_USER,
             e::DELETE_CHAT_MESSAGE,

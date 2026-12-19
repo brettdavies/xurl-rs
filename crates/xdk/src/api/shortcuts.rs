@@ -18,16 +18,17 @@ use super::request::{Call, Client, RequestOptions, RequestTarget};
 use super::response::types::{
     AccountActivitySubscriptionCount, AccountActivitySubscriptions, ApiResponse, ArticleDraft,
     ArticlePublished, BlockingResult, BookmarkFolder, BookmarkFolderPost, BookmarkedResult,
-    Broadcast, BroadcastChatMessage, BroadcastEnded, BroadcastUpdated, ChatModeratorsResult,
-    ChatMute, ChatMutedResult, ChatSentResult, Community, DeletedResult, DmBlockResult, DmEvent,
-    DmSentResult, FollowingResult, HiddenResult, IngestRegion, LikedResult, List, ListMemberResult,
-    ListUpdatedResult, Media, MediaAnalytics, MediaMetadataResult, MediaSubtitlesResult,
-    MutingResult, NewsStory, Note, NoteCreated, NoteEvaluation, NotesQuota, PersonalizedTrend,
-    PinnedResult, Post, PostAnalytics, PostCount, PostDraft, PostDraftCreated, ProvisionedResult,
-    RepostedResult, ScheduledBroadcast, ScheduledCall, ScheduledCallCancelled, ScheduledCallRsvp,
-    ScheduledCallUpdated, Space, StreamRule, StreamRuleCounts, StreamSource, StreamSourceCreated,
-    StreamSourceDeleted, StreamSourceKey, SubscribedResult, Trend, TrendLocation, UsageCreditsData,
-    UsageData, User, Webhook, WebhookReplayJob, WebhookStreamLink, WebhookValidation, XCall,
+    Broadcast, BroadcastChatMessage, BroadcastCohost, BroadcastEnded, BroadcastUpdated,
+    ChatModeratorsResult, ChatMute, ChatMutedResult, ChatSentResult, CohostOnAirResult, Community,
+    DeletedResult, DmBlockResult, DmEvent, DmSentResult, FollowingResult, HiddenResult,
+    IngestRegion, LikedResult, List, ListMemberResult, ListUpdatedResult, Media, MediaAnalytics,
+    MediaMetadataResult, MediaSubtitlesResult, MutingResult, NewsStory, Note, NoteCreated,
+    NoteEvaluation, NotesQuota, PersonalizedTrend, PinnedResult, Post, PostAnalytics, PostCount,
+    PostDraft, PostDraftCreated, ProvisionedResult, RepostedResult, ScheduledBroadcast,
+    ScheduledCall, ScheduledCallCancelled, ScheduledCallRsvp, ScheduledCallUpdated, Space,
+    StreamRule, StreamRuleCounts, StreamSource, StreamSourceCreated, StreamSourceDeleted,
+    StreamSourceKey, SubscribedResult, Trend, TrendLocation, UsageCreditsData, UsageData, User,
+    Webhook, WebhookReplayJob, WebhookStreamLink, WebhookValidation, XCall,
 };
 
 // ── Request body types ───────────────────────────────────────────────
@@ -2771,6 +2772,43 @@ impl Client {
                 Vec::new(),
             ),
             &body,
+        )
+    }
+
+    /// Fetches the co-hosts of one of the caller's broadcasts: who is
+    /// invited, whether each accepted, and whether each is on air.
+    pub fn get_broadcast_cohosts(&self, id: &str) -> Call<ApiResponse<Vec<BroadcastCohost>>> {
+        self.call(
+            endpoints::GET_BROADCAST_COHOSTS.method,
+            template(
+                endpoints::GET_BROADCAST_COHOSTS.path,
+                id_param(id),
+                vec![(
+                    "broadcast_cohost.fields".to_string(),
+                    "on_air,state,user_id".to_string(),
+                )],
+            ),
+        )
+    }
+
+    /// Puts a co-host, by user id, of one of the caller's broadcasts on air
+    /// or takes them off. Before the broadcast starts, it sets whether they
+    /// go on air when it starts. X refuses a co-host who has not accepted
+    /// the invite with a 409.
+    pub fn set_broadcast_cohost_on_air(
+        &self,
+        id: &str,
+        user_id: &str,
+        on_air: bool,
+    ) -> Call<ApiResponse<CohostOnAirResult>> {
+        self.json_call(
+            endpoints::SET_BROADCAST_COHOST_ON_AIR.method,
+            template(
+                endpoints::SET_BROADCAST_COHOST_ON_AIR.path,
+                id_and(id, "user_id", user_id.to_string()),
+                Vec::new(),
+            ),
+            &serde_json::json!({ "on_air": on_air }),
         )
     }
 

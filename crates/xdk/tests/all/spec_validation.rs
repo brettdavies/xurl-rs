@@ -23,17 +23,18 @@ use xdk::api::auth_matrix::{Endpoint, endpoints};
 use xdk::api::response::types::{
     AccountActivitySubscriptionCount, AccountActivitySubscriptions, ApiError, ApiResponse,
     ArticleDraft, ArticlePublished, BlockingResult, BookmarkFolder, BookmarkFolderPost,
-    BookmarkedResult, Broadcast, BroadcastChatMessage, BroadcastEnded, BroadcastUpdated,
-    ChatModeratorsResult, ChatMute, ChatMutedResult, ChatSentResult, Community, DeletedResult,
-    DmBlockResult, DmEvent, DmSentResult, FollowingResult, HiddenResult, IngestRegion, LikedResult,
-    List, ListMemberResult, ListUpdatedResult, Media, MediaAnalytics, MediaMetadataResult,
-    MediaSubtitlesResult, MediaUploadResponse, MutingResult, NewsStory, Note, NoteCreated,
-    NoteEvaluation, NotesQuota, PersonalizedTrend, PinnedResult, Post, PostAnalytics, PostCount,
-    PostDraft, PostDraftCreated, ProvisionedResult, RepostedResult, ScheduledBroadcast,
-    ScheduledCall, ScheduledCallCancelled, ScheduledCallRsvp, ScheduledCallUpdated, Space,
-    StreamRule, StreamRuleCounts, StreamSource, StreamSourceCreated, StreamSourceDeleted,
-    StreamSourceKey, SubscribedResult, Trend, TrendLocation, UsageCreditsData, UsageData, User,
-    Webhook, WebhookReplayJob, WebhookStreamLink, WebhookValidation, XCall,
+    BookmarkedResult, Broadcast, BroadcastChatMessage, BroadcastCohost, BroadcastEnded,
+    BroadcastUpdated, ChatModeratorsResult, ChatMute, ChatMutedResult, ChatSentResult,
+    CohostOnAirResult, Community, DeletedResult, DmBlockResult, DmEvent, DmSentResult,
+    FollowingResult, HiddenResult, IngestRegion, LikedResult, List, ListMemberResult,
+    ListUpdatedResult, Media, MediaAnalytics, MediaMetadataResult, MediaSubtitlesResult,
+    MediaUploadResponse, MutingResult, NewsStory, Note, NoteCreated, NoteEvaluation, NotesQuota,
+    PersonalizedTrend, PinnedResult, Post, PostAnalytics, PostCount, PostDraft, PostDraftCreated,
+    ProvisionedResult, RepostedResult, ScheduledBroadcast, ScheduledCall, ScheduledCallCancelled,
+    ScheduledCallRsvp, ScheduledCallUpdated, Space, StreamRule, StreamRuleCounts, StreamSource,
+    StreamSourceCreated, StreamSourceDeleted, StreamSourceKey, SubscribedResult, Trend,
+    TrendLocation, UsageCreditsData, UsageData, User, Webhook, WebhookReplayJob, WebhookStreamLink,
+    WebhookValidation, XCall,
 };
 
 /// The directory of response types, read as source by the alias guards below.
@@ -818,6 +819,18 @@ fn spec_broadcast_ended() {
 }
 
 #[test]
+fn spec_broadcast_cohosts() {
+    let examples = load_examples();
+    let resp: ApiResponse<Vec<BroadcastCohost>> =
+        serde_json::from_value(examples["broadcast_cohosts"].clone()).unwrap();
+    assert_eq!(resp.data[0].state.as_deref(), Some("accepted"));
+    assert_eq!(resp.data[1].on_air, Some(false));
+    let resp: ApiResponse<CohostOnAirResult> =
+        serde_json::from_value(examples["broadcast_cohost_on_air"].clone()).unwrap();
+    assert!(resp.data.on_air);
+}
+
+#[test]
 fn spec_call() {
     let examples = load_examples();
     let resp: ApiResponse<XCall> = serde_json::from_value(examples["call"].clone()).unwrap();
@@ -1242,6 +1255,16 @@ const FIXTURE_ENDPOINTS: &[(&str, Endpoint, ReplyKind)] = &[
     (
         "broadcast_ended",
         endpoints::END_BROADCAST,
+        ReplyKind::Success,
+    ),
+    (
+        "broadcast_cohosts",
+        endpoints::GET_BROADCAST_COHOSTS,
+        ReplyKind::Success,
+    ),
+    (
+        "broadcast_cohost_on_air",
+        endpoints::SET_BROADCAST_COHOST_ON_AIR,
         ReplyKind::Success,
     ),
     ("call", endpoints::GET_CALL, ReplyKind::Success),

@@ -60,6 +60,7 @@ pub const ROWS: &[Row] = &[
     ),
     row("bookmarks", &[ep::GET_ME, ep::GET_BOOKMARKS]),
     row("broadcasts chat history", &[ep::GET_BROADCAST_CHAT]),
+    row("broadcasts cohosts list", &[ep::GET_BROADCAST_COHOSTS]),
     row("broadcasts get", &[ep::GET_BROADCAST]),
     row("broadcasts list", &[ep::LIST_BROADCASTS]),
     row(

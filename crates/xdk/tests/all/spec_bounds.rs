@@ -228,6 +228,7 @@ const PATTERNS: &[Pattern] = &[
             Site::Path("GET /2/broadcasts/{id}", "id"),
             Site::Path("DELETE /2/broadcasts/{id}", "id"),
             Site::Path("GET /2/broadcasts/{id}/chat", "id"),
+            Site::Path("GET /2/broadcasts/{id}/cohosts", "id"),
             Site::Query("DELETE /2/broadcasts/chat/mutes/{user_id}", "broadcast_id"),
             Site::Property("MuteChatUserRequest", "broadcast_id"),
         ],

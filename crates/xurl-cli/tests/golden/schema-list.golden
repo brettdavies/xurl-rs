@@ -1,7 +1,7 @@
 args: ["schema", "--list"]
 store: empty
 exit_code: 0
-stdout_len: 8675
+stdout_len: 8740
 stderr_len: 0
 --- stdout ---
 analytics                      ApiResponse<Vec<PostAnalytics>>
@@ -19,6 +19,7 @@ bookmark-folders list          ApiResponse<Vec<BookmarkFolder>>
 bookmark-folders posts         ApiResponse<Vec<BookmarkFolderPost>>
 bookmarks                      ApiResponse<Vec<Post>>
 broadcasts chat history        ApiResponse<Vec<BroadcastChatMessage>>
+broadcasts cohosts list        ApiResponse<Vec<BroadcastCohost>>
 broadcasts get                 ApiResponse<Broadcast>
 broadcasts list                ApiResponse<Vec<Broadcast>>
 broadcasts moderators add      ApiResponse<ChatModeratorsResult>
