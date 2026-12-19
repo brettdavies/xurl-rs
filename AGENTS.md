@@ -539,7 +539,7 @@ is library, and opening the browser and printing the paste-the-URL advice is bin
 - Cross-platform: Linux, macOS, Windows (MSVC). Pre-push and CI both run a Windows compatibility check.
 
 The pinned toolchain (`rust-toolchain.toml`) is the supply-chain anchor. Rustup verifies component SHA256s from the
-distribution manifest; the pin is effectively a SHA pin. Toolchain bumps land via reviewed PR after ≥7-day quarantine.
+distribution manifest; the pin is effectively a SHA pin. Toolchain bumps land via reviewed PR after ≥3-day quarantine.
 
 ## Testing
 
