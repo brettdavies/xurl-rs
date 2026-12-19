@@ -28,13 +28,12 @@ set -euo pipefail
 # (empty to skip invariant 2).
 #
 # The two members that ship are searched; the unpublished consumer-check crate
-# is an embedder and prints like one. The exemption names the output module's
-# root file rather than the whole `cli/output/` directory: `OutputConfig`
-# owns no I/O handles, since its print methods take `&mut dyn Write`, so a
-# sibling that trips this guard is bypassing that writer rather than needing an
+# is an embedder and prints like one. No file is allowed to print: `OutputConfig`
+# owns no I/O handles, since its print methods take `&mut dyn Write`, so a file
+# that trips this guard is bypassing that writer rather than needing an
 # exemption. Library diagnostics are `tracing` events.
 SEARCH_PATHS=(crates/xdk/src crates/xurl-cli/src)
-PRINT_ALLOWED=('crates/xurl-cli/src/cli/output/mod.rs')
+PRINT_ALLOWED=()
 EXTRA_MACROS=()
 LIBRARY_GLOBS=('crates/xdk/src/**/*.rs')
 MATCH_COMMENTS=false
