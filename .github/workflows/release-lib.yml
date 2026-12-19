@@ -5,6 +5,9 @@
 # library crate alongside the binary. A repo with no published library member
 # does not need this file.
 #
+# Template parameters:
+#   <CRATE> -- library crate name (e.g., xdk-rs). Must be a workspace member.
+#
 # Pipeline: check-version -> audit -> cargo publish -p -> GitHub Release.
 # No archives, no Homebrew dispatch, no finalize callback. The Release keeps
 # make_latest: false permanently so the binary's release stays the repo's

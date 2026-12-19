@@ -51,6 +51,7 @@ fn next_step() -> impl Strategy<Value = Option<CarriedStep>> {
         NextAction::ResumeWait,
         NextAction::WaitAndRetry,
         NextAction::Retry,
+        NextAction::WaitForX,
         NextAction::FixInput,
         NextAction::ReportIssue,
         NextAction::Confirm,

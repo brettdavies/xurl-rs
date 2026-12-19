@@ -294,3 +294,184 @@ async fn a_refused_input_names_its_rule_and_sends_nothing() {
     }
     assert_eq!(server.received_requests().await.expect("recorded").len(), 0);
 }
+
+/// The section of the CLI README the step of an unserved drafts request names.
+const NOT_SERVED_DOCS: &str = "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#post-drafts-are-not-served";
+
+/// X's answer to `GET /2/posts/drafts?max_results=10` while its API routes no
+/// drafts endpoint: post lookup refuses `drafts` as the post id and
+/// `max_results` as a parameter it does not take.
+fn post_lookup_refusal() -> serde_json::Value {
+    serde_json::json!({
+        "detail": "One or more parameters to your request was invalid.",
+        "errors": [
+            {"message": "The `id` query parameter value [drafts] is not valid", "parameters": {"id": ["drafts"]}},
+            {"message": "The query parameter [max_results] is not one of [id,expansions,tweet.fields,media.fields,poll.fields,place.fields,user.fields]", "parameters": {"max_results": ["10"]}}
+        ],
+        "title": "Invalid Request",
+        "type": "https://api.x.com/2/problems/invalid-request"
+    })
+}
+
+/// A 404 a drafts service sends, which names what it did not find.
+fn draft_not_found() -> ResponseTemplate {
+    ResponseTemplate::new(404).set_body_json(serde_json::json!({
+        "detail": "Could not find data",
+        "title": "Not Found Error",
+        "type": "https://api.x.com/2/problems/resource-not-found"
+    }))
+}
+
+/// Mounts `answer` for the one request `args` sends, and returns the error
+/// envelope with the exit code.
+async fn refused(
+    verb: &str,
+    route: &str,
+    answer: ResponseTemplate,
+    args: &[&str],
+) -> (i32, serde_json::Value) {
+    let server = MockServer::start().await;
+    Mock::given(method(verb))
+        .and(path(route))
+        .respond_with(answer)
+        .expect(1)
+        .mount(&server)
+        .await;
+    let tmp = TempDir::new().expect("tempdir");
+    let store = oauth1_store(tmp.path());
+    let (code, stdout, stderr) = run(&store, &server.uri(), args).await;
+    assert_eq!(stdout, "", "{args:?}");
+    (code, json_out(&stderr))
+}
+
+#[rstest::rstest]
+#[case::list(
+    "GET",
+    "/2/posts/drafts",
+    ResponseTemplate::new(400).set_body_json(post_lookup_refusal()),
+    &["drafts", "list", "--output", "json"],
+    "invalid-request",
+    1
+)]
+#[case::add(
+    "POST",
+    "/2/posts/drafts",
+    ResponseTemplate::new(404),
+    &["drafts", "add", "Ship the changelog", "--output", "json"],
+    "not-found",
+    4
+)]
+#[case::remove(
+    "DELETE",
+    "/2/posts/drafts/1850000000000000011",
+    ResponseTemplate::new(404),
+    &["drafts", "remove", DRAFT_ID, "--force", "--output", "json"],
+    "not-found",
+    4
+)]
+#[tokio::test]
+async fn an_answer_from_an_api_that_routes_no_drafts_says_x_does_not_serve_them(
+    #[case] verb: &str,
+    #[case] route: &str,
+    #[case] answer: ResponseTemplate,
+    #[case] args: &[&str],
+    #[case] reason: &str,
+    #[case] exit_code: i32,
+) {
+    let (code, envelope) = refused(verb, route, answer, args).await;
+
+    assert_eq!(code, exit_code, "{envelope}");
+    assert_eq!(envelope["reason"], reason, "{envelope}");
+    assert_eq!(envelope["exit_code"], exit_code, "{envelope}");
+    let answered = if exit_code == 4 {
+        "It answered 404"
+    } else {
+        "It answered 400"
+    };
+    assert!(
+        envelope["message"].as_str().is_some_and(|message| {
+            message.starts_with("X does not serve post drafts yet") && message.contains(answered)
+        }),
+        "{envelope}"
+    );
+    assert_eq!(
+        envelope["next_step"],
+        serde_json::json!({"action": "wait-for-x", "docs": NOT_SERVED_DOCS}),
+        "{envelope}"
+    );
+}
+
+#[tokio::test]
+async fn text_output_says_x_does_not_serve_post_drafts_and_names_the_page() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/2/posts/drafts"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(post_lookup_refusal()))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let tmp = TempDir::new().expect("tempdir");
+    let store = oauth1_store(tmp.path());
+
+    let (code, _stdout, stderr) = run(&store, &server.uri(), &["drafts", "list"]).await;
+
+    assert_eq!(code, 1, "{stderr}");
+    assert!(
+        stderr.contains("X does not serve post drafts yet"),
+        "{stderr}"
+    );
+    assert!(stderr.contains(NOT_SERVED_DOCS), "{stderr}");
+}
+
+#[rstest::rstest]
+#[case::list_refused_another_way(
+    "GET",
+    "/2/posts/drafts",
+    ResponseTemplate::new(400).set_body_json(serde_json::json!({
+        "detail": "One or more parameters to your request was invalid.",
+        "errors": [{"message": "The `max_results` query parameter value [10] is not between 1 and 5", "parameters": {"max_results": ["10"]}}],
+        "title": "Invalid Request",
+        "type": "https://api.x.com/2/problems/invalid-request"
+    })),
+    &["drafts", "list", "--output", "json"],
+    "invalid-request",
+    1
+)]
+#[case::add_with_a_body(
+    "POST",
+    "/2/posts/drafts",
+    draft_not_found(),
+    &["drafts", "add", "Ship the changelog", "--output", "json"],
+    "not-found",
+    4
+)]
+#[case::remove_with_a_body(
+    "DELETE",
+    "/2/posts/drafts/1850000000000000011",
+    draft_not_found(),
+    &["drafts", "remove", DRAFT_ID, "--force", "--output", "json"],
+    "not-found",
+    4
+)]
+#[tokio::test]
+async fn any_other_refusal_from_a_drafts_endpoint_keeps_its_envelope(
+    #[case] verb: &str,
+    #[case] route: &str,
+    #[case] answer: ResponseTemplate,
+    #[case] args: &[&str],
+    #[case] reason: &str,
+    #[case] exit_code: i32,
+) {
+    let (code, envelope) = refused(verb, route, answer, args).await;
+
+    assert_eq!(code, exit_code, "{envelope}");
+    assert_eq!(envelope["reason"], reason, "{envelope}");
+    assert_eq!(envelope["next_step"]["action"], "fix-input", "{envelope}");
+    assert!(
+        !envelope["message"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("post drafts"),
+        "{envelope}"
+    );
+}

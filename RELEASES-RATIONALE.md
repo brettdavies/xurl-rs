@@ -1,4 +1,4 @@
-<!-- Canonical version: 2026.12.11 (generic) -->
+<!-- Canonical version: 2026.12.15 (generic) -->
 # Releases rationale
 
 Companion to [`RELEASES.md`](./RELEASES.md). RELEASES.md is the runbook (commands, paths, decision tables). This file
@@ -19,9 +19,9 @@ Read this when:
 `deleteBranchOnMerge: true` setting doesn't touch `dev` as long as `dev` is never the head of a PR. Using a short-lived
 `release/*` head is what keeps the setting compatible with a forever integration branch.
 
-Engineering docs (`docs/plans/`, `docs/solutions/`, `docs/brainstorms/`, `docs/reviews/`) live on `dev` only. They never
-reach `main`. `guard-main-docs.yml` blocks them from PRs targeting `main`, and `guard-release-branch.yml` rejects any PR
-to main whose head isn't `release/*`.
+The guarded paths (`docs/plans/` and `docs/solutions/` among them; `scripts/release/guarded-paths.sh` prints the whole
+set) live on `dev` only. They never reach `main`. `guard-main-docs.yml` blocks them from PRs targeting `main`, and
+`guard-release-branch.yml` rejects any PR to main whose head isn't `release/*`.
 
 ### Why the release branch is cut from `main`, never from `dev`
 
@@ -32,13 +32,13 @@ rename/delete pairs git cannot auto-resolve. The conflict pile is an artifact of
 shipping.
 
 Always cut the release branch from `origin/main` and bring `dev`'s content onto it as a forward diff, never by
-reconciling histories. The default is the whole-tree overlay (`dev`'s tree asserted onto the base, then the guarded set
-stripped): `main` ships `dev`'s tree minus a small, known exclusion set, so asserting that end-state directly is simpler
-and safer than hand-resolving a merge. The overlay commit carries no per-PR history, so the changelog is built from the
-PRs merged into `dev` since the previous release (`generate-changelog.py --from-dev-prs`) rather than from the branch's
-commits; the result is the same per-PR section a cherry-picked branch would yield. Cherry-picking the dev squash-commits
-is kept only as an exception for a repo with a stated reason it cannot overlay, at the cost of guarded-path conflict
-handling.
+reconciling histories. The default is the whole-tree overlay (`dev`'s tree asserted onto the base with `git read-tree -u
+--reset`, then the guarded set stripped): `main` ships `dev`'s tree minus a small, known exclusion set, so asserting
+that end-state directly is simpler and safer than hand-resolving a merge. The overlay commit carries no per-PR history,
+so the changelog is built from the PRs merged into `dev` since the previous release (`generate-changelog.py
+--from-dev-prs`) rather than from the branch's commits; the result is the same per-PR section a cherry-picked branch
+would yield. Cherry-picking the dev squash-commits is kept only as an exception for a repo with a stated reason it
+cannot overlay, at the cost of guarded-path conflict handling.
 
 Either way, the release must start from a `main` that `dev` fully contains. Security PRs, hotfixes, and config edits
 land on `main` first, and both constructions take `dev`'s content for the files they touch, so anything `main` holds
@@ -69,9 +69,8 @@ kebab-case, short, descriptive.
 Every section of a PR body is user-facing substance only: the **net diff**, what is changing for the consumer that was
 not already there, not the commit history or intermediate state that produced it. Workflow mechanics (cherry-pick,
 regenerate, pre-push gate, CI behavior) are documented in RELEASES.md and `.github/`, NOT in the PR body. Triple-diff
-output ("A: 12 files, B: none, C: clean"), leak-check narration ("`guard-main-docs` runs clean", "no guarded paths
-leaked"), patch-id cherry-check counts, pre-push gate results, CI check status, exclusion rationale, and other
-verification artifacts stay local; anomalies get fixed before push, not audit-trailed in the body.
+output, leak-check narration, patch-id cherry-check counts, pre-push gate results, CI check status, exclusion rationale,
+and other verification artifacts stay local; anomalies get fixed before push, not audit-trailed in the body.
 
 The PR body is read by humans reviewing what shipped. Workflow mechanics and tool-fix provenance are noise from that
 perspective; they belong in this file, the script outputs, and the commit history respectively.
@@ -95,7 +94,7 @@ Conditionally-absent sections force every reader to mentally check "did the auth
 
 ### Why no AI attribution
 
-`Co-Authored-By: Claude …`, robot emoji / "Generated with Claude Code" trailers, or any similar AI-attribution trailer
+`Co-Authored-By: Claude ...`, robot emoji / "Generated with Claude Code" trailers, or any similar AI-attribution trailer
 is banned from commit messages and PR bodies. Commits and PRs stand on their own technical content. Attribution trailers
 are noise and they age poorly as tools shift.
 
@@ -178,22 +177,25 @@ major/minor/patch component is the same". A dependent on `^0.4.0` therefore take
 `0.5.0`, so a break must move `y`. An addition moves `y` too, which is stricter than Cargo requires: a `^0.y` dependent
 then receives only fixes until it opts in to new API, the promise a patch makes after 1.0. A fix moves `z`.
 
-### Why the changelog section decides the version
+### Why the changelog sections set the version
 
-The person who wrote the change classifies it once, when the PR is reviewed, and the release reads that classification
-instead of re-deriving it from commit subjects. Two gates catch a mis-filed break: `cargo semver-checks` for the
-library's API, and the preflight's command-surface and `xr schema` diffs against the last tag for the CLI. An addition
-filed under a patch section is the mistake review misses most easily, because nothing in the diff reads as wrong. So the
-`Changelog bump` check compares each PR's generated surface against its base and fails the PR while the section is still
-cheap to fix, instead of leaving the question to whoever cuts the release: an addition with no minor-or-higher section,
-a removal without a `Breaking changes` bullet that starts with "Remove", or a heading outside the six. A schema that
-only catches up to output the binary already prints and its docs already describe is the one addition that may go under
-`Fixed`; a new command, flag, or flag value still needs a minor section, since the completions grow only when the binary
-does. A `Fixed` removal would ship as a patch, and the "Remove" prefix keeps an unrelated `Breaking changes` bullet from
+A SemVer release's bump comes from the headings its PRs filed, not from commit markers or a judgment made at the cut:
+the author of a change knows best whether it adds, fixes, or breaks a contract surface, and the heading records that
+answer where review sees it. Two gates catch a mis-filed break: `cargo semver-checks` for the library's API, and the
+preflight's command-surface and `xr schema` diffs against the last tag for the CLI. An addition filed under a patch
+section is the mistake review misses most easily, because nothing in the diff reads as wrong. So the `Changelog bump`
+check compares each PR's generated surface against its base and fails the PR while the section is still cheap to fix,
+instead of leaving the question to whoever cuts the release: an addition with no minor-or-higher section, a removal
+without a `Breaking changes` bullet that starts with "Remove", or a heading outside the six. A schema that only catches
+up to output the binary already prints and its docs already describe is the one addition that may go under `Fixed`; a
+new command, flag, or flag value still needs a minor section, since the completions grow only when the binary does. A
+`Fixed` removal would ship as a patch, and the "Remove" prefix keeps an unrelated `Breaking changes` bullet from
 covering one. The generator files an unknown `###` heading as a patch and does not read a deeper or indented one as a
 heading, so a removal under any of them would ship without its major. `generate-changelog.py --bump` reads the same
 sections the release notes are built from, so the version and the notes cannot disagree. A `!:` commit stays a
-cross-check: a PR can break the contract with no marker, and a marker can sit on a change outside the contract.
+cross-check: a PR can break the contract with no marker, and a marker can sit on a change outside the contract. The
+rules, the pre-1.0 shift, the MSRV rule, and the small-break exception are in [`RELEASES.md` §
+Versioning](./RELEASES.md#versioning).
 
 ## Triple-diff verification
 
@@ -247,8 +249,8 @@ git show <sha> --stat                       # what did it touch?
 git diff origin/main..HEAD -- <those-files> # already on release?
 ```
 
-If every touched file is guarded (`docs/plans/`, `docs/brainstorms/`, etc.) OR the content is already on main via a
-prior squash, it's a false positive (no action). Otherwise cherry-pick the commit and re-run the triple-diff.
+If every touched file is guarded OR the content is already on main via a prior squash, it's a false positive (no
+action). Otherwise cherry-pick the commit and re-run the triple-diff.
 
 ## CHANGELOG generation
 
@@ -378,12 +380,11 @@ previous release's build caches among them.
 
 ### Why `make_latest: false` then `finalize-release`
 
-The GitHub Release is created visible-but-not-latest (`make_latest: false`) so its archives resolve by tag at once,
-which the tap's bump needs, while `cargo-binstall` and `/releases/latest` keep resolving the previous version until
-Homebrew can install the new one. The tap verifies the archives, tests the formula bump on four platforms, and lands it;
-it builds no bottle, so nothing is uploaded back to this repo's release. It then dispatches `finalize-release` back to
-this repo, which idempotently flips `make_latest: true`. End result: crate on crates.io, GitHub Release marked latest,
-Homebrew formula updated, all atomically advertised.
+The GitHub Release is created visible-but-not-latest (`make_latest: false`): visible, so `cargo-binstall` and the
+release's asset URLs resolve while the tap works; not latest, so `/releases/latest` does not point at a version Homebrew
+cannot install yet. After the homebrew-tap workflow verifies the archives, tests the formula bump on four platforms, and
+lands it, it dispatches `finalize-release` back to this repo, which idempotently flips `make_latest: true`. End result:
+crate on crates.io, GitHub Release marked latest, Homebrew formula updated, all atomically advertised.
 
 ### Why `xdk-rs` ships on its own tag
 
@@ -405,9 +406,10 @@ Nothing finalizes it. The postflight `make-latest` gate inverts accordingly on a
 resolves to one.
 
 Order is a hard dependency: the library publishes first, and the binary's `publish-crate` waits up to ten minutes for
-each workspace member it depends on to reach crates.io at the declared bound before it publishes. The wait sits in the
-publish job rather than at the start of the run, so the binary's builds, its longest phase, run while the library
-publishes, and both tags can go out together. Without the wait, the publish fails with a resolver error naming no cause.
+each workspace member it depends on to reach crates.io at the declared bound before it publishes, then stops as
+`library-wait-timeout`. The wait sits in the publish job rather than at the start of the run, so the binary's builds,
+its longest phase, run while the library publishes, and both tags can go out together. Without that wait, a binary tag
+pushed right after its library's would fail on index lag, as a resolver error naming no cause.
 
 ### Why a member's changelog window starts at the binary's backport
 
@@ -442,16 +444,16 @@ ran. What lives only on `dev` by design (`CONCEPTS.md`, the engineering docs) is
 cannot remove it.
 
 The other paths are discovered rather than listed. A release branch is edited for reasons nobody predicts (a doc fix, a
-reverted payload, a deleted config), and a fixed list misses each such edit silently until the next release's overlay
-restores `dev`'s copy over it. Discovery is bounded by the previous `v*` tag, the last point the branches agreed: a path
-where `main` has the tag's copy, or one `dev` ever had, is `dev-only` and never adopted. Of the rest, one where `dev`
-still has the tag's copy is release-prep and adopted, and one `dev` changed too is contested and withheld unless the
-operator names it, so widening the copy cannot revert `dev`'s unreleased work.
+reverted payload, a deleted config), each such edit is made against `main`'s base, and a fixed list misses it silently
+until the next release's overlay restores `dev`'s copy over it. Discovery is bounded by the previous release tag, the
+last point the branches agreed: a path where `main` has the tag's copy, or one `dev` ever had, is dev-only and never
+adopted. Of the rest, one where `dev` still has the tag's copy is release-prep and adopted, and one `dev` changed too is
+contested and withheld unless the operator names it, so widening the copy cannot revert `dev`'s unreleased work.
 
 Asking whether `dev` ever had `main`'s copy tells what the cut carried apart from what the release branch edited,
 without knowing which `dev` commit the release was cut from, which nothing records. It cannot tell apart an edit that
 puts a path back to the tag's copy or to any copy `dev` had, however old, such as a reverted payload. That reads as
-`dev-only` and reaches `dev` only through a `dev` PR, because overwriting `dev` by mistake costs more than carrying one
+dev-only and reaches `dev` only through a `dev` PR, because overwriting `dev` by mistake costs more than carrying one
 edit back by hand.
 
 ### Rollback
@@ -465,11 +467,12 @@ pressure.
 
 ### Cross-compile target matrix
 
-Seven targets: `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`,
-`aarch64-unknown-linux-musl`, `x86_64-apple-darwin`, `aarch64-apple-darwin`, `x86_64-pc-windows-msvc`. xurl-rs is a
-network CLI against a hosted API (X / Twitter); the binaries are consumed by interactive shell users on the three
-desktop platforms and on Linux CI runners, including Alpine and other glibc-free hosts, which the musl rows serve.
-`release.yml` passes `linux_musl_required: true`, so a musl build failure blocks the release.
+Seven targets are standard for brettdavies Rust CLIs: `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`,
+`x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl`, `x86_64-apple-darwin`, `aarch64-apple-darwin`,
+`x86_64-pc-windows-msvc`. xurl-rs is a network CLI against a hosted API (X / Twitter); the binaries are consumed by
+interactive shell users on the three desktop platforms and on Linux CI runners, including Alpine and other glibc-free
+hosts, which the musl rows serve. `release.yml` passes `linux_musl_required: true`, so a musl build failure blocks the
+release.
 
 A release compiles the seven rows once, in the run dispatched onto `main`. `release-matrix-check.yml` builds the same
 rows on a pull request to `dev` that changes a manifest, `Cargo.lock`, or the toolchain pin, since those are the changes
@@ -486,11 +489,13 @@ release. Its reads also keep the release's caches from expiring between releases
 rebuilds them. Only a run on `main` saves its caches, so a pull request's run fills no cache that a release never reads.
 
 Four of the archives are also what Homebrew installs. `Formula/xurl-rs.rb` in `brettdavies/homebrew-tap` names
-`xurl-rs-aarch64-apple-darwin.tar.gz`, `xurl-rs-x86_64-apple-darwin.tar.gz`, `xurl-rs-aarch64-unknown-linux-musl.tar.gz`,
-and `xurl-rs-x86_64-unknown-linux-musl.tar.gz`, and installs the `xr` at the top of each archive's single directory.
-The musl builds are the Linux ones because they are static and run against any glibc, Homebrew's included. An archive
-name, the place of `xr` inside it, and those four targets are therefore a contract with the formula: change one and the
-tap's bump for the next release fails, so the formula changes in the same step.
+`xurl-rs-aarch64-apple-darwin.tar.gz`, `xurl-rs-x86_64-apple-darwin.tar.gz`,
+`xurl-rs-aarch64-unknown-linux-musl.tar.gz`, and `xurl-rs-x86_64-unknown-linux-musl.tar.gz`, and installs the `xr` at
+the top of each archive's single directory. The musl builds are the Linux ones because they are static and run against
+any glibc, Homebrew's included. An archive name, the place of `xr` inside it, and those four targets are therefore a
+contract with the formula: change one and the tap's bump for the next release fails, so the formula changes in the same
+step. The formula also needs `attest: true` and `linux_musl_required: true` on `release.yml`, because the tap pins only
+an archive that verifies against its attestation, and a soft-failed musl row publishes no archive to pin.
 
 The Windows row uses `x86_64-pc-windows-msvc` (MSVC ABI) rather than GNU because the X API uses TLS with a vendored
 rustls and rustls-platform-verifier; the MSVC ABI is the path of least resistance for that stack on Windows. CI also
@@ -549,7 +554,7 @@ Committing the JSON alongside code means ruleset changes land via the same revie
 
 ## Related docs
 
-- [`RELEASES.md`](./RELEASES.md) (operational runbook: commands, paths, decision tables)
-- [`RELEASES-PREFLIGHT.md`](./RELEASES-PREFLIGHT.md) (pre-cut checklist gating the release-branch cut)
-- [`README.md`](README.md) (the router between the library and the CLI)
-- [`.github/pull_request_template.md`](.github/pull_request_template.md) (PR body structure with changelog sections)
+- [`RELEASES.md`](./RELEASES.md): operational runbook (commands, paths, decision tables).
+- [`RELEASES-PREFLIGHT.md`](./RELEASES-PREFLIGHT.md): pre-cut checklist gating the release-branch cut.
+- [`README.md`](README.md): the router between the library and the CLI.
+- [`.github/pull_request_template.md`](.github/pull_request_template.md): PR body structure with changelog sections.

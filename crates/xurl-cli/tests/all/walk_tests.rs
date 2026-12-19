@@ -31,7 +31,7 @@ fn a_walk_ends_after_a_visit_spends_the_tasks_budget() {
 
 /// `run_xr` reaches no X origin on a skill command, which sends no request.
 async fn skill_install(dry_run: bool) -> Ran {
-    let host = vec!["claude_code".to_string()];
+    let host = vec!["claude".to_string()];
     run_xr(
         "http://127.0.0.1:9",
         &Seed::of(nothing),
@@ -43,24 +43,18 @@ async fn skill_install(dry_run: bool) -> Ran {
 }
 
 #[tokio::test]
-async fn a_skill_dry_run_from_run_xr_names_the_clone_url_it_sets() {
+async fn a_skill_dry_run_from_run_xr_writes_nothing_in_its_skill_home() {
     let ran = skill_install(true).await;
     let envelope = Ran::document(&ran.stdout);
-    let preview = envelope["command_preview"].as_str().unwrap_or_default();
-    assert!(
-        preview.starts_with("git clone --depth 1 file://") && preview.contains("no-skill-repo"),
-        "the dry run names the URL the real run clones: {envelope}"
-    );
+    assert_eq!(envelope["would_succeed"], true, "{envelope}");
+    assert_eq!(ran.installed, 0);
 }
 
 #[tokio::test]
-async fn a_skill_install_from_run_xr_is_refused_by_git() {
+async fn a_skill_install_from_run_xr_writes_under_its_skill_home() {
     let ran = skill_install(false).await;
     let envelope = Ran::document(&ran.stdout);
-    assert_eq!(envelope["reason"], "git-clone-failed", "{envelope}");
-    assert_eq!(
-        ran.code,
-        Some(128),
-        "git's own exit code for a refused transport"
-    );
+    assert_eq!(envelope["status"], "ok", "{envelope}");
+    assert_eq!(ran.code, Some(0));
+    assert_eq!(ran.installed, 1);
 }

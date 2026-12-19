@@ -6575,7 +6575,7 @@ set edit:completion:arg-completer[xr] = {|@words|
             cand -h 'Print help (see more with ''--help'')'
             cand --help 'Print help (see more with ''--help'')'
             cand install 'Install the skill bundle into a host''s canonical skills directory'
-            cand update 'Refresh an existing skill-bundle install in place'
+            cand update 'Replace an installed copy of the skill with the one this `xr` carries'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
         &'xr;skill;install'= {
@@ -6596,7 +6596,7 @@ set edit:completion:arg-completer[xr] = {|@words|
             cand --page 'Documented alias for `--cursor`'
             cand --after 'Documented alias for `--cursor` [env: XURL_AFTER]'
             cand --all 'Install into every known host in one invocation'
-            cand --dry-run 'Print the resolved git command without spawning'
+            cand --dry-run 'Report where the skill would be written, without writing it'
             cand --json 'Shorthand for `--output json` [env: XURL_JSON]'
             cand --jsonl 'Shorthand for `--output jsonl` [env: XURL_JSONL]'
             cand --no-pager 'Documented no-op. `xr` writes directly to stdout and never invokes `$PAGER`; this flag is advertised so agents can pass `--no-pager` unconditionally without xr rejecting it'
@@ -6621,7 +6621,7 @@ set edit:completion:arg-completer[xr] = {|@words|
             cand --page 'Documented alias for `--cursor`'
             cand --after 'Documented alias for `--cursor` [env: XURL_AFTER]'
             cand --all 'Update every known host in one invocation'
-            cand --dry-run 'Print the resolved plan without removing or cloning'
+            cand --dry-run 'Report what would be done, without changing anything'
             cand --json 'Shorthand for `--output json` [env: XURL_JSON]'
             cand --jsonl 'Shorthand for `--output jsonl` [env: XURL_JSONL]'
             cand --no-pager 'Documented no-op. `xr` writes directly to stdout and never invokes `$PAGER`; this flag is advertised so agents can pass `--no-pager` unconditionally without xr rejecting it'
@@ -6630,7 +6630,7 @@ set edit:completion:arg-completer[xr] = {|@words|
         }
         &'xr;skill;help'= {
             cand install 'Install the skill bundle into a host''s canonical skills directory'
-            cand update 'Refresh an existing skill-bundle install in place'
+            cand update 'Replace an installed copy of the skill with the one this `xr` carries'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
         &'xr;skill;help;install'= {
@@ -7350,7 +7350,7 @@ set edit:completion:arg-completer[xr] = {|@words|
         }
         &'xr;help;skill'= {
             cand install 'Install the skill bundle into a host''s canonical skills directory'
-            cand update 'Refresh an existing skill-bundle install in place'
+            cand update 'Replace an installed copy of the skill with the one this `xr` carries'
         }
         &'xr;help;skill;install'= {
         }

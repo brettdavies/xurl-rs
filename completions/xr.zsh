@@ -9639,13 +9639,13 @@ never\:"Never emit ANSI color escapes"))' \
 '(--cursor)--page=[Documented alias for \`--cursor\`]:N:_default' \
 '(--page)--after=[Documented alias for \`--cursor\` \[env\: XURL_AFTER\]]:TOKEN:_default' \
 '()--all[Install into every known host in one invocation]' \
-'--dry-run[Print the resolved git command without spawning]' \
+'--dry-run[Report where the skill would be written, without writing it]' \
 '--json[Shorthand for \`--output json\` \[env\: XURL_JSON\]]' \
 '--jsonl[Shorthand for \`--output jsonl\` \[env\: XURL_JSONL\]]' \
 '--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
-'::host -- Target host (e.g. claude_code, codex, cursor). Required unless `--all`:(claude_code codex cursor factory kiro opencode)' \
+'::host -- Target host (e.g. claude, codex, cursor). Required unless `--all`:(antigravity claude codex copilot cursor droid hermes openclaw opencode)' \
 && ret=0
 ;;
 (update)
@@ -9675,13 +9675,13 @@ never\:"Never emit ANSI color escapes"))' \
 '(--cursor)--page=[Documented alias for \`--cursor\`]:N:_default' \
 '(--page)--after=[Documented alias for \`--cursor\` \[env\: XURL_AFTER\]]:TOKEN:_default' \
 '()--all[Update every known host in one invocation]' \
-'--dry-run[Print the resolved plan without removing or cloning]' \
+'--dry-run[Report what would be done, without changing anything]' \
 '--json[Shorthand for \`--output json\` \[env\: XURL_JSON\]]' \
 '--jsonl[Shorthand for \`--output jsonl\` \[env\: XURL_JSONL\]]' \
 '--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
-'::host -- Target host (e.g. claude_code, codex, cursor). Required unless `--all`:(claude_code codex cursor factory kiro opencode)' \
+'::host -- Target host (e.g. claude, codex, cursor). Required unless `--all`:(antigravity claude codex copilot cursor droid hermes openclaw opencode)' \
 && ret=0
 ;;
 (help)
@@ -13481,7 +13481,7 @@ _xr__subcmd__help__subcmd__search-users_commands() {
 _xr__subcmd__help__subcmd__skill_commands() {
     local commands; commands=(
 'install:Install the skill bundle into a host'\''s canonical skills directory' \
-'update:Refresh an existing skill-bundle install in place' \
+'update:Replace an installed copy of the skill with the one this \`xr\` carries' \
     )
     _describe -t commands 'xr help skill commands' commands "$@"
 }
@@ -14420,7 +14420,7 @@ _xr__subcmd__search-users_commands() {
 _xr__subcmd__skill_commands() {
     local commands; commands=(
 'install:Install the skill bundle into a host'\''s canonical skills directory' \
-'update:Refresh an existing skill-bundle install in place' \
+'update:Replace an installed copy of the skill with the one this \`xr\` carries' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
     _describe -t commands 'xr skill commands' commands "$@"
@@ -14429,7 +14429,7 @@ _xr__subcmd__skill_commands() {
 _xr__subcmd__skill__subcmd__help_commands() {
     local commands; commands=(
 'install:Install the skill bundle into a host'\''s canonical skills directory' \
-'update:Refresh an existing skill-bundle install in place' \
+'update:Replace an installed copy of the skill with the one this \`xr\` carries' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
     _describe -t commands 'xr skill help commands' commands "$@"

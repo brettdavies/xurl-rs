@@ -465,6 +465,17 @@ mod tests {
         (dir, store)
     }
 
+    /// Writes pending sign-in state with the owner-only mode step 1 saves it
+    /// with, so the move carries it whatever the process umask.
+    fn write_pending(path: &Path) {
+        fs::write(path, b"pending").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
+        }
+    }
+
     #[test]
     fn a_single_file_store_moves_into_its_directory() {
         let tmp = TempDir::new().unwrap();
@@ -497,7 +508,7 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let (dir, store) = paths(&tmp);
         fs::write(&dir, STORE).unwrap();
-        fs::write(with_suffix(&dir, ".pending"), b"pending").unwrap();
+        write_pending(&with_suffix(&dir, ".pending"));
 
         assert_eq!(locate_store(&store), dir);
         assert!(dir.is_file());
@@ -555,7 +566,7 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let (dir, store) = paths(&tmp);
         fs::write(with_suffix(&dir, ".migrating"), STORE).unwrap();
-        fs::write(with_suffix(&dir, ".pending"), b"pending").unwrap();
+        write_pending(&with_suffix(&dir, ".pending"));
 
         assert_eq!(adopt_directory_layout(&store), store);
         assert_eq!(fs::read(&store).unwrap(), STORE);
@@ -635,7 +646,7 @@ mod tests {
         let opened = locate_store(&store);
         let mut writer = crate::store::TokenStore::new_with_path(&opened.to_string_lossy());
         writer.add_app("other", "OTHER-ID", "OTHER-SECRET").unwrap();
-        fs::write(with_suffix(&opened, ".pending"), b"pending").unwrap();
+        write_pending(&with_suffix(&opened, ".pending"));
 
         assert_eq!(adopt_directory_layout(&store), store);
         let moved = crate::store::TokenStore::new_with_path(&store.to_string_lossy());
@@ -679,7 +690,7 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let (dir, store) = paths(&tmp);
         fs::write(&dir, STORE).unwrap();
-        fs::write(with_suffix(&dir, ".pending"), b"pending").unwrap();
+        write_pending(&with_suffix(&dir, ".pending"));
         fs::write(with_suffix(&dir, ".refresh.lock"), b"").unwrap();
 
         let _ = adopt_directory_layout(&store);

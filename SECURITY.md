@@ -23,13 +23,12 @@ In scope:
 - The `xr` binary: argument handling, token storage under `~/.xurl`, OAuth flows, and anything that could expose a
   stored credential or send it somewhere other than the configured API origin.
 - The `xdk-rs` library crate as published on crates.io.
-- Release artifacts: the crates.io package, the GitHub release binaries, and the Homebrew formula.
+- Release artifacts: the crates.io package, the GitHub release binaries, and the Homebrew formula, with the agent skill
+  they carry and `xr skill install` writes to disk.
 
 Out of scope:
 
 - The X API itself and the behavior of X's servers. Report those to X.
-- The agent skill bundle in [`xurl-rs-skill`](https://github.com/brettdavies/xurl-rs-skill); it routes its own reports
-  here, so a bundle finding is welcome, but describe which repository it concerns.
 - Rate limits, pricing, and account enrollment decisions made by X.
 
 ## Supported Versions

@@ -1,28 +1,26 @@
-//! `xr skill update` orchestration. Owns the replace-with-a-fresh-clone verb
-//! for one host and for every host, plus the skip rule that keeps `--all` from
+//! `xr skill update` orchestration. Owns the replace-an-unedited-copy verb for
+//! one host and for every host, plus the skip rule that keeps `--all` from
 //! creating installations.
 
 use std::fs;
 use std::io::Write;
 use std::path::Path;
 
-use crate::cli::output::OutputConfig;
+use crate::cli::output::{OutputConfig, printable};
 
-use super::bundle::{Occupant, replace_with_clone};
-use super::git::spawn_git_clone;
+use super::bundle::{Occupant, remove, replace};
 use super::{
     ACTION_UPDATE, DestinationStatus, InstallEnvelope, InstallError, InstallMultiEnvelope,
     REASON_NOT_INSTALLED, STATUS_DRY_RUN, STATUS_ERROR, STATUS_OK, STATUS_SKIPPED, SkillEnv,
-    SkillHost, build_clone_command, emit_envelope, emit_missing_host_envelope,
-    format_clone_command, host_envelope_str, refused_status, render_envelope, render_multi,
-    resolve_host,
+    SkillHost, embedded, emit_envelope, emit_missing_host_envelope, host_envelope_str,
+    render_envelope, render_multi, resolve_host,
 };
 
-/// Resolve one host's update outcome without emitting it. Replaces the bundle
-/// at the destination with a fresh clone, and removes any copy at the host's
-/// legacy location, unless `dry_run` is set, so the returned envelope reports
-/// what actually happened. Anything at either path other than a bundle is
-/// refused before a write, in a dry run and a real run alike.
+/// Resolve one host's update outcome without emitting it. Replaces an unedited
+/// copy of the skill at the destination with the one `xr` carries, and removes
+/// an unedited copy at the host's legacy location, unless `dry_run` is set, so
+/// the returned envelope reports what actually happened. Anything else at
+/// either path is refused before a write, in a dry run and a real run alike.
 ///
 /// The `action` field is `"skill-update"` so a consumer can tell update from
 /// install at the JSON layer. Every other field mirrors the install envelope,
@@ -39,140 +37,175 @@ fn compute_update_envelope(
         .with_message()
 }
 
-fn update_envelope(host: SkillHost, dry_run: bool, skill_env: &SkillEnv) -> InstallEnvelope {
-    let (url, dest_template) = resolve_host(host);
-    let clone_url = skill_env.clone_url.as_deref().unwrap_or(url);
-    let host_str = host_envelope_str(host);
-
-    let dest = match skill_env.destination(host) {
-        Ok(p) => p,
-        Err(InstallError::MissingHome) => {
-            // Without a home the destination cannot be resolved, so the template
-            // and its literal `~` are the most specific thing to report.
-            return InstallEnvelope {
-                action: ACTION_UPDATE,
-                host: host_str,
-                install_dir: dest_template.to_string(),
-                command_preview: format_clone_command(clone_url, dest_template),
-                destination_status: DestinationStatus::Absent.as_envelope_str(),
-                status: refused_status(dry_run),
-                would_succeed: if dry_run { Some(false) } else { None },
-                exit_code: Some(1),
-                reason: Some(InstallError::MissingHome.reason()),
-                legacy_install_dir: None,
-                refused_dir: None,
-                message: None,
-                next_step: None,
-            };
-        }
-        Err(_) => unreachable!("expand_tilde_with only emits MissingHome"),
-    };
-
-    let dest_display = dest.display().to_string();
-    let occupant = Occupant::of(&dest, url);
-    let legacy = skill_env.legacy_copy(host);
-    let base = InstallEnvelope {
+/// The envelope before anything about the destination is known. Without a home
+/// the destination cannot be resolved, so the template and its literal `~` are
+/// the most specific thing to report.
+fn unresolved(host: SkillHost) -> InstallEnvelope {
+    InstallEnvelope {
         action: ACTION_UPDATE,
-        host: host_str,
-        command_preview: format_clone_command(clone_url, &dest_display),
-        install_dir: dest_display,
-        destination_status: occupant.status().as_envelope_str(),
+        host: host_envelope_str(host),
+        install_dir: resolve_host(host).to_string(),
+        destination_status: DestinationStatus::Absent.as_envelope_str(),
         status: STATUS_OK,
         would_succeed: None,
         exit_code: Some(0),
         reason: None,
-        legacy_install_dir: legacy.as_ref().map(|path| path.display().to_string()),
-        refused_dir: None,
-        message: None,
-        next_step: None,
-    };
-
-    let refusal = occupant
-        .refusal()
-        .map(|error| (error, dest.as_path()))
-        .or_else(|| {
-            let legacy = legacy.as_deref()?;
-            let error = Occupant::of(legacy, url).refusal()?;
-            Some((error, legacy))
-        });
-    if let Some((error, dir)) = refusal {
-        return InstallEnvelope {
-            status: refused_status(dry_run),
-            would_succeed: dry_run.then_some(false),
-            exit_code: Some(error.exit_code()),
-            reason: Some(error.reason()),
-            refused_dir: Some(dir.display().to_string()),
-            message: Some(refusal_message(dir, host_str)),
-            ..base
-        };
-    }
-
-    if dry_run {
-        return InstallEnvelope {
-            status: STATUS_DRY_RUN,
-            would_succeed: Some(true),
-            ..base
-        };
-    }
-
-    let replaced = if occupant == Occupant::Bundle {
-        replace_with_clone(clone_url, &dest)
-    } else {
-        spawn_git_clone(&mut build_clone_command(clone_url, &dest))
-    };
-    match replaced.and_then(|()| remove_legacy_copy(legacy.as_deref())) {
-        Ok(()) => base,
-        Err(error) => InstallEnvelope {
-            status: STATUS_ERROR,
-            exit_code: Some(error.exit_code()),
-            reason: Some(error.reason()),
-            ..base
-        },
-    }
-}
-
-/// The sentence a refusal carries, the same for a dry run and a real run.
-fn refusal_message(dir: &Path, host: &str) -> String {
-    format!(
-        "{} holds something other than the xurl-rs skill bundle, so nothing was changed. \
-         Move it elsewhere, then run `xr skill update {host}` again.",
-        dir.display()
-    )
-}
-
-/// Removes the copy at the host's legacy location, once the clone at its
-/// destination is in place.
-fn remove_legacy_copy(legacy: Option<&Path>) -> Result<(), InstallError> {
-    legacy.map_or(Ok(()), |dir| {
-        fs::remove_dir_all(dir).map_err(|_| InstallError::RemoveFailed)
-    })
-}
-
-/// The envelope for a host `--all` passes over because nothing is installed
-/// there. Carries exit code 0: a host with no installation is not a failure.
-fn skipped_envelope(host: SkillHost, skill_env: &SkillEnv, out: &OutputConfig) -> InstallEnvelope {
-    let (url, dest_template) = resolve_host(host);
-    let install_dir = skill_env
-        .destination(host)
-        .map(|p| p.display().to_string())
-        .unwrap_or_else(|_| dest_template.to_string());
-
-    InstallEnvelope {
-        action: ACTION_UPDATE,
-        host: host_envelope_str(host),
-        command_preview: format_clone_command(url, &install_dir),
-        install_dir,
-        destination_status: DestinationStatus::Absent.as_envelope_str(),
-        status: STATUS_SKIPPED,
-        would_succeed: None,
-        exit_code: Some(0),
-        reason: Some(REASON_NOT_INSTALLED),
         legacy_install_dir: None,
         refused_dir: None,
         message: None,
         next_step: None,
     }
-    .with_next_step(out)
+}
+
+fn update_envelope(host: SkillHost, dry_run: bool, skill_env: &SkillEnv) -> InstallEnvelope {
+    let mut envelope = unresolved(host);
+    let Ok(dest) = skill_env.destination(host) else {
+        return envelope.refused(&InstallError::MissingHome, dry_run);
+    };
+    let occupant = Occupant::of(&dest);
+    let legacy = skill_env.legacy_copy(host);
+    envelope.install_dir = dest.display().to_string();
+    envelope.destination_status = occupant.status().as_envelope_str();
+    envelope.legacy_install_dir = legacy.as_ref().map(|path| path.display().to_string());
+
+    let refusal = occupant
+        .refusal()
+        .map(|error| (error, dest.as_path(), occupant.clone()))
+        .or_else(|| {
+            let legacy = legacy.as_deref()?;
+            let found = Occupant::of(legacy);
+            Some((found.refusal()?, legacy, found))
+        });
+    if let Some((error, dir, found)) = refusal {
+        return refuse(envelope, dir, &found, &error, dry_run);
+    }
+
+    if dry_run {
+        envelope.status = STATUS_DRY_RUN;
+        envelope.would_succeed = Some(true);
+        return envelope;
+    }
+
+    if occupant == Occupant::Unedited {
+        match replace(&dest) {
+            Ok(None) => {}
+            Ok(Some(staged)) => {
+                envelope.message = Some(format!(
+                    "The skill at {} is updated, but the copy it replaced could not be deleted. \
+                     Delete {}, then run `xr skill update {}` again.",
+                    dest.display(),
+                    staged.display(),
+                    envelope.host
+                ));
+                return envelope.refused(&InstallError::RemoveFailed, dry_run);
+            }
+            Err(left) => {
+                // A copy edited since it was checked is back, and refused as such.
+                let now = Occupant::of(&dest);
+                if let Some(error) = now.refusal() {
+                    return refuse(envelope, &dest, &now, &error, dry_run);
+                }
+                envelope.message = left.map(|old| {
+                    format!(
+                        "The swap at {} did not finish, and the copy that was there is now at {}. \
+                         Move it back or delete it, then run this again.",
+                        dest.display(),
+                        old.display()
+                    )
+                });
+                return envelope.refused(&InstallError::RemoveFailed, dry_run);
+            }
+        }
+    } else if let Err(failed) = embedded::install_into(&dest) {
+        envelope.message = Some(failed.message());
+        return envelope.refused(&InstallError::WriteFailed, dry_run);
+    }
+    let Some(legacy) = legacy.as_deref() else {
+        return envelope;
+    };
+    remove_legacy_copy(envelope, legacy, dry_run)
+}
+
+/// The envelope of an update that leaves `dir` alone because of what it holds.
+fn refuse(
+    mut envelope: InstallEnvelope,
+    dir: &Path,
+    found: &Occupant,
+    error: &InstallError,
+    dry_run: bool,
+) -> InstallEnvelope {
+    envelope.refused_dir = Some(dir.display().to_string());
+    envelope.message = Some(refusal_message(dir, found, envelope.host));
+    envelope.refused(error, dry_run)
+}
+
+/// The sentence a refusal carries, the same for a dry run and a real run.
+fn refusal_message(dir: &Path, occupant: &Occupant, host: &str) -> String {
+    let is_link = fs::symlink_metadata(dir).is_ok_and(|metadata| metadata.is_symlink());
+    let dir = dir.display();
+    if is_link {
+        return format!(
+            "{dir} is a symbolic link, which `xr skill update` does not replace, so nothing was \
+             changed. Remove the link, then run `xr skill update {host}` again."
+        );
+    }
+    match occupant {
+        Occupant::Edited(Some(differs)) => format!(
+            "{dir} differs from the skill `xr` installed there, first at {}, so nothing was \
+             changed. Move your changes elsewhere, then run `xr skill update {host}` again.",
+            printable(differs)
+        ),
+        Occupant::NotADirectory => format!(
+            "{dir} is a file, so nothing was changed. Move it elsewhere, then run `xr skill \
+             update {host}` again."
+        ),
+        _ => format!(
+            "{dir} is not a copy of the skill that `xr` installed, so nothing was changed. Move \
+             it elsewhere, then run `xr skill update {host}` again."
+        ),
+    }
+}
+
+/// Removes the copy at the host's legacy location, once the skill at its
+/// destination is in place.
+fn remove_legacy_copy(
+    mut envelope: InstallEnvelope,
+    legacy: &Path,
+    dry_run: bool,
+) -> InstallEnvelope {
+    envelope.message = match remove(legacy) {
+        Ok(None) => return envelope,
+        Ok(Some(staged)) => Some(format!(
+            "The skill is updated, but the old copy at {} could not be deleted. Delete {}.",
+            legacy.display(),
+            staged.display()
+        )),
+        Err(Some(moved)) => Some(format!(
+            "The old copy at {} is now at {}. Move it back or delete it, then run this again.",
+            legacy.display(),
+            moved.display()
+        )),
+        Err(None) => {
+            let now = Occupant::of(legacy);
+            if let Some(error) = now.refusal() {
+                return refuse(envelope, legacy, &now, &error, dry_run);
+            }
+            None
+        }
+    };
+    envelope.refused(&InstallError::RemoveFailed, dry_run)
+}
+
+/// The envelope for a host `--all` passes over because nothing is installed
+/// there. Carries exit code 0: a host with no installation is not a failure.
+fn skipped_envelope(host: SkillHost, skill_env: &SkillEnv, out: &OutputConfig) -> InstallEnvelope {
+    let mut envelope = unresolved(host);
+    if let Ok(dest) = skill_env.destination(host) {
+        envelope.install_dir = dest.display().to_string();
+    }
+    envelope.status = STATUS_SKIPPED;
+    envelope.reason = Some(REASON_NOT_INSTALLED);
+    envelope.with_next_step(out)
 }
 
 /// Whether a host currently has something to update, at its destination or
@@ -230,7 +263,7 @@ pub fn run_update_multi(
         return multi.process_exit_code();
     }
     let Some(host) = host else {
-        return emit_missing_host_envelope(out, stdout);
+        return emit_missing_host_envelope(ACTION_UPDATE, out, stdout);
     };
     run_update(host, dry_run, out, stdout, skill_env)
 }
@@ -320,7 +353,7 @@ mod tests {
     fn update_all_refreshes_an_installed_host_and_skips_the_others() {
         let home = TempDir::new().expect("tempdir");
         let installed = first_host();
-        let (_, dest_template) = resolve_host(installed);
+        let dest_template = resolve_host(installed);
         let dest = expand_tilde_with(dest_template, home.path().to_str())
             .expect("home is set in the test");
         std::fs::create_dir_all(&dest).expect("create destination");

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Canonical version: 2026.12.14 (generic)
+# Canonical version: 2026.12.15 (generic)
 #
 # Run release preflight gates against the current checkout.
 #
@@ -100,7 +100,13 @@ declare -F take_access_token surface_reachable usage_error require_value >/dev/n
 REPO_ROOT="$(cd "$RELEASE_DIR/../.." && pwd)"
 readonly REPO_ROOT
 
+# Project-specific: path to the built release binary. Adjust per project.
+# Rust default: target/release/<binary>. Override BIN_PATH before invocation if needed.
 BIN_PATH="${BIN_PATH:-$REPO_ROOT/target/release/xr}"
+
+# A workspace declares the manifest carrying the tag's version in
+# `scripts/release/release.env`, which _lib.sh sources. It goes there rather
+# than here because postflight and sync-dev never run through this file.
 
 require_built_binary() {
   [[ -x "$BIN_PATH" ]] || {
@@ -115,6 +121,10 @@ require_built_binary() {
 # The home a gate seeded; empty when the caller named one, by --smoke-home or an
 # exported SMOKE_HOME. A named home is never shredded.
 SEEDED_HOME=""
+
+# Why the gates that need a seeded home skip: set when a 1Password field the
+# seed reads comes back empty, and empty otherwise.
+SMOKE_SKIP=""
 
 # Every directory shreddable_dir made, one per line. A gate shreds its own at its
 # end; the trap shreds each one still on disk, so a failing command, SIGINT, or
@@ -188,31 +198,60 @@ shreddable_dir() {
   printf -v "$1" '%s' "$_sd_dir"
 }
 
+# The skip reason for a 1Password read that came back empty. read_1p passes on
+# read_field.sh's reason, on stderr, and prints nothing when the skill is absent.
+op_skip_reason() {
+  printf '1Password gave no value for %s: read_field.sh names why above, or no 1password skill is installed at %s' "$1" "$OP_SKILL"
+}
+
 seed_smoke_store() {
+  # PROJECT-SPECIFIC. Replace the body with the project's seed recipe.
+  # Pattern:
+  #   1. SMOKE_HOME=$(mktemp -d -t <project>-preflight-XXXXXX)
+  #   2. Read credentials from 1Password (read_1p "<APP-NAME>" <field> || true; it
+  #      returns 1 on a missing item or field, and set -e would end the run there)
+  #   3. Seed the project's local config (config files, token store, db, etc.)
+  #
+  # Example skeleton (uncomment + adapt):
+  #
+  # SMOKE_HOME="$(mktemp -d -t <project>-preflight-XXXXXX)"
+  # local app_secret token
+  # app_secret=$(read_1p "<APP-NAME>" credential || true)
+  # token=$(read_1p "<APP-NAME>" access_token || true)
+  # HOME="$SMOKE_HOME" "$BIN_PATH" auth login --token "$token" >/dev/null
+  # unset app_secret token
+  #
+  # Every field is read before the home is made: one that comes back empty
+  # names why in SMOKE_SKIP and seeds nothing, and the gates skip.
+  local dev_cid dev_csec prod_cid prod_csec dev_bearer prod_bearer dev_ck dev_cs dev_at dev_ts dev_at2 dev_rt2 field
+  dev_cid=$(read_1p "X App - Bird (dev)" oauth2_client_id || true)
+  dev_csec=$(read_1p "X App - Bird (dev)" oauth2_client_secret || true)
+  prod_cid=$(read_1p "X App - Bird (prod)" oauth2_client_id || true)
+  prod_csec=$(read_1p "X App - Bird (prod)" oauth2_client_secret || true)
+  dev_bearer=$(read_1p "X App - Bird (dev)" credential || true)
+  prod_bearer=$(read_1p "X App - Bird (prod)" credential || true)
+  dev_ck=$(read_1p "X App - Bird (dev)" consumer_key || true)
+  dev_cs=$(read_1p "X App - Bird (dev)" secret_key || true)
+  dev_at=$(read_1p "X User Tokens - brettdavies" "OAuth1 (bird_dev app).X_API_USER_ACCESS_TOKEN" || true)
+  dev_ts=$(read_1p "X User Tokens - brettdavies" "OAuth1 (bird_dev app).X_API_USER_ACCESS_TOKEN_SECRET" || true)
+  dev_at2=$(read_1p "X User Tokens - brettdavies" "OAuth2 (bird_dev app).X_API_OAUTH2_USER_ACCESS_TOKEN" || true)
+  dev_rt2=$(read_1p "X User Tokens - brettdavies" "OAuth2 (bird_dev app).X_API_OAUTH2_REFRESH_TOKEN" || true)
+  for field in dev_cid dev_csec prod_cid prod_csec dev_bearer prod_bearer dev_ck dev_cs dev_at dev_ts dev_at2 dev_rt2; do
+    if [[ -z "${!field}" ]]; then
+      SMOKE_SKIP=$(op_skip_reason "the seed's $field")
+      return 0
+    fi
+  done
+
   shreddable_dir SMOKE_HOME xr-preflight
   SEEDED_HOME="$SMOKE_HOME"
-  local store
+  local store exp
   store=$(smoke_store "$SMOKE_HOME")
-
-  local dev_cid dev_csec prod_cid prod_csec
-  dev_cid=$(read_1p "X App - Bird (dev)" oauth2_client_id)
-  dev_csec=$(read_1p "X App - Bird (dev)" oauth2_client_secret)
-  prod_cid=$(read_1p "X App - Bird (prod)" oauth2_client_id)
-  prod_csec=$(read_1p "X App - Bird (prod)" oauth2_client_secret)
 
   # Every secret reaches xr through a `-file` flag fed by a process
   # substitution, so no process's arguments carry it; `printf` is a builtin.
   XURL_TOKEN_STORE="$store" "$BIN_PATH" auth apps add bird_dev --client-id "$dev_cid" --client-secret-file <(printf '%s' "$dev_csec") >/dev/null
   XURL_TOKEN_STORE="$store" "$BIN_PATH" auth apps add bird_prod --client-id "$prod_cid" --client-secret-file <(printf '%s' "$prod_csec") >/dev/null
-
-  local dev_bearer prod_bearer dev_ck dev_cs dev_at dev_ts
-  dev_bearer=$(read_1p "X App - Bird (dev)" credential)
-  prod_bearer=$(read_1p "X App - Bird (prod)" credential)
-  dev_ck=$(read_1p "X App - Bird (dev)" consumer_key)
-  dev_cs=$(read_1p "X App - Bird (dev)" secret_key)
-  dev_at=$(read_1p "X User Tokens - brettdavies" "OAuth1 (bird_dev app).X_API_USER_ACCESS_TOKEN")
-  dev_ts=$(read_1p "X User Tokens - brettdavies" "OAuth1 (bird_dev app).X_API_USER_ACCESS_TOKEN_SECRET")
-
   XURL_TOKEN_STORE="$store" "$BIN_PATH" auth app --bearer-token-file <(printf '%s' "$dev_bearer") --app bird_dev >/dev/null
   XURL_TOKEN_STORE="$store" "$BIN_PATH" auth app --bearer-token-file <(printf '%s' "$prod_bearer") --app bird_prod >/dev/null
   XURL_TOKEN_STORE="$store" "$BIN_PATH" auth oauth1 \
@@ -220,11 +259,7 @@ seed_smoke_store() {
     --access-token-file <(printf '%s' "$dev_at") --token-secret-file <(printf '%s' "$dev_ts") \
     --app bird_dev >/dev/null
 
-  local dev_at2 dev_rt2 exp
-  dev_at2=$(read_1p "X User Tokens - brettdavies" "OAuth2 (bird_dev app).X_API_OAUTH2_USER_ACCESS_TOKEN")
-  dev_rt2=$(read_1p "X User Tokens - brettdavies" "OAuth2 (bird_dev app).X_API_OAUTH2_REFRESH_TOKEN")
   exp=$(date -d '+1 hour' +%s)
-
   DEV_AT="$dev_at2" DEV_RT="$dev_rt2" EXP="$exp" yq -i '
       .apps.bird_dev.oauth2_tokens.brettdavies = {
         "type": "oauth2",
@@ -430,7 +465,40 @@ gate_api_contract() {
 
 # Gate: smoke ----------------------------------------------------------------
 #
-# Project-authored: live X API checks driven against the store in $SMOKE_HOME.
+# PROJECT-SPECIFIC. Replace with the project's live-API / external-dependency
+# checks. Use ensure_smoke_home above to drive against an isolated $HOME so
+# the dev machine's real config is never touched. Use read_1p for credentials.
+#
+# Example shape (each line is one logical gate):
+#
+#   local out err="$SMOKE_HOME/whoami.err"
+#   out=$(HOME="$SMOKE_HOME" "$BIN_PATH" whoami --output json 2>"$err" | jaq -r '.data.username // ""')
+#   [[ -n "$out" ]] && gate_pass "whoami → $out" || gate_fail "whoami" "no username: $(head -c 400 "$err")"
+#
+# stderr goes to a file, not into the pipe: a tool that writes a status document
+# to stderr makes `2>&1` feed jaq text it cannot parse.
+#
+# Include at least one NEGATIVE CONTROL: an input whose expected result is a
+# failure the tool must report. A suite built only of "did it work" assertions
+# passes identically whether the tool works or has quietly stopped doing its
+# job, so it cannot tell those two apart. Match the shape of what the project
+# emits: a linter flags a known-bad file, a validator rejects a known-invalid
+# document, an auditor grades a known-deficient target as failing.
+#
+#   status=$(HOME="$SMOKE_HOME" "$BIN_PATH" check "$KNOWN_BAD_FIXTURE" --output json \
+#     | jaq -r '.status // "absent"')
+#   case "$status" in
+#     fail) gate_pass "known-bad fixture still fails" ;;
+#     *) gate_fail "negative control" "known-bad fixture reported '$status'" ;;
+#   esac
+#
+# Capture an external checker's exit status off the command itself, never
+# through a pipe. `checker "$f" | tail` reports tail's status, so a checker that
+# rejected its input reads as success and the gate is green forever:
+#
+#   local code=0
+#   some-validator "$file" >"$log" 2>&1 || code=$?
+#   [[ "$code" -eq 0 ]] && gate_pass "validates" || gate_fail "validation" "$(head -c 400 "$log")"
 
 gate_smoke() {
   header "Real-world smoke (live X API)"
@@ -438,6 +506,10 @@ gate_smoke() {
   require_bin yq
   require_bin jaq
   ensure_smoke_home
+  if [[ -n "$SMOKE_SKIP" ]]; then
+    gate_skip "smoke gates" "$SMOKE_SKIP"
+    return 0
+  fi
   local out store
   store=$(smoke_store "$SMOKE_HOME")
 
@@ -456,18 +528,22 @@ gate_smoke() {
 
   # Bearer env one-shot
   local app_bearer empty
-  app_bearer=$(read_1p "X App - Bird (dev)" credential)
-  shreddable_dir empty xr-smoke-empty
-  out=$(XURL_TOKEN_STORE="$(smoke_store "$empty")" XURL_BEARER_TOKEN="$app_bearer" "$BIN_PATH" search "rust" --max-results 1 --auth app --output json 2>/dev/null | jaq -c '.data | length > 0')
-  unset app_bearer
-  if [[ "$out" == "true" ]]; then
-    gate_pass "Bearer env one-shot"
+  app_bearer=$(read_1p "X App - Bird (dev)" credential || true)
+  if [[ -z "$app_bearer" ]]; then
+    gate_skip "Bearer env one-shot" "$(op_skip_reason "the dev app's bearer token")"
   else
-    gate_fail "Bearer env" "no data"
+    shreddable_dir empty xr-smoke-empty
+    out=$(XURL_TOKEN_STORE="$(smoke_store "$empty")" XURL_BEARER_TOKEN="$app_bearer" "$BIN_PATH" search "rust" --max-results 1 --auth app --output json 2>/dev/null | jaq -c '.data | length > 0')
+    unset app_bearer
+    if [[ "$out" == "true" ]]; then
+      gate_pass "Bearer env one-shot"
+    else
+      gate_fail "Bearer env" "no data"
+    fi
+    # $empty only saw XURL_BEARER_TOKEN as env, never written to disk, but
+    # shred anyway in case xr created a sentinel file with the bearer.
+    shred_tmpdir "$empty"
   fi
-  # $empty only saw XURL_BEARER_TOKEN as env, never written to disk, but
-  # shred anyway in case xr created a sentinel file with the bearer.
-  shred_tmpdir "$empty"
 
   # Bearer stored
   out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" search "rust" --max-results 1 --auth app --app bird_dev --output json 2>/dev/null | jaq -c '.data | length > 0')
@@ -543,6 +619,10 @@ gate_multi_app() {
   require_bin yq
   require_bin jaq
   ensure_smoke_home
+  if [[ -n "$SMOKE_SKIP" ]]; then
+    gate_skip "multi-app gates" "$SMOKE_SKIP"
+    return 0
+  fi
   local out store
   store=$(smoke_store "$SMOKE_HOME")
 
@@ -602,42 +682,52 @@ gate_multi_app() {
   # materializes a `default` app (crates/xdk/src/store/mod.rs). So a fresh store names
   # its first registration as the default before any sign-in happens, and the
   # sign-in handler's job here is to leave that answer alone.
-  local fresh fresh_store dev_ck dev_cs dev_at dev_ts dev_cid dev_csec prod_cid prod_csec
-  shreddable_dir fresh xr-multi-fresh
-  fresh_store=$(smoke_store "$fresh")
-  dev_cid=$(read_1p "X App - Bird (dev)" oauth2_client_id)
-  dev_csec=$(read_1p "X App - Bird (dev)" oauth2_client_secret)
-  prod_cid=$(read_1p "X App - Bird (prod)" oauth2_client_id)
-  prod_csec=$(read_1p "X App - Bird (prod)" oauth2_client_secret)
-  dev_ck=$(read_1p "X App - Bird (dev)" consumer_key)
-  dev_cs=$(read_1p "X App - Bird (dev)" secret_key)
-  dev_at=$(read_1p "X User Tokens - brettdavies" "OAuth1 (bird_dev app).X_API_USER_ACCESS_TOKEN")
-  dev_ts=$(read_1p "X User Tokens - brettdavies" "OAuth1 (bird_dev app).X_API_USER_ACCESS_TOKEN_SECRET")
-
-  local first second after
-  XURL_TOKEN_STORE="$fresh_store" "$BIN_PATH" auth apps add bird_dev --client-id "$dev_cid" --client-secret-file <(printf '%s' "$dev_csec") >/dev/null
-  first=$(yq '.default_app' "$fresh_store")
-  XURL_TOKEN_STORE="$fresh_store" "$BIN_PATH" auth apps add bird_prod --client-id "$prod_cid" --client-secret-file <(printf '%s' "$prod_csec") >/dev/null
-  second=$(yq '.default_app' "$fresh_store")
-  XURL_TOKEN_STORE="$fresh_store" "$BIN_PATH" auth oauth1 --consumer-key "$dev_ck" --consumer-secret-file <(printf '%s' "$dev_cs") --access-token-file <(printf '%s' "$dev_at") --token-secret-file <(printf '%s' "$dev_ts") --app bird_dev >/dev/null
-  after=$(yq '.default_app' "$fresh_store")
-  if [[ "$first" == "bird_dev" && "$second" == "bird_dev" && "$after" == "bird_dev" ]]; then
-    gate_pass "First-registered app is the default and sign-in leaves it (add→$first, add→$second, sign-in→$after)"
+  local fresh fresh_store dev_ck dev_cs dev_at dev_ts dev_cid dev_csec prod_cid prod_csec field missing=""
+  dev_cid=$(read_1p "X App - Bird (dev)" oauth2_client_id || true)
+  dev_csec=$(read_1p "X App - Bird (dev)" oauth2_client_secret || true)
+  prod_cid=$(read_1p "X App - Bird (prod)" oauth2_client_id || true)
+  prod_csec=$(read_1p "X App - Bird (prod)" oauth2_client_secret || true)
+  dev_ck=$(read_1p "X App - Bird (dev)" consumer_key || true)
+  dev_cs=$(read_1p "X App - Bird (dev)" secret_key || true)
+  dev_at=$(read_1p "X User Tokens - brettdavies" "OAuth1 (bird_dev app).X_API_USER_ACCESS_TOKEN" || true)
+  dev_ts=$(read_1p "X User Tokens - brettdavies" "OAuth1 (bird_dev app).X_API_USER_ACCESS_TOKEN_SECRET" || true)
+  for field in dev_cid dev_csec prod_cid prod_csec dev_ck dev_cs dev_at dev_ts; do
+    if [[ -z "${!field}" ]]; then
+      missing=$field
+      break
+    fi
+  done
+  if [[ -n "$missing" ]]; then
+    gate_skip "First-registered default and promotion idempotence" "$(op_skip_reason "the fresh store's $missing")"
   else
-    gate_fail "First-registered default" "add→$first, add→$second, sign-in→$after (each should be bird_dev)"
-  fi
+    shreddable_dir fresh xr-multi-fresh
+    fresh_store=$(smoke_store "$fresh")
 
-  # Promotion idempotence
-  XURL_TOKEN_STORE="$fresh_store" "$BIN_PATH" auth oauth1 --consumer-key "$dev_ck" --consumer-secret-file <(printf '%s' "$dev_cs") --access-token-file <(printf '%s' "$dev_at") --token-secret-file <(printf '%s' "$dev_ts") --app bird_prod >/dev/null
-  after=$(yq '.default_app' "$fresh_store")
-  if [[ "$after" == "bird_dev" ]]; then
-    gate_pass "Promotion idempotence (second sign-in did not overwrite default)"
-  else
-    gate_fail "Idempotence" "default became $after"
+    local first second after
+    XURL_TOKEN_STORE="$fresh_store" "$BIN_PATH" auth apps add bird_dev --client-id "$dev_cid" --client-secret-file <(printf '%s' "$dev_csec") >/dev/null
+    first=$(yq '.default_app' "$fresh_store")
+    XURL_TOKEN_STORE="$fresh_store" "$BIN_PATH" auth apps add bird_prod --client-id "$prod_cid" --client-secret-file <(printf '%s' "$prod_csec") >/dev/null
+    second=$(yq '.default_app' "$fresh_store")
+    XURL_TOKEN_STORE="$fresh_store" "$BIN_PATH" auth oauth1 --consumer-key "$dev_ck" --consumer-secret-file <(printf '%s' "$dev_cs") --access-token-file <(printf '%s' "$dev_at") --token-secret-file <(printf '%s' "$dev_ts") --app bird_dev >/dev/null
+    after=$(yq '.default_app' "$fresh_store")
+    if [[ "$first" == "bird_dev" && "$second" == "bird_dev" && "$after" == "bird_dev" ]]; then
+      gate_pass "First-registered app is the default and sign-in leaves it (add→$first, add→$second, sign-in→$after)"
+    else
+      gate_fail "First-registered default" "add→$first, add→$second, sign-in→$after (each should be bird_dev)"
+    fi
+
+    # Promotion idempotence
+    XURL_TOKEN_STORE="$fresh_store" "$BIN_PATH" auth oauth1 --consumer-key "$dev_ck" --consumer-secret-file <(printf '%s' "$dev_cs") --access-token-file <(printf '%s' "$dev_at") --token-secret-file <(printf '%s' "$dev_ts") --app bird_prod >/dev/null
+    after=$(yq '.default_app' "$fresh_store")
+    if [[ "$after" == "bird_dev" ]]; then
+      gate_pass "Promotion idempotence (second sign-in did not overwrite default)"
+    else
+      gate_fail "Idempotence" "default became $after"
+    fi
+    # $fresh_store was seeded with bird_dev OAuth1 creds: shred, not trash.
+    shred_tmpdir "$fresh"
   fi
   unset dev_ck dev_cs dev_at dev_ts dev_cid dev_csec prod_cid prod_csec
-  # $fresh_store was seeded with bird_dev OAuth1 creds: shred, not trash.
-  shred_tmpdir "$fresh"
 
   # Auth-error envelope vs upstream 401
   out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" whoami --app bird_prod --auth oauth1 --output json 2>&1 || true)
@@ -870,8 +960,11 @@ gate_canon_drift() {
 # smoke suite (transport + tools + auth), put it in scripts/release/surface-
 # smoke.sh and the `all` runner picks it up automatically. The sub-script
 # must accept --result-file PATH per the contract in _lib.sh's
-# delegate_to_subscript helper. xr ships no such surface, so `all` records a skip
-# until that script exists, and the gate asked for by name fails.
+# delegate_to_subscript helper. Pre-flight runs it against a deployed staging
+# URL when one is set (--staging-url, else STAGING_URL_DEFAULT) and against a
+# local dev instance otherwise; post-flight runs the SAME script against the
+# deployed env. xr ships no such surface, so `all` records a skip until that
+# script exists, and the gate asked for by name fails.
 
 gate_surface_smoke() {
   local surface_script url="${STAGING_URL:-${STAGING_URL_DEFAULT:-}}"

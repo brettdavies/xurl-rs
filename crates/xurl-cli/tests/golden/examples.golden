@@ -1,7 +1,7 @@
 args: ["examples"]
 store: empty
 exit_code: 0
-stdout_len: 13453
+stdout_len: 13448
 stderr_len: 0
 --- stdout ---
 xr examples — common invocations for the X API CLI
@@ -319,7 +319,7 @@ MULTI-APP:
 
 TOOLING:
   Install the agent skill bundle into a host, or every known host:
-    xr skill install claude_code
+    xr skill install claude
     xr skill install --all --output json
 
   Shell completions (bash, elvish, fish, powershell, zsh):

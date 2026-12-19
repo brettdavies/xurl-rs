@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 ///
 /// A newer release can add a member, so a caller treats one it does not
 /// recognize as its default branch.
+// A new member goes last: one inserted earlier renumbers the members after
+// it, which cargo-semver-checks reports as a major change
+// (`enum_no_repr_variant_discriminant_changed`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 #[non_exhaustive]
@@ -63,6 +66,10 @@ pub enum NextAction {
     // (`crates/xurl-cli/src/cli/hints.rs`). No library error returns it.
     #[doc(hidden)]
     RunCommand,
+    /// X documents the endpoint and its API does not route it, so neither a
+    /// change to the request nor another try succeeds until X serves it;
+    /// read the page the step names.
+    WaitForX,
 }
 
 /// The enrollment recipe for an app X refuses.
@@ -78,6 +85,8 @@ const RATE_LIMIT_DOCS: &str = "https://docs.x.com/resources/fundamentals/rate-li
 const RESPONSE_CODE_DOCS: &str = "https://docs.x.com/x-api/fundamentals/response-codes-and-errors";
 /// Where a fault of the library or of `xr` is reported.
 const ISSUE_TRACKER: &str = "https://github.com/brettdavies/xurl-rs/issues";
+/// The post drafts endpoints X documents and its API does not route.
+const DRAFTS_NOT_SERVED_DOCS: &str = "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#post-drafts-are-not-served";
 /// What makes a token store unwritable, and the two ways out.
 const STORE_WRITE_DOCS: &str = "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#token-store-could-not-be-written";
 
@@ -378,6 +387,21 @@ pub enum Error {
         account: String,
     },
 
+    /// X answered a post drafts request as an API that routes no drafts
+    /// endpoint: `GET /2/posts/drafts` reached post lookup, which refused
+    /// `drafts` as the post id with a 400, or `POST /2/posts/drafts` or
+    /// `DELETE /2/posts/drafts/{id}` met a 404 with an empty body. The request
+    /// is the one X documents, so nothing in it is wrong, and X answers it
+    /// this way until it serves the endpoint. Any other answer from those
+    /// endpoints is [`Self::Api`].
+    #[error("X does not serve post drafts")]
+    PostDraftsNotServed {
+        /// The HTTP status X answered: 400 or 404.
+        status: u16,
+        /// Raw response body, `{}` for an empty one.
+        body: String,
+    },
+
     /// A webhook receiver could not bind its address because another socket
     /// holds it. Any other bind failure is [`Self::Io`].
     #[error("could not bind {address}: the address is already in use")]
@@ -653,7 +677,10 @@ impl Error {
     /// 400, a 404, or a 422, a file that could not be read, and an input
     /// refused before it was sent are `FixInput`. A status with no reading of
     /// its own, a body that could not be read, and a broken invariant are
-    /// `ReportIssue`. A credential failure is `None` here: the steps that
+    /// `ReportIssue`. A post drafts request X answers as an API that routes
+    /// no drafts endpoint is `WaitForX`: the request is the one X documents,
+    /// and it succeeds unchanged once X serves the endpoint, not before. A
+    /// credential failure is `None` here: the steps that
     /// depend on a credential store are the binary's to choose. The token
     /// endpoint's answers that are no OAuth refusal, a 403 or a status of
     /// [`Self::TokenEndpointUnexpected`], are `FixInput`: the token URL or the
@@ -693,6 +720,7 @@ impl Error {
             }
             Self::ProcessingTimeout { .. } => Some(NextAction::ResumeWait),
             Self::Http { .. } => Some(NextAction::Retry),
+            Self::PostDraftsNotServed { .. } => Some(NextAction::WaitForX),
             Self::Io { .. }
             | Self::TokenEndpointForbidden { .. }
             | Self::TokenEndpointUnexpected { .. }
@@ -719,7 +747,8 @@ impl Error {
     /// higher access level than the app's package. A credential failure
     /// points at X's authentication overview, and a 429 at its rate-limit
     /// rules. A store write refused because the store's directory takes no
-    /// new file names the page on writing the store. One arm per variant, so
+    /// new file names the page on writing the store, and a post drafts
+    /// request X does not serve names the page on those endpoints. One arm per variant, so
     /// a new variant decides its pointer before it ships.
     #[must_use]
     pub fn docs_url(&self) -> Option<&'static str> {
@@ -741,6 +770,7 @@ impl Error {
                 Some(TOKEN_ENDPOINT_DOCS)
             }
             Self::Io { message, .. } if refuses_a_store_write(message) => Some(STORE_WRITE_DOCS),
+            Self::PostDraftsNotServed { .. } => Some(DRAFTS_NOT_SERVED_DOCS),
             Self::Auth { .. } | Self::AuthMethodMismatch(_) => Some(AUTHENTICATION_DOCS),
             Self::Http { .. }
             | Self::Io { .. }
@@ -766,6 +796,7 @@ impl Error {
         matches!(
             self,
             Self::Api { .. }
+                | Self::PostDraftsNotServed { .. }
                 | Self::TokenEndpointForbidden { .. }
                 | Self::TokenEndpointUnexpected { .. }
         )
@@ -814,6 +845,8 @@ impl Error {
     /// | `AddressInUse`         | `address-in-use` |
     /// | `MediaProcessingFailed` | `invalid-request` |
     /// | `AccountNotFound`      | `not-found`      |
+    /// | `PostDraftsNotServed { 404, .. }` | `not-found` |
+    /// | `PostDraftsNotServed { 400, .. }` | `invalid-request` |
     /// | `TokenEndpointForbidden` | `forbidden`    |
     /// | `TokenEndpointUnexpected { 400 \| 422, .. }` | `invalid-request` |
     /// | `TokenEndpointUnexpected { other, .. }` | `api-error` |
@@ -843,7 +876,10 @@ impl Error {
             Self::ProcessingTimeout { .. } => "processing-timeout",
             Self::AddressInUse { .. } => "address-in-use",
             Self::MediaProcessingFailed { .. } => "invalid-request",
-            Self::AccountNotFound { .. } => "not-found",
+            Self::AccountNotFound { .. } | Self::PostDraftsNotServed { status: 404, .. } => {
+                "not-found"
+            }
+            Self::PostDraftsNotServed { .. } => "invalid-request",
             Self::TokenEndpointForbidden { .. } => "forbidden",
             Self::TokenEndpointUnexpected {
                 status: 400 | 422, ..
@@ -871,7 +907,9 @@ impl Error {
                 404 => EXIT_NOT_FOUND,
                 _ => EXIT_GENERAL_ERROR,
             },
-            Self::AccountNotFound { .. } => EXIT_NOT_FOUND,
+            Self::AccountNotFound { .. } | Self::PostDraftsNotServed { status: 404, .. } => {
+                EXIT_NOT_FOUND
+            }
             Self::Http { .. } | Self::Io { .. } | Self::AddressInUse { .. } => EXIT_NETWORK_ERROR,
             Self::Json { .. }
             | Self::InvalidMethod(_)
@@ -882,6 +920,7 @@ impl Error {
             | Self::ProcessingTimeout { .. }
             | Self::TokenEndpointForbidden { .. }
             | Self::TokenEndpointUnexpected { .. }
+            | Self::PostDraftsNotServed { .. }
             | Self::MediaProcessingFailed { .. } => EXIT_GENERAL_ERROR,
             Self::AuthMethodMismatch(_) => EXIT_AUTH_MISMATCH,
         }
