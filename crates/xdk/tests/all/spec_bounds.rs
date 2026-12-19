@@ -266,7 +266,7 @@ const PATTERNS: &[Pattern] = &[
     },
 ];
 
-/// `validate_username` on the name as it goes out: one leading `@` is
+/// `validate_username` on the name as it goes out: every leading `@` is
 /// dropped before the request, so an input that starts with `@` is never
 /// what X reads.
 fn username_as_sent(input: &str) -> Result<(), &'static str> {
