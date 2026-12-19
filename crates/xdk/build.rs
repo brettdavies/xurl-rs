@@ -332,6 +332,16 @@ const SHORTCUT_TEMPLATES: &[(&str, &str, &str)] = &[
     ("SEND_BROADCAST_CHAT", "POST", "/2/broadcasts/{id}/chat"),
     ("GET_BROADCAST_COHOSTS", "GET", "/2/broadcasts/{id}/cohosts"),
     (
+        "INVITE_BROADCAST_COHOST",
+        "POST",
+        "/2/broadcasts/{id}/cohosts",
+    ),
+    (
+        "REMOVE_BROADCAST_COHOST",
+        "DELETE",
+        "/2/broadcasts/{id}/cohosts/{user_id}",
+    ),
+    (
         "SET_BROADCAST_COHOST_ON_AIR",
         "PUT",
         "/2/broadcasts/{id}/cohosts/{user_id}",

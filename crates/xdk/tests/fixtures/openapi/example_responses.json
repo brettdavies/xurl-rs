@@ -913,6 +913,11 @@
       "result_count": 2
     }
   },
+  "broadcast_cohost_invited": {
+    "data": {
+      "invited": true
+    }
+  },
   "broadcast_cohost_on_air": {
     "data": {
       "on_air": true

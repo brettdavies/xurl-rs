@@ -25,8 +25,8 @@ use xdk::api::response::types::{
     ArticleDraft, ArticlePublished, BlockingResult, BookmarkFolder, BookmarkFolderPost,
     BookmarkedResult, Broadcast, BroadcastChatMessage, BroadcastCohost, BroadcastEnded,
     BroadcastUpdated, ChatModeratorsResult, ChatMute, ChatMutedResult, ChatSentResult,
-    CohostOnAirResult, Community, DeletedResult, DmBlockResult, DmEvent, DmSentResult,
-    FollowingResult, HiddenResult, IngestRegion, LikedResult, List, ListMemberResult,
+    CohostInvitedResult, CohostOnAirResult, Community, DeletedResult, DmBlockResult, DmEvent,
+    DmSentResult, FollowingResult, HiddenResult, IngestRegion, LikedResult, List, ListMemberResult,
     ListUpdatedResult, Media, MediaAnalytics, MediaMetadataResult, MediaSubtitlesResult,
     MediaUploadResponse, MutingResult, NewsStory, Note, NoteCreated, NoteEvaluation, NotesQuota,
     PersonalizedTrend, PinnedResult, Post, PostAnalytics, PostCount, PostDraft, PostDraftCreated,
@@ -825,6 +825,9 @@ fn spec_broadcast_cohosts() {
         serde_json::from_value(examples["broadcast_cohosts"].clone()).unwrap();
     assert_eq!(resp.data[0].state.as_deref(), Some("accepted"));
     assert_eq!(resp.data[1].on_air, Some(false));
+    let resp: ApiResponse<CohostInvitedResult> =
+        serde_json::from_value(examples["broadcast_cohost_invited"].clone()).unwrap();
+    assert!(resp.data.invited);
     let resp: ApiResponse<CohostOnAirResult> =
         serde_json::from_value(examples["broadcast_cohost_on_air"].clone()).unwrap();
     assert!(resp.data.on_air);
@@ -1260,6 +1263,11 @@ const FIXTURE_ENDPOINTS: &[(&str, Endpoint, ReplyKind)] = &[
     (
         "broadcast_cohosts",
         endpoints::GET_BROADCAST_COHOSTS,
+        ReplyKind::Success,
+    ),
+    (
+        "broadcast_cohost_invited",
+        endpoints::INVITE_BROADCAST_COHOST,
         ReplyKind::Success,
     ),
     (

@@ -479,9 +479,9 @@ refuses it for a broadcast that was deleted or moderated.
 `xr broadcasts remove` deletes a scheduled or ended broadcast with its replay, and X refuses a running one. It asks
 first, and `--force` skips the prompt.
 
-`xr` manages broadcasts and reads them, and takes no part in one that is live: ending a broadcast, putting a co-host on
-or off air, and sending, removing, or muting in its chat belong to the app that drives it. Raw mode reaches those
-endpoints.
+`xr` manages broadcasts and reads them, and takes no part in one that is live: ending a broadcast, inviting, removing,
+or putting a co-host on or off air, and sending, removing, or muting in its chat belong to the app that drives it. Raw
+mode reaches those endpoints.
 
 ### Calls
 

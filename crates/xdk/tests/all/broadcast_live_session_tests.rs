@@ -1,6 +1,6 @@
 //! The shortcuts that act inside a live broadcast, which `xr` gives no
-//! command: ending it, putting a co-host on or off air, and sending,
-//! removing, muting, and unmuting in its chat. Each sends the request the
+//! command: ending it, inviting and removing a co-host and putting one on
+//! or off air, and sending, removing, muting, and unmuting in its chat. Each sends the request the
 //! spec defines and decodes its answer, and the chat validators refuse what
 //! the spec bounds.
 
@@ -51,6 +51,45 @@ async fn end_broadcast_puts_the_end_state() {
 
     assert_eq!(ended.data.id, BROADCAST);
     assert_eq!(ended.data.state, "ENDED");
+}
+
+#[tokio::test]
+async fn invite_broadcast_cohost_posts_the_user_id() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path(format!("/2/broadcasts/{BROADCAST}/cohosts")))
+        .and(body_json(json!({"user_id": "99"})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": {"invited": true}})))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let invited = user_client(server.uri())
+        .invite_broadcast_cohost(BROADCAST, "99")
+        .send()
+        .await
+        .expect("invite succeeds");
+
+    assert!(invited.data.invited);
+}
+
+#[tokio::test]
+async fn remove_broadcast_cohost_deletes_the_users_cohost_slot() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path(format!("/2/broadcasts/{BROADCAST}/cohosts/99")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": {"deleted": true}})))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let removed = user_client(server.uri())
+        .remove_broadcast_cohost(BROADCAST, "99")
+        .send()
+        .await
+        .expect("remove succeeds");
+
+    assert!(removed.data.deleted);
 }
 
 #[tokio::test]

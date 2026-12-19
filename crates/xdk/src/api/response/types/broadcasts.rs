@@ -266,6 +266,16 @@ pub struct BroadcastCohost {
     pub extra: BTreeMap<String, Value>,
 }
 
+/// Whether a user is invited to co-host a broadcast.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, JsonSchema)]
+pub struct CohostInvitedResult {
+    /// Whether the user is invited.
+    pub invited: bool,
+    /// Forward-compatibility bucket for fields the spec adds later.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
+}
+
 /// Whether a broadcast co-host is on air after it was put on or taken off.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, JsonSchema)]
 pub struct CohostOnAirResult {

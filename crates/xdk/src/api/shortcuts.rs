@@ -19,16 +19,16 @@ use super::response::types::{
     AccountActivitySubscriptionCount, AccountActivitySubscriptions, ApiResponse, ArticleDraft,
     ArticlePublished, BlockingResult, BookmarkFolder, BookmarkFolderPost, BookmarkedResult,
     Broadcast, BroadcastChatMessage, BroadcastCohost, BroadcastEnded, BroadcastUpdated,
-    ChatModeratorsResult, ChatMute, ChatMutedResult, ChatSentResult, CohostOnAirResult, Community,
-    DeletedResult, DmBlockResult, DmEvent, DmSentResult, FollowingResult, HiddenResult,
-    IngestRegion, LikedResult, List, ListMemberResult, ListUpdatedResult, Media, MediaAnalytics,
-    MediaMetadataResult, MediaSubtitlesResult, MutingResult, NewsStory, Note, NoteCreated,
-    NoteEvaluation, NotesQuota, PersonalizedTrend, PinnedResult, Post, PostAnalytics, PostCount,
-    PostDraft, PostDraftCreated, ProvisionedResult, RepostedResult, ScheduledBroadcast,
-    ScheduledCall, ScheduledCallCancelled, ScheduledCallRsvp, ScheduledCallUpdated, Space,
-    StreamRule, StreamRuleCounts, StreamSource, StreamSourceCreated, StreamSourceDeleted,
-    StreamSourceKey, SubscribedResult, Trend, TrendLocation, UsageCreditsData, UsageData, User,
-    Webhook, WebhookReplayJob, WebhookStreamLink, WebhookValidation, XCall,
+    ChatModeratorsResult, ChatMute, ChatMutedResult, ChatSentResult, CohostInvitedResult,
+    CohostOnAirResult, Community, DeletedResult, DmBlockResult, DmEvent, DmSentResult,
+    FollowingResult, HiddenResult, IngestRegion, LikedResult, List, ListMemberResult,
+    ListUpdatedResult, Media, MediaAnalytics, MediaMetadataResult, MediaSubtitlesResult,
+    MutingResult, NewsStory, Note, NoteCreated, NoteEvaluation, NotesQuota, PersonalizedTrend,
+    PinnedResult, Post, PostAnalytics, PostCount, PostDraft, PostDraftCreated, ProvisionedResult,
+    RepostedResult, ScheduledBroadcast, ScheduledCall, ScheduledCallCancelled, ScheduledCallRsvp,
+    ScheduledCallUpdated, Space, StreamRule, StreamRuleCounts, StreamSource, StreamSourceCreated,
+    StreamSourceDeleted, StreamSourceKey, SubscribedResult, Trend, TrendLocation, UsageCreditsData,
+    UsageData, User, Webhook, WebhookReplayJob, WebhookStreamLink, WebhookValidation, XCall,
 };
 
 // ── Request body types ───────────────────────────────────────────────
@@ -2787,6 +2787,42 @@ impl Client {
                     "broadcast_cohost.fields".to_string(),
                     "on_air,state,user_id".to_string(),
                 )],
+            ),
+        )
+    }
+
+    /// Invites a user, by id, to co-host one of the caller's broadcasts,
+    /// before it starts or while it is live. The user must accept before
+    /// they can go on air, and X takes only a user who follows the host.
+    pub fn invite_broadcast_cohost(
+        &self,
+        id: &str,
+        user_id: &str,
+    ) -> Call<ApiResponse<CohostInvitedResult>> {
+        self.post_json(
+            template(
+                endpoints::INVITE_BROADCAST_COHOST.path,
+                id_param(id),
+                Vec::new(),
+            ),
+            &serde_json::json!({ "user_id": user_id }),
+        )
+    }
+
+    /// Removes a co-host, by user id, from one of the caller's broadcasts,
+    /// which takes them off air. They must be invited and accept again to
+    /// go back on air.
+    pub fn remove_broadcast_cohost(
+        &self,
+        id: &str,
+        user_id: &str,
+    ) -> Call<ApiResponse<DeletedResult>> {
+        self.call(
+            endpoints::REMOVE_BROADCAST_COHOST.method,
+            template(
+                endpoints::REMOVE_BROADCAST_COHOST.path,
+                id_and(id, "user_id", user_id.to_string()),
+                Vec::new(),
             ),
         )
     }

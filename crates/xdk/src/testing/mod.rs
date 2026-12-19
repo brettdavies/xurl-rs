@@ -709,6 +709,16 @@ const ROUTES: &[Route] = &[
         status: 200,
     },
     Route {
+        endpoint: endpoints::INVITE_BROADCAST_COHOST,
+        fixture: "broadcast_cohost_invited",
+        status: 200,
+    },
+    Route {
+        endpoint: endpoints::REMOVE_BROADCAST_COHOST,
+        fixture: "action_deleted",
+        status: 200,
+    },
+    Route {
         endpoint: endpoints::SET_BROADCAST_COHOST_ON_AIR,
         fixture: "broadcast_cohost_on_air",
         status: 200,
