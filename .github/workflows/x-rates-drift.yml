@@ -38,7 +38,7 @@ env:
 jobs:
   assemble:
     name: Assemble the rate card
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -143,7 +143,7 @@ jobs:
     name: Land the rate card
     needs: assemble
     if: needs.assemble.outputs.changed == 'true' && needs.assemble.outputs.held == 'false'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     environment: rates
     permissions:
