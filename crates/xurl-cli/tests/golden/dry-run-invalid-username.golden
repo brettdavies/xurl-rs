@@ -10,7 +10,7 @@ stderr_len: 0
   ],
   "command": "users",
   "exit_code": 1,
-  "message": "A username is 1 to 15 letters, digits, or underscores, with or without a leading @.",
+  "message": "A username is 1 to 20 letters, digits, or underscores, with or without a leading @.",
   "next_step": {
     "action": "show-help",
     "command": "xr users --help"

@@ -250,7 +250,7 @@ pub(crate) fn sentence(rule: &str, value: Option<&str>) -> Option<String> {
 /// The rule `validate_username` enforces, as text output prints it for
 /// `invalid-username`.
 fn username_rule() -> String {
-    "A username is 1 to 15 letters, digits, or underscores, with or without a leading @."
+    "A username is 1 to 20 letters, digits, or underscores, with or without a leading @."
         .to_string()
 }
 

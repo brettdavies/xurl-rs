@@ -13,7 +13,7 @@ Arguments:
           Webhook ID, as `xr webhooks list` prints it
 
   <ACCOUNT>
-          The subscribed account, by username or by the user id `subscriptions list` prints. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.
+          The subscribed account, by username or by the user id `subscriptions list` prints. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.
 
 Options:
       --force

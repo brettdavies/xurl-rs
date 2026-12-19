@@ -1,10 +1,10 @@
 args: ["broadcasts", "--help"]
 store: empty
 exit_code: 0
-stdout_len: 8650
+stdout_len: 8828
 stderr_len: 0
 --- stdout ---
-Your broadcasts, scheduled broadcasts, chat, moderators, and stream sources
+Your broadcasts, scheduled broadcasts, chat, co-hosts, moderators, and stream sources
 
 Usage: xr broadcasts [OPTIONS] <COMMAND>
 
@@ -15,6 +15,7 @@ Commands:
   remove      Delete one of your broadcasts and its replay
   scheduled   Schedule broadcasts and change or cancel them
   chat        Read a broadcast's chat
+  cohosts     Read who co-hosts one of your broadcasts
   moderators  Manage who moderates your broadcast chats
   mutes       Mute people in every chat of your broadcasts
   sources     Manage the RTMP and RTMPS ingest points you stream to
@@ -188,6 +189,8 @@ Examples:
     xr broadcasts sources add "Studio A" --region us-east-1 --output json
   A broadcast's chat, JSON envelope:
     xr broadcasts chat history 1YqKDqWqdPLGV -n 50 --output json
+  Who co-hosts one of your broadcasts, JSON envelope:
+    xr broadcasts cohosts list 1YqKDqWqdPLGV --output json
 
 --- stderr ---
 

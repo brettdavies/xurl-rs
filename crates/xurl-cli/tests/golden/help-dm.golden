@@ -10,7 +10,7 @@ Usage: xr dm [OPTIONS] <ACCOUNT> <TEXT>
 
 Arguments:
   <ACCOUNT>
-          The account to message. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.
+          The account to message. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.
 
   <TEXT>
           Message text
