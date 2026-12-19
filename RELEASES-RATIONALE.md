@@ -1,4 +1,4 @@
-<!-- Canonical version: 2026.12.15 (generic) -->
+<!-- Canonical version: 2026.12.19 (generic) -->
 # Releases rationale
 
 Companion to [`RELEASES.md`](./RELEASES.md). RELEASES.md is the runbook (commands, paths, decision tables). This file
@@ -80,7 +80,7 @@ perspective; they belong in this file, the script outputs, and the commit histor
 `cliff.toml` drops commits whose subject starts with `chore`, `style`, `test`, `ci`, or `build`, unless the subject
 carries `!` or the body carries `BREAKING CHANGE:`, which route to the Breaking group first. Mistyping a user-facing
 change as `chore` silently strips it from release notes. Prefer `feat` / `fix` when the change has any user-observable
-effect (config defaults, env vars, default behaviors, new shortcut commands, OAuth flow changes).
+effect (config defaults, env vars, default behaviors, new commands, output format changes).
 
 Security advisory bumps in particular use `fix(deps):`, never `chore(deps):`, so they appear in the changelog. A bumped
 dependency that closes a CVE is user-visible value, not internal tooling.
@@ -519,9 +519,8 @@ Three release-flow artifacts live outside any automated prose check and need a m
 - **Release-PR bodies.** The `release/v<version>` PR to `main` carries contributor-authored wrap-up text composed after
   `CHANGELOG.md` has been generated, and the same out-of-repo gap applies.
 
-The canonical Vale + LanguageTool rule packs and orchestrator behavior live in the agentnative-spec repo at
-`docs/architecture/voice-enforcement.md` (local checkout at `~/dev/agentnative-spec`). This repo does not vendor a local
-copy of those packs; point Vale at the spec checkout via `--config`.
+The canonical Vale + LanguageTool rule packs and orchestrator behavior live in the agentnative-spec repo. This repo
+does not vendor a local copy of those packs; point Vale at the spec checkout via `--config`.
 
 Scrub-before-submit (author in `/tmp/`, scrub there, submit via `--body-file`) avoids the round-trip of "submit, scrub,
 edit, scrub again". Every fix lands locally and the public PR sees only clean text. The auto-format hook skips `/tmp/`

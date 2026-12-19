@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Canonical version: 2026.12.15 (generic)
+# Canonical version: 2026.12.19 (generic)
 #
 # Shared helpers for the git hook pair. Sourced by scripts/hooks/pre-commit and
 # scripts/hooks/pre-push, never executed directly.
@@ -444,23 +444,27 @@ check_shell_all() {
 
 # actionlint 1.7.12 writes a run: block into shellcheck's stdin before it
 # starts shellcheck, so a block larger than the pipe buffer blocks it forever
-# (rhysd/actionlint#650, fixed after that release). A pipe holds 64 KiB, or
-# 8 KiB once the user exceeds fs.pipe-user-pages-soft, which busy hosts do.
-# The bound turns that hang into a failure that names the cause.
+# (rhysd/actionlint#650, fixed after that release). A Linux pipe holds 64 KiB,
+# or 8 KiB once the user exceeds fs.pipe-user-pages-soft, which busy hosts do;
+# the issue reports smaller buffers on macOS and Windows. The bound turns that
+# hang into a failure that names the cause.
 HOOK_ACTIONLINT_TIMEOUT_SECONDS="${HOOK_ACTIONLINT_TIMEOUT_SECONDS:-60}"
 
 check_actionlint() {
   [ "$#" -gt 0 ] || return "$HOOK_SKIPPED"
   have actionlint || skip "actionlint" "install via \`brew install actionlint\`" || return
-  local bound=() rc=0
+  local bound=() rc=0 started=$SECONDS
   if have timeout; then
     bound=(timeout -k 5 "$HOOK_ACTIONLINT_TIMEOUT_SECONDS")
   elif have gtimeout; then
     bound=(gtimeout -k 5 "$HOOK_ACTIONLINT_TIMEOUT_SECONDS")
   fi
   "${bound[@]}" actionlint "$@" || rc=$?
-  if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
-    echo "actionlint did not finish in ${HOOK_ACTIONLINT_TIMEOUT_SECONDS}s. A run: block larger than this host's pipe buffer hangs actionlint 1.7.12 (https://github.com/rhysd/actionlint/issues/650); move the largest run: block into a script under scripts/." >&2
+  # timeout exits 137 for its own -k kill and for any other SIGKILL; only its
+  # own comes after the bound.
+  if [ "${#bound[@]}" -gt 0 ] && { [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; } \
+    && ((SECONDS - started >= HOOK_ACTIONLINT_TIMEOUT_SECONDS)); then
+    echo "actionlint did not finish in ${HOOK_ACTIONLINT_TIMEOUT_SECONDS}s. A run: block larger than this host's pipe buffer hangs actionlint 1.7.12 (https://github.com/rhysd/actionlint/issues/650); move the largest run: block into a script under scripts/. If the run is only slow, raise HOOK_ACTIONLINT_TIMEOUT_SECONDS." >&2
   fi
   return "$rc"
 }

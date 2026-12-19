@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Canonical version: 2026.11.03 (generic)
+# Canonical version: 2026.12.19 (generic)
 #
 # Pre-commit hook: fast, staged-file-scoped checks that catch the cheap
 # mistakes before they reach a commit. The whole-repo CI mirror lives in the
@@ -62,10 +62,13 @@ fail=0
 # `commit <paths>`, GIT_INDEX_FILE names the temporary index the commit is built
 # from, and `staged` has to read it. So does check_markdown, whose `git show
 # :<path>` and `git ls-files` read the staged blobs and the tracked lint
-# configs from that index. Every other check below runs through
-# without_git_repo_env, so a git call its tool makes finds that tool's own
-# repository rather than this one; `cargo fmt`, for one, runs git through
-# `cargo metadata` when it resolves a git dependency.
+# configs from that index. The concurrency check asks git only for this
+# repository's root, from that root. A check whose tool runs git elsewhere (a
+# test suite that builds scratch repositories, cargo resolving a git
+# dependency) runs through without_git_repo_env, so the tool's git calls find
+# its own repository rather than this one:
+#
+#   step "test" "bun test" without_git_repo_env bun test || fail=1
 
 # Every check here reads files and none writes, so they all run together and
 # the slowest one sets the wall-clock. step_wait replays them in the order
@@ -75,17 +78,16 @@ fail=0
 # Rust: format check when a .rs file is staged, each crate under its own
 # edition.
 mapfile -t rs < <(staged '*.rs')
-step_bg "rustfmt" "cargo fmt" without_git_repo_env check_rustfmt "${rs[@]}"
+step_bg "rustfmt" "cargo fmt" check_rustfmt "${rs[@]}"
 
 # Shell: correctness on the staged scripts, hooks included.
 mapfile -t sh < <(staged '*.sh' 'scripts/hooks/pre-commit' 'scripts/hooks/pre-push' 'scripts/hooks/_lib.sh')
-step_bg "shellcheck" "shellcheck --severity=warning" without_git_repo_env check_shell "${sh[@]}"
+step_bg "shellcheck" "shellcheck --severity=warning" check_shell "${sh[@]}"
 
 # Workflows: lint the staged workflow files.
 mapfile -t wf < <(staged '.github/workflows/*.yml' '.github/workflows/*.yaml')
-step_bg "actionlint" "actionlint" without_git_repo_env check_actionlint "${wf[@]}"
-step_bg "concurrency namespacing" "scripts/check-workflow-concurrency.sh" \
-  without_git_repo_env check_workflow_concurrency "${wf[@]}"
+step_bg "actionlint" "actionlint" check_actionlint "${wf[@]}"
+step_bg "concurrency namespacing" "scripts/check-workflow-concurrency.sh" check_workflow_concurrency "${wf[@]}"
 
 # Markdown: lint the staged docs. check_markdown lints their staged blobs in a
 # scratch tree, so a config's `fix: true` cannot rewrite the checkout.
