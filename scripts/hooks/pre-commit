@@ -64,8 +64,8 @@ fail=0
 # :<path>` and `git ls-files` read the staged blobs and the tracked lint
 # configs from that index. Every other check below runs through
 # without_git_repo_env, so a git call its tool makes finds that tool's own
-# repository rather than this one; check-workflow-concurrency.sh, for one,
-# runs `git rev-parse`.
+# repository rather than this one; `cargo fmt`, for one, runs git through
+# `cargo metadata` when it resolves a git dependency.
 
 # Every check here reads files and none writes, so they all run together and
 # the slowest one sets the wall-clock. step_wait replays them in the order

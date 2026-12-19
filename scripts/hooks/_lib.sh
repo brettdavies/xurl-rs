@@ -392,6 +392,8 @@ check_msrv() {
   [ -n "$msrv" ] || skip "msrv" "no rust-version in Cargo.toml" || return
   # Here-string, not a pipe: `grep -q` exits at its first match, and under
   # `pipefail` a producer killed that way makes a matching pipeline non-zero.
+  # rustup's output is far too small to trip it today; the form is what keeps
+  # that true when a check like this is copied somewhere it matters.
   grep -q "^${msrv}" <<<"$(rustup toolchain list 2>/dev/null)" \
     || skip "msrv (${msrv})" "install via \`rustup toolchain install ${msrv}\`" || return
   cargo "+${msrv}" check --quiet 2>&1
@@ -509,8 +511,10 @@ check_markdown() {
     mkdir -p "$tree/$(dirname "$f")"
     git show ":$f" >"$tree/$f" || rc=1
   done
+  # markdownlint-cli2 prints its progress, the whole file list included, on
+  # stdout and each issue on stderr, so only stderr is kept.
   if [ "$rc" -eq 0 ]; then
-    (cd "$tree" && markdownlint-cli2 "$@") || rc=$?
+    (cd "$tree" && markdownlint-cli2 "$@" >/dev/null) || rc=$?
   fi
   rm -rf "$tree"
   return "$rc"

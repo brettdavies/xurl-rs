@@ -399,13 +399,10 @@ fi
 # 16. Markdown lint over every tracked file but each crate's generated
 # changelog, the set the `lint / markdownlint` CI job globs in a clean
 # checkout. check_markdown lints their staged blobs in a scratch tree, so the
-# shared config's `fix: true` cannot rewrite the checkout. markdownlint-cli2
-# prints its progress, the whole file list included, on stdout and each issue
-# on stderr, so only stderr is kept.
-check_markdown_issues() { check_markdown "$@" >/dev/null; }
+# shared config's `fix: true` cannot rewrite the checkout.
 if touched '\.md$'; then
   mapfile -t md < <(tracked_markdown)
-  step_bg "markdownlint" "markdownlint-cli2" check_markdown_issues "${md[@]}"
+  step_bg "markdownlint" "markdownlint-cli2" check_markdown "${md[@]}"
 else
   note "markdownlint (no markdown in this push)"
 fi
