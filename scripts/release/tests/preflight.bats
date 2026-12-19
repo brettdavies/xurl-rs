@@ -500,6 +500,38 @@ $DRIFTED" 1
   preflight canon-drift
   [ "$status" -eq 1 ]
   [[ "$output" == *".editorconfig: source-missing, copy stamp none, canon stamp none"* ]]
+  [[ "$output" == *"fix: for each source-missing file, put the source its message names on this machine"*"do not declare the copy repo-owned"* ]]
+}
+
+@test "canon-drift fails when the check prints something other than JSON records" {
+  canon_fixture "not json" 0
+  preflight canon-drift
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"the check's output is not JSON records"*"fix: run github-repo-setup/scripts/check-canonical-drift.sh"* ]]
+  [ -z "$(canon_tree_left)" ]
+}
+
+# The script exits between making the canon tree's directory and filling it,
+# and that directory cannot be removed. A failing command in the exit trap
+# would end the trap under set -e and turn the exit status into its own.
+@test "a canon tree that cannot be removed does not end the exit trap" {
+  local real_mkdir real_rm
+  real_mkdir="$(command -v mkdir)"
+  real_rm="$(command -v rm)"
+  cat >"$T/bin/mkdir" <<EOF
+#!/usr/bin/env bash
+[[ "\${!#}" != */preflight-canon-*/tree ]] || exit 7
+exec "$real_mkdir" "\$@"
+EOF
+  cat >"$T/bin/rm" <<EOF
+#!/usr/bin/env bash
+[[ "\${!#}" != */preflight-canon-* ]] || exit 1
+exec "$real_rm" "\$@"
+EOF
+  chmod +x "$T/bin/mkdir" "$T/bin/rm"
+  canon_fixture "$IN_SYNC" 0
+  preflight canon-drift
+  [ "$status" -eq 7 ]
 }
 
 @test "canon-drift fails when canon cannot be fetched, runs no check, and says how to log in" {
