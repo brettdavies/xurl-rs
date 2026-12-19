@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Canonical version: 2026.12.14 (generic)
+# Canonical version: 2026.12.15 (generic)
 #
 # Run release preflight gates against the current checkout.
 #
@@ -100,7 +100,13 @@ declare -F take_access_token surface_reachable usage_error require_value >/dev/n
 REPO_ROOT="$(cd "$RELEASE_DIR/../.." && pwd)"
 readonly REPO_ROOT
 
+# Project-specific: path to the built release binary. Adjust per project.
+# Rust default: target/release/<binary>. Override BIN_PATH before invocation if needed.
 BIN_PATH="${BIN_PATH:-$REPO_ROOT/target/release/xr}"
+
+# A workspace declares the manifest carrying the tag's version in
+# `scripts/release/release.env`, which _lib.sh sources. It goes there rather
+# than here because postflight and sync-dev never run through this file.
 
 require_built_binary() {
   [[ -x "$BIN_PATH" ]] || {
@@ -870,8 +876,11 @@ gate_canon_drift() {
 # smoke suite (transport + tools + auth), put it in scripts/release/surface-
 # smoke.sh and the `all` runner picks it up automatically. The sub-script
 # must accept --result-file PATH per the contract in _lib.sh's
-# delegate_to_subscript helper. xr ships no such surface, so `all` records a skip
-# until that script exists, and the gate asked for by name fails.
+# delegate_to_subscript helper. Pre-flight runs it against a deployed staging
+# URL when one is set (--staging-url, else STAGING_URL_DEFAULT) and against a
+# local dev instance otherwise; post-flight runs the SAME script against the
+# deployed env. xr ships no such surface, so `all` records a skip until that
+# script exists, and the gate asked for by name fails.
 
 gate_surface_smoke() {
   local surface_script url="${STAGING_URL:-${STAGING_URL_DEFAULT:-}}"
