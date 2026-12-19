@@ -1,11 +1,12 @@
 # Builds every target the release matrix builds, without releasing anything.
 #
 # A release compiles its binaries once, on the `v*` tag push. What breaks a
-# cross-compiled target is a change to the dependency graph or the toolchain
-# pin, so a pull request to `dev` that makes one pays this matrix, and the tag
-# builds a graph every such change already built. reqwest 0.13 brought in
-# aws-lc-sys, which compiles C and needs a working cross toolchain per target;
-# a change of that shape reaches this workflow before it reaches a tag.
+# cross-compiled target is a change to the dependency graph, the toolchain
+# pin, or the cross images `Cross.toml` pins, so a pull request to `dev` that
+# makes one pays this matrix, and the tag builds a graph every such change
+# already built. reqwest 0.13 brought in aws-lc-sys, which compiles C and
+# needs a working cross toolchain per target; a change of that shape reaches
+# this workflow before it reaches a tag.
 #
 # Nothing here runs for a release. A release pull request targets `main`, and
 # its version bump would match the paths below; the backport of that bump to
@@ -40,6 +41,7 @@ on:
       - crates/*/Cargo.toml
       - Cargo.lock
       - rust-toolchain.toml
+      - Cross.toml
       - .github/workflows/release-matrix-check.yml
 
 permissions:
