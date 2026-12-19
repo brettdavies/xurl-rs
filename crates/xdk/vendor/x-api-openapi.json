@@ -161,6 +161,28 @@
         },
         "style": "form"
       },
+      "BroadcastCohostFieldsParameter": {
+        "description": "A comma separated list of BroadcastCohost fields to display.",
+        "explode": false,
+        "in": "query",
+        "name": "broadcast_cohost.fields",
+        "required": false,
+        "schema": {
+          "description": "The fields available for a BroadcastCohost object.",
+          "items": {
+            "enum": [
+              "on_air",
+              "state",
+              "user_id"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "style": "form"
+      },
       "BroadcastFieldsParameter": {
         "description": "A comma separated list of Broadcast fields to display.",
         "explode": false,
@@ -3567,6 +3589,23 @@
           },
           "user_id": {
             "description": "The muted user's ID.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "BroadcastCohost": {
+        "properties": {
+          "on_air": {
+            "description": "Whether the co-host is on air. Before the broadcast starts, whether they go on air when it starts.",
+            "type": "boolean"
+          },
+          "state": {
+            "description": "`invited` until the user accepts the invite, then `accepted`. Only an accepted co-host can go on air.",
+            "type": "string"
+          },
+          "user_id": {
+            "description": "The co-host's user ID.",
             "type": "string"
           }
         },
@@ -11791,6 +11830,33 @@
         },
         "type": "object"
       },
+      "GetBroadcastCohostsResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/BroadcastCohost"
+            },
+            "type": "array"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "properties": {
+              "result_count": {
+                "description": "Number of items in the data array.",
+                "format": "int32",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "GetBroadcastResponse": {
         "properties": {
           "data": {
@@ -15539,6 +15605,46 @@
         ],
         "type": "object"
       },
+      "InviteBroadcastCohostRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "user_id": {
+            "description": "The user to invite.",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id"
+        ],
+        "type": "object"
+      },
+      "InviteBroadcastCohostResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/InviteBroadcastCohostResponseData"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "InviteBroadcastCohostResponseData": {
+        "properties": {
+          "invited": {
+            "description": "Whether the user is invited.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "invited"
+        ],
+        "type": "object"
+      },
       "JoinCallGuest": {
         "additionalProperties": false,
         "properties": {
@@ -15886,6 +15992,77 @@
             "$ref": "#/components/schemas/UserId"
           }
         },
+        "type": "object"
+      },
+      "LinkCallCalendarRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "provider": {
+            "description": "Calendar provider already connected in Grok: google or outlook.",
+            "enum": [
+              "google",
+              "outlook"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider"
+        ],
+        "type": "object"
+      },
+      "LinkCallCalendarResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/LinkCallCalendarResponseData"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "LinkCallCalendarResponseData": {
+        "additionalProperties": false,
+        "properties": {
+          "account_email": {
+            "description": "Email address of the linked calendar account, when reported.",
+            "type": "string"
+          },
+          "link_id": {
+            "description": "Opaque identifier for this linked calendar row, when reported.",
+            "type": "string"
+          },
+          "linked_at": {
+            "description": "When the calendar was linked (RFC 3339).",
+            "format": "date-time",
+            "type": "string"
+          },
+          "provider": {
+            "description": "Calendar provider that was linked: google or outlook.",
+            "type": "string"
+          },
+          "read_only": {
+            "description": "Whether the linked calendar is read-only, when reported.",
+            "type": "boolean"
+          },
+          "source": {
+            "description": "How the calendar was linked: grok or direct.",
+            "type": "string"
+          },
+          "status": {
+            "description": "State of the link: linked or revoked.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "status",
+          "source"
+        ],
         "type": "object"
       },
       "List": {
@@ -20202,6 +20379,32 @@
         ],
         "type": "object"
       },
+      "RemoveBroadcastCohostResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RemoveBroadcastCohostResponseData"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "RemoveBroadcastCohostResponseData": {
+        "properties": {
+          "deleted": {
+            "description": "Whether the user is no longer a co-host.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "type": "object"
+      },
       "RemoveChatGroupAdminsActionSignatures": {
         "properties": {
           "encoded_message_event_detail": {
@@ -23338,6 +23541,45 @@
         },
         "required": [
           "updated"
+        ],
+        "type": "object"
+      },
+      "UpdateBroadcastCohostRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "on_air": {
+            "description": "`true` to put the co-host on air, `false` to take them off.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on_air"
+        ],
+        "type": "object"
+      },
+      "UpdateBroadcastCohostResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/UpdateBroadcastCohostResponseData"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateBroadcastCohostResponseData": {
+        "properties": {
+          "on_air": {
+            "description": "Whether the co-host is on air after the change.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on_air"
         ],
         "type": "object"
       },
@@ -26736,6 +26978,7 @@
               "bookmark.write": "Create and delete your bookmarks.",
               "broadcast.read": "View your live broadcasts and their chat.",
               "broadcast.write": "Manage your live broadcasts and send chat messages on your behalf.",
+              "calls.calendar.write": "Link your Google or Outlook calendar from Grok to X Calls, read the linked calendar's email address, and replace or revoke any existing direct calendar link for that provider.",
               "calls.join": "Join X calls for you, and listen, speak, send chat messages, and admit people who ask to join.",
               "calls.read": "View your X calls and the calls on your calendar.",
               "calls.write": "Start, schedule, change, and cancel X calls for you, and answer invitations.",
@@ -30455,6 +30698,362 @@
         ]
       }
     },
+    "/2/broadcasts/{id}/cohosts": {
+      "get": {
+        "description": "Returns the co-hosts of one of the authenticated user's broadcasts: the users invited to appear on it, whether each has accepted, and whether each is on air. Removed co-hosts are not listed. Look the users up with GET /2/users.",
+        "operationId": "getBroadcastCohosts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z0-9]{1,24}$",
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          {
+            "$ref": "#/components/parameters/BroadcastCohostFieldsParameter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetBroadcastCohostsResponse"
+                }
+              }
+            },
+            "description": "The request has succeeded.",
+            "headers": {
+              "api-version": {
+                "$ref": "#/components/headers/ApiVersion"
+              },
+              "x-request-id": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has failed.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              },
+              "api-version": {
+                "$ref": "#/components/headers/ApiVersion"
+              },
+              "x-request-id": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2UserToken": [
+              "broadcast.read"
+            ]
+          },
+          {
+            "UserToken": []
+          }
+        ],
+        "summary": "Get Broadcast Co-hosts",
+        "tags": [
+          "Broadcasts"
+        ]
+      },
+      "post": {
+        "description": "Invites a user to co-host one of the authenticated user's broadcasts, before it starts or while it is live. The user is notified and must accept before they can go on air. Only a user who follows the host can be invited. Inviting a user who is already invited changes nothing.",
+        "operationId": "inviteBroadcastCohost",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z0-9]{1,24}$",
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteBroadcastCohostRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteBroadcastCohostResponse"
+                }
+              }
+            },
+            "description": "The request has succeeded.",
+            "headers": {
+              "api-version": {
+                "$ref": "#/components/headers/ApiVersion"
+              },
+              "x-request-id": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has failed.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              },
+              "api-version": {
+                "$ref": "#/components/headers/ApiVersion"
+              },
+              "x-request-id": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2UserToken": [
+              "broadcast.read",
+              "broadcast.write"
+            ]
+          },
+          {
+            "UserToken": []
+          }
+        ],
+        "summary": "Invite a Broadcast Co-host",
+        "tags": [
+          "Broadcasts"
+        ]
+      }
+    },
+    "/2/broadcasts/{id}/cohosts/{user_id}": {
+      "delete": {
+        "description": "Removes a co-host from one of the authenticated user's broadcasts and takes them off air. They must be invited and accept again before they can go back on air. Removing a user who is not a co-host changes nothing.",
+        "operationId": "removeBroadcastCohost",
+        "parameters": [
+          {
+            "description": "A 64-bit signed integer.",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z0-9]{1,24}$",
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoveBroadcastCohostResponse"
+                }
+              }
+            },
+            "description": "The request has succeeded.",
+            "headers": {
+              "api-version": {
+                "$ref": "#/components/headers/ApiVersion"
+              },
+              "x-request-id": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has failed.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              },
+              "api-version": {
+                "$ref": "#/components/headers/ApiVersion"
+              },
+              "x-request-id": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2UserToken": [
+              "broadcast.read",
+              "broadcast.write"
+            ]
+          },
+          {
+            "UserToken": []
+          }
+        ],
+        "summary": "Remove a Broadcast Co-host",
+        "tags": [
+          "Broadcasts"
+        ]
+      },
+      "put": {
+        "description": "Puts a co-host of one of the authenticated user's broadcasts on air or takes them off air. Only a co-host who accepted their invite can go on air; otherwise the request is a 409 `conflict`. Before the broadcast starts, `on_air` sets whether the co-host goes on air when it starts. Returns the co-host's `on_air` after the change.",
+        "operationId": "updateBroadcastCohost",
+        "parameters": [
+          {
+            "description": "A 64-bit signed integer.",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z0-9]{1,24}$",
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBroadcastCohostRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateBroadcastCohostResponse"
+                }
+              }
+            },
+            "description": "The request has succeeded.",
+            "headers": {
+              "api-version": {
+                "$ref": "#/components/headers/ApiVersion"
+              },
+              "x-request-id": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has failed.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              },
+              "api-version": {
+                "$ref": "#/components/headers/ApiVersion"
+              },
+              "x-request-id": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2UserToken": [
+              "broadcast.read",
+              "broadcast.write"
+            ]
+          },
+          {
+            "UserToken": []
+          }
+        ],
+        "summary": "Put a Broadcast Co-host On or Off Air",
+        "tags": [
+          "Broadcasts"
+        ]
+      }
+    },
     "/2/broadcasts/{id}/state": {
       "put": {
         "description": "Ends one of the authenticated user's broadcasts. Only `state: END` is supported.",
@@ -30615,6 +31214,79 @@
           }
         ],
         "summary": "Create a Call",
+        "tags": [
+          "Calls"
+        ]
+      }
+    },
+    "/2/calls/calendar/link": {
+      "post": {
+        "description": "Links the Google or Outlook calendar the authenticated user has already connected in Grok to their X Calls calendar, replacing any existing link for that provider. If linking fails with a 409 Conflict because no Grok account is linked or the Google or Outlook calendar connector is not connected (or needs reconnecting) in Grok, prompt the user to connect that calendar connector in Grok first and then retry.",
+        "operationId": "linkCallCalendar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkCallCalendarRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkCallCalendarResponse"
+                }
+              }
+            },
+            "description": "The request has succeeded.",
+            "headers": {
+              "api-version": {
+                "$ref": "#/components/headers/ApiVersion"
+              },
+              "x-request-id": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request has failed.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              },
+              "api-version": {
+                "$ref": "#/components/headers/ApiVersion"
+              },
+              "x-request-id": {
+                "$ref": "#/components/headers/XRequestId"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2UserToken": [
+              "calls.calendar.write"
+            ]
+          }
+        ],
+        "summary": "Link a Call Calendar",
         "tags": [
           "Calls"
         ]
