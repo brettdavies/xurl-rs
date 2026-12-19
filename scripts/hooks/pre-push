@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
-# Canonical version: 2026.11.03 (generic)
+# Canonical version: 2026.12.15 (generic)
 #
 # Local CI mirror: the whole-repo pre-push gate. Runs the same checks as the
 # GitHub Actions CI pipeline, so a push that survives the hook passes CI and a
-# push that fails the hook would have failed CI anyway, just slower. Its fast,
-# staged-file-scoped companion is scripts/hooks/pre-commit. Use as a pre-push
-# hook or run manually before pushing.
+# push that fails the hook would have failed CI anyway, just slower. This is
+# the compensating control for CI trigger topology thinned to one run per
+# change (pull_request-only): it reproduces CI's verdict before the network
+# round-trip, and it is the only remote-equivalent check for any code that
+# never opens a PR. Its fast, staged-file-scoped companion is
+# scripts/hooks/pre-commit.
 #
 # Every shared check comes from scripts/hooks/_lib.sh, which both hooks source.
-# The two hooks differ in scope, not in what a check means: pre-push passes
-# what the push carries, pre-commit passes the staged set. The test steps, the
-# library battery, and the Windows checks stay inline because pre-commit has no
-# use for them.
+# The two hooks differ in scope, not in what a check means: pre-push passes the
+# tracked set, pre-commit passes the staged set. The test steps, the library
+# battery, the stdio guard, the Windows checks, and the bats suites stay inline
+# because pre-commit has no use for them and each carries a project-specific
+# pattern to customize.
 #
 # Scoped by what the push actually changes: every step below runs only when a
 # path it could possibly read is in the push range, so a docs-only push does
@@ -19,17 +23,30 @@
 # runs everything, and a hand-run hook sweeps the whole repo) because a guard
 # that wrongly skips is worse than one that wrongly runs.
 #
+# Activate per clone via: git config core.hooksPath scripts/hooks
+# core.hooksPath is machine-local git config: it does NOT travel with the
+# clone and is not enforced by cloning. An unset core.hooksPath is the single
+# most common reason a tracked hook never fires (a fleet audit found it unset
+# in 9 of 11 checkouts). Run the command above once per fresh clone, and state
+# it as a setup step in README/CONTRIBUTING next to the clone instructions.
+#
+# Defensive no-ops, but never silent: each optional step guards on its tool
+# being present and skips cleanly when absent, so the hook never blocks a push
+# on a machine without the full toolchain. The library announces every such
+# skip, and a skipped check never prints a pass line: a silent skip is
+# indistinguishable from a passing check. Never gate a step on `ls file1 file2`
+# (fails closed when any one file is absent, silently disabling the step); test
+# each file with `[ -f "$f" ]` or enumerate with `git ls-files`, which is what
+# the library's `tracked` helper does.
+#
 # A commit any remote-tracking branch of the pushed remote reaches counts as
 # already checked, so a tag or new branch at one runs nothing.
 #
-# Activate per clone via: git config core.hooksPath scripts/hooks
-# core.hooksPath is machine-local git config: it does NOT travel with the
-# clone and is not enforced by cloning. Run the command above once per fresh
-# clone, human and agent workspace alike.
-#
-# Defensive no-ops, but never silent: each optional step guards on its tool
-# being present and skips cleanly when absent. The library announces every such
-# skip, and a skipped check never prints a pass line.
+# Heavy suites (browser e2e, full package builds) stay CI-only by design; when
+# one is omitted here, say so in a comment rather than leaving the gap for a
+# reader to infer. Here those are completions freshness, the package check, the
+# public-API semver gate, the agent-native audit, `Skill contract`, and
+# `Windows program target` (AGENTS.md § "Testing").
 #
 # Exit codes: 0 = all pass, 1 = failure
 #
@@ -96,10 +113,14 @@ fi
 # `fail` exits: the Rust battery below is ordered by cost, so continuing past a
 # failed fmt to run clippy, the test suite and a cross-target type-check would
 # spend minutes restating what the first line already said. Every `step` below
-# ends the run the same way.
+# ends the run the same way, through `stop`.
+stop() {
+  echo "pre-push checks failed: rerun the command each failing line names (checks: scripts/hooks/pre-push)." >&2
+  exit 1
+}
 fail() {
   step_failed "$1"
-  exit 1
+  stop
 }
 
 # ── What this push changes ────────────────────────────────────────────────
@@ -148,11 +169,11 @@ fi
 
 # ── Rust battery (toolchain through Windows cross-clippy) ─────────────────
 if $run_cargo; then
-  # The toolchain is pinned in rust-toolchain.toml; local and CI read the same
-  # file and install the same version. Rustup verifies component SHA256s from
-  # the distribution manifest, so the pin is effectively a SHA pin. No `rustup
-  # update` step here: bumping the toolchain is a reviewed PR that updates
-  # rust-toolchain.toml.
+  # Toolchain banner: surface the resolved version before any cargo step, so a
+  # stale machine sees it at the top of the run. rust-toolchain.toml pins it, and
+  # CI reads the same file; rustup verifies component SHA256s from the
+  # distribution manifest, so the pin works as a SHA pin. No `rustup update`
+  # here: a toolchain bump is a reviewed PR that edits rust-toolchain.toml.
   show_toolchain
 
   # The tests run through nextest, so stop before the steps ahead of them spend
@@ -179,11 +200,12 @@ if $run_cargo; then
   esac
 
   # 1. Format check
-  step "fmt" "cargo fmt -- --check" check_cargo_fmt || exit 1
+  step "fmt" "cargo fmt -- --check" check_cargo_fmt || stop
 
-  # 2. Clippy with warnings-as-errors: CI's RUSTFLAGS=-Dwarnings as a clippy
-  # argument, since cargo keys every dependency build on RUSTFLAGS.
-  step "clippy" "cargo clippy --workspace -- -D warnings" check_clippy --workspace || exit 1
+  # 2. Clippy with warnings-as-errors over every target, as CI runs it:
+  # RUSTFLAGS=-Dwarnings becomes a clippy argument, since cargo keys every
+  # dependency build on RUSTFLAGS.
+  step "clippy" "cargo clippy --workspace --all-targets -- -D warnings" check_clippy --workspace --all-targets || stop
 
   # 3. Tests, the way CI's `Tests` jobs run them: nextest, then the doc tests it
   # does not run. The default profile stops at the first failure, and these flags
@@ -214,22 +236,21 @@ if $run_cargo; then
   check_doc_tests() {
     cargo test --doc --workspace --quiet 2>&1
   }
-  step "test" "cargo nextest run --workspace" check_nextest || exit 1
-  step "doc tests" "cargo test --doc --workspace" check_doc_tests || exit 1
+  step "test" "cargo nextest run --workspace" check_nextest || stop
+  step "doc tests" "cargo test --doc --workspace" check_doc_tests || stop
 
-  # 4. MSRV check: the codebase still compiles against the rust-version
-  # declared in the workspace manifest. The crates declare a lower MSRV than
-  # the pinned rust-toolchain.toml; this step validates the declared promise so
-  # library consumers on the MSRV still see a working crate. The virtual
-  # manifest makes a bare `cargo check` cover every member. Requires the MSRV
-  # toolchain installed; the library skips with a hint otherwise.
+  # 4. MSRV check: compile against the rust-version declared in Cargo.toml,
+  # which equals the rust-toolchain.toml pin; this validates the declared
+  # promise so consumers on that version still see a working crate. The
+  # virtual manifest makes a bare `cargo check` cover every member. Requires
+  # that toolchain installed; the library skips with a hint otherwise. The
+  # version is read here so both the pass line and the rerun hint name it.
   msrv=$(msrv_version)
-  step "msrv${msrv:+ ($msrv)}" "cargo +${msrv:-MSRV} check --workspace" check_msrv || exit 1
+  step "msrv${msrv:+ ($msrv)}" "cargo +${msrv:-MSRV} check --workspace" check_msrv || stop
 
   # 5. Doc build: catch doc-comment breakage (broken intra-doc links, missing
-  # code-fence markers) that would render badly on docs.rs. RUSTDOCFLAGS=-D
-  # warnings treats every doc warning as an error.
-  step "doc" "cargo doc --workspace --no-deps (RUSTDOCFLAGS=-D warnings)" check_doc || exit 1
+  # code-fence markers) that would render badly on docs.rs.
+  step "doc" "cargo doc --workspace --no-deps (RUSTDOCFLAGS=-D warnings)" check_doc || stop
 
   # The same build over private items, in the two feature sets CI's `Doc build`
   # job documents (workspace defaults, then xdk-rs with every feature). rustdoc
@@ -244,7 +265,7 @@ if $run_cargo; then
       RUSTDOCFLAGS="-D warnings" cargo doc -p xdk-rs --no-deps --all-features --document-private-items --quiet 2>&1
     fi
   }
-  step "doc (private items)" "cargo doc --no-deps --document-private-items: --workspace, then -p xdk-rs --all-features when crates/xdk is pushed (RUSTDOCFLAGS=-D warnings)" check_doc_private || exit 1
+  step "doc (private items)" "cargo doc --no-deps --document-private-items: --workspace, then -p xdk-rs --all-features when crates/xdk is pushed (RUSTDOCFLAGS=-D warnings)" check_doc_private || stop
 
   # ── Library battery (steps 6-10), only when the push reaches crates/xdk ──
   if library_touched; then
@@ -290,7 +311,7 @@ if $run_cargo; then
   fi
 
   # 11. Security audit (licenses + advisories)
-  step "deny" "cargo deny check" check_deny || exit 1
+  step "deny" "cargo deny check" check_deny || stop
 
   # 12. Output discipline: the same guard CI's `lint-stdio` job runs. No naked
   # stdio macro outside the output module, no terminal handle in library code.
@@ -305,9 +326,14 @@ if $run_cargo; then
 
   # 13. Windows cross-check (fast): verify no unconditional use of unix-only
   # APIs. Catches the libc::SIGPIPE class of issue without invoking a Windows
-  # toolchain; runs in milliseconds. Step 14 is the comprehensive backstop.
-  # Each hit is judged by the `cfg(unix)` lookback below, so the search runs
-  # once and every hit goes through that one check.
+  # toolchain: runs in milliseconds. Step 14 is the comprehensive backstop.
+  # Inline rather than in the library: pre-commit has no use for it, and the
+  # pattern is per-project.
+  #
+  # CUSTOMIZE: the libc pattern below assumes the project's only unix-only
+  # entry points are libc::SIGPIPE / SIG_DFL / signal. If the project pulls in
+  # other unix-only APIs (e.g. `nix::*`, `std::os::unix::*`), add them to the
+  # grep alternation.
   check_windows_libc() {
     have rg || skip "windows compat (libc grep)" "install via \`brew install ripgrep\`" || return
     local violations file lineno before rc=0
@@ -328,21 +354,21 @@ if $run_cargo; then
     done <<<"$violations"
     return "$rc"
   }
-  step "windows compat (libc grep)" "unix-only libc API outside #[cfg(unix)]" check_windows_libc || exit 1
+  step "windows compat (libc grep)" "unix-only libc API outside #[cfg(unix)]" check_windows_libc || stop
 
   # 14. Windows cross-clippy: full type-check of the codebase as if compiling
   # for x86_64-pc-windows-gnu. Catches cfg-gated unused imports, conditional
   # dead code, and any other warning class that only surfaces on Windows. Linux
   # clippy alone misses these because `#[cfg(unix)]` filters out their usage
   # sites locally: the warning only fires on the platform where the gate
-  # excludes them.
+  # excludes them. Inline for the same reason as step 13.
   #
   # Requirements (one-time setup):
-  #   sudo apt install mingw-w64                          # the C linker tree-sitter needs
+  #   sudo apt install mingw-w64                          # the C linker
   #   rustup target add x86_64-pc-windows-gnu             # the Windows std library
   #
   # If either is missing the step is skipped with a one-line note rather than
-  # failing, but local Windows coverage is then absent, and CI's Windows job
+  # failing: but local Windows coverage is then absent, and CI's Windows job
   # becomes the only backstop. Install both to close that gap.
   check_windows_clippy() {
     have x86_64-w64-mingw32-gcc \
@@ -352,40 +378,37 @@ if $run_cargo; then
     cargo clippy --workspace --target x86_64-pc-windows-gnu --all-targets --quiet -- -D warnings 2>&1
   }
   step "windows clippy (cross-target)" "cargo clippy --target x86_64-pc-windows-gnu -- -D warnings" \
-    check_windows_clippy || exit 1
+    check_windows_clippy || stop
 else
   note "rust battery (nothing in this push reaches cargo)"
 fi
 
-# ── Lint (steps 15-18) ────────────────────────────────────────────────────
-# These take no build lock and read disjoint files, so they run together and
-# the slowest sets their wall-clock; step_wait replays them in queue order.
-# markdownlint is the one that writes, and only to the markdown no other check
-# reads.
+# ── Lint (steps 15-19) ────────────────────────────────────────────────────
+# Steps 1 to 14 above stay serial: the cargo ones take the build lock, so
+# running them together would serialize on the lock anyway and interleave their
+# output while doing it. Steps 15 to 19 take no lock and only read files, so
+# they run together and the slowest sets their wall-clock.
 
-# 15. Shellcheck over every tracked script, the hooks included.
+# 15. Shell correctness over every tracked script, the hooks included.
 if touched '(\.sh$|^scripts/hooks/)'; then
-  step_bg "shellcheck" "shellcheck --severity=warning <file>" check_shell_all
+  step_bg "shellcheck" "shellcheck --severity=warning" check_shell_all
 else
   note "shellcheck (no shell script in this push)"
 fi
 
-# 16. Markdown lint, over tracked files. This checks the same set as the
-# `lint / markdownlint` CI job: that job globs a clean checkout, which holds
-# exactly the tracked files, minus the generated `CHANGELOG.md`.
-#
-# `git ls-files` rather than a `**/*.md` glob because the shared config sets
-# `fix: true`, so this "check" rewrites what it matches, and a working clone
-# carries symlinked directories (`.claude/`, `docs/solutions`) that a glob can
-# descend into and edit outside the repo. A pathspec cannot leave the repo.
+# 16. Markdown lint over every tracked file but each crate's generated
+# changelog, the set the `lint / markdownlint` CI job globs in a clean
+# checkout. check_markdown lints their staged blobs in a scratch tree, so the
+# shared config's `fix: true` cannot rewrite the checkout.
 if touched '\.md$'; then
-  mapfile -t md_files < <(tracked_markdown)
-  step_bg "markdownlint" "markdownlint-cli2 <file>" check_markdownlint "${md_files[@]}"
+  mapfile -t md < <(tracked_markdown)
+  step_bg "markdownlint" "markdownlint-cli2" check_markdown "${md[@]}"
 else
   note "markdownlint (no markdown in this push)"
 fi
 
-# 17. Workflow lint and group namespacing. Mirrors the `lint / actionlint` CI job.
+# 17. Workflow lint over every tracked workflow file, and group namespacing.
+# Mirrors the `lint / actionlint` CI job.
 if touched '^\.github/workflows/.*\.ya?ml$'; then
   step_bg "actionlint" "actionlint" check_actionlint_all
   step_bg "concurrency namespacing" "scripts/check-workflow-concurrency.sh" check_workflow_concurrency_all
@@ -423,6 +446,6 @@ else
   note "rate card scripts (nothing in this push under scripts/tests/ or pricing/)"
 fi
 
-step_wait || exit 1
+step_wait || stop
 
 banner "All checks passed."
