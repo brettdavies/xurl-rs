@@ -28,7 +28,7 @@ Options:
           How long the call lasts, in minutes (at most 44640, 31 days); X assumes 30
 
       --invite <ACCOUNT>
-          Someone to invite; repeat for each person. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.
+          Someone to invite; repeat for each person. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.
 
       --recurrence <RRULE>
           The RFC 5545 RRULE to repeat the call by, such as FREQ=WEEKLY;BYDAY=MO

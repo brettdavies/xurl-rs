@@ -666,14 +666,14 @@ pub fn validate_lookup_ids<S: AsRef<str>>(ids: &[S]) -> std::result::Result<(), 
 }
 
 /// Validates a username against the spec's pattern, a leading `@` aside:
-/// 1 to 15 letters, digits, or underscores.
+/// 1 to 20 letters, digits, or underscores.
 ///
 /// # Errors
 /// Returns `invalid-username` for anything else.
 pub fn validate_username(input: &str) -> std::result::Result<(), &'static str> {
     let name = resolve_username(input);
     let allowed = |c: char| c.is_ascii_alphanumeric() || c == '_';
-    if name.is_empty() || name.chars().count() > 15 || !name.chars().all(allowed) {
+    if name.is_empty() || name.chars().count() > 20 || !name.chars().all(allowed) {
         return Err("invalid-username");
     }
     Ok(())

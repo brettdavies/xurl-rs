@@ -255,7 +255,25 @@ const PATTERNS: &[Pattern] = &[
         check: validate_conversation_id,
         sites: &[Site::Path("GET /2/dm_conversations/{id}/dm_events", "id")],
     },
+    Pattern {
+        validator: "validate_username",
+        check: username_as_sent,
+        sites: &[
+            Site::Query("GET /2/users/by", "usernames"),
+            Site::Path("GET /2/users/by/username/{username}", "username"),
+        ],
+    },
 ];
+
+/// `validate_username` on the name as it goes out: one leading `@` is
+/// dropped before the request, so an input that starts with `@` is never
+/// what X reads.
+fn username_as_sent(input: &str) -> Result<(), &'static str> {
+    if input.starts_with('@') {
+        return Err("invalid-username");
+    }
+    validate_username(input)
+}
 
 /// Inputs on both sides of each pattern above: lengths at and past each
 /// bound, letters, marks, digits, and spaces outside ASCII, and the
@@ -298,7 +316,7 @@ fn samples() -> Vec<String> {
     .map(ToString::to_string)
     .collect();
     samples.extend([49, 50, 51].map(|n| "a".repeat(n)));
-    samples.extend([19, 20].map(|n| "9".repeat(n)));
+    samples.extend([19, 20, 21].map(|n| "9".repeat(n)));
     samples
 }
 
@@ -488,7 +506,7 @@ fn a_validator_takes_an_input_of_exactly_its_bound() {
         validate_media_attachments(&vec!["1".to_string(); POST_MEDIA_MAX]),
         Ok(())
     );
-    assert_eq!(validate_username(&text(15)), Ok(()));
+    assert_eq!(validate_username(&text(20)), Ok(()));
     assert_eq!(
         validate_new_list(
             &text(LIST_NAME_MAX_CHARS),
