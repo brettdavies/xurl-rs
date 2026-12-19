@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Canonical version: 2026.12.15 (generic)
+# Canonical version: 2026.12.19 (generic)
 #
 # Local CI mirror: the whole-repo pre-push gate. Runs the same checks as the
 # GitHub Actions CI pipeline, so a push that survives the hook passes CI and a
@@ -89,6 +89,12 @@ cd "$repo_root" || exit 1
 # A CI action that checks one file at a time without -x reports SC1091 here.
 # shellcheck source=scripts/hooks/_lib.sh disable=SC1091
 . ./scripts/hooks/_lib.sh || exit 1
+# The two files are one pair. A library without `note` would leave that call a
+# `command not found` that fails no step.
+declare -F note >/dev/null || {
+  echo "pre-push: scripts/hooks/_lib.sh and scripts/hooks/pre-push must come from the same canon version; _lib.sh has no note function." >&2
+  exit 1
+}
 
 if push_only_deletes; then
   echo "Nothing to check: the push only deletes."
@@ -380,7 +386,7 @@ if $run_cargo; then
   step "windows clippy (cross-target)" "cargo clippy --target x86_64-pc-windows-gnu -- -D warnings" \
     check_windows_clippy || stop
 else
-  note "rust battery (nothing in this push reaches cargo)"
+  note "cargo steps: this push changes no cargo input"
 fi
 
 # ── Lint (steps 15-19) ────────────────────────────────────────────────────

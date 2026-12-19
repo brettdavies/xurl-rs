@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Canonical version: 2026.12.15 (generic)
+# Canonical version: 2026.12.19 (generic)
 #
 # Run release preflight gates against the current checkout.
 #
@@ -64,7 +64,7 @@
 #   - ~/.claude/skills/1password/scripts/ for vault reads (via _lib.sh's read_1p)
 #
 # The shared scaffolding (gate helpers, 1Password reads, shred cleanup, dispatch, drift,
-# surface, changelog-sections, mechanics) is the github-repo-setup skill's skeleton; the canon-drift,
+# canon-drift, surface, changelog-sections, mechanics) is the github-repo-setup skill's skeleton; the
 # api-contract, smoke, multi-app, and oauth2-interactive gates and the seed recipe are this project's.
 
 set -euo pipefail
@@ -855,9 +855,10 @@ gate_drift() {
 # fetched under gh's own login because the repository is private, and extracted
 # into a temporary directory that the exit trap removes. The script runs with
 # PATH, HOME, and TMPDIR only, which keeps every token variable out of its
-# environment. It still runs as the caller: HOME stays because its home-relative
-# sources resolve against it, so it can read what that home holds, gh's stored
-# login included. The gate trusts agent-skills main as it trusts a checkout of it.
+# environment. It still runs as the caller, with the caller's rights and network:
+# HOME stays because its home-relative sources resolve against it, so it can read
+# and write what that home holds, gh's stored login included. The gate trusts
+# agent-skills main as it trusts a checkout of it.
 #
 # Every copy must be in sync, absent, a skeleton, or declared repo-owned; any
 # other verdict fails the gate, a source the check could not read included,
@@ -871,7 +872,8 @@ CANON_TMP=""
 
 cleanup_canon() {
   [[ -n "$CANON_TMP" && -d "$CANON_TMP" ]] || return 0
-  rm -rf -- "$CANON_TMP"
+  # Under set -e a failing rm would end the exit trap before cleanup_gate_dirs.
+  rm -rf -- "$CANON_TMP" || true
   CANON_TMP=""
 }
 
@@ -891,11 +893,12 @@ gate_canon_drift() {
   local auth_fix="check gh auth status: the gate reads $CANON_REPO, a private repository, with gh's own login; then rerun $rerun"
   local sha tree status=0 records summary in_sync owned drifted
 
-  CANON_TMP=$(mktemp -d "${TMPDIR:-/tmp}/xr-canon-XXXXXX")
+  CANON_TMP=$(mktemp -d "${TMPDIR:-/tmp}/preflight-canon-XXXXXX")
   tree="$CANON_TMP/tree"
   mkdir "$tree"
 
-  if ! sha=$(gh api "repos/$CANON_REPO/commits/main" --jq .sha 2>"$CANON_TMP/err") || [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+  # heads/main names the branch; a bare main can resolve to a tag of that name.
+  if ! sha=$(gh api "repos/$CANON_REPO/commits/heads/main" --jq .sha 2>"$CANON_TMP/err") || [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
     canon_failure "could not read the current commit of $CANON_REPO main: $(tr '\n' ' ' <"$CANON_TMP/err" | head -c 300)" "$auth_fix"
     return
   fi
@@ -930,14 +933,23 @@ gate_canon_drift() {
     ([.[] | select(failing)
       | "\(.dest): \(.reason), copy stamp \(stamp(.copy_stamp; .copy_variant)), canon stamp \(stamp(.source_stamp; .source_variant))\n      \(.message | split(" (copy stamp ")[0] | split("; refresh: cp ")[0])"]
       | join("\n    "))' 2>"$CANON_TMP/err"); then
-    canon_failure "the check's output is not JSON records: $(tr '\n' ' ' <"$CANON_TMP/err" | head -c 300)"
+    canon_failure "the check's output is not JSON records: $(tr '\n' ' ' <"$CANON_TMP/err" | head -c 300)" \
+      "run $CANON_CHECK from a checkout of $CANON_REPO at $sha against this repository to see what it prints, then rerun $rerun"
     return
   fi
-  { IFS= read -r in_sync; IFS= read -r owned; IFS= read -r -d '' drifted; } <<<"$summary" || true
+  {
+    IFS= read -r in_sync
+    IFS= read -r owned
+    IFS= read -r -d '' drifted
+  } <<<"$summary" || true
   drifted=${drifted%$'\n'}
   if [[ -n "$drifted" ]]; then
-    canon_failure "$drifted" \
-      "refresh each file from its source in $CANON_REPO at ${sha:0:12} (references/canonical-source-pointers.md there says how), or keep a difference: canonical:repo-begin and canonical:repo-end around the lines that differ in a normalized or section entry, or canonical: repo-owned in the first 10 lines of a file in a verbatim entry, which stops the check from comparing that file; then rerun $rerun"
+    local fix="refresh each file from its source in $CANON_REPO at ${sha:0:12} (github-repo-setup/references/canonical-source-pointers.md there says how), or keep a difference: canonical:repo-begin and canonical:repo-end around the lines that differ in a normalized or section entry, or canonical: repo-owned in the first 10 lines of a file in a verbatim entry, which stops the check from comparing that file; then rerun $rerun"
+    # An unread source is this machine's gap, and repo-owned would end that file's
+    # comparison for good.
+    [[ "$drifted" != *": source-missing, "* ]] \
+      || fix="for each source-missing file, put the source its message names on this machine (a ~/ source comes from the maintainer's dotfiles) and do not declare the copy repo-owned; for a drifted file, $fix"
+    canon_failure "$drifted" "$fix"
     return
   fi
   if [[ "$status" -ne 0 ]]; then
