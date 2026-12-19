@@ -70,10 +70,16 @@ search() {
   printf -v "$var" '%s' "$out"
 }
 
+# `${a[@]+"${a[@]}"}` expands an empty array to nothing. Bash before 4.4, such as
+# macOS's /bin/bash 3.2, reports a plain "${a[@]}" of an empty array as unbound
+# under set -u.
 exclusions=()
-for glob in "${PRINT_ALLOWED[@]}"; do
+for glob in ${PRINT_ALLOWED[@]+"${PRINT_ALLOWED[@]}"}; do
   exclusions+=(--glob "!$glob")
 done
+
+where="in ${SEARCH_PATHS[*]}"
+[ "${#PRINT_ALLOWED[@]}" -eq 0 ] || where="outside ${PRINT_ALLOWED[*]}"
 
 forbidden=(println eprintln print eprint ${EXTRA_MACROS[@]+"${EXTRA_MACROS[@]}"})
 alternation=$(
@@ -81,9 +87,9 @@ alternation=$(
   echo "${forbidden[*]}"
 )
 
-search macros --glob '*.rs' "${exclusions[@]}" "${not_comment}.*\b(${alternation})!"
+search macros --glob '*.rs' ${exclusions[@]+"${exclusions[@]}"} "${not_comment}.*\b(${alternation})!"
 if [ -n "$macros" ]; then
-  echo "FAIL: $(printf '%s!/' "${forbidden[@]}" | sed 's|/$||') outside ${PRINT_ALLOWED[*]}:" >&2
+  echo "FAIL: $(printf '%s!/' "${forbidden[@]}" | sed 's|/$||') $where:" >&2
   echo "$macros" >&2
   echo "Route the line through the CLI's output layer, or add its file to PRINT_ALLOWED." >&2
   exit 1
@@ -104,4 +110,4 @@ if [ "${#LIBRARY_GLOBS[@]}" -gt 0 ]; then
   fi
 fi
 
-echo "OK: no stdio macros outside ${PRINT_ALLOWED[*]}"
+echo "OK: no stdio macros $where"
