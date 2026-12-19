@@ -598,8 +598,8 @@ exercises it until the tag exists, which is the wrong moment to find a packaging
 
 ### Post-tag verification
 
-Moved to [`RELEASES-POSTFLIGHT.md`](./RELEASES-POSTFLIGHT.md) because tagging happens **after** the release-branch cut
-and PR-to-main merge, so verification of the tag-triggered pipeline (`release.yml` → homebrew-tap →
+Post-tag verification lives in [`RELEASES-POSTFLIGHT.md`](./RELEASES-POSTFLIGHT.md): tagging happens **after** the
+release-branch cut and PR-to-main merge, so verification of the tag-triggered pipeline (`release.yml` → homebrew-tap →
 `finalize-release.yml` → crates.io publish → fresh-machine install smokes) is post-flight, not pre-flight. Run
 `scripts/release/postflight.sh --tag <tag> all` for each tag `scripts/release/tag-release.sh` pushed, as its `Next:`
 block prints.
