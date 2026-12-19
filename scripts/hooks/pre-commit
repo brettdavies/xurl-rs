@@ -7,9 +7,8 @@
 # is never the reason someone reaches for --no-verify.
 #
 # Every check comes from scripts/hooks/_lib.sh, which both hooks source. The
-# library owns how each tool runs, including its missing-tool hint; this hook
-# owns which files get checked, so the two hooks cannot drift into checking
-# the same thing two different ways.
+# two hooks differ in scope, not in what a check means: pre-commit passes the
+# staged set, pre-push passes the tracked set.
 #
 # Activate per clone via: git config core.hooksPath scripts/hooks
 # (This is machine-local git config: it does NOT travel with the clone, and
@@ -61,46 +60,49 @@ fail=0
 
 # Git's repository variables stay set in this hook: during `commit -a` and
 # `commit <paths>`, GIT_INDEX_FILE names the temporary index the commit is built
-# from, and `staged` has to read it, as does check_markdownlint's `git diff`
-# after a fix. Every other check runs through without_git_repo_env, so a git
-# call its tool makes in another directory finds that directory's repository
-# rather than this one.
+# from, and `staged` has to read it. So does check_markdown, whose `git show
+# :<path>` and `git ls-files` read the staged blobs and the tracked lint
+# configs from that index. Every other check below runs through
+# without_git_repo_env, so a git call its tool makes finds that tool's own
+# repository rather than this one; check-workflow-concurrency.sh, for one,
+# runs `git rev-parse`.
 
-# The checks here read disjoint sets of paths: cargo fmt every crate's Rust
-# sources, the others the staged files of their kind. None takes a build lock
-# (`cargo fmt` compiles nothing), and markdownlint, the one that writes, writes
-# only the markdown no other check reads, so they all run together and the
-# slowest one sets the wall-clock. step_wait replays them in the order queued
-# below.
+# Every check here reads files and none writes, so they all run together and
+# the slowest one sets the wall-clock. step_wait replays them in the order
+# queued below. `cargo fmt` compiles nothing, so it takes no build lock and
+# belongs in the queue with the rest.
 
 # Rust: format check when a .rs file is staged, each crate under its own
 # edition.
-mapfile -t rs_files < <(staged '*.rs')
-step_bg "rustfmt" "cargo fmt" without_git_repo_env check_rustfmt "${rs_files[@]}"
+mapfile -t rs < <(staged '*.rs')
+step_bg "rustfmt" "cargo fmt" without_git_repo_env check_rustfmt "${rs[@]}"
 
-# Shell: correctness on the staged scripts, the hooks included.
-mapfile -t sh_files < <(staged '*.sh' 'scripts/hooks/pre-commit' 'scripts/hooks/pre-push' 'scripts/hooks/_lib.sh')
-step_bg "shellcheck" "shellcheck --severity=warning <file>" \
-  without_git_repo_env check_shell "${sh_files[@]}"
+# Shell: correctness on the staged scripts, hooks included.
+mapfile -t sh < <(staged '*.sh' 'scripts/hooks/pre-commit' 'scripts/hooks/pre-push' 'scripts/hooks/_lib.sh')
+step_bg "shellcheck" "shellcheck --severity=warning" without_git_repo_env check_shell "${sh[@]}"
 
-# Workflows: lint, and check group namespacing, when one is staged.
-mapfile -t yml_files < <(staged '.github/workflows/*.yml' '.github/workflows/*.yaml')
-step_bg "actionlint" "actionlint" without_git_repo_env check_actionlint "${yml_files[@]}"
+# Workflows: lint the staged workflow files.
+mapfile -t wf < <(staged '.github/workflows/*.yml' '.github/workflows/*.yaml')
+step_bg "actionlint" "actionlint" without_git_repo_env check_actionlint "${wf[@]}"
 step_bg "concurrency namespacing" "scripts/check-workflow-concurrency.sh" \
-  without_git_repo_env check_workflow_concurrency "${yml_files[@]}"
+  without_git_repo_env check_workflow_concurrency "${wf[@]}"
 
-# Markdown: lint the staged docs, minus the generated changelog, which is the
-# same exclusion `tracked_markdown` makes for pre-push and the `lint /
-# markdownlint` CI job globs. CHANGELOG.md wraps where the generator wraps, so
-# linting it fails MD013 on content no author wrote, and it is staged on every
-# release commit.
-mapfile -t md_files < <(staged '*.md' ':!:CHANGELOG.md')
-step_bg "markdownlint" "markdownlint-cli2 <file>" check_markdownlint "${md_files[@]}"
+# Markdown: lint the staged docs. check_markdown lints their staged blobs in a
+# scratch tree, so a config's `fix: true` cannot rewrite the checkout.
+#
+# Each crate's CHANGELOG.md is excluded because generate-changelog.py writes it
+# with one logical line per bullet, so MD013 reports hundreds of characters no
+# author typed. The release flow stages it on the one commit that carries a
+# release, which is the worst place to leave `--no-verify` as the only way
+# through. The root CHANGELOG.md is written by hand and stays linted, as in
+# `tracked_markdown` and the `lint / markdownlint` CI job.
+mapfile -t md < <(staged '*.md' ':!:crates/*/CHANGELOG.md')
+step_bg "markdownlint" "markdownlint-cli2" check_markdown "${md[@]}"
 
 step_wait || fail=1
 
 [ "$fail" -eq 0 ] || {
-  echo "pre-commit: staged checks failed" >&2
+  echo "pre-commit checks failed: rerun the command each failing line names (checks: scripts/hooks/pre-commit)." >&2
   exit 1
 }
 
