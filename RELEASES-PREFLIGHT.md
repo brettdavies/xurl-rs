@@ -29,10 +29,13 @@ cargo build --release --bin xr
 scripts/release/preflight.sh all          # drift + canon-drift + surface + api-contract + smoke + multi-app + oauth2-interactive + changelog-sections + mechanics
 ```
 
+`all` runs `canon-drift`, which needs `jaq`, `tar`, and `gh` logged in with read access to
+`brettdavies/agent-skills`.
+
 The preflight script (`scripts/release/preflight.sh`) is **project-authored**: each repo owns its own gate
 implementations because the API surface, auth model, and smoke fixtures vary per project. It keeps the shared
 scaffolding of the github-repo-setup skill's starter skeleton (gate helpers, 1Password reads, `shred -u` tempdir
-cleanup, subcommand dispatch, and the drift, surface, changelog-sections, and mechanics gates); the canon-drift,
+cleanup, subcommand dispatch, and the drift, canon-drift, surface, changelog-sections, and mechanics gates); the
 api-contract, smoke, multi-app, and oauth2-interactive gates and the seed recipe are this repo's. `all` runs the drift
 gate first, since nothing else matters while `main` holds changes `dev` never received, and canon-drift second. It
 exits non-zero if any gate fails; the checks a script does not run (a real browser sign-in against X, OAuth2 headless
@@ -180,8 +183,8 @@ gate compares each copy with the template agent-skills keeps for it. It reads th
 under `gh`'s own login (the repository is private), extracts that commit's tarball into a temporary directory that the
 script removes on exit, and runs that tree's `github-repo-setup/scripts/check-canonical-drift.sh --json` on this
 repository. The check runs with only `PATH`, `HOME`, and `TMPDIR`, so no token variable reaches it, but it runs as the
-caller with the caller's home: it can read what that home holds, `gh`'s stored login included, so the gate trusts
-agent-skills `main` as it trusts a checkout of it. The gate prints the canon commit it compared with.
+caller with the caller's home and network: it can read and write what that home holds, `gh`'s stored login included, so
+the gate trusts agent-skills `main` as it trusts a checkout of it. The gate prints the canon commit it compared with.
 
 - [ ] Every present copy is in sync, a skeleton, absent, or declared `canonical: repo-owned`.
 

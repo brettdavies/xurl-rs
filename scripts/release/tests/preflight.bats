@@ -457,7 +457,7 @@ EOF
 echo "gh \$*" >>"$T/gh.log"
 [ -z "\${STUB_GH_FAIL:-}" ] || { echo "gh: HTTP 404: Not Found" >&2; exit 1; }
 case "\$*" in
-  "api repos/brettdavies/agent-skills/commits/main --jq .sha") echo $SHA ;;
+  "api repos/brettdavies/agent-skills/commits/heads/main --jq .sha") echo $SHA ;;
   "api repos/brettdavies/agent-skills/tarball/$SHA") tar -czf - -C "$T/canon" "$top" ;;
   *) echo "stub gh: \$*" >&2; exit 1 ;;
 esac
@@ -466,7 +466,7 @@ EOF
 }
 
 canon_tree_left() {
-  find "$T/home/tmp" -maxdepth 1 -name 'xr-canon-*'
+  find "$T/home/tmp" -maxdepth 1 -name 'preflight-canon-*'
 }
 
 @test "canon-drift passes when every copy is in sync, names the canon commit, and hands the check no token variable" {
