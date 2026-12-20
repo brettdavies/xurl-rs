@@ -21,6 +21,7 @@ const STORE_DOCS: &str = "https://github.com/brettdavies/xurl-rs/blob/main/crate
 
 const OWNER_DOCS: &str = "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#owned-reads-and-the-app-owner";
 const PRECEDENCE_DOCS: &str = "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#flag-and-variable-precedence";
+const DRAFTS_DOCS: &str = "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#post-drafts-are-not-served";
 #[cfg(unix)]
 const STORE_WRITE_DOCS: &str = "https://github.com/brettdavies/xurl-rs/blob/main/crates/xurl-cli/README.md#token-store-could-not-be-written";
 
@@ -687,6 +688,22 @@ fn the_page_a_withheld_owned_rate_names_is_in_the_readme() {
 #[test]
 fn the_page_a_variable_refusal_names_is_in_the_readme() {
     let (file, anchor) = PRECEDENCE_DOCS
+        .strip_prefix("https://github.com/brettdavies/xurl-rs/blob/main/")
+        .and_then(|rest| rest.split_once('#'))
+        .expect("a README path and an anchor");
+    let readme = std::fs::read_to_string(common::workspace_root().join(file)).expect("the README");
+    let found = readme
+        .lines()
+        .filter_map(|line| line.strip_prefix("### "))
+        .any(|heading| heading.to_lowercase().replace(' ', "-") == anchor);
+    assert!(found, "{file} has no heading that anchors to #{anchor}");
+}
+
+/// The step of a drafts request X does not serve names a section of the CLI
+/// README, so the heading it anchors to has to be there.
+#[test]
+fn the_page_an_unserved_drafts_request_names_is_in_the_readme() {
+    let (file, anchor) = DRAFTS_DOCS
         .strip_prefix("https://github.com/brettdavies/xurl-rs/blob/main/")
         .and_then(|rest| rest.split_once('#'))
         .expect("a README path and an anchor");

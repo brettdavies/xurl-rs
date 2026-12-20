@@ -1,4 +1,4 @@
-//! Destination resolution and inspection. Owns the pre-clone status
+//! Destination resolution and inspection. Owns the pre-write status
 //! taxonomy and the path functions that resolve and vet an install directory.
 
 use std::collections::BTreeMap;
@@ -14,7 +14,8 @@ use super::{
 /// A host's own config-directory variable, when set, relocates that host's
 /// destination. Otherwise `~` expands against `skill_home`; failing that, a
 /// base-directory variable the host follows relocates its prefix, and `~`
-/// expands against `home`. An empty value counts as unset.
+/// expands against `home`. An empty value counts as unset, and a value that is
+/// `~` or starts with `~/` expands against `home` too, as a shell would.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SkillEnv {
     /// `HOME`.
@@ -23,24 +24,20 @@ pub struct SkillEnv {
     pub skill_home: Option<String>,
     /// The host config- and base-directory variables that are set, by name.
     pub config_dirs: BTreeMap<String, String>,
-    /// Where a clone fetches the bundle from, in place of the host's
-    /// repository. No variable sets it, so `xr` always clones the repository,
-    /// and an installed bundle is recognized by the repository's URL either way.
-    pub clone_url: Option<String>,
 }
 
 impl SkillEnv {
     /// `host`'s install directory, resolved from its `~`-prefixed destination
     /// template.
     pub fn destination(&self, host: SkillHost) -> Result<PathBuf, InstallError> {
-        let template = resolve_host(host).1;
-        if let Some(dir) = self.relocated(template, config_dir_env(host)) {
+        let template = resolve_host(host);
+        if let Some(dir) = self.relocated(template, config_dir_env(host))? {
             return Ok(dir);
         }
-        if let Some(skill_home) = self.skill_home.as_deref().filter(|dir| !dir.is_empty()) {
-            return expand_tilde_with(template, Some(skill_home));
+        if let Some(base) = self.skill_base()? {
+            return Ok(below(&base, template));
         }
-        if let Some(dir) = self.relocated(template, base_dir_env(host)) {
+        if let Some(dir) = self.relocated(template, base_dir_env(host))? {
             return Ok(dir);
         }
         expand_tilde_with(template, self.home.as_deref())
@@ -51,25 +48,50 @@ impl SkillEnv {
     /// variable relocates it.
     pub fn legacy_copy(&self, host: SkillHost) -> Option<PathBuf> {
         let template = legacy_destination(host)?;
-        let base = self
-            .skill_home
-            .as_deref()
-            .filter(|dir| !dir.is_empty())
-            .or(self.home.as_deref());
-        let path = expand_tilde_with(template, base).ok()?;
-        path.exists().then_some(path)
+        let path = match self.skill_base().ok()? {
+            Some(base) => below(&base, template),
+            None => expand_tilde_with(template, self.home.as_deref()).ok()?,
+        };
+        if !path.exists() {
+            return None;
+        }
+        // A skills directory linked to the other one makes both names one
+        // copy, and removing the legacy one would remove the install.
+        let installed = self
+            .destination(host)
+            .ok()
+            .and_then(|dest| fs::canonicalize(dest).ok());
+        (installed.is_none() || installed != fs::canonicalize(&path).ok()).then_some(path)
     }
 
     /// `template` with the `(var, replaces)` prefix swapped for `var`'s value,
     /// when that variable is set and not empty.
-    fn relocated(&self, template: &str, entry: Option<(&str, &str)>) -> Option<PathBuf> {
-        let (var, replaces) = entry?;
-        let dir = self.config_dirs.get(var).filter(|dir| !dir.is_empty())?;
+    fn relocated(
+        &self,
+        template: &str,
+        entry: Option<(&str, &str)>,
+    ) -> Result<Option<PathBuf>, InstallError> {
+        let Some((var, replaces)) = entry else {
+            return Ok(None);
+        };
+        let Some(dir) = self.config_dirs.get(var).filter(|dir| !dir.is_empty()) else {
+            return Ok(None);
+        };
         let rest = template
             .strip_prefix(replaces)
             .and_then(|rest| rest.strip_prefix('/'))
             .expect("build.rs checks that `replaces` is a directory prefix of the template");
-        Some(Path::new(dir).join(rest))
+        let base = expand_tilde_with(dir, self.home.as_deref())?;
+        Ok(Some(base.join(rest)))
+    }
+
+    /// `XURL_SKILL_HOME` when it is set and not empty.
+    fn skill_base(&self) -> Result<Option<PathBuf>, InstallError> {
+        self.skill_home
+            .as_deref()
+            .filter(|dir| !dir.is_empty())
+            .map(|dir| expand_tilde_with(dir, self.home.as_deref()))
+            .transpose()
     }
 }
 
@@ -78,11 +100,11 @@ impl SkillEnv {
 pub enum DestinationStatus {
     /// Nothing exists at the resolved path.
     Absent,
-    /// An empty directory exists; safe to clone into.
+    /// An empty directory exists; safe to write into.
     EmptyDir,
-    /// A directory with at least one entry blocks the clone.
+    /// A directory with at least one entry blocks the write.
     NonEmptyDir,
-    /// A regular file (or device / socket / fifo) blocks the clone.
+    /// A regular file (or device / socket / fifo) blocks the write.
     File,
 }
 
@@ -121,6 +143,15 @@ pub fn expand_tilde_with(template: &str, home: Option<&str>) -> Result<PathBuf, 
     Ok(p)
 }
 
+/// `template` with its leading `~` taken as `base`.
+fn below(base: &Path, template: &str) -> PathBuf {
+    match template.strip_prefix("~/") {
+        Some(rest) => base.join(rest),
+        None if template == "~" => base.to_path_buf(),
+        None => PathBuf::from(template),
+    }
+}
+
 /// Canonicalizes the path so a symlinked skills directory resolves to its
 /// real target before the check runs. Returns `Absent`/`EmptyDir` on success;
 /// `DestIsFile` for a regular file, `DestNotEmpty` for a populated directory.
@@ -152,7 +183,7 @@ pub fn check_destination(path: &Path) -> Result<DestinationStatus, InstallError>
 
 #[cfg(test)]
 mod tests {
-    use super::super::base_dir_env;
+    use super::super::{KNOWN_HOSTS, base_dir_env};
     use super::*;
 
     #[test]
@@ -232,7 +263,6 @@ mod tests {
             .find_map(|&host| {
                 let (var, replaces) = base_dir_env(host)?;
                 let rest = resolve_host(host)
-                    .1
                     .strip_prefix(replaces)
                     .and_then(|rest| rest.strip_prefix('/'))
                     .expect("replaces is a directory prefix of the template");
@@ -249,14 +279,13 @@ mod tests {
                 .iter()
                 .map(|(var, dir)| ((*var).to_string(), (*dir).to_string()))
                 .collect(),
-            clone_url: None,
         }
     }
 
     #[test]
     fn a_host_config_dir_resolves_without_home_and_wins_over_skill_home() {
         let (host, var, replaces) = host_with_var();
-        let template = resolve_host(host).1;
+        let template = resolve_host(host);
         let rest = &template[replaces.len() + 1..];
         let got = env(None, Some("/skill"), &[(var, "/cfg")])
             .destination(host)
@@ -274,10 +303,7 @@ mod tests {
     #[test]
     fn a_base_dir_var_stands_in_only_while_skill_home_is_unset() {
         let (host, var, rest) = host_with_base_var();
-        let home_rest = resolve_host(host)
-            .1
-            .strip_prefix("~/")
-            .expect("~/ template");
+        let home_rest = resolve_host(host).strip_prefix("~/").expect("~/ template");
 
         let base_only = env(None, None, &[(var, "/base")]).destination(host);
         assert_eq!(base_only, Ok(Path::new("/base").join(rest)));
@@ -303,7 +329,6 @@ mod tests {
         };
         let (_, replaces) = config_dir_env(host).expect("checked above");
         let rest = resolve_host(host)
-            .1
             .strip_prefix(replaces)
             .and_then(|rest| rest.strip_prefix('/'))
             .expect("replaces is a directory prefix of the template");
@@ -314,5 +339,166 @@ mod tests {
         )
         .destination(host);
         assert_eq!(got, Ok(Path::new("/cfg").join(rest)));
+    }
+
+    fn host(key: &str) -> SkillHost {
+        SkillHost::from_key(key).unwrap_or_else(|| panic!("{key} is a known host"))
+    }
+
+    #[test]
+    fn each_host_resolves_to_the_folder_its_product_reads() {
+        let table = [
+            ("antigravity", "/h/.gemini/config/skills/xurl-rs"),
+            ("claude", "/h/.claude/skills/xurl-rs"),
+            ("codex", "/h/.agents/skills/xurl-rs"),
+            ("copilot", "/h/.copilot/skills/xurl-rs"),
+            ("cursor", "/h/.cursor/skills/xurl-rs"),
+            ("droid", "/h/.factory/skills/xurl-rs"),
+            ("hermes", "/h/.hermes/skills/xurl-rs"),
+            ("openclaw", "/h/.openclaw/skills/xurl-rs"),
+            ("opencode", "/h/.config/opencode/skills/xurl-rs"),
+        ];
+        let at_home = env(Some("/h"), None, &[]);
+
+        for (key, folder) in table {
+            assert_eq!(
+                at_home.destination(host(key)),
+                Ok(PathBuf::from(folder)),
+                "{key}"
+            );
+        }
+        let keys: Vec<&str> = table.iter().map(|(key, _)| *key).collect();
+        assert_eq!(KNOWN_HOSTS, keys.as_slice(), "the hosts `xr` knows");
+    }
+
+    #[test]
+    fn a_hosts_own_variable_stands_in_for_its_hidden_directory() {
+        let table = [
+            ("copilot", "COPILOT_HOME", "/c/skills/xurl-rs"),
+            ("hermes", "HERMES_HOME", "/c/skills/xurl-rs"),
+            ("openclaw", "OPENCLAW_STATE_DIR", "/c/skills/xurl-rs"),
+        ];
+
+        for (key, var, folder) in table {
+            let got = env(Some("/h"), Some("/skill"), &[(var, "/c")]).destination(host(key));
+            assert_eq!(got, Ok(PathBuf::from(folder)), "{key}");
+        }
+    }
+
+    #[test]
+    fn openclaw_state_dir_wins_over_openclaw_home_and_over_skill_home() {
+        let claw = host("openclaw");
+        let both = [
+            ("OPENCLAW_STATE_DIR", "/state"),
+            ("OPENCLAW_HOME", "/clawhome"),
+        ];
+
+        let got = env(Some("/h"), None, &both).destination(claw);
+        assert_eq!(got, Ok(PathBuf::from("/state/skills/xurl-rs")));
+
+        let with_skill_home = env(Some("/h"), Some("/skill"), &both).destination(claw);
+        assert_eq!(
+            with_skill_home,
+            Ok(PathBuf::from("/state/skills/xurl-rs")),
+            "a host's own variable wins over XURL_SKILL_HOME"
+        );
+    }
+
+    #[test]
+    fn openclaw_home_stands_in_for_the_home_directory_below_skill_home() {
+        let claw = host("openclaw");
+        let home = [("OPENCLAW_HOME", "/clawhome")];
+
+        let got = env(Some("/h"), None, &home).destination(claw);
+        assert_eq!(got, Ok(PathBuf::from("/clawhome/.openclaw/skills/xurl-rs")));
+
+        let with_skill_home = env(Some("/h"), Some("/skill"), &home).destination(claw);
+        assert_eq!(
+            with_skill_home,
+            Ok(PathBuf::from("/skill/.openclaw/skills/xurl-rs"))
+        );
+    }
+
+    #[test]
+    fn a_leading_tilde_in_a_variable_stands_for_home() {
+        type Case = (
+            &'static str,
+            Option<&'static str>,
+            &'static [(&'static str, &'static str)],
+            &'static str,
+        );
+        let cases: [Case; 6] = [
+            (
+                "claude",
+                None,
+                &[("CLAUDE_CONFIG_DIR", "~/cfg")],
+                "/h/cfg/skills/xurl-rs",
+            ),
+            (
+                "claude",
+                None,
+                &[("CLAUDE_CONFIG_DIR", "~")],
+                "/h/skills/xurl-rs",
+            ),
+            (
+                "claude",
+                Some("~/sandbox"),
+                &[],
+                "/h/sandbox/.claude/skills/xurl-rs",
+            ),
+            ("claude", Some("~"), &[], "/h/.claude/skills/xurl-rs"),
+            (
+                "openclaw",
+                None,
+                &[("OPENCLAW_HOME", "~/c")],
+                "/h/c/.openclaw/skills/xurl-rs",
+            ),
+            (
+                "opencode",
+                None,
+                &[("XDG_CONFIG_HOME", "~/xdg")],
+                "/h/xdg/opencode/skills/xurl-rs",
+            ),
+        ];
+
+        for (key, skill_home, dirs, folder) in cases {
+            let got = env(Some("/h"), skill_home, dirs).destination(host(key));
+            assert_eq!(
+                got,
+                Ok(PathBuf::from(folder)),
+                "{key} {skill_home:?} {dirs:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_leading_tilde_in_a_variable_with_no_home_is_missing_home() {
+        let claude = host("claude");
+        let by_skill_home = env(None, Some("~/s"), &[]).destination(claude);
+        assert_eq!(by_skill_home, Err(InstallError::MissingHome));
+
+        let by_host_var = env(None, None, &[("CLAUDE_CONFIG_DIR", "~/c")]).destination(claude);
+        assert_eq!(by_host_var, Err(InstallError::MissingHome));
+    }
+
+    #[test]
+    fn a_tilde_that_does_not_lead_the_value_stays_as_given() {
+        let claude = host("claude");
+        let got = env(Some("/h"), Some("/a/~/b"), &[]).destination(claude);
+        assert_eq!(got, Ok(PathBuf::from("/a/~/b/.claude/skills/xurl-rs")));
+
+        let named = env(Some("/h"), None, &[("CLAUDE_CONFIG_DIR", "~root/c")]).destination(claude);
+        assert_eq!(named, Ok(PathBuf::from("~root/c/skills/xurl-rs")));
+    }
+
+    #[test]
+    fn the_legacy_copy_is_found_below_a_tilde_skill_home() {
+        let tmp = tempfile::tempdir().expect("tempdir creation");
+        let legacy = tmp.path().join("sb/.codex/skills/xurl-rs");
+        std::fs::create_dir_all(&legacy).expect("create the legacy copy");
+        let home = tmp.path().to_str().expect("a UTF-8 temp path");
+
+        let got = env(Some(home), Some("~/sb"), &[]).legacy_copy(host("codex"));
+        assert_eq!(got, Some(legacy));
     }
 }

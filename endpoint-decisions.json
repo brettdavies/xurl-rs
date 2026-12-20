@@ -36,6 +36,19 @@
       }
     },
     {
+      "id": "calls-calendar-link",
+      "operations": [
+        "POST /2/calls/calendar/link"
+      ],
+      "status": "raw-only",
+      "reason": "Links a Google or Outlook calendar the user already connected in Grok to their X Calls calendar: a one-time setup that needs the calls.calendar.write scope, which xr's sign-in does not request and no sign-in has shown X grants this app, and a connector set up in Grok first. Raw mode reaches it with a credential that carries the scope.",
+      "decided": "2026-12-19",
+      "by": "Brett, on #764",
+      "revisit_when": {
+        "kind": "never"
+      }
+    },
+    {
       "id": "media-library",
       "operations": [
         "POST /2/media/library",

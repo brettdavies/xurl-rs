@@ -1,6 +1,6 @@
 //! `xr broadcasts` beyond moderators and sources: the caller's broadcasts,
 //! scheduled broadcasts (whose RFC 3339 times go out as the millisecond
-//! strings X takes), and a broadcast's chat. Removing a broadcast and
+//! strings X takes), a broadcast's chat, and its co-hosts. Removing a broadcast and
 //! cancelling a scheduled broadcast ask first; inputs the spec bounds are
 //! refused before any request.
 
@@ -274,6 +274,31 @@ async fn chat_history_reads_the_broadcasts_chat() {
 }
 
 #[tokio::test]
+async fn cohosts_list_reads_every_field_of_the_broadcasts_cohosts() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(format!("/2/broadcasts/{BROADCAST}/cohosts")))
+        .and(query_param(
+            "broadcast_cohost.fields",
+            "on_air,state,user_id",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "data": [{"user_id": "2244994945", "state": "accepted", "on_air": true}],
+            "meta": {"result_count": 1}
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let (code, stdout, stderr) =
+        run_json(&server, &["broadcasts", "cohosts", "list", BROADCAST]).await;
+    assert_eq!(code, 0, "stderr: {stderr}");
+    let body = json_out(&stdout);
+    assert_eq!(body["data"][0]["state"], "accepted");
+    assert_eq!(body["data"][0]["on_air"], true);
+}
+
+#[tokio::test]
 async fn a_refused_broadcast_id_carries_the_value_given() {
     let server = MockServer::start().await;
 
@@ -281,6 +306,7 @@ async fn a_refused_broadcast_id_carries_the_value_given() {
         vec!["broadcasts", "get", "not-an-id!"],
         vec!["broadcasts", "remove", "not-an-id!"],
         vec!["broadcasts", "chat", "history", "not-an-id!"],
+        vec!["broadcasts", "cohosts", "list", "not-an-id!"],
         vec![
             "broadcasts",
             "mutes",

@@ -27,9 +27,10 @@ use common::{load_spec, resolve};
 use serde_json::Value;
 use xdk::api::response::types::{
     AccountActivitySubscriptionCount, AccountActivitySubscriptions, ArticleDraft, ArticlePublished,
-    BookmarkFolder, Broadcast, BroadcastChatMessage, BroadcastEnded, BroadcastUpdated, ChatMute,
-    ChatMutedResult, ChatSentResult, Community, DeletedResult, DmBlockResult, DmEvent,
-    HiddenResult, IngestRegion, List, ListMemberResult, ListUpdatedResult, Media, MediaAnalytics,
+    BookmarkFolder, Broadcast, BroadcastChatMessage, BroadcastCohost, BroadcastEnded,
+    BroadcastUpdated, ChatMute, ChatMutedResult, ChatSentResult, CohostInvitedResult,
+    CohostOnAirResult, Community, DeletedResult, DmBlockResult, DmEvent, HiddenResult,
+    IngestRegion, List, ListMemberResult, ListUpdatedResult, Media, MediaAnalytics,
     MediaMetadataResult, MediaSubtitlesResult, NewsStory, Note, NoteCreated, NoteEvaluation,
     NoteInfo, NotesQuota, PersonalizedTrend, PinnedResult, Post, PostAnalytics, PostCount,
     PostDraft, PostDraftCreated, ProvisionedResult, ScheduledBroadcast, ScheduledCall,
@@ -232,6 +233,22 @@ fn typed_responses_match_vendored_spec() {
         (
             "UpdateBroadcastStateResponseData",
             serde_json::to_value(schemars::schema_for!(BroadcastEnded)).unwrap(),
+        ),
+        (
+            "BroadcastCohost",
+            serde_json::to_value(schemars::schema_for!(BroadcastCohost)).unwrap(),
+        ),
+        (
+            "InviteBroadcastCohostResponseData",
+            serde_json::to_value(schemars::schema_for!(CohostInvitedResult)).unwrap(),
+        ),
+        (
+            "RemoveBroadcastCohostResponseData",
+            serde_json::to_value(schemars::schema_for!(DeletedResult)).unwrap(),
+        ),
+        (
+            "UpdateBroadcastCohostResponseData",
+            serde_json::to_value(schemars::schema_for!(CohostOnAirResult)).unwrap(),
         ),
         (
             "GetPostDraftsResponseData",

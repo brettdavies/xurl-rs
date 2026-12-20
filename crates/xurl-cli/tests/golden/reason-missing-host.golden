@@ -1,18 +1,21 @@
 args: ["--output", "json", "skill", "install"]
 store: empty
 exit_code: 2
-stdout_len: 359
+stdout_len: 404
 stderr_len: 0
 --- stdout ---
 {
   "action": "skill-install",
   "exit_code": 2,
   "known_hosts": [
-    "claude_code",
+    "antigravity",
+    "claude",
     "codex",
+    "copilot",
     "cursor",
-    "factory",
-    "kiro",
+    "droid",
+    "hermes",
+    "openclaw",
     "opencode"
   ],
   "message": "missing target host; pass <host> or --all",

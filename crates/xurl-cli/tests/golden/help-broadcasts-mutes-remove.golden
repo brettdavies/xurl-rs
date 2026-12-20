@@ -12,14 +12,14 @@ Usage: xr broadcasts mutes remove [OPTIONS] <ACCOUNT>
 
 Arguments:
   <ACCOUNT>
-          The account to unmute. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.
+          The account to unmute. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.
 
 Options:
       --broadcast <BROADCAST_ID>
           A live (`RUNNING`) broadcast you moderate: unmute them in its host's chats
 
       --host <ACCOUNT>
-          A host you moderate, live or not: unmute them in that host's chats. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @. A host's user id does not start with 0.
+          A host you moderate, live or not: unmute them in that host's chats. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @. A host's user id does not start with 0.
 
       --auth <AUTH_TYPE>
           Authentication type (this command accepts: oauth2, oauth1). Unset, xr uses the first of these it holds a credential for

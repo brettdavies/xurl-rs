@@ -896,6 +896,33 @@
       "state": "ENDED"
     }
   },
+  "broadcast_cohosts": {
+    "data": [
+      {
+        "user_id": "2244994945",
+        "state": "accepted",
+        "on_air": true
+      },
+      {
+        "user_id": "783214",
+        "state": "invited",
+        "on_air": false
+      }
+    ],
+    "meta": {
+      "result_count": 2
+    }
+  },
+  "broadcast_cohost_invited": {
+    "data": {
+      "invited": true
+    }
+  },
+  "broadcast_cohost_on_air": {
+    "data": {
+      "on_air": true
+    }
+  },
   "call": {
     "data": {
       "id": "8a6f1c2e-call",

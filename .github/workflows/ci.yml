@@ -3,19 +3,22 @@
 # The reusable workflow runs: fmt and clippy, the tests under nextest, cargo-deny
 # check, package check, Windows dep check, and changelog verification (on PRs to
 # main).
-# No secrets required — only needs contents: read and pull-requests: read.
+# No secrets required: only contents: read and pull-requests: read, and
+# actions: write on the prune-caches job, which deletes caches.
 #
 # Checks run on pull requests: merges to main and dev are squash merges, so the
 # merge commit's tree equals the PR head these jobs already verified. The
-# compensating local gate is the hook pair at scripts/hooks/, which mirrors these
-# jobs before the push leaves the machine.
+# compensating local gate is the hook pair at scripts/hooks/, which runs most of
+# these jobs before the push leaves the machine.
 #
 # A push to dev, or a manual dispatch, is a warm run; finalize-release.yml
 # dispatches one on main once a release is marked latest, so the release merge
-# starts no run beside the release's own. A pull request restores from its own
-# ref, its base branch, and the default branch, and only a run outside a pull
-# request can write those two branches' scopes, so without warm runs every new
-# PR starts cold.
+# starts no run beside the release's own. A pull request restores caches from
+# its own ref, its base branch, and the default branch, and only a run outside
+# a pull request can write those two branches' scopes, so without warm runs
+# every new pull request builds its dependencies cold. A warm run builds what
+# each check compiles without running the check, then deletes the ref's
+# superseded caches. Pull requests' caches are pr-cache-cleanup.yml's.
 #
 # The Linux jobs this file defines restore one rust-cache entry, `ci-linux`,
 # which only `warm-linux` saves: GitHub keeps 10 GB of caches per repository and
@@ -27,9 +30,9 @@
 #
 # Swatinem/rust-cache keys each cache on its `shared-key` input, or on the job id
 # and the `key` input when it has none, and on every CARGO*, RUST*, CC*, CFLAGS*,
-# CXX*, and CMAKE* variable in the job's environment.
-# A warm run matches a pull request's keys only while those stay the same in both
-# modes, so what differs between the modes lives in step conditions and commands.
+# CXX*, and CMAKE* variable in the job's environment. A warm run matches a pull
+# request's keys only while those stay the same in both modes, so what differs
+# between the modes lives in step conditions and commands.
 #
 # `cache-on-failure` applies to pull request runs alone. A warm run that fails
 # partway would leave a partial entry under the exact key, and rust-cache skips
@@ -80,7 +83,7 @@ jobs:
   # since a reusable workflow takes a value from its caller's tree only as an input.
   scope:
     name: Change scope
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
       rust: ${{ steps.scope.outputs.rust }}
@@ -179,9 +182,9 @@ jobs:
 
   # A job of its own so its checks report as `warm / <job>`, never under a
   # required `ci / <job>` name. rust-cache keys on the reusable's job ids, not
-  # this caller's, so these caches are the ones the `ci` call restores, as long as
-  # both calls choose the same runner. Every partition compiles the same binaries
-  # under one key, so this call needs only one.
+  # this caller's, so these are the caches the `ci` call restores, as long as
+  # both calls choose the same runner. Every partition compiles the same
+  # binaries under one key, so this call needs only one.
   warm:
     needs: scope
     if: ${{ !cancelled() && github.event_name != 'pull_request' }}
@@ -201,7 +204,7 @@ jobs:
     name: Warm the shared Linux cache
     needs: scope
     if: ${{ !cancelled() && github.event_name != 'pull_request' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -247,6 +250,7 @@ jobs:
       contents: read
       pull-requests: read
     with:
+      runs-on: ubuntu-26.04
       markdownlint-globs: |
         **/*.md
         !crates/*/CHANGELOG.md
@@ -256,7 +260,7 @@ jobs:
     name: Output discipline
     needs: scope
     if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.scope.outputs.rust != 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -282,7 +286,7 @@ jobs:
     name: Release scripts
     needs: scope
     if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -376,7 +380,7 @@ jobs:
     name: Doc build
     needs: scope
     if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.scope.outputs.rust != 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -428,7 +432,7 @@ jobs:
     name: Public API semver
     needs: scope
     if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.scope.outputs.rust != 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -457,7 +461,7 @@ jobs:
     name: Completions freshness
     needs: scope
     if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.scope.outputs.rust != 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -505,7 +509,7 @@ jobs:
     name: Consumer check
     needs: scope
     if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.scope.outputs.rust != 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -540,7 +544,7 @@ jobs:
     name: Features (${{ matrix.name }})
     needs: scope
     if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -647,7 +651,7 @@ jobs:
     name: MSRV
     needs: scope
     if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.scope.outputs.rust != 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -685,7 +689,7 @@ jobs:
     name: Feature powerset
     needs: scope
     if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.scope.outputs.rust != 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -787,7 +791,7 @@ jobs:
     name: Agent-native audit
     needs: scope
     if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.scope.outputs.rust != 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     env:
       ANC_SCORE_FLOOR: "98"
@@ -894,10 +898,44 @@ jobs:
             anc-scorecard.json
             anc-rows.tsv
 
-  # CI saves under dev and main only in a warm run, so this is where a manifest
-  # or lockfile change's superseded rust-cache entries leave those branches.
-  # `needs` names the three jobs that save a cache in a warm run, so the prune
-  # follows their saves, and `scope`, whose answers those jobs run on.
+  # The skill's harness: the `xr` this pull request builds, run the ways the
+  # skill documents, against a loopback stub.
+  skill-contract:
+    name: Skill contract
+    needs: scope
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.scope.outputs.rust != 'false' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust
+        timeout-minutes: 2 # slowest healthy run: 9 s
+        run: rustup toolchain install
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: ci-linux
+          save-if: false
+      - name: Build xr
+        run: |
+          set -euo pipefail
+          cargo build --locked --bin xr
+          echo "XR_BIN=$PWD/target/debug/xr" >> "$GITHUB_ENV"
+      - name: Core environment guard
+        run: bash crates/xurl-cli/tests/skill/core-env-guard.sh crates/xurl-cli/tests/skill/*.sh
+      - name: Install shellcheck
+        timeout-minutes: 1 # slowest healthy run: 1 s
+        uses: brettdavies/.github/actions/shellcheck@d2a43ed94bdc4add4c38c270b1d59dac9d44e16d # main
+      - name: Shellcheck the stand-in xr
+        run: shellcheck --severity=warning crates/xurl-cli/tests/skill/fixtures/bin/xr
+      - name: Script tests
+        run: bash crates/xurl-cli/tests/skill/run.sh
+      - name: Contract harness
+        run: bash crates/xurl-cli/tests/skill/contract.sh
+
+  # Deletes the superseded rust-cache entries a manifest or lockfile change
+  # leaves on this ref. It needs every job that saves a cache in a warm run, so
+  # it runs after their saves, and `scope`, whose answers those jobs run on.
   prune-caches:
     needs: [scope, warm, warm-linux, windows]
     if: ${{ !cancelled() && github.event_name != 'pull_request' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}

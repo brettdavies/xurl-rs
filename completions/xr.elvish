@@ -114,7 +114,7 @@ set edit:completion:arg-completer[xr] = {|@words|
             cand articles 'Write and publish long-form X Articles'
             cand notes 'Write Community Notes through X''s AI Note Writer API'
             cand trends 'Trends for a place, and your personalized trends'
-            cand broadcasts 'Your broadcasts, scheduled broadcasts, chat, moderators, and stream sources'
+            cand broadcasts 'Your broadcasts, scheduled broadcasts, chat, co-hosts, moderators, and stream sources'
             cand calls 'X calls, and the calls on your calendar (preview)'
             cand webhooks 'Webhook registration, subscriptions, stream links, a local listener, and replay'
             cand auth 'Authentication management'
@@ -1360,7 +1360,7 @@ set edit:completion:arg-completer[xr] = {|@words|
         &'xr;following'= {
             cand -n 'Number of results (1-100). Overrides global `--limit` when set'
             cand --max-results 'Number of results (1-100). Overrides global `--limit` when set'
-            cand --of 'The account to list following for (default: you). A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.'
+            cand --of 'The account to list following for (default: you). A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.'
             cand --auth 'Authentication type (this command accepts: oauth2, oauth1; with --of: oauth2, oauth1, app). Unset, xr uses the first of these it holds a credential for'
             cand -u '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`'
             cand --username '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`'
@@ -1392,7 +1392,7 @@ set edit:completion:arg-completer[xr] = {|@words|
         &'xr;followers'= {
             cand -n 'Number of results (1-100). Overrides global `--limit` when set'
             cand --max-results 'Number of results (1-100). Overrides global `--limit` when set'
-            cand --of 'The account to list followers for (default: you). A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.'
+            cand --of 'The account to list followers for (default: you). A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.'
             cand --auth 'Authentication type (this command accepts: oauth2, oauth1; with --of: oauth2, oauth1, app). Unset, xr uses the first of these it holds a credential for'
             cand -u '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`'
             cand --username '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`'
@@ -2092,7 +2092,7 @@ set edit:completion:arg-completer[xr] = {|@words|
         &'xr;lists;list'= {
             cand -n 'Number of results (1-100). Overrides global `--limit` when set'
             cand --max-results 'Number of results (1-100). Overrides global `--limit` when set'
-            cand --of 'The account whose own lists to read (default: you). A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.'
+            cand --of 'The account whose own lists to read (default: you). A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.'
             cand --auth 'Authentication type (this command accepts: oauth2, oauth1; with --of: oauth2, oauth1, app). Unset, xr uses the first of these it holds a credential for'
             cand -u '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`'
             cand --username '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`'
@@ -2124,7 +2124,7 @@ set edit:completion:arg-completer[xr] = {|@words|
         &'xr;lists;followed'= {
             cand -n 'Number of results (1-100). Overrides global `--limit` when set'
             cand --max-results 'Number of results (1-100). Overrides global `--limit` when set'
-            cand --of 'The account whose followed lists to read (default: you). A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.'
+            cand --of 'The account whose followed lists to read (default: you). A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.'
             cand --auth 'Authentication type (this command accepts: oauth2, oauth1; with --of: oauth2, oauth1, app). Unset, xr uses the first of these it holds a credential for'
             cand -u '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`'
             cand --username '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`'
@@ -2156,7 +2156,7 @@ set edit:completion:arg-completer[xr] = {|@words|
         &'xr;lists;memberships'= {
             cand -n 'Number of results (1-100). Overrides global `--limit` when set'
             cand --max-results 'Number of results (1-100). Overrides global `--limit` when set'
-            cand --of 'The account whose list memberships to read (default: you). A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.'
+            cand --of 'The account whose list memberships to read (default: you). A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.'
             cand --auth 'Authentication type (this command accepts: oauth2, oauth1; with --of: oauth2, oauth1, app). Unset, xr uses the first of these it holds a credential for'
             cand -u '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`'
             cand --username '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`'
@@ -3785,6 +3785,7 @@ set edit:completion:arg-completer[xr] = {|@words|
             cand remove 'Delete one of your broadcasts and its replay'
             cand scheduled 'Schedule broadcasts and change or cancel them'
             cand chat 'Read a broadcast''s chat'
+            cand cohosts 'Read who co-hosts one of your broadcasts'
             cand moderators 'Manage who moderates your broadcast chats'
             cand mutes 'Mute people in every chat of your broadcasts'
             cand sources 'Manage the RTMP and RTMPS ingest points you stream to'
@@ -4186,6 +4187,69 @@ set edit:completion:arg-completer[xr] = {|@words|
         }
         &'xr;broadcasts;chat;help;help'= {
         }
+        &'xr;broadcasts;cohosts'= {
+            cand -v 'Print request and response lines, and a note for each key X sent in its legacy post vocabulary'
+            cand --verbose 'Print request and response lines, and a note for each key X sent in its legacy post vocabulary'
+            cand --app 'Use a specific registered app (overrides default). A name the store does not hold is refused'
+            cand --output 'Output format. text (default), json, jsonl, ndjson (alias of jsonl), yaml (alias `yml`), csv, tsv. Any other value (toml, xml) is refused at exit 2 with a JSON envelope whose reason is `invalid-args` [env: XURL_OUTPUT]'
+            cand --raw 'Emit unstyled, compact output. Strips ANSI in text mode; prints `json` output on one line, as `jsonl` and `ndjson` always are'
+            cand -q 'Suppress all non-essential output (errors still go to stderr)'
+            cand --quiet 'Suppress all non-essential output (errors still go to stderr)'
+            cand --no-interactive 'Disable interactive prompts; fail with error instead'
+            cand --timeout 'Request timeout in seconds'
+            cand --wait-on-rate-limit 'Wait out a rate limit and retry once, instead of failing with `rate-limited`'
+            cand --rate-limit-max-wait 'Longest `--wait-on-rate-limit` waits before its retry, in seconds'
+            cand --color 'Colorize output: auto (TTY-aware), always, or never'
+            cand --dry-run 'Check inputs and credentials offline, and send nothing'
+            cand --limit 'Page size for every command that takes `-n/--max-results`, when `-n` is not given; other commands and raw requests ignore it'
+            cand --cursor 'The `meta.next_token` of the previous page, for every command whose endpoint pages; other commands and raw requests ignore it [env: XURL_CURSOR]'
+            cand --page 'Documented alias for `--cursor`'
+            cand --after 'Documented alias for `--cursor` [env: XURL_AFTER]'
+            cand --json 'Shorthand for `--output json` [env: XURL_JSON]'
+            cand --jsonl 'Shorthand for `--output jsonl` [env: XURL_JSONL]'
+            cand --no-pager 'Documented no-op. `xr` writes directly to stdout and never invokes `$PAGER`; this flag is advertised so agents can pass `--no-pager` unconditionally without xr rejecting it'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+            cand list 'List the co-hosts of one of your broadcasts: who accepted, and who is on air'
+            cand help 'Print this message or the help of the given subcommand(s)'
+        }
+        &'xr;broadcasts;cohosts;list'= {
+            cand --auth 'Authentication type (this command accepts: oauth2, oauth1). Unset, xr uses the first of these it holds a credential for'
+            cand -u '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`'
+            cand --username '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`'
+            cand -v 'Print request and response lines, and a note for each key X sent in its legacy post vocabulary'
+            cand --verbose 'Print request and response lines, and a note for each key X sent in its legacy post vocabulary'
+            cand --app 'Use a specific registered app (overrides default). A name the store does not hold is refused'
+            cand --output 'Output format. text (default), json, jsonl, ndjson (alias of jsonl), yaml (alias `yml`), csv, tsv. Any other value (toml, xml) is refused at exit 2 with a JSON envelope whose reason is `invalid-args` [env: XURL_OUTPUT]'
+            cand --raw 'Emit unstyled, compact output. Strips ANSI in text mode; prints `json` output on one line, as `jsonl` and `ndjson` always are'
+            cand -q 'Suppress all non-essential output (errors still go to stderr)'
+            cand --quiet 'Suppress all non-essential output (errors still go to stderr)'
+            cand --no-interactive 'Disable interactive prompts; fail with error instead'
+            cand --timeout 'Request timeout in seconds'
+            cand --wait-on-rate-limit 'Wait out a rate limit and retry once, instead of failing with `rate-limited`'
+            cand --rate-limit-max-wait 'Longest `--wait-on-rate-limit` waits before its retry, in seconds'
+            cand --color 'Colorize output: auto (TTY-aware), always, or never'
+            cand --dry-run 'Check inputs and credentials offline, and send nothing'
+            cand --limit 'Page size for every command that takes `-n/--max-results`, when `-n` is not given; other commands and raw requests ignore it'
+            cand --cursor 'The `meta.next_token` of the previous page, for every command whose endpoint pages; other commands and raw requests ignore it [env: XURL_CURSOR]'
+            cand --page 'Documented alias for `--cursor`'
+            cand --after 'Documented alias for `--cursor` [env: XURL_AFTER]'
+            cand -t 'Add X-B3-Flags trace header'
+            cand --trace 'Add X-B3-Flags trace header'
+            cand --json 'Shorthand for `--output json` [env: XURL_JSON]'
+            cand --jsonl 'Shorthand for `--output jsonl` [env: XURL_JSONL]'
+            cand --no-pager 'Documented no-op. `xr` writes directly to stdout and never invokes `$PAGER`; this flag is advertised so agents can pass `--no-pager` unconditionally without xr rejecting it'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+        }
+        &'xr;broadcasts;cohosts;help'= {
+            cand list 'List the co-hosts of one of your broadcasts: who accepted, and who is on air'
+            cand help 'Print this message or the help of the given subcommand(s)'
+        }
+        &'xr;broadcasts;cohosts;help;list'= {
+        }
+        &'xr;broadcasts;cohosts;help;help'= {
+        }
         &'xr;broadcasts;moderators'= {
             cand -v 'Print request and response lines, and a note for each key X sent in its legacy post vocabulary'
             cand --verbose 'Print request and response lines, and a note for each key X sent in its legacy post vocabulary'
@@ -4377,7 +4441,7 @@ set edit:completion:arg-completer[xr] = {|@words|
         &'xr;broadcasts;mutes;add'= {
             cand --until 'When the mute ends (RFC 3339 with a zone); for good when unset'
             cand --broadcast 'A live (`RUNNING`) broadcast you moderate: mute them in its host''s chats'
-            cand --host 'A host you moderate, live or not: mute them in that host''s chats. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @. A host''s user id does not start with 0.'
+            cand --host 'A host you moderate, live or not: mute them in that host''s chats. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @. A host''s user id does not start with 0.'
             cand --auth 'Authentication type (this command accepts: oauth2, oauth1). Unset, xr uses the first of these it holds a credential for'
             cand -u '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`'
             cand --username '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`'
@@ -4408,7 +4472,7 @@ set edit:completion:arg-completer[xr] = {|@words|
         }
         &'xr;broadcasts;mutes;remove'= {
             cand --broadcast 'A live (`RUNNING`) broadcast you moderate: unmute them in its host''s chats'
-            cand --host 'A host you moderate, live or not: unmute them in that host''s chats. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @. A host''s user id does not start with 0.'
+            cand --host 'A host you moderate, live or not: unmute them in that host''s chats. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @. A host''s user id does not start with 0.'
             cand --auth 'Authentication type (this command accepts: oauth2, oauth1). Unset, xr uses the first of these it holds a credential for'
             cand -u '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`'
             cand --username '`OAuth2` login to act as, by the name it is stored under: its username, or the name given to `xr auth oauth2`'
@@ -4722,6 +4786,7 @@ set edit:completion:arg-completer[xr] = {|@words|
             cand remove 'Delete one of your broadcasts and its replay'
             cand scheduled 'Schedule broadcasts and change or cancel them'
             cand chat 'Read a broadcast''s chat'
+            cand cohosts 'Read who co-hosts one of your broadcasts'
             cand moderators 'Manage who moderates your broadcast chats'
             cand mutes 'Mute people in every chat of your broadcasts'
             cand sources 'Manage the RTMP and RTMPS ingest points you stream to'
@@ -4756,6 +4821,11 @@ set edit:completion:arg-completer[xr] = {|@words|
             cand history 'List a broadcast''s chat'
         }
         &'xr;broadcasts;help;chat;history'= {
+        }
+        &'xr;broadcasts;help;cohosts'= {
+            cand list 'List the co-hosts of one of your broadcasts: who accepted, and who is on air'
+        }
+        &'xr;broadcasts;help;cohosts;list'= {
         }
         &'xr;broadcasts;help;moderators'= {
             cand list 'List your broadcast chat moderators'
@@ -4958,7 +5028,7 @@ set edit:completion:arg-completer[xr] = {|@words|
             cand --title 'The title invitees see (100 characters at most)'
             cand --description 'What the call is about (1000 characters at most)'
             cand --duration 'How long the call lasts, in minutes (at most 44640, 31 days); X assumes 30'
-            cand --invite 'Someone to invite; repeat for each person. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.'
+            cand --invite 'Someone to invite; repeat for each person. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.'
             cand --recurrence 'The RFC 5545 RRULE to repeat the call by, such as FREQ=WEEKLY;BYDAY=MO'
             cand --time-zone 'The IANA time zone the recurrence follows, such as America/Chicago'
             cand --auth 'Authentication type (this command accepts: oauth2, oauth1). Unset, xr uses the first of these it holds a credential for'
@@ -4995,7 +5065,7 @@ set edit:completion:arg-completer[xr] = {|@words|
             cand --title 'The title invitees see (100 characters at most)'
             cand --description 'What the call is about (1000 characters at most)'
             cand --duration 'How long the call lasts, in minutes (at most 44640, 31 days); X assumes 30'
-            cand --invite 'Someone to invite; repeat for each person. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.'
+            cand --invite 'Someone to invite; repeat for each person. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.'
             cand --recurrence 'The RFC 5545 RRULE to repeat the call by, such as FREQ=WEEKLY;BYDAY=MO'
             cand --time-zone 'The IANA time zone the recurrence follows, such as America/Chicago'
             cand --scope 'Which occurrences, counted from `--occurrence`: X assumes `all` without it and `this` with it'
@@ -6575,7 +6645,7 @@ set edit:completion:arg-completer[xr] = {|@words|
             cand -h 'Print help (see more with ''--help'')'
             cand --help 'Print help (see more with ''--help'')'
             cand install 'Install the skill bundle into a host''s canonical skills directory'
-            cand update 'Refresh an existing skill-bundle install in place'
+            cand update 'Replace an installed copy of the skill with the one this `xr` carries'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
         &'xr;skill;install'= {
@@ -6596,7 +6666,7 @@ set edit:completion:arg-completer[xr] = {|@words|
             cand --page 'Documented alias for `--cursor`'
             cand --after 'Documented alias for `--cursor` [env: XURL_AFTER]'
             cand --all 'Install into every known host in one invocation'
-            cand --dry-run 'Print the resolved git command without spawning'
+            cand --dry-run 'Report where the skill would be written, without writing it'
             cand --json 'Shorthand for `--output json` [env: XURL_JSON]'
             cand --jsonl 'Shorthand for `--output jsonl` [env: XURL_JSONL]'
             cand --no-pager 'Documented no-op. `xr` writes directly to stdout and never invokes `$PAGER`; this flag is advertised so agents can pass `--no-pager` unconditionally without xr rejecting it'
@@ -6621,7 +6691,7 @@ set edit:completion:arg-completer[xr] = {|@words|
             cand --page 'Documented alias for `--cursor`'
             cand --after 'Documented alias for `--cursor` [env: XURL_AFTER]'
             cand --all 'Update every known host in one invocation'
-            cand --dry-run 'Print the resolved plan without removing or cloning'
+            cand --dry-run 'Report what would be done, without changing anything'
             cand --json 'Shorthand for `--output json` [env: XURL_JSON]'
             cand --jsonl 'Shorthand for `--output jsonl` [env: XURL_JSONL]'
             cand --no-pager 'Documented no-op. `xr` writes directly to stdout and never invokes `$PAGER`; this flag is advertised so agents can pass `--no-pager` unconditionally without xr rejecting it'
@@ -6630,7 +6700,7 @@ set edit:completion:arg-completer[xr] = {|@words|
         }
         &'xr;skill;help'= {
             cand install 'Install the skill bundle into a host''s canonical skills directory'
-            cand update 'Refresh an existing skill-bundle install in place'
+            cand update 'Replace an installed copy of the skill with the one this `xr` carries'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
         &'xr;skill;help;install'= {
@@ -6742,7 +6812,7 @@ set edit:completion:arg-completer[xr] = {|@words|
             cand --help 'Print help (see more with ''--help'')'
         }
         &'xr;validate'= {
-            cand --schema 'Schema name to validate against (`post`, `thread`, `posts`, `user`, `users`, `dm`, `dms`, `dm-event`, `dm-block`, `usage`, `credits`, `envelope`, `like`, `hide`, `post-counts`, `analytics`, `media`, `media-analytics`, `spaces`, `stream-rules`, `stream-rules-update`, `stream-rule-counts`, `article-draft`, `article-published`, `note-created`, `note-evaluation`, `notes-quota`, `notes`, `drafts`, `draft-created`, `broadcast`, `broadcasts`, `broadcast-updated`, `scheduled-broadcast`, `scheduled-broadcasts`, `chat-messages`, `chat-muted`, `chat-mutes`, `list`, `lists`, `list-updated`, `list-member`, `pinned`, `communities`, `community`, `news`, `news-story`, `trends`, `trend-locations`, `personalized-trends`, `follow`, `delete`, `repost`, `bookmark`, `bookmark-folders`, `bookmark-folder`, `bookmark-folder-posts`, `mute`, `block`, `moderators`, `alt-text`, `subtitles`, `webhook`, `webhooks`, `webhook-validation`, `webhook-replay`, `subscription-count`, `subscriptions`, `subscribed`, `stream-links`, `stream-link`, `stream-sources`, `stream-source`, `stream-source-created`, `stream-source-deleted`, `stream-source-key`, `ingest-region`, `call`, `scheduled-calls`, `scheduled-call`, `scheduled-call-updated`, `scheduled-call-cancelled`, `rsvp`). Omit for auto-detection'
+            cand --schema 'Schema name to validate against (`post`, `thread`, `posts`, `user`, `users`, `dm`, `dms`, `dm-event`, `dm-block`, `usage`, `credits`, `envelope`, `like`, `hide`, `post-counts`, `analytics`, `media`, `media-analytics`, `spaces`, `stream-rules`, `stream-rules-update`, `stream-rule-counts`, `article-draft`, `article-published`, `note-created`, `note-evaluation`, `notes-quota`, `notes`, `drafts`, `draft-created`, `broadcast`, `broadcasts`, `broadcast-updated`, `scheduled-broadcast`, `scheduled-broadcasts`, `chat-messages`, `broadcast-cohosts`, `chat-muted`, `chat-mutes`, `list`, `lists`, `list-updated`, `list-member`, `pinned`, `communities`, `community`, `news`, `news-story`, `trends`, `trend-locations`, `personalized-trends`, `follow`, `delete`, `repost`, `bookmark`, `bookmark-folders`, `bookmark-folder`, `bookmark-folder-posts`, `mute`, `block`, `moderators`, `alt-text`, `subtitles`, `webhook`, `webhooks`, `webhook-validation`, `webhook-replay`, `subscription-count`, `subscriptions`, `subscribed`, `stream-links`, `stream-link`, `stream-sources`, `stream-source`, `stream-source-created`, `stream-source-deleted`, `stream-source-key`, `ingest-region`, `call`, `scheduled-calls`, `scheduled-call`, `scheduled-call-updated`, `scheduled-call-cancelled`, `rsvp`). Omit for auto-detection'
             cand -v 'Print request and response lines, and a note for each key X sent in its legacy post vocabulary'
             cand --verbose 'Print request and response lines, and a note for each key X sent in its legacy post vocabulary'
             cand --app 'Use a specific registered app (overrides default). A name the store does not hold is refused'
@@ -6824,7 +6894,7 @@ set edit:completion:arg-completer[xr] = {|@words|
             cand articles 'Write and publish long-form X Articles'
             cand notes 'Write Community Notes through X''s AI Note Writer API'
             cand trends 'Trends for a place, and your personalized trends'
-            cand broadcasts 'Your broadcasts, scheduled broadcasts, chat, moderators, and stream sources'
+            cand broadcasts 'Your broadcasts, scheduled broadcasts, chat, co-hosts, moderators, and stream sources'
             cand calls 'X calls, and the calls on your calendar (preview)'
             cand webhooks 'Webhook registration, subscriptions, stream links, a local listener, and replay'
             cand auth 'Authentication management'
@@ -7123,6 +7193,7 @@ set edit:completion:arg-completer[xr] = {|@words|
             cand remove 'Delete one of your broadcasts and its replay'
             cand scheduled 'Schedule broadcasts and change or cancel them'
             cand chat 'Read a broadcast''s chat'
+            cand cohosts 'Read who co-hosts one of your broadcasts'
             cand moderators 'Manage who moderates your broadcast chats'
             cand mutes 'Mute people in every chat of your broadcasts'
             cand sources 'Manage the RTMP and RTMPS ingest points you stream to'
@@ -7156,6 +7227,11 @@ set edit:completion:arg-completer[xr] = {|@words|
             cand history 'List a broadcast''s chat'
         }
         &'xr;help;broadcasts;chat;history'= {
+        }
+        &'xr;help;broadcasts;cohosts'= {
+            cand list 'List the co-hosts of one of your broadcasts: who accepted, and who is on air'
+        }
+        &'xr;help;broadcasts;cohosts;list'= {
         }
         &'xr;help;broadcasts;moderators'= {
             cand list 'List your broadcast chat moderators'
@@ -7350,7 +7426,7 @@ set edit:completion:arg-completer[xr] = {|@words|
         }
         &'xr;help;skill'= {
             cand install 'Install the skill bundle into a host''s canonical skills directory'
-            cand update 'Refresh an existing skill-bundle install in place'
+            cand update 'Replace an installed copy of the skill with the one this `xr` carries'
         }
         &'xr;help;skill;install'= {
         }

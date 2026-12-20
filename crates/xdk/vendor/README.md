@@ -9,10 +9,10 @@ matrix in `crates/xdk/src/api/auth_matrix.rs` (see `crates/xdk/build.rs`).
 | ------------------- | ------------------------------------------------------------------ |
 | Upstream URL        | https://api.x.com/2/openapi.json                                   |
 | Spec `info.version` | 2.175                                                              |
-| Path count          | 218                                                                |
-| File size           | 1503272 bytes                                                      |
-| SHA256              | `c4cb0b220750fcec4cd83ec26010320c1139caa32df41a9ff0a2d099a377fd79` |
-| Refreshed (UTC)     | 2026-12-12                                                         |
+| Path count          | 221                                                                |
+| File size           | 1713595 bytes                                                      |
+| SHA256              | `3818e019954db9834415f51034cb3b6c0210615f7ba35af0a912a1e533f2027c` |
+| Refreshed (UTC)     | 2026-12-19                                                         |
 
 ## Refresh
 

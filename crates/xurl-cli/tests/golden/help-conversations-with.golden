@@ -10,7 +10,7 @@ Usage: xr conversations with [OPTIONS] <ACCOUNT>
 
 Arguments:
   <ACCOUNT>
-          The other person. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.
+          The other person. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.
 
 Options:
   -n, --max-results <MAX_RESULTS>

@@ -123,6 +123,9 @@ whole draft, any part `list` does not show included, and it cannot be restored; 
 is not one of your drafts. `add` refuses an empty text, so a draft of media alone, the users tagged in the media, and the
 AI and paid-partnership disclosures a draft also keeps are set through raw mode.
 
+If X answers these commands as an API that does not route the drafts endpoints, they say X does not serve post drafts
+yet; see [Post Drafts Are Not Served](#post-drafts-are-not-served).
+
 ### Reading
 
 ```bash
@@ -436,6 +439,7 @@ xr broadcasts scheduled add --source 9012345678901234567 --start 2026-11-02T16:0
 xr broadcasts scheduled update 1850000000000000001 --start 2026-11-02T17:00:00Z --end 2026-11-02T18:00:00Z
 xr broadcasts scheduled cancel 1850000000000000001 # Cancel (asks first)
 xr broadcasts chat history 1YqKDqWqdPLGV           # A broadcast's chat
+xr broadcasts cohosts list 1YqKDqWqdPLGV           # Who co-hosts a broadcast, and who is on air
 xr broadcasts moderators list                      # Who moderates your broadcast chats
 xr broadcasts moderators add @helper               # Add a chat moderator
 xr broadcasts mutes list                           # Who is muted in every chat of your broadcasts
@@ -475,8 +479,9 @@ refuses it for a broadcast that was deleted or moderated.
 `xr broadcasts remove` deletes a scheduled or ended broadcast with its replay, and X refuses a running one. It asks
 first, and `--force` skips the prompt.
 
-`xr` manages broadcasts and reads them, and takes no part in one that is live: ending a broadcast and sending, removing,
-or muting in its chat belong to the app that drives it. Raw mode reaches those endpoints.
+`xr` manages broadcasts and reads them, and takes no part in one that is live: ending a broadcast, inviting, removing,
+or putting a co-host on or off air, and sending, removing, or muting in its chat belong to the app that drives it. Raw
+mode reaches those endpoints.
 
 ### Calls
 
@@ -769,24 +774,44 @@ Built for AI agents and automation:
 ### Skill Bundle
 
 ```bash
-xr skill install claude_code                   # Clone the bundle into a host's skills directory
-xr skill update --all                          # Refresh every install in place
+xr skill install claude                        # Write the skill into a host's skills directory
+xr skill update --all                          # Replace every installed copy with this xr's
 ```
 
-`xr skill install <host>` clones the [skill bundle](https://github.com/brettdavies/xurl-rs-skill) into a host's
-canonical skills directory, so the command surface, the auth paths, and the error contract are discoverable without a
-prompt. Hosts: `claude_code`, `codex`, `cursor`, `factory`, `kiro`, `opencode`. `xr skill update --all` refreshes every
-install in place, and both verbs take `--dry-run`. A host's destination follows that host's own config-directory
-variable when it is set (for example `CLAUDE_CONFIG_DIR`; `xr --help` lists them all); otherwise it sits under
-`XURL_SKILL_HOME` when that is set, and under `~` when it is not, where a base-directory variable the host follows (such
-as `XDG_CONFIG_HOME` for OpenCode) relocates its part of the path. Codex's destination is `~/.agents/skills/xurl-rs`;
-`xr skill update codex` also removes a copy at `~/.codex/skills/xurl-rs`, a deprecated location Codex still reads.
+`xr skill install <host>` writes the agent skill that `xr` carries into a host's canonical skills directory, so the
+command surface, the auth paths, and the error contract are discoverable without a prompt. The skill is built into `xr`,
+so neither verb needs `git` or reaches the network. Hosts: `antigravity`, `claude`, `codex`, `copilot`, `cursor`,
+`droid`, `hermes`, `openclaw`, and `opencode`; any other word is refused as an unknown host. `xr skill update --all`
+replaces every installed copy with the running `xr`'s, and both verbs take `--dry-run`. Run it after upgrading `xr`,
+since an installed copy does not change on its own.
 
-`xr skill update` clones beside the destination and swaps the clone in once it succeeds, so a failed clone leaves the
-current install as it was. The swap replaces the whole directory, along with any file you added to it. It replaces only
-a clone of the bundle's repository, over HTTPS or SSH. A fork, any other directory, a file, or a symlink is refused with
-`refused_dir` naming it and nothing changed, and the same goes for a copy at a legacy location: move it elsewhere and
-run the command again.
+A host's destination follows that host's own config-directory variable when it is set (for example `CLAUDE_CONFIG_DIR`;
+`xr --help` lists them all); otherwise it sits under `XURL_SKILL_HOME` when that is set, and under `~` when it is not,
+where a base-directory variable the host follows (such as `XDG_CONFIG_HOME` for OpenCode, or `OPENCLAW_HOME` for
+OpenClaw) relocates its part of the path. A value of one of these variables that is `~` or starts with `~/` stands for
+your home directory, as a shell expands it, so a value set where no shell expands it, such as a quoted string or a
+service's environment file, still lands where the host looks.
+
+Codex's destination is `~/.agents/skills/xurl-rs`; `xr skill update codex` also removes a copy at
+`~/.codex/skills/xurl-rs`, a deprecated location Codex still reads. Hermes's destination is `~/.hermes/skills/xurl-rs`
+on every platform, and on native Windows, where Hermes reads `%LOCALAPPDATA%\hermes`, setting `HERMES_HOME` points `xr`
+at it. The `antigravity` destination, `~/.gemini/config/skills/xurl-rs`, is read by the Antigravity App, CLI, and IDE,
+and the App and the CLI load it ahead of a copy of the same name in `~/.agents/skills` (Codex's destination), so an
+`antigravity` copy that outlives an update of the `codex` one is the copy they use. In the CLI, a same-named copy in
+`~/.gemini/antigravity-cli/skills` or `~/.gemini/skills` wins over this one. OpenClaw, on its default state directory,
+loads `~/.agents/skills` ahead of `~/.openclaw/skills`, so a Codex copy that outlives an update of the `openclaw` one is
+the copy OpenClaw uses; `xr skill update --all` refreshes every copy. An earlier `xr` installed to
+`~/.kiro/skills/xurl-rs`; `xr` leaves a copy there as it is, so a copy Kiro still loads stays at the version it was, and
+you delete it or keep it yourself.
+
+`install` writes into a directory that is missing or empty and refuses anything else. An installed copy holds the
+skill's files and `.xr-skill.json`, the record of what `xr` wrote. `xr skill update` replaces a copy only when it is
+unedited: one `xr` installed with no file changed or added since (Finder's `.DS_Store` aside), or an unedited clone of
+the repository an earlier `xr` installed from. Such a clone is unedited only while its `.git/` holds no branch besides
+`main`, stash, linked worktree, or hook of yours, and its `HEAD` is on `main`. It writes the new copy beside the
+destination and swaps it in once it is complete, so a failed write leaves the current install as it was. Anything else,
+such as an edited copy, a fork, another directory, a file, or a symlink, is refused with `refused_dir` naming it and
+nothing changed, and the same goes for a copy at a legacy location: move it elsewhere and run the command again.
 
 Under `--all`, each entry in `installations` reports one host. A failure is an error envelope at the top level as well:
 its `reason`, `exit_code`, and `next_step` speak for the first host with the worst exit code, and `message` names every
@@ -1204,25 +1229,25 @@ with nothing registered:
 ```
 
 `action` comes from a closed set: `register-app`, `sign-in`, `select-app`, `inspect-store`, `enroll-app`, `resume-wait`,
-`wait-and-retry`, `retry`, `fix-input`, `report-issue`, `confirm`, `run-command`, and `show-help`, which carries the
-help to read: `xr post --help` for a usage error under `post`, and the help of the nearest command for a mistyped one
-(`xr auth status --help` for `xr auth statsu`). `reason` is closed too. A newer release can add to either set, so treat
-a value you do not recognize as your default branch. A step carries a `command`, runnable verbatim, or a `template` the
-caller finishes or decides on first, and never both: a template holds angle-bracket placeholders only the caller can
-fill; under `confirm`, the invocation that destroys once it runs; after a 401 or a 429 with no reset on the status read
-after `xr media upload`, the resumed wait to run once the credential works or the window passes; or, after a 429 with no
-reset on a sign-in's owner lookup, the command that records the owner, to run once the window passes. A step that runs
-`xr` names the output format the failed run answered in, after `xr`, spelled as the run chose it: `--json` or `--jsonl`
-when that flag, `XURL_JSON`, or `XURL_JSONL` decided the format, `--output <format>` otherwise. Following it prints the
-document the caller is parsing; a `show-help` step names none, since help text has one form. A step that runs the
-invocation again names `--app` and `--dry-run` as flags when `XURL_APP` or `XURL_DRY_RUN` chose them, so it runs the
+`wait-and-retry`, `retry`, `wait-for-x`, `fix-input`, `report-issue`, `confirm`, `run-command`, and `show-help`, which
+carries the help to read: `xr post --help` for a usage error under `post`, and the help of the nearest command for a
+mistyped one (`xr auth status --help` for `xr auth statsu`). `reason` is closed too. A newer release can add to either
+set, so treat a value you do not recognize as your default branch. A step carries a `command`, runnable verbatim, or a
+`template` the caller finishes or decides on first, and never both: a template holds angle-bracket placeholders only the
+caller can fill; under `confirm`, the invocation that destroys once it runs; after a 401 or a 429 with no reset on the
+status read after `xr media upload`, the resumed wait to run once the credential works or the window passes; or, after a
+429 with no reset on a sign-in's owner lookup, the command that records the owner, to run once the window passes. A step
+that runs `xr` names the output format the failed run answered in, after `xr`, spelled as the run chose it: `--json` or
+`--jsonl` when that flag, `XURL_JSON`, or `XURL_JSONL` decided the format, `--output <format>` otherwise. Following it
+prints the document the caller is parsing; a `show-help` step names none, since help text has one form. A step that runs
+the invocation again names `--app` and `--dry-run` as flags when `XURL_APP` or `XURL_DRY_RUN` chose them, so it runs the
 same in a shell without the variable. One whose recovery is not an `xr` invocation carries neither, and `docs` when a
 page covers it: `enroll-app`, `wait-and-retry` except on that status read or a sign-in's owner record, `retry` except on
-that record, `fix-input`, `report-issue`, and `inspect-store` when a store command is what failed. Some `fix-input`
-steps carry an invocation: `listen` again on a free port, under `address-in-use`; the invocation with `-u`, `--auth`, or
-`-t` moved after the command word it came before, and the `xr schema` invocation that works for an old name or a scope
-word, both under `invalid-args`; the `xr schema --path` invocation with the segment that named nothing left as
-`<property>`, a template, also under `invalid-args`; and, under `auth-required`, a template that stores the signing
+that record, `wait-for-x`, `fix-input`, `report-issue`, and `inspect-store` when a store command is what failed. Some
+`fix-input` steps carry an invocation: `listen` again on a free port, under `address-in-use`; the invocation with `-u`,
+`--auth`, or `-t` moved after the command word it came before, and the `xr schema` invocation that works for an old name
+or a scope word, both under `invalid-args`; the `xr schema --path` invocation with the segment that named nothing left
+as `<property>`, a template, also under `invalid-args`; and, under `auth-required`, a template that stores the signing
 secret `webhooks listen` lacks, and a template that runs `xr auth oauth2 --step 2` again with the redirect URL left as
 `<redirect-url>`, because that URL holds an authorization code: when the URL did not parse, or when the saved sign-in
 belongs to another app the store holds, which the template names; and the resumed wait after a 401 on the status read
@@ -1288,17 +1313,15 @@ no `auth` key.
 | `confirmation-required`      | `confirm`, as a template: the same invocation with `--force`, under the `--app` the refusal names                                                                            |
 | `network-error`              | `retry`; `resume-wait` when a status read failed after `xr media upload` finished                                                                                            |
 | `server-error`               | `retry`; `resume-wait` when a status read failed after `xr media upload` finished                                                                                            |
-| `git-clone-failed`           | `retry`                                                                                                                                                                      |
-| `not-found`                  | `fix-input`                                                                                                                                                                  |
-| `invalid-request`            | `fix-input`; `docs` names the token endpoint section for a 400 or a 422 from it with no OAuth error code                                                                     |
+| `not-found`                  | `fix-input`; `wait-for-x` when X does not serve post drafts (`drafts add`, `drafts remove`)                                                                                  |
+| `invalid-request`            | `fix-input`; `docs` names the token endpoint section for a 400 or a 422 from it with no OAuth error code; `wait-for-x` when X does not serve post drafts (`drafts list`)     |
 | `validation-failed`          | `fix-input`                                                                                                                                                                  |
-| `io`                         | `fix-input`, with `docs` when the token store's directory cannot be created or the store file cannot be written                                                              |
+| `io`                         | `fix-input`, with `docs` when the token store's directory cannot be created, the store file cannot be written, or the skill cannot be written                                |
 | `address-in-use`             | `fix-input`, carrying `listen` again on `--port 0`: a template when it hides a `-H` value                                                                                    |
 | `home-not-set`               | `fix-input`                                                                                                                                                                  |
 | `destination-is-file`        | `fix-input`                                                                                                                                                                  |
 | `remove-failed`              | `fix-input`                                                                                                                                                                  |
-| `git-not-found`              | `fix-input`                                                                                                                                                                  |
-| `destination-not-empty`      | `run-command`: `xr skill update <host>`, from `skill install`; `fix-input`, from `skill update`, for what is not a bundle                                                    |
+| `destination-not-empty`      | `run-command`: `xr skill update <host>`, from `skill install`; `fix-input` with `docs`, from `skill update`, for anything but an unedited copy                               |
 | `not-installed`              | `run-command`: `xr skill install <host>`                                                                                                                                     |
 | `internal`                   | `report-issue`                                                                                                                                                               |
 | `serialization`              | `report-issue`                                                                                                                                                               |
@@ -1471,6 +1494,18 @@ the stored login keeps working once the directory takes writes again. A dry run 
 run writes the store: a sign-in, a command whose expired login the real run would refresh, and the `auth` commands that
 change the store. To check, `xr` creates an empty file where the save creates its own and removes it at once, a dry run
 included.
+
+### Post Drafts Are Not Served
+
+X documents the post drafts endpoints, `GET` and `POST /2/posts/drafts` and `DELETE /2/posts/drafts/{id}`, in its API
+spec and reference pages, but its API does not route them. A `GET` reaches post lookup, which refuses `drafts` as a post
+id with a 400, and a `POST` or a `DELETE` gets a 404 with an empty body. On those answers `xr drafts list`, `drafts add`,
+and `drafts remove` say that X does not serve post drafts yet. Each keeps the reason and exit code of X's answer,
+`invalid-request` and exit 1 for `list`, `not-found` and exit 4 for `add` and `remove`, and carries `next_step.action`
+`wait-for-x` with this section in `docs` and no command: the request is the one X documents, and nothing in it is wrong,
+but neither a change to it nor sending it again gets another answer until X routes the endpoints. Once X does, the
+drafts commands and raw mode (`xr /2/posts/drafts`) reach them. Any other answer from these endpoints is reported as X
+sent it.
 
 ## Relationship to xurl
 

@@ -237,7 +237,7 @@ fn schema_growth_alone_filed_under_fixed_passes() {
         "{}",
         out.stdout
     );
-    assert!(out.stderr.contains("show-help"), "{}", out.stderr);
+    assert!(out.stdout.contains("show-help"), "{}", out.stdout);
 }
 
 #[test]

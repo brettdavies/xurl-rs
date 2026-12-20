@@ -123,7 +123,7 @@ Every other 403 keeps its envelope, with no `auth` key: X's generic `about:blank
 names no credential, and an enrollment refusal is about the app. A 401 on the status read after `xr media upload`
 finished keeps the `resume-wait` template and carries no `auth` key.
 
-Eight actions answer failures that are not about credentials. `show-help` rides on an argument `xr` refused, reasons
+Nine actions answer failures that are not about credentials. `show-help` rides on an argument `xr` refused, reasons
 `invalid-args`, `unknown-command`, and `missing-host` (exit 2) and the refusals that exit 1 (`validation`,
 `invalid-url`, `invalid-method`, `invalid-path-param`, `unsupported-pagination`, `invalid-json`, `unknown-schema`):
 `command` is the `xr <command> --help` to read, the help of the nearest command when the word was mistyped. An
@@ -148,7 +148,12 @@ when X named its reset and a `template` when it named none, and `retry` on a 408
 lookup that finds no account takes a `template` instead. `--wait-on-rate-limit` does the wait and one retry inside `xr`
 when it fits `--rate-limit-max-wait` (60 seconds unless set).
 
-`retry` (`network-error`, `server-error`, `git-clone-failed`, and `api-error` on a 408) says nothing was wrong with the
+`wait-for-x` rides on `not-found` (exit 4) and `invalid-request` (exit 1) when X answers a drafts command as an API that
+does not serve post drafts: post lookup's 400 refusing `drafts` as a post id, or a 404 with an empty body
+(`crates/xdk/src/api/request/unserved.rs`). The request is the one X documents, and neither a change to it nor another
+try succeeds until X routes the endpoints, so the step carries `docs` alone, the README section on them, and no command.
+
+`retry` (`network-error`, `server-error`, and `api-error` on a 408) says nothing was wrong with the
 request. `fix-input` (`not-found`, `invalid-request`, `validation-failed`, `io`, `forbidden` for a token endpoint's 403,
 `api-error` for a token endpoint answer with no OAuth error code, `token-store` for an app or login name the store
 refuses, and the skill verbs' machine-state reasons) says the same invocation fails again until its input or the state
@@ -177,7 +182,7 @@ carries a `template`, the invocation with `--force`, under the `--app` the refus
 the sibling skill verb that
 repairs `destination-not-empty` or `not-installed`, and on a `webhooks listen` `forward-failed` record it carries the
 `xr webhooks replay` template that delivers the event again. Under `destination-not-empty` from `skill update`
-itself, whose directory holds something other than the bundle, the step is `fix-input` and `refused_dir` names the
+itself, whose directory holds anything but an unedited copy, the step is `fix-input` and `refused_dir` names the
 directory, since nothing but the caller moves what `xr` did not install.
 
 `crates/xdk/src/auth/` holds the four implementations. OAuth1 signing follows RFC 5849 (HMAC-SHA1, percent-encoded base
@@ -534,7 +539,7 @@ is library, and opening the browser and printing the paste-the-URL advice is bin
 - Cross-platform: Linux, macOS, Windows (MSVC). Pre-push and CI both run a Windows compatibility check.
 
 The pinned toolchain (`rust-toolchain.toml`) is the supply-chain anchor. Rustup verifies component SHA256s from the
-distribution manifest; the pin is effectively a SHA pin. Toolchain bumps land via reviewed PR after ≥7-day quarantine.
+distribution manifest; the pin is effectively a SHA pin. Toolchain bumps land via reviewed PR after ≥3-day quarantine.
 
 ## Testing
 
@@ -546,6 +551,7 @@ cargo nextest run -p xurl-rs --test all cli_tests::  # one file's tests
 cargo nextest run -p xurl-rs --test all -E 'test(/^cli_tests::.*help/)'  # one file's tests, filtered by name
 cargo test --doc --workspace                # doc tests, which nextest does not run
 cargo nextest run --workspace --run-ignored only  # the TLS probe, and the live smoke under XURL_LIVE_SMOKE=1
+XR_BIN="$PWD/target/debug/xr" bash crates/xurl-cli/tests/skill/contract.sh  # the skill against a built xr
 scripts/hooks/pre-push                      # local CI mirror (fmt, clippy, nextest, doc tests, msrv, doc, doc over
                                             # private items, examples, the offline example run, TLS feature cells,
                                             # the docs.rs feature set, deny, shellcheck, Windows cross-clippy,
@@ -644,10 +650,23 @@ over every crate, the others read only the staged files), and `pre-push` runs th
 `scripts/hooks/pre-push` by hand when `core.hooksPath` is unset; invoked that way it sweeps everything, where the hook
 path scopes each step to what the push changes.
 
-Five CI gates have no hook counterpart and fail only on the PR: completions freshness, the package check, the public-API
-semver gate, the agent-native audit (with the release binary's size ceiling on a release PR), and
-`Windows program target`, the `webhooks listen` program-target tests on a Windows runner. Run the first four yourself
-when a change touches the CLI surface, the library API, or the release profile; the fifth needs a Windows machine.
+Six CI gates have no hook counterpart and fail only on the PR: completions freshness, the package check, the public-API
+semver gate, the agent-native audit (with the release binary's size ceiling on a release PR), `Skill contract`, and
+`Windows program target`, the `webhooks listen` program-target tests on a Windows runner. Run the first five yourself
+when a change touches the CLI surface, the library API, the release profile, or the skill; the sixth needs a Windows
+machine.
+
+The skill that teaches an agent to drive `xr` is `crates/xurl-cli/skills/xurl-rs/`, and `crates/xurl-cli/tests/skill/`
+holds its harness and evals. `build.rs` embeds the skill directory in `xr`, and `xr skill install` and `xr skill update`
+write it to disk with a `.xr-skill.json` record of each file's SHA-256. `update` replaces a copy only when it matches
+that record, or when it is a clone of the repository an earlier `xr` installed from whose files match
+`skill_install/legacy_clone_files.txt`. A change to behavior the skill states updates the skill in the same PR.
+`Skill contract` builds `xr` (`cargo build --locked --bin xr`) and runs the harness: `contract.sh` runs what the skill
+documents against that binary and a loopback stub, `run.sh` tests the skill's two scripts against a stand-in `xr`, and
+`core-env-guard.sh` fails a test script that could read the developer's own environment. To refresh the skill, probe the
+build only through `tests/skill/xr-sandbox.sh`, which isolates the store and sends nothing to X, correct each claim the
+binary contradicts, and move the harness rows with the text. `metadata.xr-version` in `SKILL.md`'s frontmatter is the
+one place the skill names a release, and `skill_bundle_tests` fails when it differs from the crate version.
 
 ### `pre-push/missing-tool`
 

@@ -1,4 +1,4 @@
-<!-- Canonical version: 2026.12.06 (generic) -->
+<!-- Canonical version: 2026.12.19 (generic) -->
 <!-- canonical: version-scheme semver -->
 # Releasing `xurl-rs`
 
@@ -17,12 +17,12 @@ Direct commits to `dev` or `main` are not permitted: every change has a PR numbe
 
 ## Branches
 
-| Branch                                 | Role                                    | Lifetime                                    | Protection                           |
-| -------------------------------------- | --------------------------------------- | ------------------------------------------- | ------------------------------------ |
-| `main`                                 | Production. Releases and rate cards.    | Forever.                                    | `.github/rulesets/protect-main.json` |
-| `dev`                                  | Integration. All feature PRs land here. | Forever. Never delete.                      | `.github/rulesets/protect-dev.json`  |
-| `feat/*`, `fix/*`, `chore/*`, `docs/*` | Feature work.                           | One PR's worth. Auto-deleted on merge.      | None. Squash into dev freely.        |
-| `release/*`                            | Head of a dev → main PR.                | One release's worth. Auto-deleted on merge. | None.                                |
+| Branch | Role | Lifetime | Protection |
+| --- | --- | --- | --- |
+| `main` | Production. Releases and rate cards. | Forever. | `.github/rulesets/protect-main.json` |
+| `dev` | Integration. All feature PRs land here. | Forever. Never delete. | `.github/rulesets/protect-dev.json` |
+| `feat/*`, `fix/*`, `chore/*`, `docs/*` | Feature work. | One PR's worth. Auto-deleted on merge. | None. Squash into dev freely. |
+| `release/*` | Head of a dev → main PR. | One release's worth. Auto-deleted on merge. | None. |
 
 → Rationale: [`RELEASES-RATIONALE.md` § Branching model](./RELEASES-RATIONALE.md#branching-model).
 
@@ -74,9 +74,8 @@ Breaking Changes` when the PR carries a `### Breaking changes` entry, delete the
 - **No explainer prose anywhere in the body.** User-facing substance only.
 - **Summary describes the net diff only**: what merged `main` looks like vs the base branch. Not commit history,
   intermediate state, or cherry-pick mechanics.
-- **Zero verification artifacts in the body.** No triple-diff stats, leak-check output ("`guard-main-docs` runs clean"),
-  patch-id cherry-check counts, pre-push gate results, CI status, or prose-scrub findings. Anomalies get fixed before
-  push, not audit-trailed.
+- **Zero verification artifacts in the body.** No triple-diff stats, leak-check output, patch-id cherry-check counts,
+  pre-push gate results, CI status, or prose-scrub findings. Anomalies get fixed before push, not audit-trailed.
 - **Changelog** subsections (`### Breaking changes` / `### Added` / `### Changed` / `### Deprecated` / `### Fixed` /
   `### Documentation`, the six headings of [§ Versioning](#versioning)): 1-5 bullets each, delete empty subsections,
   each bullet starts with a verb. The subsection an
@@ -136,14 +135,14 @@ behavior its rustdoc documents. Items marked `#[doc(hidden)]` are outside it.
 
 ### The six headings
 
-| Heading            | Holds                                                                   | Bump  |
-| ------------------ | ----------------------------------------------------------------------- | ----- |
+| Heading | Holds | Bump |
+| --- | --- | --- |
 | `Breaking changes` | a contract surface removed, renamed, or retyped, or its meaning changed | major |
-| `Added`            | a new contract surface                                                  | minor |
-| `Changed`          | a visible change outside the contract                                   | patch |
-| `Deprecated`       | a contract surface marked for removal                                   | minor |
-| `Fixed`            | behavior brought back to the documented contract                        | patch |
-| `Documentation`    | documentation only                                                      | patch |
+| `Added` | a new contract surface | minor |
+| `Changed` | a visible change outside the contract | patch |
+| `Deprecated` | a contract surface marked for removal | minor |
+| `Fixed` | behavior brought back to the documented contract | patch |
+| `Documentation` | documentation only | patch |
 
 `generate-changelog.py` writes them in this order and any other heading after them. A contract removal is a
 `Breaking changes` bullet that starts with "Remove"; a removal outside the contract goes under `Changed`, or is left
@@ -253,9 +252,9 @@ lists the entries behind it.
 Before cutting a release branch, walk [`RELEASES-PREFLIGHT.md`](./RELEASES-PREFLIGHT.md) end-to-end. Any unchecked item
 holds the release.
 
-Engineering docs (`docs/plans/`, `docs/solutions/`, `docs/brainstorms/`, `docs/reviews/`) live on `dev` only.
-`guard-main-docs.yml` blocks them from reaching `main`, and `guard-release-branch.yml` rejects any PR to main whose head
-isn't `release/*`.
+The guarded paths (`docs/plans/` and `docs/solutions/` among them; `scripts/release/guarded-paths.sh` prints the whole
+set) live on `dev` only. `guard-main-docs.yml` blocks them from reaching `main`, and `guard-release-branch.yml` rejects
+any PR to main whose head isn't `release/*`.
 
 **Branch naming**: `release/v<version>` or `release/v<version>-<slug>` (e.g. `release/v1.0.5-ci-migration`,
 `release/v1.2.0-library-ergonomics`). The `v<version>` prefix is required: `generate-changelog.py` extracts the version
@@ -272,7 +271,7 @@ end-state directly. `scripts/release/cut-release-branch.sh` builds it:
 #    guarded paths, generate the CLI's changelog, and run checks A, B, and D. Stops
 #    before committing; --dry-run prints the plan and touches nothing. The version
 #    comes from § Versioning: the highest bump the merged PRs' sections call for.
-scripts/release/cut-release-branch.sh 1.3.0
+scripts/release/cut-release-branch.sh <version>
 
 # 2. Bump the version carriers, refresh the lockfile and the completions, and generate
 #    the library's changelog, in the order § Project specifics lists.
@@ -284,10 +283,18 @@ git commit
 cargo build --release --bin xr
 scripts/release/preflight.sh all
 
-# 4. Push and open the PR. Scrub the body in /tmp/ first.
-git push -u origin release/v1.3.0
-gh pr create --base main --head release/v1.3.0 --title "release: v1.3.0" --body-file /tmp/body.md
+# 4. Push and open the PR. Scrub the body in /tmp/ first. Under its `- Issue:` label, add each
+#    `Fixes #N` line step 1's changelog run printed as a sub-bullet, or write `n/a` for `none`.
+git push -u origin release/v<version>
+gh pr create --base main --head release/v<version> --title "release: v<version>" --body-file /tmp/body.md
 ```
+
+The release PR repeats those references because GitHub honors a closing keyword only when its PR merges into the default
+branch: a feature PR's `Fixes #N` does nothing on its merge into `dev`, and the issue closes when the release PR merges
+into `main`. An `unread:` line names PRs GitHub did not return: read each one and add what it closes. When the cut's
+output is gone, `scripts/generate-changelog.py --crate xurl-rs --from-dev-prs --dry-run --tag v<version>` on the release
+branch prints the references again and writes nothing. It exits 1 when the branch's changelog section differs from what
+the PR bodies produce, and prints the references either way. It exits 70 when the run crashes before it can compare.
 
 The script asserts `dev`'s tree onto the `main` base with `git read-tree -u --reset`, one operation that carries the
 deletions too, so a file `main` carries and `dev` deleted or moved cannot ship. It strips the paths `guard-main-docs`
@@ -296,35 +303,38 @@ forbids, resolved from the workflow by `scripts/release/guarded-paths.sh` rather
 naming the crate because `RELEASE_MANIFEST` in `scripts/release/release.env` is the binary's manifest, not the root's.
 Then it runs three checks:
 
-| Check                                    | Asserts                                                                                                                                                                           | On failure                                                                                                     |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| A: staged tree vs `origin/dev`           | nothing differs but the version carriers (a `Cargo.toml`, `Cargo.lock`, or `CHANGELOG.md` at any depth, so each member's counts) and the stripped guarded paths                   | fails, naming each unexpected path                                                                             |
-| B: guarded paths vs `origin/main`        | no guarded path is added or modified (`--diff-filter=ACMR`, so removing a guarded doc `main` still carries reads as cleanup, not a leak)                                          | fails, naming each leak                                                                                        |
+| Check | Asserts | On failure |
+| --- | --- | --- |
+| A: staged tree vs `origin/dev` | nothing differs but the version carriers (a `Cargo.toml`, `Cargo.lock`, or `CHANGELOG.md` at any depth, so each member's counts) and the stripped guarded paths | fails, naming each unexpected path |
+| B: guarded paths vs `origin/main` | no guarded path is added or modified (`--diff-filter=ACMR`, so removing a guarded doc `main` still carries reads as cleanup, not a leak) | fails, naming each leak |
 | D: unguarded docs added to `origin/main` | every added `docs/` entry or markdown file is meant to ship (`--no-renames`, so a doc moved from one `main` carries lists as added rather than as a rename the filter would drop) | reports, never fails: each needs a reason to ship, or registering in the workflow's `extra_paths` and removing |
 
 Only exit 0 leads to step 2:
 
-| Exit | Meaning                                                                                    | Next                                                                                          |
-| ---- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| 0    | The branch is staged and every check passed; the script prints the commit steps.           | Step 2.                                                                                       |
-| 1    | The drift gate, the changelog step, or a check failed.                                     | Never commit the branch. A drift failure stops before branching; any other recovers as below. |
-| 2    | Setup error: a dirty worktree, an unknown ref, a missing tool, or no guarded-path pattern. | Fix what it names. Only the guarded-path error stops after branching; it recovers as below.   |
+| Exit | Meaning | Next |
+| --- | --- | --- |
+| 0 | The branch is staged and every check passed; the script prints the commit steps. | Step 2. |
+| 1 | The drift gate, the changelog step, or a check failed. | Never commit the branch. A drift failure stops before branching; any other recovers as below. |
+| 2 | Setup error: a dirty worktree, an unknown ref, a missing tool, or no guarded-path pattern. | Fix what it names. Only the guarded-path error stops after branching; it recovers as below. |
 
 A cut that stopped after branching, at a failed check or at any failing step, leaves the overlay staged on the release
-branch and prints the way back instead of the commit steps. The worktree was clean when the cut started, so everything
-staged is the script's own output, and discarding it loses nothing:
+branch and prints the way back instead of the commit steps. Everything staged is the script's own output, because the
+worktree was clean when it started, so discarding it loses nothing:
 
 ```bash
 git checkout -f dev
-git branch -D release/v1.3.0
+git branch -D release/v<version>
 ```
 
-Then fix the cause and re-run. The script refuses a dirty worktree, so a failed cut left in place blocks the re-run.
+Then fix the cause and re-run; the script refuses the dirty worktree a failed cut leaves behind.
+
+A changelog regenerated after step 3's commit, such as a member's that preflight names stale, goes into that commit with
+`git add <path>` and `git commit --amend --no-edit`: preflight reads the file from disk, and step 4 pushes the commit.
 
 The result is a single commit whose diff against `main` is the release, with `main` as an ancestor, so the PR merges
 with zero conflicts. The merge publishes nothing: no workflow here runs on a push to `main`, and every artifact comes
 from the annotated tags ([§ Tagging and publishing](#tagging-and-publishing)), so merge and tag in one sitting and
-`main` never documents a version with no release to install. Auto-delete removes `release/v1.3.0` from the remote on
+`main` never documents a version with no release to install. Auto-delete removes `release/v<version>` from the remote on
 merge. `dev` is untouched.
 
 → Rationale (why overlay, not merge; why cut from `main`):
@@ -333,16 +343,16 @@ merge. `dev` is untouched.
 
 ### Exception: cherry-pick
 
-The overlay is the release construction for this repo. Cherry-picking the dev squash-commits onto the `origin/main` base
-is the exception, kept for a repo that has a stated reason it cannot overlay (record it under Project specifics); the
-per-PR changelog is not such a reason, since `--from-dev-prs` builds it from `dev` either way. When cherry-picking, run
-the triple-diff verification:
+The overlay is the release construction for every repo on this flow. Cherry-picking the dev squash-commits onto the
+`origin/main` base is the exception, kept for a repo that has a stated reason it cannot overlay (record it under Project
+specifics); the per-PR changelog is not such a reason, since `--from-dev-prs` builds it from `dev` either way. When
+cherry-picking, run the triple-diff verification:
 
 ```bash
 # 1. Nothing on main that dev never received, then branch from main, NOT dev.
 scripts/release/drift.sh
 git fetch origin
-git checkout -B release/v1.3.0 origin/main
+git checkout -B release/v<version> origin/main
 
 # 2. List the dev commits not yet on main.
 git log --oneline dev --not origin/main
@@ -350,24 +360,28 @@ git log --oneline dev --not origin/main
 # 3. Cherry-pick the ones to ship. Docs commits stay on dev.
 git cherry-pick <sha1> <sha2> ...
 
-# 4. Triple-diff verification.
+# 4. Triple-diff verification. An empty pattern matches every path, so each
+#    check that reads GUARDED stops on its `:?` guard when it is empty. Each
+#    listing is NUL-delimited (-z) so git quotes no name.
 GUARDED="$(scripts/release/guarded-paths.sh)"
 
 git diff origin/main..HEAD --stat                                              # A: ship surface
-git diff HEAD..origin/dev --name-only | grep -Ev "$GUARDED" || echo "(none)"   # B: no missed picks
+: "${GUARDED:?scripts/release/guarded-paths.sh printed no pattern}" && git diff -z HEAD..origin/dev --name-only \
+  | LC_ALL=C tr '\n\0' '\001\n' | LC_ALL=C grep -Ev "$GUARDED" || echo "(none)"  # B: no missed picks
 git diff origin/dev..origin/main --stat | tail -5                              # C: phantom-commits sanity
 
 # Re-confirm no guarded paths leaked. --diff-filter=ACMR for the same reason as the
 # overlay's check B: a deletion of a guarded path main still carries is cleanup, not a
 # leak, and an unfiltered grep aborts a correct release over it.
-git diff origin/main..HEAD --diff-filter=ACMR --name-only \
-  | grep -E "$GUARDED" \
+: "${GUARDED:?scripts/release/guarded-paths.sh printed no pattern}" && git diff -z origin/main..HEAD --diff-filter=ACMR --name-only \
+  | LC_ALL=C tr '\n\0' '\001\n' | LC_ALL=C grep -E "$GUARDED" \
   && echo "LEAKED: reset and redo" || echo "(clean)"
 
 # D: what this release ADDS to main (see the overlay's check D for why).
 # `--no-renames` lists a doc moved from one main carries as added; rename detection
 # would report it as R, and the A filter would drop it.
-git diff --no-renames origin/main..HEAD --diff-filter=A --name-only | grep -E '(^docs/|\.md$)' | grep -Ev "$GUARDED" || echo "(none unguarded)"
+: "${GUARDED:?scripts/release/guarded-paths.sh printed no pattern}" && git diff -z --no-renames origin/main..HEAD --diff-filter=A --name-only \
+  | LC_ALL=C tr '\n\0' '\001\n' | LC_ALL=C grep -E '(^docs/|\.md$)' | LC_ALL=C grep -Ev "$GUARDED" || echo "(none unguarded)"
 
 # Patch-id cherry check (noisy in squash-merge workflow; triage per-line).
 git cherry HEAD origin/dev | grep '^+' || echo "(none)"
@@ -381,7 +395,7 @@ work this release does not ship:
 
 ```bash
 scripts/release/changelog.py --bump --crate xurl-rs --pr 1234
-scripts/release/changelog.py --from-dev-prs --crate xurl-rs --tag v1.3.0 --pr 1234
+scripts/release/changelog.py --from-dev-prs --crate xurl-rs --tag v<version> --pr 1234
 scripts/release/changelog.py --from-dev-prs --crate xdk-rs --tag xdk-rs-v0.2.0 --pr 1234
 CHANGELOG_PRS=1234 scripts/release/preflight.sh changelog-sections
 ```
@@ -399,23 +413,32 @@ the next normal release's work, not missed picks; a file the picked PRs changed 
 
 ### Cherry-pick conflicts on guarded paths
 
-Cherry-picks of feature PRs that touched `docs/plans/` / `docs/brainstorms/` / `docs/ideation/` / `docs/reviews/` /
-`docs/solutions/` / `.context/` files will hit modify/delete conflicts on the release branch. Those paths exist on `dev`
-but are blocked from `main` by `guard-main-docs.yml`, so the cherry-pick sees them as "deleted in HEAD, modified in
-`<commit>`". A PR that renames such a file also produces rename/delete conflicts on the same paths.
+Cherry-picks of feature PRs that touched a guarded path (`docs/plans/`, `docs/solutions/`, `.context/`, and the rest of
+the set `scripts/release/guarded-paths.sh` prints) will hit modify/delete conflicts on the release branch. Those paths
+exist on `dev` but are blocked from `main` by `guard-main-docs.yml`, so the cherry-pick sees them as "deleted in HEAD,
+modified in `<commit>`". A PR that renames such a file also produces rename/delete conflicts on the same paths.
 
 Resolution (the standard `git rm` is denied by repo policy; use the plumbing form):
 
 ```bash
-# 1. Mark every unmerged guarded path as deleted in the index.
-git update-index --remove $(git diff --name-only --diff-filter=U)
-
-# 2. Trash the orphan worktree files left by the rename target side.
-gio trash docs/plans/<leftover-paths>.md
-
-# 3. Continue the cherry-pick.
+# An empty pattern matches every path, so `:?` stops the listing if the helper printed nothing.
+GUARDED="$(scripts/release/guarded-paths.sh)"
+: "${GUARDED:?scripts/release/guarded-paths.sh printed no pattern}" && git diff -z --name-only --diff-filter=U \
+  | LC_ALL=C tr '\n\0' '\001\n' | LC_ALL=C grep -E "$GUARDED" | while IFS= read -r p; do
+  p=${p//$'\001'/$'\n'}   # the listing carries a newline inside a name as \001
+  # ./ keeps a name that starts with a dash from reading as an option to any trash.
+  # A DD conflict has no file to trash. -L covers a dangling symlink, which --remove would stage.
+  { [ ! -e "$p" ] && [ ! -L "$p" ] || trash "./$p"; } && git update-index --remove -- "$p"
+done
 git cherry-pick --continue --no-edit
 ```
+
+The order matters: while a file is still on disk, `git update-index --remove` stages its content as an addition,
+and the guarded path ships in the release commit. A conflict on any path outside the guarded set stays unmerged,
+and `--continue` stops on it for a person to resolve.
+
+If `--continue` still lists a guarded path, trash its file if one is on disk, run `git update-index --remove -- <path>`,
+and run `--continue` again.
 
 Repeat per conflicting commit. After all picks land, run `git ls-files docs/plans/ docs/brainstorms/`. If anything
 remains, drop it with the same two-step pattern and commit as `chore(release): drop stray plan spikes from cherry-pick
@@ -441,11 +464,11 @@ old, and a queued run of any age that has a job hold the cut until they finish, 
 old or more with no job holds nothing, and the script prints it as skipped. On success it prints a `Next:` block naming
 the runs to watch and the postflight command for each tag.
 
-| Exit | Meaning                                                                                                                                                                              | Next                                                    |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
-| 0    | Every tag is pushed. Under `--dry-run`, every check passed and nothing was created.                                                                                                  | Watch the runs the `Next:` block names.                 |
-| 1    | `runners-busy`, or `push-failed`, after which the tags the run created are deleted.                                                                                                  | The code's heading below, then run the script again.    |
-| 2    | A refusal before any tag exists: `dirty-tree`, `main-not-current`, `remote-unreachable`, `workspace-unreadable`, `tag-exists`, or `runner-check-failed`; or a missing tool, by name. | The code's heading below, or install the tool it names. |
+| Exit | Meaning | Next |
+| --- | --- | --- |
+| 0 | Every tag is pushed. Under `--dry-run`, every check passed and nothing was created. | Watch the runs the `Next:` block names. |
+| 1 | `runners-busy`, or `push-failed`, after which the tags the run created are deleted. | The code's heading below, then run the script again. |
+| 2 | A refusal before any tag exists: `dirty-tree`, `main-not-current`, `remote-unreachable`, `workspace-unreadable`, `tag-exists`, or `runner-check-failed`; or a missing tool, by name. | The code's heading below, or install the tool it names. |
 
 ### When the cut stops
 
@@ -524,38 +547,37 @@ links the dispatched runs in its summary. The dispatched run, titled `Release v<
 restores the caches earlier releases saved; a run on a tag's ref saves into the tag's scope, which no later release
 reads. It calls the reusable `brettdavies/.github/.github/workflows/rust-release.yml@main` with the tag:
 
-| Step                  | What                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `validate-inputs`     | Refuse a tag that is not `v<major>.<minor>.<patch>`, one that does not exist, and one whose commit is not the commit the run checked out, `main`'s head, before anything builds (gate).                                                                                                                                                                                                                                                         |
-| `check-version`       | Verify the tag matches the `xurl-rs` version in `crates/xurl-cli/Cargo.toml` (gate).                                                                                                                                                                                                                                                                                                                                                            |
-| `audit`               | `cargo deny check` (license + advisory + ban).                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `build`               | Cross-compile binaries for 7 targets beside `check-version`, `audit`, and `sbom`: `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl`, `x86_64-apple-darwin`, `aarch64-apple-darwin`, `x86_64-pc-windows-msvc`. The musl rows are required (`linux_musl_required: true`), and a failed required row cancels the others. Each archive includes binary, completions, and licenses. |
-| `sbom`                | Generate a CycloneDX SBOM of `xr` from the tagged lockfile, with a read-only token.                                                                                                                                                                                                                                                                                                                                                             |
-| `attest`              | Once `build`, `sbom`, `check-version`, and `audit` pass, sign what `build` uploaded, before anything is published: build provenance for all 7 archives and `sha256sum.txt`, and the SBOM against the archives. A failure here publishes nothing (gate).                                                                                                                                                                                         |
-| `publish-crate`       | Wait up to ten minutes for `xdk-rs` to reach crates.io at the bound the CLI declares, so the library tag pushed beside this one publishes first, then `cargo publish -p xurl-rs --no-verify` via Trusted Publishing (OIDC, no static token). The verify compile is skipped because `ci / Package check` ran `cargo publish --dry-run --workspace` on the release PR, whose tree is the tagged tree.                                             |
-| `release`             | Create a **non-draft** GitHub Release with `make_latest: false`. Includes all 7 archives + `sha256sum.txt`.                                                                                                                                                                                                                                                                                                                                     |
-| `verify-attestations` | Download every published file and verify each against its attestation with `gh attestation verify --signer-workflow`, all at once. A failure withholds the Homebrew dispatch (gate).                                                                                                                                                                                                                                                            |
-| `homebrew`            | Dispatch `update-formula` to `brettdavies/homebrew-tap` (formula name: `xurl-rs`, installs `xr`).                                                                                                                                                                                                                                                                                                                                               |
+| Step | What |
+| --- | --- |
+| `validate-inputs` | Refuse a tag that is not `v<major>.<minor>.<patch>`, one that does not exist, and one whose commit is not the commit the run checked out, `main`'s head, before anything builds (gate). |
+| `check-version` | Verify the tag matches the `xurl-rs` version in `crates/xurl-cli/Cargo.toml` (gate). |
+| `audit` | `cargo deny check` (license + advisory + ban). |
+| `build` | Cross-compile binaries for 7 targets beside `check-version`, `audit`, and `sbom`: `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl`, `x86_64-apple-darwin`, `aarch64-apple-darwin`, `x86_64-pc-windows-msvc`. The musl rows are required (`linux_musl_required: true`), and a failed required row cancels the others. Each archive includes binary, completions, and licenses. |
+| `sbom` | Generate a CycloneDX SBOM of `xr` from the tagged lockfile, with a read-only token. |
+| `attest` | Once `build`, `sbom`, `check-version`, and `audit` pass, sign what `build` uploaded, before anything is published: build provenance for all 7 archives and `sha256sum.txt`, and the SBOM against the archives. A failure here publishes nothing (gate). |
+| `publish-crate` | Wait up to ten minutes for `xdk-rs` to reach crates.io at the bound the CLI declares, so the library tag pushed beside this one publishes first, then `cargo publish -p xurl-rs --no-verify` via Trusted Publishing (OIDC, no static token). The verify compile is skipped because `ci / Package check` ran `cargo publish --dry-run --workspace` on the release PR, whose tree is the tagged tree. |
+| `release` | Create a **non-draft** GitHub Release with `make_latest: false`. Includes all 7 archives + `sha256sum.txt`. |
+| `verify-attestations` | Download every published file and verify each against its attestation with `gh attestation verify --signer-workflow`, all at once. A failure withholds the Homebrew dispatch (gate). |
+| `homebrew` | Dispatch `update-formula` to `brettdavies/homebrew-tap` (formula name: `xurl-rs`, installs `xr`). |
 
 Each coded stop in the reusable is an error annotation titled with its code, which links the heading in
-[`brettdavies/.github`'s README](https://github.com/brettdavies/.github/blob/main/README.md) that gives the recovery.
-Two of them follow from how this release runs. `release-tag-moved` means `main` moved past the tag before the dispatched
-run checked it out; the annotation gives the dispatch onto the tag's own ref, which releases the tagged commit and saves
-no cache a later release restores. `library-wait-timeout` means `xdk-rs` did not reach crates.io within the wait; once
-`release-lib.yml` is green, `gh run rerun <id> --failed` continues the release with its builds and attestations kept.
-Push the tags on `main`'s head, as `scripts/release/tag-release.sh` does, and merge nothing to `main` until the release
-run has started.
+[`brettdavies/.github`'s README](https://github.com/brettdavies/.github/blob/main/README.md#when-a-release-stops) that
+gives the recovery. Two of them follow from how this release runs. `release-tag-moved` means `main` moved past the tag
+before the dispatched run checked it out; the annotation gives the dispatch onto the tag's own ref, which releases the
+tagged commit and saves no cache a later release restores. `library-wait-timeout` means `xdk-rs` did not reach crates.io
+within the wait; once `release-lib.yml` is green, `gh run rerun <id> --failed` continues the release with its builds and
+attestations kept. Push the tags on `main`'s head, as `scripts/release/tag-release.sh` does, and merge nothing to `main`
+until the release run has started.
 
 The release links the caches `main`'s runs saved into the binaries it attests, so every workflow that runs on `main`
 runs reviewed code only. Add no `pull_request_target`, `workflow_run`, or `issue_comment` workflow that checks out a pull
 request's code or writes a cache under the release build's keys.
 
-The tap's formula installs this release's archives. Its `update-formula` workflow downloads the four it names (the two
-`apple-darwin` and the two `linux-musl` archives), verifies each against the attestation `attest` made, and pins its
-checksum; an archive with no attestation stops the bump, so `attest: true` in `release.yml` is what lets a release reach
-Homebrew. The tap then installs and tests the formula from those archives on four platforms and lands the bump on its
-`main` in the same run. It builds no bottle: the binaries are compiled once, by `release.yml`, and `brew install`
-downloads the archive.
+The tap's formula installs this release's archives, and the tap's `update-formula` workflow downloads the four it names
+(the two `apple-darwin` and the two `linux-musl` archives), verifies each against its attestation, and pins its
+checksum. An archive with no attestation stops the bump, so `attest: true` in `release.yml` is what lets a release reach
+Homebrew. The tap then installs and tests the formula from those archives on four platforms and lands the bump. It
+builds no bottle: the binaries are compiled once, by `release.yml`, and `brew install` downloads the archive.
 
 After the tap lands the formula bump, it dispatches `finalize-release` back to this repo, which idempotently flips
 `make_latest: true`. Its `warm-main` job then calls `brettdavies/.github`'s `warm-dispatch.yml`, which dispatches
@@ -585,21 +607,79 @@ gh workflow run release.yml --ref main -f tag=v<version>
 ### After publish: sync `dev` with the release
 
 Once `finalize-release.yml` has flipped the GitHub Release to `published`, bring the release bookkeeping
-(`crates/xurl-cli/Cargo.toml`, `Cargo.lock`, the crate changelogs, and whatever else the release branch edited that
-never round-tripped to `dev`) back to `dev` so the integration branch starts from the released baseline:
+(`crates/xurl-cli/Cargo.toml`, `Cargo.lock`, the crate changelogs) back to `dev` so the integration branch starts from
+the released baseline:
 
 ```bash
-scripts/sync-dev-after-release.sh v3.0.0
+scripts/sync-dev-after-release.sh v<version> --dry-run   # see what diverged
+scripts/sync-dev-after-release.sh v<version>
 ```
 
-The script cuts a `chore/sync-dev-after-v3.0.0` branch, writes the released version into `crates/xurl-cli/Cargo.toml`,
-copies each crate's changelog from `main` verbatim (`crates/xurl-cli/CHANGELOG.md`, `crates/xdk/CHANGELOG.md`), adopts
-the release-prep paths it discovers, refreshes every workspace member's `Cargo.lock` entry from the synced manifests
-(refusing a lock that `cargo metadata --locked` rejects), and opens a PR against `dev` with the version in its title;
-merge it once CI is green. `scripts/release/postflight.sh backport` gates on that merged PR. Never merge `main` into
-`dev` or push to `dev` directly: the squash-merged histories share no recent ancestry, so the merge conflicts on every
-file both sides touched, and a direct push bypasses `dev`'s required checks. Dev-only content (`CONCEPTS.md`, the
-engineering docs) is never part of the copy, so the sync cannot remove it.
+The script cuts a `chore/sync-dev-after-v<version>` branch, writes the released version into
+`crates/xurl-cli/Cargo.toml`, copies each crate's changelog from `main` verbatim (`crates/xurl-cli/CHANGELOG.md`,
+`crates/xdk/CHANGELOG.md`), adopts the paths discovery classes as release-prep, and opens a PR against `dev` with the
+version in its title, each changed path listed under Modified, Created, or Deleted with why it is in the sync.
+`--dry-run` fast-forwards the local `dev`, prints the `dev-only` and contested paths and the paths it would sync on
+stdout, creates no sync branch, and returns to the branch it started on, its tree unchanged apart from that
+fast-forward, as does any run that stops before its commit. A checkout with no local `dev` gets one for the run, and a
+run that stops before its commit deletes it again. A `dev` already in sync exits 0 with nothing committed and counts the
+`dev-only` and contested paths that stay as `dev` has them. The script reads `dev`'s history, so a shallow clone is
+refused with exit 65 (`git fetch --unshallow origin` deepens it). It exits 66 when the tag is not found or is not
+reachable from `origin/main`, 67 when the GitHub Release is missing, still a draft, or not readable by `gh`, 68 when the
+sync branch already exists locally or on `origin`, and 78 when `scripts/release/guarded-paths.sh` prints no pattern.
+Exit 1 means a command it ran failed.
+
+Once every manifest is synced, the script refreshes each workspace member's `Cargo.lock` entry from the manifests
+offline, against the local registry cache, and exits 70 with nothing committed if the lock still fails
+`cargo metadata --locked` (`cargo fetch` fills the cache), or 69 when cargo is not on `PATH`. A release that moves a
+sibling member beside the released crate changes more than one entry, and copying `main`'s lock would revert dependency
+updates `dev` merged after the release.
+
+Besides the version carriers and `CHANGELOG.md`, the script **discovers** every other path `main` and `dev` disagree
+about, minus the guarded set. A release branch gets edited for reasons no fixed list predicts, and those edits are made
+against `main`'s base and never round-trip; without discovery they stay on `main` alone until the next release quietly
+reverts them.
+
+Each discovered path is classified against the **previous** release tag, the last point the branches agreed, and against
+`dev`'s own history. A path's copy is its content and file mode, or its absence:
+
+| Class | Condition | Action |
+| --- | --- | --- |
+| `dev-only` | `main` has the prior tag's copy, or one `dev` ever had | Reported, never adopted: taking it would revert `dev` |
+| `release-prep` | `main`'s copy is neither, and `dev` has the prior tag's | Adopted: `main`'s version is pure release-prep |
+| `contested` | `main`'s copy is neither, and `dev` changed it too | Reported, not adopted, unless you say otherwise |
+
+So a change `dev` makes after the cut stays on `dev`, a revert or deletion included. A release-branch edit that restores
+the prior tag's copy, or any copy `dev` had, however old, reads as `dev-only` too. Carry such an edit to `dev` in a
+`dev` PR before the next cut, or that cut ships `dev`'s copy again.
+
+The classification is what keeps a wider copy safe, since `dev` is normally ahead of `main` and adopting `main`'s
+version of a file `dev` has moved on would revert unreleased work. `--include-contested` takes every contested path,
+which is rarely right: it drops whatever `dev` changed in each of them. Prefer `--only PATH` (repeatable) to name the
+ones you want, and the contested paths you do not name are listed as withheld. It intersects with the release-prep and
+contested paths, so a guarded, undiverged, `dev-only`, or misspelled path is refused with exit 64 rather than forced
+through. Guarded paths never enter discovery, so the sync cannot remove what lives only on `dev` by design.
+
+After the commit, when the sync carried the release changelog and `git-cliff` is installed, the script re-runs
+`scripts/generate-changelog.py --dry-run` with the cut's arguments (`--tag v<version> --crate xurl-rs`) and, if that
+does not pass, warns with the generator's own reason line (a PR body edited after the release, or a difference in line
+wrapping only). The warning does not block the backport.
+
+The script opens a PR against `dev`; merge it once CI is green. The postflight backport gate looks for its
+`chore(release): sync dev after <tag>` subject on `dev`. Never merge `main` into `dev` or push to `dev` directly: the
+squash-merged histories share no recent ancestry, so the merge conflicts on every file both sides touched, and a direct
+push bypasses `dev`'s required checks.
+
+The script does not write the skill's version. When `dev`'s `SKILL.md` changed since the previous tag, which is the
+usual case, the script lists it as contested and keeps `dev`'s copy, whose `xr-version` still names the previous
+release. Bump that one line on the sync branch and push it to the sync PR:
+
+```bash
+sed -i 's/^  xr-version: ".*"/  xr-version: "<version>"/' crates/xurl-cli/skills/xurl-rs/SKILL.md
+```
+
+Do not adopt `main`'s copy with `--only crates/xurl-cli/skills/xurl-rs/SKILL.md`: it reverts the skill text `dev` added
+after the cut. A sync PR that misses the bump fails `skill_bundle_tests`, so the omission cannot merge.
 
 When the release moved `xdk-rs`, the same PR deletes each `required-update` entry under
 `[package.metadata.cargo-semver-checks.lints]` in `crates/xdk/Cargo.toml` that the new `xdk-rs-v<version>` tag moves the
@@ -608,22 +688,15 @@ baseline past.
 lint that still fires, and an entry whose lint it does not name goes: left standing, it would reclassify the next break
 of the same kind. `scripts/release/preflight.sh api-contract` runs the same probe and fails while such an entry stands.
 
-Discovery compares `origin/dev` with `origin/main` and classifies every differing path against the previous `v*` tag,
-the last point the two branches agreed, and against `dev`'s own history. A path's copy is its content and file mode, or
-its absence. A path where `main` has the tag's copy, or one `dev` ever had, is `dev-only`: it is listed and never
-adopted, since taking it would revert `dev`. Of the rest, one where `dev` still has the tag's copy is release-prep and
-adopted, and one `dev` changed too is contested: the script lists it and leaves it out. A release-branch edit that
-restores a copy `dev` already had reads as `dev-only`, so carry it to `dev` in a `dev` PR before the next cut.
-`--only PATH` (repeatable) narrows the adopted set to the paths you name, release-prep or contested, and refuses a
-`dev-only`, guarded, undiverged, or misspelled one with exit 64. `--include-contested` adopts every contested path.
-Guarded paths (`scripts/release/guarded-paths.sh`) never enter discovery. `--dry-run` fast-forwards the local `dev`,
-prints the `dev-only` and contested paths and the paths it would sync on stdout, creates no branch, and returns to the
-branch it started on, its tree unchanged apart from that fast-forward, as does any run that stops before its commit.
-The lock refresh runs offline against the local registry cache, so a crate missing from it stops the run with exit 70
-before anything is committed (`cargo fetch` fills the cache), and a missing `cargo` stops it with exit 69. A `dev`
-already in sync exits 0 with nothing committed. After the commit, when the sync carried `crates/xurl-cli/CHANGELOG.md`,
-the script re-runs `scripts/generate-changelog.py --dry-run --tag v3.0.0 --crate xurl-rs`, the arguments the cut script
-uses, and, if that does not pass, warns with the generator's own reason line.
+After it merges, confirm the branches actually converged. This is what catches a contested path nobody resolved:
+
+```bash
+git fetch origin
+# An empty pattern matches every path, so each check that reads GUARDED stops on its `:?` guard when it is empty.
+GUARDED="$(scripts/release/guarded-paths.sh)"
+: "${GUARDED:?scripts/release/guarded-paths.sh printed no pattern}" && git diff -z --name-only origin/dev origin/main \
+  | LC_ALL=C tr '\n\0' '\001\n' | LC_ALL=C grep -Ev "$GUARDED" || echo "(converged)"
+```
 
 → Rationale: [`RELEASES-RATIONALE.md` § Release pipeline](./RELEASES-RATIONALE.md#release-pipeline).
 
@@ -678,7 +751,7 @@ read from the PRs' `## Changelog (xdk-rs)` blocks rather than passed to the scri
 git checkout main && git pull --ff-only
 scripts/release/tag-release.sh
 scripts/release/postflight.sh --tag xdk-rs-v0.2.0 all
-scripts/release/postflight.sh --tag v1.3.0 tags
+scripts/release/postflight.sh --tag v<version> tags
 ```
 
 The library's next changelog window starts at the backport of the CLI tag on its commit: the backport's subject names
@@ -702,14 +775,16 @@ what users get; it does not revert history. After rolling back, land a `fix/*` o
 is a [`RELEASES-POSTFLIGHT.md`](./RELEASES-POSTFLIGHT.md) gate.
 
 ```bash
-PREV=v3.0.0   # the last-good tag, recorded before the release
-BAD=v3.1.0    # the release being rolled back
+PREV=v<previous>   # the last-good tag, recorded before the release
+BAD=v<version>     # the release being rolled back
 
 # crates.io: yank the bad version. Existing lockfiles keep resolving it; new resolutions
 # (cargo install, and cargo binstall, which follows the index) skip it.
 cargo yank --version "${BAD#v}" xurl-rs
 
-# GitHub Release: re-point /releases/latest (and cargo-binstall) at the last-good tag.
+# GitHub Release: re-point /releases/latest, which install scripts and `gh release download` read,
+# at the last-good tag. cargo-binstall does not read it: it takes the newest unyanked version from
+# the index, so the yank above is what moves it.
 gh release edit "$PREV" --latest
 
 # Homebrew: revert the tap's commit for the bad release (`chore(xurl-rs): bump to
@@ -747,7 +822,7 @@ gh pr view <num> --json body --jq .body > /tmp/body.md         # for PR body edi
 vale --no-global --config ~/dev/agentnative-spec/.vale.ini --output=line --minAlertLevel=error /tmp/body.md
 
 # 3. LanguageTool grammar check via lt_check (~/dotfiles/config/shell/languagetool.sh).
-#    Skips cleanly if LT is unreachable. Inspect: `lt_rules`, `lt_info`.
+#    Skips cleanly if LanguageTool is unreachable. Inspect: `lt_rules`, `lt_info`.
 lt_check /tmp/body.md
 
 # 4. unslop (em-dash density and AI-unique structural patterns).
@@ -760,8 +835,8 @@ gh pr edit <num> --body-file /tmp/body.md     # for PR body edits
 # ./scripts/generate-changelog.py   # for CHANGELOG.md
 ```
 
-For a `CHANGELOG.md` finding, fix the upstream PR body and regenerate. Hand-editing `CHANGELOG.md` directly produces
-drift the next regeneration overwrites.
+For a `CHANGELOG.md` finding, fix the upstream PR body (which `generate-changelog.py` re-fetches every run) and
+regenerate. Hand-editing `CHANGELOG.md` directly produces drift the next regeneration overwrites.
 
 → Rationale + which artifacts need this:
 [`RELEASES-RATIONALE.md` § Prose scrubbing scope](./RELEASES-RATIONALE.md#prose-scrubbing-scope).
@@ -819,8 +894,12 @@ before the commit, in this order:
 
 ```bash
 # 1. Bump the CLI. The workspace root is a virtual manifest; the version the `vX.Y.Z`
-#    tag names lives in the binary crate. Use the version the cut was given.
-sed -i 's/^version = ".*"/version = "1.3.0"/' crates/xurl-cli/Cargo.toml
+#    tag names lives in the binary crate. Use the version the cut was given. The
+#    skill's frontmatter names the same version, so it moves with the crate.
+#    Preflight's diff-B lists SKILL.md as differing from dev; that line is for
+#    review and does not block.
+sed -i 's/^version = ".*"/version = "<version>"/' crates/xurl-cli/Cargo.toml
+sed -i 's/^  xr-version: ".*"/  xr-version: "<version>"/' crates/xurl-cli/skills/xurl-rs/SKILL.md
 
 # 2. When the release moves the library, bump it together with the CLI's declared
 #    bound. The bound lives in the workspace manifest and must move with the library,
@@ -850,7 +929,7 @@ scripts/release/changelog.py --crate xdk-rs --from-dev-prs --tag xdk-rs-v0.2.0 -
 #    regenerate, never by hand-editing a changelog. The CLI's regenerates through the
 #    front, which reads the same PRs the cut's command did unless spec-refresh
 #    releases came since the last release of all of dev (§ Spec-refresh releases).
-scripts/release/changelog.py --crate xurl-rs --from-dev-prs --tag v1.3.0
+scripts/release/changelog.py --crate xurl-rs --from-dev-prs --tag v<version>
 ```
 
 `scripts/release/changelog.py` runs the vendored `scripts/generate-changelog.py` with every option it documents, and
@@ -1027,13 +1106,13 @@ Subsequent releases use the OIDC flow built into `release.yml` and `release-lib.
 
 ### Required secrets
 
-| Secret                      | Purpose                                                                                                                                                                                                                                                            | Lifecycle                                         |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
-| `CI_RELEASE_TOKEN`          | Fine-grained PAT, Contents R+W, Pull requests R+W. Used by `release.yml` to dispatch the Homebrew formula update.                                                                                                                                                  | Rotated annually. 1Password vault: `secrets-dev`. |
-| `RELEASE_TAG_TOKEN`         | Fine-grained PAT on this repository only, Contents R+W, Pull requests R+W, Actions, Checks, and Commit statuses read, for an account whose role bypasses `main`'s ruleset. `spec-refresh-release.yml` reads and merges the release PR and pushes its tags with it. | Rotated annually. 1Password vault: `secrets-dev`. |
-| `RUNNER_CHECK_TOKEN`        | Fine-grained PAT on every repository of the owner, Actions read and Metadata read. `spec-refresh-release.yml` gives it to `tag-release.sh` for the runner check.                                                                                                   | Rotated annually. 1Password vault: `secrets-dev`. |
-| `CLAUDE_SPEC_REFRESH_TOKEN` | The bearer token of the spec-refresh scheduled task's API trigger. `spec-drift.yml` starts the task with it.                                                                                                                                                       | Regenerated with the task's trigger.              |
-| `CARGO_REGISTRY_TOKEN`      | crates.io API token. Required only for the first publish.                                                                                                                                                                                                          | Removed after Trusted Publishing was enforced.    |
+| Secret | Purpose | Lifecycle |
+| --- | --- | --- |
+| `CI_RELEASE_TOKEN` | Fine-grained PAT, Contents R+W, Pull requests R+W. Used by `release.yml` to dispatch the Homebrew formula update. | Rotated annually. 1Password vault: `secrets-dev`. |
+| `RELEASE_TAG_TOKEN` | Fine-grained PAT on this repository only, Contents R+W, Pull requests R+W, Actions, Checks, and Commit statuses read, for an account whose role bypasses `main`'s ruleset. `spec-refresh-release.yml` reads and merges the release PR and pushes its tags with it. | Rotated annually. 1Password vault: `secrets-dev`. |
+| `RUNNER_CHECK_TOKEN` | Fine-grained PAT on every repository of the owner, Actions read and Metadata read. `spec-refresh-release.yml` gives it to `tag-release.sh` for the runner check. | Rotated annually. 1Password vault: `secrets-dev`. |
+| `CLAUDE_SPEC_REFRESH_TOKEN` | The bearer token of the spec-refresh scheduled task's API trigger. `spec-drift.yml` starts the task with it. | Regenerated with the task's trigger. |
+| `CARGO_REGISTRY_TOKEN` | crates.io API token. Required only for the first publish. | Removed after Trusted Publishing was enforced. |
 
 The rate card job reads `RATES_APP_PRIVATE_KEY`, its App's private key, and the `RATES_APP_CLIENT_ID` variable from the
 `rates` environment, which only `main` deploys to. The job mints a token per run from them.
@@ -1044,19 +1123,19 @@ The repository variables `SPEC_REFRESH_RELEASE` (§ The refresh release workflow
 
 ### Distribution channels
 
-| Channel          | How                                                                              |
-| ---------------- | -------------------------------------------------------------------------------- |
-| Homebrew         | `brew install brettdavies/tap/xurl-rs`                                           |
+| Channel | How |
+| --- | --- |
+| Homebrew | `brew install brettdavies/tap/xurl-rs` |
 | Pre-built binary | Download from [GitHub Releases](https://github.com/brettdavies/xurl-rs/releases) |
-| Rust crate       | `cargo install --locked xurl-rs` (binary) or `cargo add xdk-rs` (library)        |
-| Fast binary      | `cargo binstall xurl-rs`                                                         |
-| From source      | `git clone && cargo build --release`                                             |
+| Rust crate | `cargo install --locked xurl-rs` (binary) or `cargo add xdk-rs` (library) |
+| Fast binary | `cargo binstall xurl-rs` |
+| From source | `git clone && cargo build --release` |
 
 ## Related docs
 
-- [`RELEASES-PREFLIGHT.md`](./RELEASES-PREFLIGHT.md) (pre-cut go/no-go checklist gating release-branch creation)
-- [`RELEASES-POSTFLIGHT.md`](./RELEASES-POSTFLIGHT.md) (post-tag verification of both publish pipelines)
-- [`RELEASES-RATIONALE.md`](./RELEASES-RATIONALE.md) (release-flow rationale: branching, PR body, pipeline, prose-check)
-- [`.github/pull_request_template.md`](.github/pull_request_template.md) (PR body structure with changelog sections)
-- [`AGENTS.md`](AGENTS.md) (project structure, daily development)
-- [`README.md`](README.md) (the router between the library and the CLI)
+- [`RELEASES-PREFLIGHT.md`](./RELEASES-PREFLIGHT.md): pre-cut go/no-go checklist gating release-branch creation.
+- [`RELEASES-POSTFLIGHT.md`](./RELEASES-POSTFLIGHT.md): post-tag verification of both publish pipelines.
+- [`RELEASES-RATIONALE.md`](./RELEASES-RATIONALE.md): release-flow rationale: branching, PR body, pipeline, prose-check.
+- [`.github/pull_request_template.md`](.github/pull_request_template.md): PR body structure with changelog sections.
+- [`AGENTS.md`](AGENTS.md): project structure, daily development.
+- [`README.md`](README.md): the router between the library and the CLI.

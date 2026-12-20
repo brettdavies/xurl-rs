@@ -207,10 +207,38 @@ named_store() {
   [ -z "$(find "$T/home/tmp" -maxdepth 1 -name 'xr-preflight-*')" ]
 }
 
-@test "a store the gate seeds is shredded when the seed fails before it is written" {
-  STUB_OP_FAIL=1 preflight smoke
-  [ "$status" -ne 0 ]
+@test "a seed 1Password cannot serve skips the gate with the reason, makes no home, and calls no xr" {
+  for gate in smoke multi-app; do
+    : >"$T/op.log"
+    STUB_OP_FAIL=1 preflight "$gate"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"$gate gates: 1Password gave no value for the seed's dev_cid"* ]]
+    [ "$(grep -c . "$T/op.log")" -eq 12 ]
+  done
   [ -z "$(find "$T/home/tmp" -maxdepth 1 -name 'xr-preflight-*')" ]
+  [ ! -s "$T/xr.log" ]
+}
+
+@test "a seed on a machine without the 1password skill skips, naming where it looked" {
+  rm "$T/op/read_field.sh"
+  preflight smoke
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"smoke gates: 1Password gave no value for the seed's dev_cid: read_field.sh names why above, or no 1password skill is installed at $T/op"* ]]
+  [ ! -s "$T/xr.log" ]
+}
+
+@test "under --smoke-home, a 1Password read that comes back empty skips its own checks and the rest run" {
+  named_store "$T/home"
+  STUB_OP_FAIL=1 preflight --smoke-home "$T/home" smoke
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Bearer env one-shot: 1Password gave no value for the dev app's bearer token"* ]]
+  [[ "$output" == *"✓ Bearer stored (per-app)"* ]]
+  STUB_OP_FAIL=1 preflight --smoke-home "$T/home" multi-app
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"First-registered default and promotion idempotence: 1Password gave no value for the fresh store's dev_cid"* ]]
+  [[ "$output" == *"✓ Auth-error envelope surfaces TokenNotFound"* ]]
+  [ -z "$(find "$T/home/tmp" -maxdepth 1 \( -name 'xr-smoke-empty-*' -o -name 'xr-multi-fresh-*' \))" ]
+  refute_in "args=auth " "$T/xr.log"
 }
 
 # gate_dirs_left: the directories a gate made under TMPDIR that no gate removed.
@@ -429,7 +457,7 @@ EOF
 echo "gh \$*" >>"$T/gh.log"
 [ -z "\${STUB_GH_FAIL:-}" ] || { echo "gh: HTTP 404: Not Found" >&2; exit 1; }
 case "\$*" in
-  "api repos/brettdavies/agent-skills/commits/main --jq .sha") echo $SHA ;;
+  "api repos/brettdavies/agent-skills/commits/heads/main --jq .sha") echo $SHA ;;
   "api repos/brettdavies/agent-skills/tarball/$SHA") tar -czf - -C "$T/canon" "$top" ;;
   *) echo "stub gh: \$*" >&2; exit 1 ;;
 esac
@@ -438,7 +466,7 @@ EOF
 }
 
 canon_tree_left() {
-  find "$T/home/tmp" -maxdepth 1 -name 'xr-canon-*'
+  find "$T/home/tmp" -maxdepth 1 -name 'preflight-canon-*'
 }
 
 @test "canon-drift passes when every copy is in sync, names the canon commit, and hands the check no token variable" {
@@ -472,6 +500,38 @@ $DRIFTED" 1
   preflight canon-drift
   [ "$status" -eq 1 ]
   [[ "$output" == *".editorconfig: source-missing, copy stamp none, canon stamp none"* ]]
+  [[ "$output" == *"fix: for each source-missing file, put the source its message names on this machine"*"do not declare the copy repo-owned"* ]]
+}
+
+@test "canon-drift fails when the check prints something other than JSON records" {
+  canon_fixture "not json" 0
+  preflight canon-drift
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"the check's output is not JSON records"*"fix: run github-repo-setup/scripts/check-canonical-drift.sh"* ]]
+  [ -z "$(canon_tree_left)" ]
+}
+
+# The script exits between making the canon tree's directory and filling it,
+# and that directory cannot be removed. A failing command in the exit trap
+# would end the trap under set -e and turn the exit status into its own.
+@test "a canon tree that cannot be removed does not end the exit trap" {
+  local real_mkdir real_rm
+  real_mkdir="$(command -v mkdir)"
+  real_rm="$(command -v rm)"
+  cat >"$T/bin/mkdir" <<EOF
+#!/usr/bin/env bash
+[[ "\${!#}" != */preflight-canon-*/tree ]] || exit 7
+exec "$real_mkdir" "\$@"
+EOF
+  cat >"$T/bin/rm" <<EOF
+#!/usr/bin/env bash
+[[ "\${!#}" != */preflight-canon-* ]] || exit 1
+exec "$real_rm" "\$@"
+EOF
+  chmod +x "$T/bin/mkdir" "$T/bin/rm"
+  canon_fixture "$IN_SYNC" 0
+  preflight canon-drift
+  [ "$status" -eq 7 ]
 }
 
 @test "canon-drift fails when canon cannot be fetched, runs no check, and says how to log in" {

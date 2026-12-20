@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Canonical version: 2026.11.03 (generic)
+# Canonical version: 2026.12.19 (generic)
 #
 # Shared helpers for the git hook pair. Sourced by scripts/hooks/pre-commit and
 # scripts/hooks/pre-push, never executed directly.
@@ -20,10 +20,12 @@
 #   - is driven by `step`, which turns those three outcomes into output and a
 #     0/1 status every caller aggregates the same way: `step ... || fail=1`.
 #
-# This file owns how a tool runs; each hook owns which files it runs on.
-# pre-commit passes the staged set, pre-push passes what the push carries.
-#
 # Callers cd to the repo root before sourcing, so relative paths resolve.
+#
+# CUSTOMIZE: this library ships the checks the two templates use. Drop the
+# helpers a project has no use for rather than carrying dead code, and add a
+# project's own checks here, not inline in one hook, whenever both hooks need
+# them.
 
 # Require bash >= 4.4: mapfile, and safe empty-array expansion under `set -u`.
 # Sourced, so return rather than exit, which would kill an interactive shell;
@@ -318,11 +320,9 @@ tracked() {
   done < <(git ls-files -- "$@")
 }
 
-# Tracked markdown, minus the generated changelog. A pathspec cannot leave the
-# repository, which a `**/*.md` glob can: a working clone carries symlinked
-# directories, and the shared markdownlint config sets `fix: true`, so a glob
-# that descends one edits files outside the repo. In a clean checkout this set
-# is exactly what the `lint / markdownlint` CI job globs.
+# Tracked markdown, minus each crate's generated changelog. In a clean checkout
+# this set is exactly what the `lint / markdownlint` CI job globs, and
+# check_markdown reads each file's staged blob, which only a tracked path has.
 tracked_markdown() { tracked '*.md' ':!:crates/*/CHANGELOG.md'; }
 
 # ---------------------------------------------------------------------------
@@ -382,9 +382,9 @@ msrv_version() {
   awk -F\" '/^rust-version *= *"/ {print $2; exit}' Cargo.toml 2>/dev/null || true
 }
 
-# Compile against the rust-version declared in Cargo.toml. A library crate
-# declares a lower MSRV than the rust-toolchain.toml pin, and this validates
-# the promise a consumer on that MSRV depends on.
+# Compile against the rust-version declared in Cargo.toml, which equals the
+# rust-toolchain.toml pin, and so validate the promise a consumer on that
+# version depends on.
 check_msrv() {
   local msrv
   cargo_ready "msrv" || return
@@ -392,6 +392,8 @@ check_msrv() {
   [ -n "$msrv" ] || skip "msrv" "no rust-version in Cargo.toml" || return
   # Here-string, not a pipe: `grep -q` exits at its first match, and under
   # `pipefail` a producer killed that way makes a matching pipeline non-zero.
+  # rustup's output is far too small to trip it today; the form is what keeps
+  # that true when a check like this is copied somewhere it matters.
   grep -q "^${msrv}" <<<"$(rustup toolchain list 2>/dev/null)" \
     || skip "msrv (${msrv})" "install via \`rustup toolchain install ${msrv}\`" || return
   cargo "+${msrv}" check --quiet 2>&1
@@ -416,8 +418,8 @@ show_toolchain() {
 # Shell
 # ---------------------------------------------------------------------------
 
-# Correctness. severity=warning catches real bugs (quoting, unused vars,
-# missing exits) and leaves info/style noise alone.
+# Correctness. severity=warning catches real bugs and leaves info/style noise
+# alone; raise it to style once a repo is clean there.
 check_shell() {
   [ "$#" -gt 0 ] || return "$HOOK_SKIPPED"
   have shellcheck || skip "shellcheck" "install via \`brew install shellcheck\`" || return
@@ -440,27 +442,29 @@ check_shell_all() {
 # Workflows and markdown
 # ---------------------------------------------------------------------------
 
-# Workflow lint. actionlint discovers .github/workflows itself, so the file
-# list gates whether it runs rather than what it reads.
 # actionlint 1.7.12 writes a run: block into shellcheck's stdin before it
 # starts shellcheck, so a block larger than the pipe buffer blocks it forever
-# (rhysd/actionlint#650, fixed after that release). A pipe holds 64 KiB, or
-# 8 KiB once the user exceeds fs.pipe-user-pages-soft, which busy hosts do.
-# The bound turns that hang into a failure that names the cause.
+# (rhysd/actionlint#650, fixed after that release). A Linux pipe holds 64 KiB,
+# or 8 KiB once the user exceeds fs.pipe-user-pages-soft, which busy hosts do;
+# the issue reports smaller buffers on macOS and Windows. The bound turns that
+# hang into a failure that names the cause.
 HOOK_ACTIONLINT_TIMEOUT_SECONDS="${HOOK_ACTIONLINT_TIMEOUT_SECONDS:-60}"
 
 check_actionlint() {
   [ "$#" -gt 0 ] || return "$HOOK_SKIPPED"
   have actionlint || skip "actionlint" "install via \`brew install actionlint\`" || return
-  local bound=() rc=0
+  local bound=() rc=0 started=$SECONDS
   if have timeout; then
     bound=(timeout -k 5 "$HOOK_ACTIONLINT_TIMEOUT_SECONDS")
   elif have gtimeout; then
     bound=(gtimeout -k 5 "$HOOK_ACTIONLINT_TIMEOUT_SECONDS")
   fi
-  "${bound[@]}" actionlint || rc=$?
-  if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
-    echo "actionlint did not finish in ${HOOK_ACTIONLINT_TIMEOUT_SECONDS}s. A run: block larger than this host's pipe buffer hangs actionlint 1.7.12 (https://github.com/rhysd/actionlint/issues/650); move the largest run: block into a script under scripts/." >&2
+  "${bound[@]}" actionlint "$@" || rc=$?
+  # timeout exits 137 for its own -k kill and for any other SIGKILL; only its
+  # own comes after the bound.
+  if [ "${#bound[@]}" -gt 0 ] && { [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; } \
+    && ((SECONDS - started >= HOOK_ACTIONLINT_TIMEOUT_SECONDS)); then
+    echo "actionlint did not finish in ${HOOK_ACTIONLINT_TIMEOUT_SECONDS}s. A run: block larger than this host's pipe buffer hangs actionlint 1.7.12 (https://github.com/rhysd/actionlint/issues/650); move the largest run: block into a script under scripts/. If the run is only slow, raise HOOK_ACTIONLINT_TIMEOUT_SECONDS." >&2
   fi
   return "$rc"
 }
@@ -488,20 +492,34 @@ check_workflow_concurrency_all() {
   check_workflow_concurrency "${files[@]}"
 }
 
-# Markdown lint over the given files.
-#
-# The shared markdownlint config sets `fix: true`, so this rewrites what it
-# matches rather than only reading it. A clean exit therefore does not mean
-# "nothing was wrong", and a caller that stopped there would let the fixes sit
-# uncommitted while the committed content stays unfixed.
-check_markdownlint() {
+# Markdown syntax, judged on the staged content in a scratch tree.
+# markdownlint-cli2 rewrites every file it reads when any config on the path
+# sets `fix: true` (the canonical config does), with or without --fix, and a
+# --config base cannot turn that off because a directory config overrides it.
+# So the tree holds each passed file's staged blob and every tracked
+# markdownlint config at its own relative path with `fix` flipped off: the
+# root ignores and any nested config apply exactly as they do in CI, and
+# nothing in the checkout is written. `git show :path` reads the index git
+# names in GIT_INDEX_FILE, which is the temporary one during `commit -a` and
+# `commit <paths>`.
+check_markdown() {
   [ "$#" -gt 0 ] || return "$HOOK_SKIPPED"
   have markdownlint-cli2 || skip "markdownlint" "install via \`brew install markdownlint-cli2\`" || return
-  local rc=0
-  markdownlint-cli2 "$@" >/dev/null 2>&1 || rc=1
-  if ! git diff --quiet -- "$@"; then
-    printf '  markdownlint fixed markdown in place; review and stage the result\n' >&2
-    rc=1
+  local tree f rc=0
+  tree="$(mktemp -d)" || return 1
+  while IFS= read -r f; do
+    mkdir -p "$tree/$(dirname "$f")"
+    git show ":$f" | sed -E 's/^([[:space:]]*"?fix"?[[:space:]]*:[[:space:]]*)true/\1false/' >"$tree/$f"
+  done < <(git ls-files -- ':(glob)**/.markdownlint*')
+  for f in "$@"; do
+    mkdir -p "$tree/$(dirname "$f")"
+    git show ":$f" >"$tree/$f" || rc=1
+  done
+  # markdownlint-cli2 prints its progress, the whole file list included, on
+  # stdout and each issue on stderr, so only stderr is kept.
+  if [ "$rc" -eq 0 ]; then
+    (cd "$tree" && markdownlint-cli2 "$@" >/dev/null) || rc=$?
   fi
+  rm -rf "$tree"
   return "$rc"
 }

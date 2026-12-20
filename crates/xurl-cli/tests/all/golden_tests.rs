@@ -44,8 +44,6 @@ use xurl::cli::envelope::{ErrorBody, Reason};
 
 const BASE_URL_PLACEHOLDER: &str = "{{API_BASE_URL}}";
 const SKILL_HOME_PLACEHOLDER: &str = "{{SKILL_HOME}}";
-/// Stands in for the run's scratch directory inside an `env:` value.
-const SCRATCH_PLACEHOLDER: &str = "{{SCRATCH}}";
 const VERSION_PLACEHOLDER: &str = "{{CRATE_VERSION}}";
 /// Stands in for the loopback port [`Scratch`] holds, in an argument and in
 /// the output.
@@ -113,13 +111,14 @@ enum Store {
 /// own, so a skill verb that writes there is seen by no other case.
 #[derive(Clone, Copy)]
 enum SkillHome {
-    /// The destination is a plain file, which neither skill verb clones over.
+    /// The destination is a plain file, which neither skill verb writes over.
     BlockedSkillDir,
-    /// The destination already holds a file, so an install refuses to clone
+    /// The destination already holds a file, so an install refuses to write
     /// over it.
     PopulatedSkillDir,
-    /// The destination is a clone of the bundle, which an update replaces.
-    Bundle,
+    /// The destination is an unedited install inside a directory that takes no
+    /// new entry, so an update cannot swap it.
+    LockedCopy,
     /// Nothing installed, nothing in the way.
     Empty,
 }
@@ -137,18 +136,38 @@ impl SkillHome {
                 std::fs::create_dir_all(&dest).expect("skill dir");
                 std::fs::write(dest.join("SKILL.md"), b"").expect("existing file");
             }
-            Self::Bundle => {
-                let git_dir = skills.join("xurl-rs").join(".git");
-                std::fs::create_dir_all(&git_dir).expect("git dir");
+            Self::LockedCopy => {
+                let dest = skills.join("xurl-rs");
+                std::fs::create_dir_all(&dest).expect("skill dir");
                 std::fs::write(
-                    git_dir.join("config"),
-                    "[remote \"origin\"]\n\turl = https://github.com/brettdavies/xurl-rs-skill.git\n",
+                    dest.join(".xr-skill.json"),
+                    r#"{"xr_version":"0.0.0","files":{}}"#,
                 )
-                .expect("git config");
+                .expect("install record");
+                set_mode(&skills, 0o555);
             }
             Self::Empty => {}
         }
     }
+
+    /// Undoes what would keep the scratch directory from being removed.
+    fn release(self, home: &Path) {
+        if matches!(self, Self::LockedCopy) {
+            set_mode(&home.join(".claude").join("skills"), 0o755);
+        }
+    }
+}
+
+/// Sets a directory's Unix mode; the cases that need it run only on Unix.
+fn set_mode(dir: &Path, mode: u32) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode)).expect("set mode");
+    }
+    #[cfg(not(unix))]
+    let _ = (dir, mode);
 }
 
 #[derive(Default)]
@@ -409,42 +428,6 @@ impl Scratch {
         std::fs::create_dir_all(&dir).expect("upload dir");
         std::fs::write(dir.join(NAME), b"golden media bytes").expect("upload file");
         (dir, NAME)
-    }
-
-    /// A `PATH` holding only a `git` that refuses every clone with a fixed
-    /// message, so the clone-failed envelope is byte-stable. Returned as the
-    /// placeholder form a case's `env` carries.
-    fn path_with_refusing_git(&self) -> String {
-        self.path_with_git(
-            "refusing-git",
-            "#!/bin/sh\necho 'fatal: golden clone refused' >&2\nexit 128\n",
-        )
-    }
-
-    /// A `PATH` holding only a `git` that exits 0 and writes nothing, so a
-    /// clone reported as done is not there to swap in. Placeholder form.
-    fn path_with_git_that_writes_nothing(&self) -> String {
-        self.path_with_git("empty-git", "#!/bin/sh\nexit 0\n")
-    }
-
-    fn path_with_git(&self, dir: &str, script: &str) -> String {
-        let bin = self.dir.path().join(dir);
-        std::fs::create_dir_all(&bin).expect("bin dir");
-        let git = bin.join("git");
-        std::fs::write(&git, script).expect("fake git");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&git, std::fs::Permissions::from_mode(0o755))
-                .expect("executable");
-        }
-        format!("{SCRATCH_PLACEHOLDER}/{dir}")
-    }
-
-    /// A `PATH` with no `git` on it at all, in placeholder form.
-    fn path_without_git(&self) -> String {
-        std::fs::create_dir_all(self.dir.path().join("no-git")).expect("bin dir");
-        format!("{SCRATCH_PLACEHOLDER}/no-git")
     }
 }
 
@@ -720,55 +703,31 @@ fn reason_cases(scratch: &Scratch) -> Vec<Case> {
                     "json",
                     "skill",
                     "install",
-                    "claude_code",
+                    "claude",
                     "--dry-run",
                 ],
             )
         },
         Case {
-            skill_home: Some(SkillHome::Bundle),
-            env: vec![("PATH", scratch.path_with_git_that_writes_nothing())],
-            unix_only: Some(
-                "the empty git is a `#!/bin/sh` script, and on Windows \
-                 `Command::new(\"git\")` runs only a `git.exe`",
-            ),
+            skill_home: Some(SkillHome::LockedCopy),
+            unix_only: Some("Windows ignores a directory's read-only attribute"),
             ..reason_case(
                 "remove-failed",
-                &["--output", "json", "skill", "update", "claude_code"],
+                &["--output", "json", "skill", "update", "claude"],
             )
         },
         Case {
             skill_home: Some(SkillHome::PopulatedSkillDir),
             ..reason_case(
                 "destination-not-empty",
-                &["--output", "json", "skill", "install", "claude_code"],
+                &["--output", "json", "skill", "install", "claude"],
             )
         },
         Case {
             skill_home: Some(SkillHome::BlockedSkillDir),
             ..reason_case(
                 "destination-is-file",
-                &["--output", "json", "skill", "install", "claude_code"],
-            )
-        },
-        Case {
-            skill_home: Some(SkillHome::Empty),
-            env: vec![("PATH", scratch.path_without_git())],
-            ..reason_case(
-                "git-not-found",
-                &["--output", "json", "skill", "install", "claude_code"],
-            )
-        },
-        Case {
-            skill_home: Some(SkillHome::Empty),
-            env: vec![("PATH", scratch.path_with_refusing_git())],
-            unix_only: Some(
-                "the refusing git is a `#!/bin/sh` script, and on Windows \
-                 `Command::new(\"git\")` runs only a `git.exe`",
-            ),
-            ..reason_case(
-                "git-clone-failed",
-                &["--output", "json", "skill", "install", "claude_code"],
+                &["--output", "json", "skill", "install", "claude"],
             )
         },
         Case {
@@ -791,7 +750,7 @@ fn skill_update_refusal_cases() -> Vec<Case> {
     vec![
         refused(
             "skill-update-refuses-what-is-not-a-bundle",
-            &["--output", "json", "skill", "update", "claude_code"],
+            &["--output", "json", "skill", "update", "claude"],
         ),
         refused(
             "skill-update-all-refuses-what-is-not-a-bundle",
@@ -799,14 +758,7 @@ fn skill_update_refusal_cases() -> Vec<Case> {
         ),
         refused(
             "skill-update-dry-run-refuses-what-is-not-a-bundle",
-            &[
-                "--output",
-                "json",
-                "skill",
-                "update",
-                "claude_code",
-                "--dry-run",
-            ],
+            &["--output", "json", "skill", "update", "claude", "--dry-run"],
         ),
     ]
 }
@@ -1848,8 +1800,7 @@ fn capture(case: &Case, bin: &str, api: &MockApi, scratch: &Scratch) -> Captured
         cmd.env_remove(var);
     }
     for (key, value) in &case.env {
-        let scratch_dir = scratch.dir.path().to_str().expect("utf-8 path");
-        cmd.env(key, value.replace(SCRATCH_PLACEHOLDER, scratch_dir));
+        cmd.env(key, value);
     }
     if case.unset_home {
         cmd.env_remove("HOME");
@@ -1874,6 +1825,9 @@ fn capture(case: &Case, bin: &str, api: &MockApi, scratch: &Scratch) -> Captured
     // A killed `xr` still answers with an output, and on Windows its status
     // reads as an ordinary failure, so the elapsed time is what tells.
     let output = cmd.timeout(PATIENCE).output().expect("run xr");
+    if let (Some(kind), Some(home)) = (case.skill_home, &skill_home) {
+        kind.release(home);
+    }
     assert!(
         started.elapsed() < PATIENCE,
         "golden case {}: xr did not exit within {PATIENCE:?}",

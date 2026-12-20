@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Canonical version: 2026.11.03 (rust)
+# Canonical version: 2026.12.19 (rust)
 #
 # Output discipline guard for a Rust CLI. Two invariants:
 #
 # 1. No `println!`, `eprintln!`, `print!`, `eprint!`, or a macro EXTRA_MACROS
 #    names appears in the searched trees outside the files allowed to print, so
-#    every user-visible line goes through the CLI's output layer.
+#    every user-visible line goes through the CLI's output layer. Each of those
+#    allowed entries matches a file that holds such a macro, so a leftover entry
+#    never exempts a file in silence.
 # 2. When library globs are set, no library module reaches a terminal handle
 #    (`io::stdout()`, `io::stderr()`, their types, or a raw fd): the binary owns
 #    the terminal, and a library reports through its caller or `tracing`.
@@ -17,8 +19,8 @@
 # Skeleton: set the CUSTOMIZE values below for this repository.
 #
 # Exit codes: 0 = clean, 1 = a forbidden macro or handle, named with its file
-# and line, 2 = rg is not installed or a search failed (rg's own error, then
-# the fix).
+# and line, or an allowed entry that no macro needs, named, 2 = rg is not
+# installed or a search failed (rg's own error, then the fix).
 set -euo pipefail
 
 # CUSTOMIZE: the trees to search, the files allowed to print (rg globs, each
@@ -28,13 +30,12 @@ set -euo pipefail
 # (empty to skip invariant 2).
 #
 # The two members that ship are searched; the unpublished consumer-check crate
-# is an embedder and prints like one. The exemption names the one file holding
-# a stdio macro rather than the whole `cli/output/` directory: `OutputConfig`
-# owns no I/O handles, since its print methods take `&mut dyn Write`, so a
-# sibling that trips this guard is bypassing that writer rather than needing an
+# is an embedder and prints like one. No file is allowed to print: `OutputConfig`
+# owns no I/O handles, since its print methods take `&mut dyn Write`, so a file
+# that trips this guard is bypassing that writer rather than needing an
 # exemption. Library diagnostics are `tracing` events.
 SEARCH_PATHS=(crates/xdk/src crates/xurl-cli/src)
-PRINT_ALLOWED=('crates/xurl-cli/src/cli/output/mod.rs')
+PRINT_ALLOWED=()
 EXTRA_MACROS=()
 LIBRARY_GLOBS=('crates/xdk/src/**/*.rs')
 MATCH_COMMENTS=false
@@ -72,7 +73,7 @@ search() {
 }
 
 exclusions=()
-for glob in "${PRINT_ALLOWED[@]}"; do
+for glob in ${PRINT_ALLOWED[@]+"${PRINT_ALLOWED[@]}"}; do
   exclusions+=(--glob "!$glob")
 done
 
@@ -82,11 +83,35 @@ alternation=$(
   echo "${forbidden[*]}"
 )
 
-search macros --glob '*.rs' "${exclusions[@]}" "${not_comment}.*\b(${alternation})!"
+macro_call="${not_comment}.*\b(${alternation})!"
+if [ "${#PRINT_ALLOWED[@]}" -gt 0 ]; then
+  scope="outside ${PRINT_ALLOWED[*]}"
+else
+  scope="in ${SEARCH_PATHS[*]}"
+fi
+
+search macros --glob '*.rs' ${exclusions[@]+"${exclusions[@]}"} "$macro_call"
 if [ -n "$macros" ]; then
-  echo "FAIL: $(printf '%s!/' "${forbidden[@]}" | sed 's|/$||') outside ${PRINT_ALLOWED[*]}:" >&2
+  echo "FAIL: $(printf '%s!/' "${forbidden[@]}" | sed 's|/$||') $scope:" >&2
   echo "$macros" >&2
   echo "Route the line through the CLI's output layer, or add its file to PRINT_ALLOWED." >&2
+  exit 1
+fi
+
+# An entry is needed when excluding it alone removes a match. An include glob
+# would not do: a directory entry excludes its files but includes none. rg's
+# output order varies between runs, so the two results are compared by size.
+every_macro='' without_entry=''
+search every_macro --glob '*.rs' "$macro_call"
+stale=()
+for glob in ${PRINT_ALLOWED[@]+"${PRINT_ALLOWED[@]}"}; do
+  search without_entry --glob '*.rs' --glob "!$glob" "$macro_call"
+  [ "${#without_entry}" -lt "${#every_macro}" ] || stale+=("$glob")
+done
+if [ "${#stale[@]}" -gt 0 ]; then
+  echo "FAIL: PRINT_ALLOWED entries that exempt no forbidden macro in ${SEARCH_PATHS[*]}:" >&2
+  printf '  %s\n' "${stale[@]}" >&2
+  echo "A stale entry exempts a macro added there later: remove it, correct its path, or add its tree to SEARCH_PATHS." >&2
   exit 1
 fi
 
@@ -105,4 +130,4 @@ if [ "${#LIBRARY_GLOBS[@]}" -gt 0 ]; then
   fi
 fi
 
-echo "OK: no stdio macros outside ${PRINT_ALLOWED[*]}"
+echo "OK: no stdio macros $scope"
