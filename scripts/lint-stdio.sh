@@ -21,10 +21,11 @@
 # Exit codes: 0 = clean; 1 = one or more checks failed, after every check has
 # run and each failing one has printed a forbidden macro or handle with its file
 # and line, or the allowed entries that no macro needs; 2 = rg is not
-# installed, SEARCH_PATHS is empty or has an entry that does not exist (each
-# missing one named, then the fix, before any search), or a search failed (rg's
-# own error, then the fix), which ends the run at once whatever failed before
-# it. Every line the script prints starts with `lint-stdio:`.
+# installed, SEARCH_PATHS is empty, has an entry that does not exist, or has one
+# this user cannot read (each such entry named, then the fix, before any search),
+# or a search failed (rg's own error, then the fix), which ends the run at once
+# whatever failed before it. Every line the script prints starts with
+# `lint-stdio:`.
 set -euo pipefail
 
 # CUSTOMIZE: the trees to search, the files allowed to print (rg globs, each
@@ -62,17 +63,29 @@ if [ "${#SEARCH_PATHS[@]}" -eq 0 ]; then
   exit 2
 fi
 
-# rg exits 2 for a missing path too, which search() would answer with its PCRE2
-# fix.
+# rg exits 2 for a missing or unreadable path too, which search() would answer
+# with its PCRE2 fix. A directory needs search permission as well as read.
 missing=()
+unreadable=()
 for path in "${SEARCH_PATHS[@]}"; do
-  [ -e "$path" ] || missing+=("${path:-''}")
+  if [ ! -e "$path" ]; then
+    missing+=("${path:-''}")
+  elif [ ! -r "$path" ] || { [ -d "$path" ] && [ ! -x "$path" ]; }; then
+    unreadable+=("$path")
+  fi
 done
+refused=0
 if [ "${#missing[@]}" -gt 0 ]; then
   say "SEARCH_PATHS entries that do not exist:" "${missing[@]/#/  }" \
     "fix: correct SEARCH_PATHS; each entry is a path from the repository root" >&2
-  exit 2
+  refused=1
 fi
+if [ "${#unreadable[@]}" -gt 0 ]; then
+  say "SEARCH_PATHS entries that exist but this user cannot read:" "${unreadable[@]/#/  }" \
+    "fix: give this user read access to each entry (a directory needs search access too), or remove it from SEARCH_PATHS" >&2
+  refused=1
+fi
+[ "$refused" -eq 0 ] || exit 2
 
 not_comment='^(?!\s*///|\s*//!|\s*//|\s*\*)'
 pcre=(--pcre2)
