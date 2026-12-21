@@ -563,6 +563,23 @@ EOF
   done
 }
 
+@test "canon-drift keeps the slow-fetch suggestion inside the range it accepts" {
+  # A bound above 333333 s cannot expire in a test, so an exported timeout function
+  # advances the script's clock past the bound and reports the kill.
+  timeout() {
+    [[ "$*" != "--foreground 1 true" ]] || return 0
+    SECONDS=$((SECONDS + 400000))
+    return 124
+  }
+  export -f timeout
+  canon_fixture "$IN_SYNC" 0
+  CANON_FETCH_TIMEOUT_SECONDS=400000 preflight canon-drift
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"the fetch did not finish in 400000s"* ]]
+  [[ "$output" == *"rerun as CANON_FETCH_TIMEOUT_SECONDS=999999 scripts/release/preflight.sh canon-drift"* ]]
+  [ -z "$(canon_tree_left)" ]
+}
+
 @test "canon-drift does not read a kill before the bound as a timeout" {
   canon_fixture "$IN_SYNC" 0
   STUB_GH_KILLED=1 preflight canon-drift
@@ -572,13 +589,13 @@ EOF
   [ -z "$(canon_tree_left)" ]
 }
 
-@test "canon-drift fails a bound that is not a whole number of seconds above 0, naming it" {
+@test "canon-drift fails a bound that is not a whole number of seconds from 1 to 999999, naming it and the range" {
   local value
   canon_fixture "$IN_SYNC" 0
-  for value in 2m 1.5 0 abc; do
+  for value in 2m 1.5 0 abc 18446744073709551615 1000000; do
     CANON_FETCH_TIMEOUT_SECONDS=$value preflight canon-drift
     [ "$status" -eq 1 ]
-    [[ "$output" == *"CANON_FETCH_TIMEOUT_SECONDS is '$value', not a whole number of seconds above 0"* ]]
+    [[ "$output" == *"CANON_FETCH_TIMEOUT_SECONDS is '$value', not a whole number of seconds from 1 to 999999"* ]]
     [[ "$output" == *"fix: unset it for the 60s default"* ]]
   done
   [ ! -e "$T/gh.log" ]

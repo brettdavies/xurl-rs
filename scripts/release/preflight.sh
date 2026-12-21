@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Canonical version: 2026.12.19 (generic)
+# Canonical version: 2026.12.20 (generic)
 #
 # Run release preflight gates against the current checkout.
 #
@@ -48,8 +48,10 @@
 #                       the script restarts without them in its environment, so no child can read
 #                       them, and hands them to the surface smoke alone, on a pipe
 #   CANON_FETCH_TIMEOUT_SECONDS
-#                       Whole seconds canon-drift allows each of its two fetches (default 60). The
-#                       bound needs GNU timeout or gtimeout; with neither, a fetch runs unbounded
+#                       Whole seconds, 1 to 999999, canon-drift allows each of its two fetches
+#                       (default 60). The bound needs a timeout or gtimeout that accepts
+#                       --foreground, as GNU's does and BusyBox's does not; with neither, a fetch
+#                       runs unbounded
 #   PREVIOUS_BIN_PATH   The xr oauth2-interactive compares the release binary with (default:
 #                       Homebrew's)
 #
@@ -889,9 +891,10 @@ canon_failure() {
   cleanup_canon
 }
 
-# canon_fetch ARGS...: `gh api ARGS`, bounded when this machine has GNU timeout
-# or gtimeout, with its stderr in $CANON_TMP/err. Returns 124 only when the bound
-# ended it, naming that in the same file, and 1 for any other failure.
+# canon_fetch ARGS...: `gh api ARGS`, bounded when this machine has a timeout or
+# gtimeout that accepts --foreground, with its stderr in $CANON_TMP/err. Returns
+# 124 only when the bound ended it, naming that in the same file, and 1 for any
+# other failure.
 # --foreground keeps gh in the script's process group, so Ctrl-C still reaches it.
 canon_fetch() {
   local bound=() tool rc=0 started=$SECONDS
@@ -924,13 +927,15 @@ gate_canon_drift() {
   local auth_fix="check gh auth status: the gate reads $CANON_REPO, a private repository, with gh's own login; then rerun $rerun"
   local sha tree status=0 records summary in_sync owned drifted fetched=0 fix timeout_fix
 
-  # The elapsed-time test is integer arithmetic, and timeout reads 0 as no bound.
-  if [[ ! "$CANON_FETCH_TIMEOUT_SECONDS" =~ ^[1-9][0-9]*$ ]]; then
-    canon_failure "CANON_FETCH_TIMEOUT_SECONDS is '$CANON_FETCH_TIMEOUT_SECONDS', not a whole number of seconds above 0" \
+  # The elapsed-time test is integer arithmetic, which wraps in 64 bits, and
+  # timeout reads 0 as no bound.
+  if [[ ! "$CANON_FETCH_TIMEOUT_SECONDS" =~ ^[1-9][0-9]{0,5}$ ]]; then
+    canon_failure "CANON_FETCH_TIMEOUT_SECONDS is '$CANON_FETCH_TIMEOUT_SECONDS', not a whole number of seconds from 1 to 999999" \
       "unset it for the 60s default, or rerun as CANON_FETCH_TIMEOUT_SECONDS=120 $rerun"
     return
   fi
-  timeout_fix="check that this machine reaches api.github.com; if the fetch is only slow, rerun as CANON_FETCH_TIMEOUT_SECONDS=$((CANON_FETCH_TIMEOUT_SECONDS * 3)) $rerun"
+  # The suggested bound stays inside the range the check above accepts.
+  timeout_fix="check that this machine reaches api.github.com; if the fetch is only slow, rerun as CANON_FETCH_TIMEOUT_SECONDS=$((CANON_FETCH_TIMEOUT_SECONDS * 3 > 999999 ? 999999 : CANON_FETCH_TIMEOUT_SECONDS * 3)) $rerun"
   CANON_TMP=$(mktemp -d "${TMPDIR:-/tmp}/preflight-canon-XXXXXX")
   tree="$CANON_TMP/tree"
   mkdir "$tree"
