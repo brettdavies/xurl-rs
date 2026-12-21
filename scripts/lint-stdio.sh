@@ -18,9 +18,12 @@
 #
 # Skeleton: set the CUSTOMIZE values below for this repository.
 #
-# Exit codes: 0 = clean, 1 = a forbidden macro or handle, named with its file
-# and line, or an allowed entry that no macro needs, named, 2 = rg is not
-# installed or a search failed (rg's own error, then the fix).
+# Exit codes: 0 = clean; 1 = one or more checks failed, after every check has
+# run and each failing one has printed a forbidden macro or handle with its file
+# and line, or the allowed entries that no macro needs; 2 = rg is not installed
+# or a search failed (rg's own error, then the fix), which ends the run at once
+# whatever failed before it. Every line the script prints starts with
+# `lint-stdio:`.
 set -euo pipefail
 
 # CUSTOMIZE: the trees to search, the files allowed to print (rg globs, each
@@ -40,8 +43,14 @@ EXTRA_MACROS=()
 LIBRARY_GLOBS=('crates/xdk/src/**/*.rs')
 MATCH_COMMENTS=false
 
+# say LINE...: prints every line of the arguments behind the script's name, so a
+# log that runs several guards shows which one spoke.
+say() {
+  printf '%s\n' "$@" | sed 's/^/lint-stdio: /'
+}
+
 command -v rg >/dev/null || {
-  echo "lint-stdio: rg is not installed (brew install ripgrep)" >&2
+  say "rg is not installed (brew install ripgrep)" >&2
   exit 2
 }
 
@@ -63,10 +72,12 @@ fi
 search() {
   local var=$1 out rc=0
   shift
+  # Bash before 4.4, such as macOS's /bin/bash 3.2, reports a plain "${a[@]}" of
+  # an empty array as unbound under set -u.
   out=$(rg --no-heading --line-number ${pcre[@]+"${pcre[@]}"} "$@" "${SEARCH_PATHS[@]}") || rc=$?
   if [ "$rc" -gt 1 ]; then
-    echo "lint-stdio: rg exited $rc; its error is above" >&2
-    echo "fix: install a ripgrep built with PCRE2 (brew install ripgrep), or set MATCH_COMMENTS=true so no search needs PCRE2" >&2
+    say "rg exited $rc; its error is above" \
+      "fix: install a ripgrep built with PCRE2 (brew install ripgrep), or set MATCH_COMMENTS=true so no search needs PCRE2" >&2
     exit 2
   fi
   printf -v "$var" '%s' "$out"
@@ -90,12 +101,13 @@ else
   scope="in ${SEARCH_PATHS[*]}"
 fi
 
+failed=0
+
 search macros --glob '*.rs' ${exclusions[@]+"${exclusions[@]}"} "$macro_call"
 if [ -n "$macros" ]; then
-  echo "FAIL: $(printf '%s!/' "${forbidden[@]}" | sed 's|/$||') $scope:" >&2
-  echo "$macros" >&2
-  echo "Route the line through the CLI's output layer, or add its file to PRINT_ALLOWED." >&2
-  exit 1
+  say "FAIL: $(printf '%s!/' "${forbidden[@]}" | sed 's|/$||') $scope:" "$macros" \
+    "Route the line through the CLI's output layer, or add its file to PRINT_ALLOWED." >&2
+  failed=1
 fi
 
 # An entry is needed when excluding it alone removes a match. An include glob
@@ -109,10 +121,9 @@ for glob in ${PRINT_ALLOWED[@]+"${PRINT_ALLOWED[@]}"}; do
   [ "${#without_entry}" -lt "${#every_macro}" ] || stale+=("$glob")
 done
 if [ "${#stale[@]}" -gt 0 ]; then
-  echo "FAIL: PRINT_ALLOWED entries that exempt no forbidden macro in ${SEARCH_PATHS[*]}:" >&2
-  printf '  %s\n' "${stale[@]}" >&2
-  echo "A stale entry exempts a macro added there later: remove it, correct its path, or add its tree to SEARCH_PATHS." >&2
-  exit 1
+  say "FAIL: PRINT_ALLOWED entries that exempt no forbidden macro in ${SEARCH_PATHS[*]}:" "${stale[@]/#/  }" \
+    "A stale entry exempts a macro added there later: remove it, correct its path, or add its tree to SEARCH_PATHS." >&2
+  failed=1
 fi
 
 if [ "${#LIBRARY_GLOBS[@]}" -gt 0 ]; then
@@ -123,11 +134,14 @@ if [ "${#LIBRARY_GLOBS[@]}" -gt 0 ]; then
   search handles "${library[@]}" \
     "${not_comment}.*(\bio::(stdout|stderr)\(\)|\bio::(Stdout|Stderr)\b|\bfrom_raw_fd\b)"
   if [ -n "$handles" ]; then
-    echo "FAIL: terminal handle reached from library code (${LIBRARY_GLOBS[*]}):" >&2
-    echo "$handles" >&2
-    echo "Return the output to the caller, or emit a tracing event." >&2
-    exit 1
+    say "FAIL: terminal handle reached from library code (${LIBRARY_GLOBS[*]}):" "$handles" \
+      "Return the output to the caller, or emit a tracing event." >&2
+    failed=1
   fi
 fi
 
-echo "OK: no stdio macros $scope"
+[ "$failed" -eq 0 ] || exit 1
+
+passed="OK: no stdio macros in ${SEARCH_PATHS[*]}"
+[ "${#PRINT_ALLOWED[@]}" -eq 0 ] || passed+=" outside PRINT_ALLOWED (entries: ${#PRINT_ALLOWED[@]})"
+say "$passed"
