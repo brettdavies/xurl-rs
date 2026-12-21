@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Canonical version: 2026.12.19 (rust)
+# Canonical version: 2026.12.20 (rust)
 #
 # Output discipline guard for a Rust CLI. Two invariants:
 #
@@ -20,10 +20,11 @@
 #
 # Exit codes: 0 = clean; 1 = one or more checks failed, after every check has
 # run and each failing one has printed a forbidden macro or handle with its file
-# and line, or the allowed entries that no macro needs; 2 = rg is not installed
-# or a search failed (rg's own error, then the fix), which ends the run at once
-# whatever failed before it. Every line the script prints starts with
-# `lint-stdio:`.
+# and line, or the allowed entries that no macro needs; 2 = rg is not
+# installed, SEARCH_PATHS is empty or has an entry that does not exist (each
+# missing one named, then the fix, before any search), or a search failed (rg's
+# own error, then the fix), which ends the run at once whatever failed before
+# it. Every line the script prints starts with `lint-stdio:`.
 set -euo pipefail
 
 # CUSTOMIZE: the trees to search, the files allowed to print (rg globs, each
@@ -55,6 +56,23 @@ command -v rg >/dev/null || {
 }
 
 cd "$(dirname "$0")/.."
+
+if [ "${#SEARCH_PATHS[@]}" -eq 0 ]; then
+  say "SEARCH_PATHS is empty" "fix: list the trees to search in SEARCH_PATHS" >&2
+  exit 2
+fi
+
+# rg exits 2 for a missing path too, which search() would answer with its PCRE2
+# fix.
+missing=()
+for path in "${SEARCH_PATHS[@]}"; do
+  [ -e "$path" ] || missing+=("${path:-''}")
+done
+if [ "${#missing[@]}" -gt 0 ]; then
+  say "SEARCH_PATHS entries that do not exist:" "${missing[@]/#/  }" \
+    "fix: correct SEARCH_PATHS; each entry is a path from the repository root" >&2
+  exit 2
+fi
 
 not_comment='^(?!\s*///|\s*//!|\s*//|\s*\*)'
 pcre=(--pcre2)
