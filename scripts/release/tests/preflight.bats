@@ -455,7 +455,10 @@ EOF
   cat >"$T/bin/gh" <<EOF
 #!/usr/bin/env bash
 echo "gh \$*" >>"$T/gh.log"
+ps -o pgid= -p \$\$ >"$T/gh.pgid"
 [ -z "\${STUB_GH_FAIL:-}" ] || { echo "gh: HTTP 404: Not Found" >&2; exit 1; }
+[ -z "\${STUB_GH_KILLED:-}" ] || exit 137
+[[ -z "\${STUB_GH_STALL:-}" || "\$*" != *"\$STUB_GH_STALL"* ]] || exec sleep 5
 case "\$*" in
   "api repos/brettdavies/agent-skills/commits/heads/main --jq .sha") echo $SHA ;;
   "api repos/brettdavies/agent-skills/tarball/$SHA") tar -czf - -C "$T/canon" "$top" ;;
@@ -543,6 +546,60 @@ EOF
   [[ "$output" == *"fix: check gh auth status"* ]]
   [ ! -e "$T/check.log" ]
   [ -z "$(canon_tree_left)" ]
+}
+
+@test "canon-drift fails a commit read or a tarball fetch that outlasts the bound, naming the variable" {
+  command -v timeout >/dev/null || command -v gtimeout >/dev/null || skip "no timeout or gtimeout"
+  local stalled
+  canon_fixture "$IN_SYNC" 0
+  for stalled in "/commits/=could not read the current commit of brettdavies/agent-skills main" \
+    "/tarball/=could not fetch and extract the tarball of brettdavies/agent-skills at $SHA"; do
+    STUB_GH_STALL="${stalled%%=*}" CANON_FETCH_TIMEOUT_SECONDS=1 preflight canon-drift
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"${stalled#*=}: the fetch did not finish in 1s"* ]]
+    [[ "$output" == *"fix: check that this machine reaches api.github.com; if the fetch is only slow, rerun as CANON_FETCH_TIMEOUT_SECONDS=3 scripts/release/preflight.sh canon-drift"* ]]
+    [ ! -e "$T/check.log" ]
+    [ -z "$(canon_tree_left)" ]
+  done
+}
+
+@test "canon-drift does not read a kill before the bound as a timeout" {
+  canon_fixture "$IN_SYNC" 0
+  STUB_GH_KILLED=1 preflight canon-drift
+  [ "$status" -eq 1 ]
+  [[ "$output" != *"did not finish in"* ]]
+  [[ "$output" == *"fix: check gh auth status"* ]]
+  [ -z "$(canon_tree_left)" ]
+}
+
+@test "canon-drift fails a bound that is not a whole number of seconds above 0, naming it" {
+  local value
+  canon_fixture "$IN_SYNC" 0
+  for value in 2m 1.5 0 abc; do
+    CANON_FETCH_TIMEOUT_SECONDS=$value preflight canon-drift
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"CANON_FETCH_TIMEOUT_SECONDS is '$value', not a whole number of seconds above 0"* ]]
+    [[ "$output" == *"fix: unset it for the 60s default"* ]]
+  done
+  [ ! -e "$T/gh.log" ]
+}
+
+@test "canon-drift fetches unbounded where timeout has no --foreground" {
+  local tool
+  canon_fixture "$IN_SYNC" 0
+  for tool in timeout gtimeout; do
+    printf '#!/usr/bin/env bash\necho "unrecognized option: --foreground" >&2\nexit 1\n' >"$T/bin/$tool"
+    chmod +x "$T/bin/$tool"
+  done
+  preflight canon-drift
+  [ "$status" -eq 0 ]
+}
+
+@test "canon-drift keeps gh in the script's process group, so Ctrl-C reaches it" {
+  canon_fixture "$IN_SYNC" 0
+  preflight canon-drift
+  [ "$status" -eq 0 ]
+  [ "$(tr -d ' ' <"$T/gh.pgid")" = "$(ps -o pgid= -p "$BASHPID" | tr -d ' ')" ]
 }
 
 @test "canon-drift fails when the tarball is not a tree with the check in it" {
