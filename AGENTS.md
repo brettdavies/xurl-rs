@@ -590,8 +590,8 @@ reads the same file and leaves a gate's tests out of its `cargo nextest run` whe
 hand run runs everything. `crates/xurl-cli/tests/all/gated_tests_guard.rs` fails, naming `.config/nextest.toml` and
 `scripts/gated-tests`, when the `ci` profile's `default-filter` is anything but `not (<filterset>)` for each line, joined
 by ` and `, so a line cannot leave tests running in `Tests` and a leftover exclusion cannot leave tests running nowhere.
-Each case reads a copy of the four files `check` needs, not every schema of the repository, because the script spawns
-one `jq` per schema file for each tree; only `surface_reads_commands_flags_values_and_schema_leaves` reads them all.
+Each case reads a copy of the files `check` needs, not every schema of the repository, because the script spawns one
+`jq` per schema file for each tree; only `surface_reads_commands_flags_values_and_schema_leaves` reads them all.
 
 A development build run by hand moves a single-file `~/.xurl` into the directory layout like any other `xr`, and a
 released `xr` 4.3.0 or earlier cannot read the store afterwards. Set `XURL_TOKEN_STORE` to a scratch path for a manual
