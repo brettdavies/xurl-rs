@@ -528,7 +528,9 @@ These items duplicate steps in `RELEASES.md` deliberately: easy to skip, expensi
   and, while a library release is pending, for `xdk-rs`. It reads the PRs from `dev`'s history since the previous
   release on the tag line, stacked PRs included, and names every one that never offered the crate's `## Changelog
   (<crate>)` section under a title the fallback would print. A section left empty on purpose passes: the generator reads
-  it as nothing for that crate.
+  it as nothing for that crate. The audit runs through `scripts/release/changelog.py`, which also names any PR a run of
+  spec-refresh releases hid from the section the cut wrote (`--missed`; `RELEASES.md` § Spec-refresh releases), and on a
+  release that carries some PRs alone reads only the ones `CHANGELOG_PRS` names.
 - [ ] The pinned toolchain's release is ≥3 days old (supply-chain quarantine), counted from the release date of the
   stable the pin names, not from the day the repo bumped it. The `mechanics` gate reads the `released YYYY-MM-DD`
   comment in `rust-toolchain.toml`. If the pinned release is inside the window, hold or revert the pin before tagging.

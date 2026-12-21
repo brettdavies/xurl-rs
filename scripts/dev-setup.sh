@@ -107,7 +107,7 @@ quietly() {
 recipe() {
   case "$1" in
     agentnative | cargo-deny | cargo-hack | cargo-nextest) installer=cargo ;;
-    actionlint | bash | bats-core | check-jsonschema | markdownlint-cli2 | ripgrep | shellcheck) installer=brew ;;
+    actionlint | bash | bats-core | check-jsonschema | jaq | markdownlint-cli2 | ripgrep | shellcheck) installer=brew ;;
     *) return 1 ;;
   esac
   case "$1" in

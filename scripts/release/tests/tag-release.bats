@@ -5,6 +5,8 @@
 # `git push` goes through a wrapper that can be told to fail.
 
 setup() {
+  # CI runs this suite inside Actions; a test that wants those variables sets them.
+  unset GITHUB_ACTIONS GITHUB_REPOSITORY GITHUB_RUN_ID
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   T="$BATS_TEST_TMPDIR"
   REAL_GIT="$(command -v git)"
@@ -89,6 +91,7 @@ EOF
   cat >"$T/gh/repos-owned.json" <<'EOF'
 [{"full_name": "o/app", "archived": false, "pushed_at": "2026-11-07T00:00:00Z"},
  {"full_name": "o/bird", "archived": false, "pushed_at": "2026-11-07T00:00:00Z"},
+ {"full_name": "o/secret", "archived": false, "private": true, "pushed_at": "2026-11-07T00:00:00Z"},
  {"full_name": "o/quiet", "archived": false, "pushed_at": "2025-01-01T00:00:00Z"},
  {"full_name": "o/old", "archived": true, "pushed_at": "2024-01-01T00:00:00Z"}]
 EOF
@@ -195,6 +198,83 @@ local_tags() { "$REAL_GIT" -C "$W" tag --list | tr '\n' ' '; }
   tag_release --force
   [ "$status" -eq 0 ]
   [ "$(remote_tags)" = "corelib-v0.3.0 v1.2.0 " ]
+}
+
+@test "inside Actions, the calling workflow run holds nothing and is named as the caller" {
+  run_record o/app in_progress workflow_dispatch
+  cd "$W" && GITHUB_ACTIONS=true GITHUB_REPOSITORY=o/app GITHUB_RUN_ID=7 PATH="$T/bin:$PATH" \
+    run bash scripts/release/tag-release.sh --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"calling run in o/app"*"https://github.com/o/app/actions/runs/7"* ]]
+  [[ "$output" == *"Dry run: would tag"* ]]
+}
+
+@test "inside Actions, another run still holds the cut beside the calling one" {
+  run_record o/app in_progress workflow_dispatch
+  run_record o/bird in_progress push
+  cd "$W" && GITHUB_ACTIONS=true GITHUB_REPOSITORY=o/app GITHUB_RUN_ID=7 PATH="$T/bin:$PATH" \
+    run bash scripts/release/tag-release.sh --dry-run
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"error[runners-busy]: 1 workflow run(s) hold the account's runners"* ]]
+  [[ "$output" == *"https://github.com/o/bird/actions/runs/7"* ]]
+  [[ "$output" == *"calling run in o/app"* ]]
+}
+
+@test "inside Actions, a run in a private repository holds the cut without its name, workflow, or URL" {
+  run_record o/secret in_progress push
+  cd "$W" && GITHUB_ACTIONS=true GITHUB_REPOSITORY=o/app GITHUB_RUN_ID=99 PATH="$T/bin:$PATH" \
+    run bash scripts/release/tag-release.sh --dry-run
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"error[runners-busy]: 1 workflow run(s) hold the account's runners"* ]]
+  [[ "$output" == *"a private repository"* ]]
+  [[ "$output" != *"o/secret"* ]]
+  [[ "$output" != *"actions/runs/7"* ]]
+}
+
+@test "inside Actions, a skipped stale run in a private repository prints without its name or URL" {
+  run_record o/secret queued push 30
+  jobs_record o/secret 0
+  cd "$W" && GITHUB_ACTIONS=true GITHUB_REPOSITORY=o/app GITHUB_RUN_ID=99 PATH="$T/bin:$PATH" \
+    run bash scripts/release/tag-release.sh --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"skipped run in a private repository"* ]]
+  [[ "$output" != *"o/secret"* ]]
+}
+
+@test "outside Actions, a run in a private repository is named in full" {
+  run_record o/secret in_progress push
+  cd "$W" && PATH="$T/bin:$PATH" run bash scripts/release/tag-release.sh --dry-run
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"o/secret"*"https://github.com/o/secret/actions/runs/7"* ]]
+}
+
+@test "outside Actions, a run whose id matches GITHUB_RUN_ID still holds the cut" {
+  run_record o/app in_progress push
+  cd "$W" && GITHUB_REPOSITORY=o/app GITHUB_RUN_ID=7 PATH="$T/bin:$PATH" \
+    run bash scripts/release/tag-release.sh --dry-run
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"error[runners-busy]"* ]]
+  [[ "$output" == *"https://github.com/o/app/actions/runs/7"* ]]
+}
+
+@test "--note adds its paragraph to every tag's annotation" {
+  tag_release --note "spec-refresh-release: #42"
+  [ "$status" -eq 0 ]
+  for tag in v1.2.0 corelib-v0.3.0; do
+    [ "$("$REAL_GIT" -C "$W" tag -l --format='%(contents)' "$tag")" = "$(printf 'Release %s\n\nspec-refresh-release: #42' "$tag")" ]
+  done
+}
+
+@test "--note shows in a dry run, which creates nothing" {
+  tag_release --dry-run --note "spec-refresh-release: #42"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Each annotation would add: spec-refresh-release: #42"* ]]
+  [ -z "$(local_tags)" ]
+}
+
+@test "--note with no text is a usage error" {
+  tag_release --note ""
+  [ "$status" -eq 2 ]
 }
 
 @test "a scheduled run in an owned repository with no recent push holds the cut" {
@@ -408,7 +488,7 @@ local_tags() { "$REAL_GIT" -C "$W" tag --list | tr '\n' ' '; }
   tag_release --dry-run
   [ "$status" -eq 0 ]
   [[ "$output" == *"will tag corelib-v0.3.0"* ]]
-  [[ "$output" == *"no queued or in-progress run holds the account's runners in the 3 repositories the account owns"* ]]
+  [[ "$output" == *"no queued or in-progress run holds the account's runners in the 4 repositories the account owns"* ]]
   [[ "$output" == *"Dry run: would tag corelib-v0.3.0 v1.2.0"* ]]
   [ -z "$(local_tags)" ]
   [ ! -e "$T/push.log" ] || ! grep -q refs/tags "$T/push.log"
