@@ -1,4 +1,4 @@
-<!-- Canonical version: 2026.12.19 (generic) -->
+<!-- Canonical version: 2026.12.20 (generic) -->
 # Pre-release verification: `xurl-rs`
 
 Operational pre-flight checklist. Walk it before step 1 of
@@ -204,8 +204,8 @@ the gate trusts agent-skills `main` as it trusts a checkout of it. The gate prin
   gitattributes block, and the PR template), which the check reads from the machine it runs on, not from the tarball.
   A source it cannot find reports `source-missing`, which fails this gate although the check's own exit code does not.
   A canon the gate could not fetch (not logged in to `gh`, no read access, no network, or a fetch still running after
-  `CANON_FETCH_TIMEOUT_SECONDS`, 60 by default, on a machine with GNU `timeout` or `gtimeout`), a tarball without the
-  check, and a check that cannot run each fail the gate with a `fix:` line.
+  `CANON_FETCH_TIMEOUT_SECONDS`, 60 by default, on a machine whose `timeout` or `gtimeout` accepts `--foreground`), a
+  tarball without the check, and a check that cannot run each fail the gate with a `fix:` line.
 
 ### Dependabot preflight
 
