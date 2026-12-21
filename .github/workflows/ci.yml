@@ -182,9 +182,11 @@ jobs:
 
   # A job of its own so its checks report as `warm / <job>`, never under a
   # required `ci / <job>` name. rust-cache keys on the reusable's job ids, not
-  # this caller's, so these are the caches the `ci` call restores, as long as
-  # both calls choose the same runner. Every partition compiles the same
-  # binaries under one key, so this call needs only one.
+  # this caller's, so these are the caches the `ci` call restores. It must pass
+  # the same `test_runner`: that input picks the job ids (`cargo` runs `check`;
+  # `nextest` runs `fmt-clippy` and `tests`), so a different value warms caches
+  # that `ci` never restores. Every partition compiles the same binaries under
+  # one key, so this call needs only one.
   warm:
     needs: scope
     if: ${{ !cancelled() && github.event_name != 'pull_request' }}
