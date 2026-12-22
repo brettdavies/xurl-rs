@@ -360,22 +360,25 @@ worktrees_left() {
   [ "$(worktrees_left)" -eq 0 ]
 }
 
-# TMPDIR outside /tmp and $HOME is where macOS keeps it. Each home a gate made
-# is read from the stub's log: a count under TMPDIR proves nothing once the
-# homes sit elsewhere.
-@test "every directory a gate makes is removed on exit when TMPDIR sits outside /tmp and \$HOME, and a --smoke-home survives" {
+# TMPDIR outside /tmp and $HOME is where macOS keeps it, and a TMPDIR under
+# $HOME can be a link that resolves outside both. Each home a gate made is read
+# from the stub's log: a count under TMPDIR proves nothing once the homes sit
+# elsewhere.
+@test "every directory a gate makes is removed on exit when TMPDIR resolves outside /tmp and \$HOME, and a --smoke-home survives" {
   OUTSIDE_TMP=$(mktemp -d /var/tmp/xr-preflight-bats-XXXXXX)
-  PF_TMPDIR="$OUTSIDE_TMP"
-  for gate in smoke multi-app; do
-    rm -f "$T/xr.log"
-    preflight "$gate"
-    [[ "$output" != *"refusing to shred"* ]]
-    [ "$status" -eq 0 ]
-    homes=$(grep -oE 'store=[^ ]+/\.xurl/auth\.yml' "$T/xr.log" | sed -e 's/^store=//' -e 's|/\.xurl/auth\.yml$||' | sort -u)
-    [ "$(printf '%s\n' "$homes" | wc -l)" -eq 2 ]
-    while IFS= read -r home; do
-      [ ! -e "$home" ]
-    done <<<"$homes"
+  ln -s "$OUTSIDE_TMP" "$T/home/tmp-link"
+  for PF_TMPDIR in "$OUTSIDE_TMP" "$T/home/tmp-link"; do
+    for gate in smoke multi-app; do
+      rm -f "$T/xr.log"
+      preflight "$gate"
+      [[ "$output" != *"refusing to shred"* ]]
+      [ "$status" -eq 0 ]
+      homes=$(grep -oE 'store=[^ ]+/\.xurl/auth\.yml' "$T/xr.log" | sed -e 's/^store=//' -e 's|/\.xurl/auth\.yml$||' | sort -u)
+      [ "$(printf '%s\n' "$homes" | wc -l)" -eq 2 ]
+      while IFS= read -r home; do
+        [ ! -e "$home" ]
+      done <<<"$homes"
+    done
   done
   named_store "$T/home/named"
   echo keep >"$T/home/named/notes.txt"
