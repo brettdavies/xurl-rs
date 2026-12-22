@@ -23,9 +23,11 @@
 # and line, or the allowed entries that no macro needs; 2 = rg is not
 # installed, SEARCH_PATHS is empty, has an entry that does not exist, or has one
 # this user cannot read (each such entry named, then the fix, before any search),
-# or a search failed (rg's own error, then the fix), which ends the run at once
-# whatever failed before it. Every line the script prints starts with
-# `lint-stdio:`.
+# its temporary file for rg's errors cannot be created, or a search failed (rg's
+# own error if it printed one, then the fix: PCRE2 when rg lacks it, else a
+# pointer to rg's error),
+# which ends the run at once whatever failed before it. Every line the script
+# prints starts with `lint-stdio:`, except rg's and mktemp's own errors.
 set -euo pipefail
 
 # CUSTOMIZE: the trees to search, the files allowed to print (rg globs, each
@@ -63,8 +65,9 @@ if [ "${#SEARCH_PATHS[@]}" -eq 0 ]; then
   exit 2
 fi
 
-# rg exits 2 for a missing or unreadable path too, which search() would answer
-# with its PCRE2 fix. A directory needs search permission as well as read.
+# A missing or unreadable entry gets its own fix line here, before any search;
+# rg alone would print its error and exit 2. A directory needs search permission
+# as well as read.
 missing=()
 unreadable=()
 for path in "${SEARCH_PATHS[@]}"; do
@@ -94,21 +97,44 @@ if [ "$MATCH_COMMENTS" = true ]; then
   pcre=()
 fi
 
+# rg's stderr lands in a file that search() reads for the fix line and then
+# replays; a process substitution that tees it would write after the script's
+# own lines.
+rg_err=$(mktemp "${TMPDIR:-/tmp}/lint-stdio.XXXXXX") || {
+  say "cannot create a temporary file in ${TMPDIR:-/tmp}" "fix: point TMPDIR at a writable directory" >&2
+  exit 2
+}
+trap 'rm -f "$rg_err"' EXIT
+
 # search VAR ARGS...: runs rg over the search paths and stores its matches in
 # VAR. rg exits 1 when nothing matches and 2 or more on an error, such as a
-# ripgrep built without PCRE2; an error ends the run, since its empty output
-# would otherwise read as clean. The search paths are passed explicitly: with
-# no path and a non-terminal stdin, rg searches stdin instead of the tree, and a
-# pre-push hook's stdin is git's ref list.
+# ripgrep built without PCRE2 or a directory it cannot read; an error ends the
+# run, since its empty output would otherwise read as clean. rg's stderr is
+# replayed unchanged first. Then comes a line that points at it, or says there
+# is none when rg printed nothing or the capture could not be written, and the
+# fix line: PCRE2 when that stderr says the build lacks it, else a pointer to
+# rg's own error. The search paths are passed explicitly: with no path and a
+# non-terminal stdin, rg searches stdin instead of the tree, and a pre-push
+# hook's stdin is git's ref list.
 search() {
-  local var=$1 out rc=0
+  local var=$1 out rc=0 exited fix
   shift
   # Bash before 4.4, such as macOS's /bin/bash 3.2, reports a plain "${a[@]}" of
   # an empty array as unbound under set -u.
-  out=$(rg --no-heading --line-number ${pcre[@]+"${pcre[@]}"} "$@" "${SEARCH_PATHS[@]}") || rc=$?
+  out=$(rg --no-heading --line-number ${pcre[@]+"${pcre[@]}"} "$@" "${SEARCH_PATHS[@]}" 2>"$rg_err") || rc=$?
+  cat "$rg_err" >&2
   if [ "$rc" -gt 1 ]; then
-    say "rg exited $rc; its error is above" \
-      "fix: install a ripgrep built with PCRE2 (brew install ripgrep), or set MATCH_COMMENTS=true so no search needs PCRE2" >&2
+    if [ -s "$rg_err" ]; then
+      exited="rg exited $rc; its error is above"
+    else
+      exited="rg exited $rc without error text that could be shown"
+    fi
+    if grep -qF 'PCRE2 is not available in this build of ripgrep' "$rg_err"; then
+      fix="install a ripgrep built with PCRE2 (brew install ripgrep), or set MATCH_COMMENTS=true so no search needs PCRE2"
+    else
+      fix="correct what rg's error names, such as a path it could not read, then rerun"
+    fi
+    say "$exited" "fix: $fix" >&2
     exit 2
   fi
   printf -v "$var" '%s' "$out"

@@ -37,6 +37,11 @@ if [[ -n "${STUB_XR_HANG:-}" && "$line" == $STUB_XR_HANG ]]; then
   : >"$STUB_XR_LOG.hung"
   exec sleep 30
 fi
+# Makes a link to STUB_XR_LINK_TO where the smoke gate's empty home was, once
+# that gate has shredded it.
+if [[ -n "${STUB_XR_LINK_AT:-}" && "$line" == $STUB_XR_LINK_AT ]]; then
+  ln -s "$STUB_XR_LINK_TO" "$(sed -n 's|^store=\(.*/xr-smoke-empty-[^/]*\)/.*|\1|p' "$STUB_XR_LOG" | head -n 1)"
+fi
 app=""
 args=("$@")
 for ((i = 0; i < ${#args[@]}; i++)); do
@@ -360,22 +365,25 @@ worktrees_left() {
   [ "$(worktrees_left)" -eq 0 ]
 }
 
-# TMPDIR outside /tmp and $HOME is where macOS keeps it. Each home a gate made
-# is read from the stub's log: a count under TMPDIR proves nothing once the
-# homes sit elsewhere.
-@test "every directory a gate makes is removed on exit when TMPDIR sits outside /tmp and \$HOME, and a --smoke-home survives" {
+# TMPDIR outside /tmp and $HOME is where macOS keeps it, and a TMPDIR under
+# $HOME can be a link that resolves outside both. Each home a gate made is read
+# from the stub's log: a count under TMPDIR proves nothing once the homes sit
+# elsewhere.
+@test "every directory a gate makes is removed on exit when TMPDIR resolves outside /tmp and \$HOME, and a --smoke-home survives" {
   OUTSIDE_TMP=$(mktemp -d /var/tmp/xr-preflight-bats-XXXXXX)
-  PF_TMPDIR="$OUTSIDE_TMP"
-  for gate in smoke multi-app; do
-    rm -f "$T/xr.log"
-    preflight "$gate"
-    [[ "$output" != *"refusing to shred"* ]]
-    [ "$status" -eq 0 ]
-    homes=$(grep -oE 'store=[^ ]+/\.xurl/auth\.yml' "$T/xr.log" | sed -e 's/^store=//' -e 's|/\.xurl/auth\.yml$||' | sort -u)
-    [ "$(printf '%s\n' "$homes" | wc -l)" -eq 2 ]
-    while IFS= read -r home; do
-      [ ! -e "$home" ]
-    done <<<"$homes"
+  ln -s "$OUTSIDE_TMP" "$T/home/tmp-link"
+  for PF_TMPDIR in "$OUTSIDE_TMP" "$T/home/tmp-link"; do
+    for gate in smoke multi-app; do
+      rm -f "$T/xr.log"
+      preflight "$gate"
+      [[ "$output" != *"refusing to shred"* ]]
+      [ "$status" -eq 0 ]
+      homes=$(grep -oE 'store=[^ ]+/\.xurl/auth\.yml' "$T/xr.log" | sed -e 's/^store=//' -e 's|/\.xurl/auth\.yml$||' | sort -u)
+      [ "$(printf '%s\n' "$homes" | wc -l)" -eq 2 ]
+      while IFS= read -r home; do
+        [ ! -e "$home" ]
+      done <<<"$homes"
+    done
   done
   named_store "$T/home/named"
   echo keep >"$T/home/named/notes.txt"
@@ -384,6 +392,28 @@ worktrees_left() {
   [ "$status" -eq 0 ]
   cmp "$T/before.yml" "$T/home/named/.xurl/auth.yml"
   [ "$(cat "$T/home/named/notes.txt")" = keep ]
+}
+
+# The exit trap keeps one directory per line, so a newline in TMPDIR would split
+# a record into a directory the run never made.
+@test "a TMPDIR whose name holds a newline leaves the directory its first line names" {
+  mkdir -p "$T/home/a" "$T/home/a"$'\n'"b"
+  echo keep >"$T/home/a/notes.txt"
+  PF_TMPDIR="$T/home/a"$'\n'"b" preflight smoke
+  [ "$status" -eq 0 ]
+  [ "$(cat "$T/home/a/notes.txt")" = keep ]
+}
+
+# A gate's directory stays in the exit trap's record after the gate shreds it,
+# and another user can make a link under that name in a shared /tmp.
+@test "a link made where a gate's shredded directory was is not followed at exit" {
+  mkdir -p "$T/home/victim"
+  echo keep >"$T/home/victim/notes.txt"
+  STUB_XR_LINK_AT='* search rust --max-results 1 --auth app --app bird_dev *' STUB_XR_LINK_TO="$T/home/victim" \
+    preflight smoke
+  [ "$status" -eq 0 ]
+  [ -n "$(find "$T/home/tmp" -maxdepth 1 -type l -name 'xr-smoke-empty-*')" ]
+  [ "$(cat "$T/home/victim/notes.txt")" = keep ]
 }
 
 @test "a --smoke-home survives exit without --no-cleanup, and the live test gets its store" {

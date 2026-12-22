@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Canonical version: 2026.12.20 (generic)
+# Canonical version: 2026.12.21 (generic)
 #
 # Run release preflight gates against the current checkout.
 #
@@ -35,7 +35,8 @@
 #   --smoke-home PATH   Run smoke and multi-app against the store at PATH/.xurl/auth.yml instead of
 #                       seeding one; exits 2 naming that path when it holds no store. PATH is never
 #                       shredded
-#   --no-cleanup        Keep the $SMOKE_HOME a gate seeded after exit (default: shred on exit)
+#   --no-cleanup        After exit, keep the $SMOKE_HOME a gate seeded (default: shred it); shred a
+#                       kept home yourself when done
 #   --tag TAG           Override LAST_TAG resolution (default: the newest `v[0-9]*` tag)
 #   --staging-url URL   Run surface-smoke against this deployed URL (default: STAGING_URL_DEFAULT
 #                       from release.env; with neither, the local server at $LOCAL_URL)
@@ -52,6 +53,7 @@
 #                       (default 60). The bound needs a timeout or gtimeout that accepts
 #                       --foreground, as GNU's does and BusyBox's does not; with neither, a fetch
 #                       runs unbounded
+#   SMOKE_HOME          An existing seeded home to reuse, as with --smoke-home; never shredded
 #   PREVIOUS_BIN_PATH   The xr oauth2-interactive compares the release binary with (default:
 #                       Homebrew's)
 #
@@ -123,9 +125,20 @@ require_built_binary() {
 # EXIT trap. cleanup_canon runs first: under set -e a failing cleanup_gate_dirs
 # would end the trap before it. ------------------------------------------------
 
-# The home a gate seeded; empty when the caller named one, by --smoke-home or an
-# exported SMOKE_HOME. A named home is never shredded.
-SEEDED_HOME=""
+# 1 once ensure_smoke_home starts a seed, which it does only when no directory
+# exists at SMOKE_HOME, so a directory there afterwards is one preflight made. A
+# home from --smoke-home or an exported SMOKE_HOME never reaches that point and
+# is never shredded. The flag is set before the seed runs because a seed that
+# fails after its mktemp exits under set -e before ensure_smoke_home regains
+# control, and the half-seeded home can hold credentials. A gate gets its home
+# only through ensure_smoke_home, and every other directory it makes through
+# shreddable_dir.
+SMOKE_SEEDED=0
+
+cleanup_seeded_smoke() {
+  [[ "$SMOKE_SEEDED" -eq 1 ]] || return 0
+  cleanup_smoke
+}
 
 # Why the gates that need a seeded home skip: set when a 1Password field the
 # seed reads comes back empty, and empty otherwise.
@@ -160,21 +173,21 @@ remove_api_tmpdir() {
 }
 
 # Tries every directory, since under set -e one that fails to shred would end the
-# trap before the rest. The seeded home goes through cleanup_smoke, which keeps
-# it under --no-cleanup; a gate's own directory is shredded under either, and the
-# api-contract gate's is removed under either.
+# trap before the rest. A record outlives the gate's own shred, and in a shared
+# /tmp another user can then make a link or a directory under that name, so only a
+# real directory this user owns is shredded. The seeded home goes through
+# cleanup_seeded_smoke, which keeps it under --no-cleanup; a gate's own directory
+# is shredded under either, and the api-contract gate's is removed under either.
 cleanup_gate_dirs() {
   local dir failed=0
   remove_api_tmpdir || failed=1
   while IFS= read -r dir; do
-    [[ -n "$dir" ]] || continue
-    if [[ "$dir" == "$SEEDED_HOME" ]]; then
-      SMOKE_HOME="$SEEDED_HOME"
-      cleanup_smoke || failed=1
-    else
+    [[ -n "$dir" && ! -L "$dir" && -O "$dir" ]] || continue
+    if [[ "$SMOKE_SEEDED" -ne 1 || "$dir" != "$SMOKE_HOME" ]]; then
       shred_tmpdir "$dir" || failed=1
     fi
   done <<<"$SHREDDABLE_DIRS"
+  cleanup_seeded_smoke || failed=1
   return "$failed"
 }
 
@@ -189,15 +202,15 @@ smoke_store() {
 # shreddable_dir VAR NAME: a new directory NAME-XXXXXX that shred_tmpdir removes,
 # named in VAR and recorded for the EXIT trap. The caller's shell makes it, since
 # a command substitution would take the record to a subshell that ends. It sits
-# under TMPDIR where shred_tmpdir accepts that root and under /tmp elsewhere, as
-# on macOS, where TMPDIR is under /var/folders. The case repeats shred_tmpdir's
-# list of roots. Its locals carry a prefix that no VAR a caller passes can shadow.
+# under TMPDIR when TMPDIR is absolute, holds no newline, which would split the
+# one-per-line record, and resolves below a root shred_allows accepts, and under
+# /tmp elsewhere, as on macOS, where TMPDIR is under /var/folders. Its locals carry
+# a prefix that no VAR a caller passes can shadow.
 shreddable_dir() {
   local _sd_root="${TMPDIR:-/tmp}" _sd_dir
-  case "$_sd_root" in
-    /tmp/* | "$HOME"/*) ;;
-    *) _sd_root=/tmp ;;
-  esac
+  if [[ "$_sd_root" != /* || "$_sd_root" == *$'\n'* ]] || ! shred_allows "$(physical_dir "$_sd_root")"; then
+    _sd_root=/tmp
+  fi
   _sd_dir=$(mktemp -d "${_sd_root%/}/$2-XXXXXX")
   SHREDDABLE_DIRS+="$_sd_dir"$'\n'
   printf -v "$1" '%s' "$_sd_dir"
@@ -249,7 +262,6 @@ seed_smoke_store() {
   done
 
   shreddable_dir SMOKE_HOME xr-preflight
-  SEEDED_HOME="$SMOKE_HOME"
   local store exp
   store=$(smoke_store "$SMOKE_HOME")
 
@@ -277,9 +289,10 @@ seed_smoke_store() {
     ' "$store"
 }
 
-# A home the caller names is held as a plain path, with no trailing slash, `.`, or
-# `..`, so the store path a gate prints is the one it read and the shred guard,
-# which compares a path as written, refuses `$HOME` in any spelling if one reaches it.
+# A home the caller names is held as an absolute path, with no trailing slash, `.`,
+# or `..`. The smoke gate's typed-wire step hands the store path to cargo test,
+# which runs the test in crates/xdk, where a relative path names another file, and
+# the store path a gate prints is then the one it read.
 plain_dir() {
   local dir
   if [[ -n "$1" ]] && dir=$(CDPATH='' cd -- "$1" 2>/dev/null && pwd -L); then
@@ -298,6 +311,7 @@ ensure_smoke_home() {
     exit 2
   fi
   echo "  seeding isolated SMOKE_HOME from 1Password..."
+  SMOKE_SEEDED=1
   seed_smoke_store
 }
 

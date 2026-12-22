@@ -1,4 +1,4 @@
-<!-- Canonical version: 2026.12.20 (generic) -->
+<!-- Canonical version: 2026.12.21 (generic) -->
 # Pre-release verification: `xurl-rs`
 
 Operational pre-flight checklist. Walk it before step 1 of
@@ -63,11 +63,12 @@ Flags:
   keeps at `~/.xurl/auth.yml`, instead of seeding one from 1Password. A PATH with no store at that path, a single-file
   store at `PATH/.xurl` included, exits 2 naming the path it read. It seeds nothing, and exit never shreds PATH.
   `--smoke-home "$HOME"` runs both gates against the production store.
-- `--no-cleanup`: keep the home a gate seeded after exit (useful for follow-up `xr` probes). Without it, exit shreds that
-  home. The stores and empty homes a gate makes for itself are shredded at exit either way, one that a failed gate,
-  SIGINT, or SIGTERM left included. The `api-contract` gate's scratch directory and the worktree of the previous tag in
-  it are removed at exit the same way, and leave no entry in `git worktree list`. A home that `--smoke-home` or an
-  exported `SMOKE_HOME` names is never shredded, with the flag or without it.
+- `--no-cleanup`: keep the home a gate seeded after exit (useful for follow-up `xr` probes). Without it, exit shreds
+  that home. A kept home holds its seeded credentials until you shred it, since a later run that names it with
+  `--smoke-home` never shreds it either. The stores and empty homes a gate makes for itself are shredded at exit either
+  way, one that a failed gate, SIGINT, or SIGTERM left included. The `api-contract` gate's scratch directory and the
+  worktree of the previous tag in it are removed at exit the same way, and leave no entry in `git worktree list`. A home
+  that `--smoke-home` or an exported `SMOKE_HOME` names is never shredded, with the flag or without it.
 - `--tag TAG`: override LAST_TAG auto-detection (default: the newest `v[0-9]*` tag, so an `xdk-rs-v*` tag never stands
   in for the CLI's)
 
@@ -82,7 +83,8 @@ fails.
 
 The script seeds an isolated `$SMOKE_HOME` from 1Password (`secrets-dev` vault) and **`shred -u`s** every tempdir that
 held credentials on exit (overwrites bytes with three passes before unlinking; falls back to `dd if=/dev/urandom + rm`
-if `shred` isn't on `PATH`; refuses to operate outside `/tmp` or `$HOME` as a path-typo guardrail).
+if `shred` isn't on `PATH`; refuses a path that does not resolve to somewhere below `/tmp` or `$HOME`, a path-typo
+guardrail).
 
 Against a store `--smoke-home` names, the gates edit it in three windows: `smoke` strips the prod app's OAuth2 logins,
 then points `default_app` at an app the store lacks, and `multi-app` strips the dev app's OAuth2 login and default user.
