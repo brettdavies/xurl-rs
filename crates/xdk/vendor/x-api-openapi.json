@@ -27013,6 +27013,7 @@
               "calls.write": "Start, schedule, change, and cancel X calls for you, and answer invitations.",
               "developer.billing.manage": "Change your X API account billing settings, such as auto-recharge and your spend cap.",
               "developer.billing.read": "View your X API account billing, balance, and invoices.",
+              "developer.credentials.write": "Create apps for you and create or replace their keys, secrets, and tokens.",
               "developer.read": "View your developer accounts, apps, and settings.",
               "developer.write": "Create and manage your X Developer Platform account.",
               "dm.read": "Read all your Direct Messages.",
