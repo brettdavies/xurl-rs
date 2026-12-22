@@ -4425,6 +4425,31 @@
         },
         "type": "object"
       },
+      "ConnectedAppKeysRequiredProblem": {
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "https://api.x.com/2/problems/connected-app-keys-required"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "detail"
+        ],
+        "type": "object"
+      },
       "Connection": {
         "properties": {
           "client_ip": {
@@ -19577,6 +19602,7 @@
             "https://api.twitter.com/2/problems/invalid-rules": "#/components/schemas/InvalidRuleProblem",
             "https://api.x.com/2/problems/chat-permissions-unavailable": "#/components/schemas/ChatPermissionsUnavailableProblem",
             "https://api.x.com/2/problems/client-forbidden": "#/components/schemas/ClientForbiddenProblem",
+            "https://api.x.com/2/problems/connected-app-keys-required": "#/components/schemas/ConnectedAppKeysRequiredProblem",
             "https://api.x.com/2/problems/conversation-key-out-of-date": "#/components/schemas/ConversationKeyOutOfDateProblem",
             "https://api.x.com/2/problems/credits-depleted": "#/components/schemas/CreditsDepletedProblem",
             "https://api.x.com/2/problems/disallowed-resource": "#/components/schemas/DisallowedResourceProblem",
@@ -19748,6 +19774,9 @@
           },
           {
             "$ref": "#/components/schemas/XchatSetupRequiredProblem"
+          },
+          {
+            "$ref": "#/components/schemas/ConnectedAppKeysRequiredProblem"
           },
           {
             "$ref": "#/components/schemas/DmBadAttachmentProblem"
@@ -34401,7 +34430,7 @@
         ]
       },
       "post": {
-        "description": "Adds (initializes or rotates) the encryption keys for a Chat conversation. Call this before sending messages in a new 1:1 conversation, and again with a newer key version to rotate the conversation key. For 1:1 conversations, provide the recipient's user ID as the conversation id; the server constructs the canonical conversation ID from the authenticated user and recipient. The request body must contain the conversation key version and participant keys (the conversation key encrypted for each participant using their public key). For 1:1 non-self conversations, a connected app signing on behalf of the user supplies action_signatures[].message_event_signature.third_party_app_signature with all top-level signature fields omitted.",
+        "description": "Adds (initializes or rotates) the encryption keys for a Chat conversation. Call this before sending messages in a new 1:1 conversation, and again with a newer key version to rotate the conversation key. For 1:1 conversations, provide the recipient's user ID as the conversation id; the server constructs the canonical conversation ID from the authenticated user and recipient. The request body must contain the conversation key version and participant keys (the conversation key encrypted for each participant using their public key). For 1:1 non-self conversations, a connected app signing on behalf of the user supplies action_signatures[].message_event_signature.third_party_app_signature with all top-level signature fields omitted. In a 1:1 conversation where a participant has authorized a connected app, connected_app_conversation_keys must carry a copy of the conversation key for that app: read both participants' connected_apps with Get Public Keys for Multiple Users and add one item per app owner. Without a copy, nothing is changed and the request returns HTTP 400 https://api.x.com/2/problems/connected-app-keys-required.",
         "externalDocs": {
           "url": "https://developer.x.com/"
         },
