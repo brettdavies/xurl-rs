@@ -173,14 +173,16 @@ remove_api_tmpdir() {
 }
 
 # Tries every directory, since under set -e one that fails to shred would end the
-# trap before the rest. The seeded home goes through cleanup_seeded_smoke, which
-# keeps it under --no-cleanup; a gate's own directory is shredded under either, and
-# the api-contract gate's is removed under either.
+# trap before the rest. A record outlives the gate's own shred, and in a shared
+# /tmp another user can then make a link or a directory under that name, so only a
+# real directory this user owns is shredded. The seeded home goes through
+# cleanup_seeded_smoke, which keeps it under --no-cleanup; a gate's own directory
+# is shredded under either, and the api-contract gate's is removed under either.
 cleanup_gate_dirs() {
   local dir failed=0
   remove_api_tmpdir || failed=1
   while IFS= read -r dir; do
-    [[ -n "$dir" ]] || continue
+    [[ -n "$dir" && ! -L "$dir" && -O "$dir" ]] || continue
     if [[ "$SMOKE_SEEDED" -ne 1 || "$dir" != "$SMOKE_HOME" ]]; then
       shred_tmpdir "$dir" || failed=1
     fi
@@ -200,12 +202,13 @@ smoke_store() {
 # shreddable_dir VAR NAME: a new directory NAME-XXXXXX that shred_tmpdir removes,
 # named in VAR and recorded for the EXIT trap. The caller's shell makes it, since
 # a command substitution would take the record to a subshell that ends. It sits
-# under TMPDIR when TMPDIR is absolute and resolves below a root shred_allows
-# accepts, and under /tmp elsewhere, as on macOS, where TMPDIR is under
-# /var/folders. Its locals carry a prefix that no VAR a caller passes can shadow.
+# under TMPDIR when TMPDIR is absolute, holds no newline, which would split the
+# one-per-line record, and resolves below a root shred_allows accepts, and under
+# /tmp elsewhere, as on macOS, where TMPDIR is under /var/folders. Its locals carry
+# a prefix that no VAR a caller passes can shadow.
 shreddable_dir() {
   local _sd_root="${TMPDIR:-/tmp}" _sd_dir
-  if [[ "$_sd_root" != /* ]] || ! shred_allows "$(physical_dir "$_sd_root")"; then
+  if [[ "$_sd_root" != /* || "$_sd_root" == *$'\n'* ]] || ! shred_allows "$(physical_dir "$_sd_root")"; then
     _sd_root=/tmp
   fi
   _sd_dir=$(mktemp -d "${_sd_root%/}/$2-XXXXXX")
