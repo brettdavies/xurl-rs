@@ -323,7 +323,7 @@ jobs:
       - name: Install cargo-binstall
         if: needs.scope.outputs.surface_bump != 'false'
         timeout-minutes: 1
-        uses: cargo-bins/cargo-binstall@4d49f1d1ac88532b821c23d8f99c7ead3753d536 # v1.29.0
+        uses: cargo-bins/cargo-binstall@61bf47cba4e290bf1ba43faad383b29f44f7e5c6 # v1.30.0
       # Same deadline, single attempt, and token as Install cargo-hack. The
       # `Features` cells that run tests install by the same script.
       - name: Install cargo-nextest
@@ -598,7 +598,7 @@ jobs:
       - name: Install cargo-binstall
         if: ${{ needs.scope.outputs.rust != 'false' && matrix.test }}
         timeout-minutes: 1
-        uses: cargo-bins/cargo-binstall@4d49f1d1ac88532b821c23d8f99c7ead3753d536 # v1.29.0
+        uses: cargo-bins/cargo-binstall@61bf47cba4e290bf1ba43faad383b29f44f7e5c6 # v1.30.0
       - name: Install cargo-nextest
         if: ${{ needs.scope.outputs.rust != 'false' && matrix.test }}
         timeout-minutes: 1
@@ -705,7 +705,7 @@ jobs:
           save-if: false
       - name: Install cargo-binstall
         timeout-minutes: 1 # slowest healthy run: 1 s
-        uses: cargo-bins/cargo-binstall@4d49f1d1ac88532b821c23d8f99c7ead3753d536 # v1.29.0
+        uses: cargo-bins/cargo-binstall@61bf47cba4e290bf1ba43faad383b29f44f7e5c6 # v1.30.0
       # This step and Install anc install a prebuilt binary only, and pass the
       # job token. binstall looks the release up on api.github.com. Without a
       # token that lookup shares the runner's per-IP rate limit, and its 403
@@ -811,7 +811,7 @@ jobs:
           save-if: false
       - name: Install cargo-binstall
         timeout-minutes: 1 # slowest healthy run: 2 s
-        uses: cargo-bins/cargo-binstall@4d49f1d1ac88532b821c23d8f99c7ead3753d536 # v1.29.0
+        uses: cargo-bins/cargo-binstall@61bf47cba4e290bf1ba43faad383b29f44f7e5c6 # v1.30.0
       # Same deadline, single attempt, and token as Install cargo-hack.
       - name: Install anc
         timeout-minutes: 1 # slowest healthy run: 2 s
