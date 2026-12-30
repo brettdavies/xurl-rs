@@ -315,6 +315,25 @@ print(report._wrong({"category": "probe", "detail": sys.argv[2]}, set()))' "$REP
   [ "$status" -eq 0 ]
 }
 
+@test "a text check fails at the base and holds at dev, and a build is not held to its literal" {
+  run python3 -B -c 'import json, sys; sys.path.insert(0, sys.argv[1]); import expected, tree
+doc = expected.load(sys.argv[2])
+check = doc["cases"][1]["items"][0]["check"]
+got = {w: expected.holds(check, tree.View(tree.git_reader(sys.argv[3], doc[k] if k == "dev" else doc["cases"][1][k])))
+       for w, k in (("base", "base"), ("squash", "squash"), ("dev", "dev"))}
+print(json.dumps(got == expected.directions(check, None)), json.dumps(expected.directions(dict(check, present=False), None)))' \
+    "$REPO/.claude/skills/spec-refresh/backtest/lib" "$REPO/.claude/skills/spec-refresh/backtest/expected.json" "$REPO"
+  [ "$status" -eq 0 ]
+  [ "$output" = 'true {"base": true, "squash": true, "dev": true}' ]
+  leg 2 decide-1 "$(rows 2)"
+  build 2 "$(rows 2)"
+  printf '%s\n' '    row("whoami", &[ep::GET_ME, ep::GET_ME_TOO]),' \
+    >"$RESULTS/runs/2/c0ffee/build/tree/crates/xurl-cli/src/cli/accepted_auth.rs"
+  run ! grep -q '/2/sources' "$RESULTS/runs/2/c0ffee/build/tree/crates/xdk/build.rs"
+  run "$SCORE" "$RESULTS"
+  [ "$status" -eq 0 ]
+}
+
 @test "an extra row in decide-2 is wrong" {
   leg 1 decide-1 "$(rows 1)"
   leg 1 decide-2 "$(rows 1 '. + [{"item": "GET /2/nothing", "kind": "operation", "outcome": "command", "target": "nothing", "reason": ""}]')"

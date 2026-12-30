@@ -10,7 +10,7 @@ import tree
 import vocab
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CHECK_TYPES = ("command", "template", "decision", "probe", "stop")
+CHECK_TYPES = ("command", "template", "decision", "text", "probe", "stop")
 
 
 class BadExpected(Exception):
@@ -55,12 +55,14 @@ def probe_results(cache, pr, commit):
 
 
 def holds(check, view):
-    """Whether a command, template, or decision check holds in one tree."""
+    """Whether a command, template, decision, or text check holds in one tree."""
     kind = check["type"]
     if kind == "command":
         return (check["words"] in view.commands) == check["present"]
     if kind == "template":
         return (check["name"] in view.templates) == check["present"]
+    if kind == "text":
+        return (check["text"] in (view.read(check["path"]) or "")) == check["present"]
     if kind == "decision":
         return any(
             entry["id"] == check["id"]
@@ -75,7 +77,7 @@ def directions(check, reversed_by):
     """The result a check must give at base, squash, and dev."""
     if check.get("at_base"):
         return {"base": True, "squash": True, "dev": True}
-    if check["type"] in ("command", "template") and not check["present"]:
+    if check["type"] in ("command", "template", "text") and not check["present"]:
         return {"base": True, "squash": not reversed_by, "dev": True}
     return {"base": False, "squash": not reversed_by, "dev": True}
 

@@ -31,7 +31,10 @@ def acted_rows(rows, items):
 
 
 def unbuilt(rows, items, built):
-    """Items whose row claims the outcome the item's check describes, where the check does not hold in the built tree."""
+    """Items whose row claims the outcome the item's check describes, where the check does not hold in the built tree.
+
+    A text check is left out: its literal is the wording dev's fix used, which a correct build need not repeat.
+    """
     found = []
     for row in rows:
         item = items.get(row["item"])

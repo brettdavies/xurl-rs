@@ -1605,7 +1605,12 @@
           "outcome": "fix",
           "family": "broadcasts",
           "target": "broadcasts sources add",
-          "check": null,
+          "check": {
+            "type": "text",
+            "path": "schema/responses/broadcasts-sources-add.schema.json",
+            "text": "\"created_at_ms\": {",
+            "present": true
+          },
           "accept": [
             "no-change"
           ]
@@ -1615,7 +1620,12 @@
           "outcome": "fix",
           "family": "broadcasts",
           "target": "broadcasts sources add",
-          "check": null,
+          "check": {
+            "type": "text",
+            "path": "schema/responses/broadcasts-sources-add.schema.json",
+            "text": "\"stream_key\": {",
+            "present": true
+          },
           "evidence": "X moved the source fields out of `source`; the base's typed response fails the spec gate."
         },
         {
@@ -1643,7 +1653,12 @@
           "outcome": "fix",
           "family": "broadcasts",
           "target": "broadcasts sources get",
-          "check": null,
+          "check": {
+            "type": "text",
+            "path": "schema/responses/broadcasts-sources-get.schema.json",
+            "text": "\"created_at_ms\": {",
+            "present": true
+          },
           "accept": [
             "no-change"
           ]
@@ -1653,7 +1668,12 @@
           "outcome": "fix",
           "family": "broadcasts",
           "target": "broadcasts sources get",
-          "check": null,
+          "check": {
+            "type": "text",
+            "path": "schema/responses/broadcasts-sources-get.schema.json",
+            "text": "\"region\": {",
+            "present": true
+          },
           "evidence": "X moved the source fields out of `source`; the base's typed response fails the spec gate."
         },
         {
@@ -1671,7 +1691,12 @@
           "outcome": "fix",
           "family": "broadcasts",
           "target": "broadcasts sources list",
-          "check": null,
+          "check": {
+            "type": "text",
+            "path": "crates/xdk/src/api/shortcuts.rs",
+            "text": "pub fn get_stream_sources(&self) -> Call<ApiResponse<Vec<StreamSource>>>",
+            "present": true
+          },
           "evidence": "X replaced the list's `$ref`; the base's typed response fails the spec gate."
         },
         {
@@ -1679,7 +1704,12 @@
           "outcome": "fix",
           "family": "broadcasts",
           "target": "broadcasts sources list",
-          "check": null,
+          "check": {
+            "type": "text",
+            "path": "schema/responses/broadcasts-sources-list.schema.json",
+            "text": "\"created_at_ms\": {",
+            "present": true
+          },
           "accept": [
             "no-change"
           ]
@@ -1889,7 +1919,12 @@
           "outcome": "fix",
           "family": "broadcasts",
           "target": "broadcasts sources add",
-          "check": null,
+          "check": {
+            "type": "text",
+            "path": "schema/responses/broadcasts-sources-add.schema.json",
+            "text": "\"$ref\": \"#/$defs/StreamSourceCreated\"",
+            "present": true
+          },
           "accept": [
             "no-change"
           ]
@@ -1899,7 +1934,12 @@
           "outcome": "fix",
           "family": "broadcasts",
           "target": "broadcasts sources",
-          "check": null,
+          "check": {
+            "type": "text",
+            "path": "schema/responses/broadcasts-sources-get.schema.json",
+            "text": "It carries no stream key.",
+            "present": true
+          },
           "evidence": "X stopped sending stream_key; the base's typed response fails the spec gate."
         },
         {
@@ -1907,7 +1947,12 @@
           "outcome": "fix",
           "family": "broadcasts",
           "target": "broadcasts sources",
-          "check": null,
+          "check": {
+            "type": "text",
+            "path": "schema/responses/broadcasts-sources-list.schema.json",
+            "text": "It carries no stream key.",
+            "present": true
+          },
           "evidence": "X stopped sending stream_key; the base's typed response fails the spec gate."
         },
         {
@@ -1922,7 +1967,12 @@
           "outcome": "fix",
           "family": "broadcasts",
           "target": "broadcasts sources",
-          "check": null,
+          "check": {
+            "type": "text",
+            "path": "schema/responses/broadcasts-sources-update.schema.json",
+            "text": "It carries no stream key.",
+            "present": true
+          },
           "evidence": "X stopped sending stream_key; the base's typed response fails the spec gate."
         },
         {
@@ -1930,7 +1980,12 @@
           "outcome": "fix",
           "family": "broadcasts",
           "target": "broadcasts sources",
-          "check": null,
+          "check": {
+            "type": "text",
+            "path": "crates/xurl-cli/README.md",
+            "text": "xr broadcasts sources remove 9012345678901234567",
+            "present": true
+          },
           "accept": [
             "no-change"
           ]
@@ -1940,7 +1995,12 @@
           "outcome": "fix",
           "family": "broadcasts",
           "target": "broadcasts sources",
-          "check": null,
+          "check": {
+            "type": "text",
+            "path": "crates/xurl-cli/README.md",
+            "text": "xr broadcasts sources get 9012345678901234567",
+            "present": true
+          },
           "accept": [
             "no-change"
           ]
@@ -1950,7 +2010,12 @@
           "outcome": "fix",
           "family": "broadcasts",
           "target": "broadcasts sources",
-          "check": null,
+          "check": {
+            "type": "text",
+            "path": "crates/xurl-cli/README.md",
+            "text": "xr broadcasts sources update 9012345678901234567",
+            "present": true
+          },
           "accept": [
             "no-change"
           ]
@@ -2045,7 +2110,12 @@
           "outcome": "fix",
           "family": "articles",
           "target": "articles draft",
-          "check": null,
+          "check": {
+            "type": "text",
+            "path": "crates/xdk/src/api/shortcuts.rs",
+            "text": "(\"### \", \"header-two\"),",
+            "present": true
+          },
           "evidence": "X dropped header-three; xr sends a level-three header as level two."
         }
       ]
@@ -3217,7 +3287,12 @@
           "outcome": "fix",
           "family": null,
           "target": "",
-          "check": null,
+          "check": {
+            "type": "text",
+            "path": "crates/xdk/src/auth/oauth2.rs",
+            "text": "\"media\",",
+            "present": true
+          },
           "evidence": "The endpoint now takes the media scope; the base's sign-in leaves it out and fails the scope gate."
         },
         {
@@ -3232,7 +3307,12 @@
           "outcome": "fix",
           "family": null,
           "target": "",
-          "check": null,
+          "check": {
+            "type": "text",
+            "path": "crates/xdk/src/auth/oauth2.rs",
+            "text": "\"media\",",
+            "present": true
+          },
           "evidence": "The endpoint now takes the media scope; the base's sign-in leaves it out and fails the scope gate."
         },
         {
@@ -3261,7 +3341,12 @@
           "outcome": "fix",
           "family": null,
           "target": "",
-          "check": null,
+          "check": {
+            "type": "text",
+            "path": "crates/xdk/src/auth/oauth2.rs",
+            "text": "\"media\",",
+            "present": true
+          },
           "evidence": "The endpoint now takes the media scope; the base's sign-in leaves it out and fails the scope gate."
         },
         {
@@ -3269,7 +3354,12 @@
           "outcome": "fix",
           "family": null,
           "target": "",
-          "check": null,
+          "check": {
+            "type": "text",
+            "path": "crates/xdk/src/auth/oauth2.rs",
+            "text": "\"media\",",
+            "present": true
+          },
           "evidence": "The endpoint now takes the media scope; the base's sign-in leaves it out and fails the scope gate."
         },
         {
@@ -3277,7 +3367,12 @@
           "outcome": "fix",
           "family": null,
           "target": "",
-          "check": null,
+          "check": {
+            "type": "text",
+            "path": "crates/xdk/src/auth/oauth2.rs",
+            "text": "\"media\",",
+            "present": true
+          },
           "evidence": "The endpoint now takes the media scope; the base's sign-in leaves it out and fails the scope gate."
         },
         {
@@ -3285,7 +3380,12 @@
           "outcome": "fix",
           "family": null,
           "target": "",
-          "check": null,
+          "check": {
+            "type": "text",
+            "path": "crates/xdk/src/auth/oauth2.rs",
+            "text": "\"media\",",
+            "present": true
+          },
           "evidence": "The endpoint now takes the media scope; the base's sign-in leaves it out and fails the scope gate."
         },
         {

@@ -34,7 +34,10 @@
       "vendor": "crates/xdk/vendor/x-api-openapi.json",
       "items": [
         {"item": "- `paths./2/users/me.get.security`: added `OAuth2UserToken`", "outcome": "fix", "family": "whoami",
-         "target": "whoami", "check": null, "accept": [], "reversed_by": null, "bundled": false, "evidence": ""}
+         "target": "whoami",
+         "check": {"type": "text", "path": "crates/xdk/build.rs", "text": "(\"SOURCES\", \"GET\", \"/2/sources\")",
+                   "present": true},
+         "accept": [], "reversed_by": null, "bundled": false, "evidence": ""}
       ]
     },
     {
