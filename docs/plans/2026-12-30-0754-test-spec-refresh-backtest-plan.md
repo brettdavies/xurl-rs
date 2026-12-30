@@ -639,3 +639,4 @@ Waits on: PR2 to PR4 merged into #746's branch, and PR5 when it exists.
 ## Review log
 
 - 2026-12-30: plan written.
+- 2026-12-30: `/compound-engineering:ce-doc-review` started (round 1 of 1).
