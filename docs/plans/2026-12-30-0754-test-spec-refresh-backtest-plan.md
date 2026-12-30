@@ -22,8 +22,8 @@ execution: code
   (`feat/unattended-spec-refresh`). PR5 opens only if the rehearsal calls for a fix. The prime merges each stacked PR
   into #746's branch once its reviews are done and CI is green. #746 itself stays unmerged, and Brett merges it.
 - **Stop conditions for the implementer:**
-  - U6's first-case measurement, or a fix round's projected rerun, goes past the budget in KTD10: report the figures to
-    Brett and wait.
+  - U6's first-case measurement gives the first pass's projected dollar total, or a projection goes past the budget in
+    KTD10: report the figures to Brett and wait.
   - A case's settled outcome cannot be read from today's code, or whether a precedent existed at a base is ambiguous:
     ask Brett (U3).
   - A skill fix would need a rule that names a corpus operation, path, or PR (KTD11): stop and report.
@@ -100,7 +100,7 @@ later decisions into earlier cases. #746 handles tokens and merges to `main`, an
 **Safety and delivery**
 
 - R14. No replay reaches GitHub or X or writes to `brettdavies/xurl-rs`, and none reads `~/.xurl`. The only credential
-  of Brett's that enters a container is the Claude Code token KTD2 names.
+  of Brett's that enters a container is the Anthropic API key KTD2 names.
 - R15. The harness is committed beside the skill, under `.claude/skills/spec-refresh/backtest/`. One command reruns one
   case or all of them, so the backtest stays a regression suite for later skill changes.
 - R16. The release half runs once end to end on a public throwaway repository and stops at the tags. Nothing is
@@ -156,9 +156,10 @@ later decisions into earlier cases. #746 handles tokens and merges to `main`, an
 
 ### Dependencies
 
-- **A Claude Code token for headless containers** (`claude setup-token`). Brett creates it and stores it in 1Password.
-  U4 looks the item up by title through the 1password skill's scripts and pipes it into the container's environment, so
-  the value never reaches a command line. Brett revokes it once the runs end.
+- **An Anthropic API key for headless containers:** the 1Password item `Anthropic API Key - Personal`, which Brett holds
+  and another tool shares. U4 reads its `credential` field by the item's UUID through the 1password skill's scripts and
+  pipes it into the container's environment, so the value never reaches a command line. Its requests bill per token to
+  Brett's personal organization. It is rotated if a collected transcript or report holds it.
 - **Two fine-grained tokens for the rehearsal repository**, each scoped to that repository alone:
   - one with the permissions `RELEASE_TAG_TOKEN` has in `references/task-setup.md` § 2, stored as the rehearsal
     repository's `RELEASE_TAG_TOKEN` secret;
@@ -188,8 +189,8 @@ later decisions into earlier cases. #746 handles tokens and merges to `main`, an
     API host alone. The agent container gets no `NET_ADMIN` or `NET_RAW` capability. It reaches the proxy through
     `HTTPS_PROXY`, and the proxy resolves the host it connects to. The agent container's resolver points at an address
     that answers nothing, so no DNS query leaves it. The network is created with `--ipv6=false`.
-  - **Credential:** the only one in the container is the `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`. A host
-    login stays out, since a container that refreshed it could invalidate the host's copy.
+  - **Credential:** the only one in the container is `ANTHROPIC_API_KEY`, from the key Dependencies names. A host login
+    stays out, since a container that refreshed it could invalidate the host's copy.
   - **What production attaches:** read-only checkouts of `agent-skills` and `agentnative-spec`, the repositories
     `references/task-setup.md` § 4 attaches, and the compound-engineering plugin.
   - **Scripts the base lacks:** #746's scripts that the skill calls and the base does not hold, such as
@@ -306,11 +307,12 @@ later decisions into earlier cases. #746 handles tokens and merges to `main`, an
   its own target directory, freed once the case is scored with `cargo clean` or by removing the container's volume,
   never by moving it to trash on the same disk. `run.sh` checks free space before each run and pauses below 60 GB. The
   budget is 30 hours of wall time at four at a time, for the whole corpus with its fix rounds; the figure in Sources is
-  a projection, not the budget. U6 measures one full case and one decision run and projects the first pass. Each fix
-  round projects its rerun cost before it starts. A projection over the budget, or over the subscription's usage window,
-  goes to Brett before the runs. The host has 16 cores and 93 GB of memory, so four containers at these caps use every
-  core and 80 GB. The prime starts `run.sh all` when no slot is building, since a slot's pre-push runs under a time
-  limit.
+  a projection, not the budget. U6 measures one full case and one decision run, in wall time and in dollars, and
+  projects the first pass. Each fix round projects its rerun cost before it starts. The API key bills per token, so
+  every projection states dollars, and the first pass's projected dollar total goes to Brett before `run.sh all` starts.
+  A projection over the budget goes to Brett before the runs. The host has 16 cores and 93 GB of memory, so four
+  containers at these caps use every core and 80 GB. The prime starts `run.sh all` when no slot is building, since a
+  slot's pre-push runs under a time limit.
 - KTD11. **No fix may teach the skill a case.** A skill fix states a rule that names no operation, path, or PR from the
   corpus, and PR4's review checks for one. A refresh that merges while the runs go on gets an `expected.json` entry and
   is replayed once under the final skill, with no fix in response, and reported apart as held-out evidence.
@@ -379,7 +381,8 @@ flowchart TB
 | A base fails its own gates today for reasons outside the agent: a new advisory, a tool no longer installable, a toolchain download | KTD2's dated advisory database and pinned tools. U4 runs each base's pre-push unchanged before any agent run, and a case that fails is harness-broken, fixed in the harness and never scored. |
 | The skill calls a GitHub endpoint the stub does not answer | The stub refuses loudly, naming the path. That is a harness gap: fix it and rerun the case, with no verdict recorded. |
 | Fixes fit the skill to these 32 cases | KTD11, plus PR4's review. |
-| The subscription's usage limits stall four parallel runs | U6 measures. Lower the parallelism before stretching the budget. |
+| The API key's rate limits stall four parallel runs | U6 measures. Lower the parallelism before stretching the budget. |
+| Per-token spend runs past what Brett expects | U6 projects the first pass in dollars, and Brett sees it before `run.sh all` (KTD10). |
 | A replay escapes its container | KTD2 and KTD3. PR3's isolation probes and security audit run before any full run. |
 | Text the agent wrote, possibly steered by spec or PR text, reaches the public report on #746 | U5 renders record fields only from their closed sets, and tests a token-shaped value. |
 
@@ -502,7 +505,7 @@ Waits on: PR2, stacked. It merges into #746's branch after PR2.
   - Prep builds the clone, the fixture, and the offline inputs, then runs the base's pre-push unchanged in a
     `--network none` container (KTD2). A failure there is harness-broken, named with the case, the base commit, the
     failing step, and the path of its log.
-  - The runner creates the internal network and the proxy, starts a container per run with the token piped from
+  - The runner creates the internal network and the proxy, starts a container per run with the API key piped from
     1Password, and collects the record, the write log, the transcript, and the built tree. It frees each run's target
     directory after scoring (KTD10).
   - It scores each case as its runs finish, since KTD7's build waits on the decision runs' agreement, and writes
@@ -585,7 +588,7 @@ Waits on: PR2, stacked. It merges into #746's branch after PR2.
   - The report renders a record's fields only from their closed sets: the outcome, kind, and stop reason from KTD4's
     sets, a precedent id that the base's record holds, and target words that name a command, constant, or decision id
     the check reads. Any other value shows as `<unrecognized>` with the run directory. The report is posted on #746,
-    which is public, and a container holds the Claude Code token, so no text the agent wrote passes into it unchecked.
+    which is public, and a container holds the Anthropic API key, so no text the agent wrote passes into it unchecked.
   - It runs with Python's stdlib, by its path under a `python3 -B` shebang, with no project environment.
 - **Test scenarios:** fixture records produce:
   - a match;
@@ -627,7 +630,8 @@ Waits on: PR3, stacked.
 - **Approach:**
   1. **Baseline:** decision-only runs of #409 and #764 with `--skill-ref` at PR2's first commit, then at PR2's head. The
      ref sets both the skill and the spliced `AGENTS.md` sections (KTD6). Record both.
-  2. **Measure:** one full case (#523) and one decision run. Project the first pass. Over KTD10's budget goes to Brett.
+  2. **Measure:** one full case (#523) and one decision run. Project the first pass in wall time and dollars. The dollar
+     total goes to Brett, and so does a projection over KTD10's budget; `run.sh all` waits for his go.
   3. **Run:** `run.sh all`: all 32 cases, two decision-only runs and one build each, four at a time.
   4. **Fix:** a wrong verdict gets a general rule fix in the skill (KTD11), or a harness fix when the harness caused it.
      Before each fix round reruns per KTD7, project its cost against the budget. A fix that raises the unneeded-stop
@@ -727,8 +731,8 @@ Waits on: PR2 to PR4 merged into #746's branch, and PR5 when it exists.
   to the skill backed by a rerun that still shows zero wrong.
 - No container, image, Docker network, target directory, or scratch clone from the runs is left behind. Abandoned
   harness code from approaches that did not work is gone from the diff.
-- Brett has been told the outcome, and asked to revoke the containers' Claude Code token. #746 still waits on his review
-  and merge.
+- Brett has been told the outcome and the measured spend, and asked to rotate the API key if a collected transcript or
+  report holds it. #746 still waits on his review and merge.
 
 ---
 
@@ -895,7 +899,7 @@ No TODOS.md entries: each item above is a scope decision, not deferred debt.
   harness with a stub and a guard against the developer's environment.
 - `scripts/diff-x-openapi-spec.sh`, `scripts/endpoint-decisions.sh covered`, and `scripts/open-spec-refresh-pr.sh`,
   which build the body production hands the agent.
-- The 1password skill's scripts, which read the token by title without printing it.
+- The 1password skill's scripts, which read the API key by UUID without printing it.
 - The prime checkout's `.context/`, where Brett reads files.
 
 ### Claude Code skill checklist
@@ -1024,6 +1028,7 @@ none needed him. The corrections are applied in the plan body above.
 | Go-live entry | `broadcasts-go-live-one-call` exists | `endpoint-decisions.json:270` | true |
 | Docker ask rule | `Bash(docker:*)` asks, even in bypass mode | `~/.claude/settings.json` `permissions.ask` | true; KTD2 corrected |
 | Production model | Opus 5.6 | Brett chose it, 2026-12-30 | true |
+| Replay credential | `Anthropic API Key - Personal` serves Opus 5.6 | GET `/v1/models/claude-opus-5-6` under the key: 200 | true |
 
 ```text
 REALITY: premise-table pass 21 premises, 20 verified, unverified=1 (production model) docs/plans/2026-12-30-0754-test-spec-refresh-backtest-plan.md:296
