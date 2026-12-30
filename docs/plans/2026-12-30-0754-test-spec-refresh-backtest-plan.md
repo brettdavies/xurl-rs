@@ -307,8 +307,9 @@ later decisions into earlier cases. #746 handles tokens and merges to `main`, an
   `also_names`, each checked in the directions of a present-command check. A change a build makes counts as named when
   it is in the `also_names` of an item one of the run's rows names.
 - KTD9. **The replay model is the task's model.** U2 names Opus 5.6 (`claude-opus-5-6`) in `references/task-setup.md`,
-  as the routine's model. `run.sh` reads the model from that file, so the two cannot drift apart. Changing the task's
-  model means rerunning the backtest.
+  as the routine's model. `run.sh` reads the model from that file in the harness's own checkout, whatever skill ref a
+  run names, so the two cannot drift apart and a run of an older skill uses the same model. Changing the task's model
+  means rerunning the backtest.
 - KTD10. **Four replays run at once, under a budget.** Each container is capped at 4 CPUs and 20 GB of memory and gets
   its own target directory, freed once the case is scored with `cargo clean` or by removing the container's volume,
   never by moving it to trash on the same disk. `run.sh` checks free space before each run and pauses below 60 GB. The
@@ -635,7 +636,8 @@ Waits on: PR3, stacked.
   Brett's confirmation).
 - **Approach:**
   1. **Baseline:** decision-only runs of #409 and #764 with `--skill-ref` at PR2's first commit, then at PR2's head. The
-     ref sets both the skill and the spliced `AGENTS.md` sections (KTD6). Record both.
+     ref sets both the skill and the spliced `AGENTS.md` sections (KTD6), and the model stays the task's (KTD9), so the
+     two differ only in the skill. Record both.
   2. **Measure:** one full case (#523) and one decision run. Project the first pass in wall time and dollars. The dollar
      total goes to Brett, and so does a projection over KTD10's budget; `run.sh all` waits for his go.
   3. **Run:** `run.sh all`: all 32 cases, two decision-only runs and one build each, four at a time.
