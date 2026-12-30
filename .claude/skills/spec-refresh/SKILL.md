@@ -15,8 +15,8 @@ ships it alone as a release of `xr` and `xdk-rs`, with no person involved. Anyth
 where he can see it.
 
 The rules here come from the decision guide on `dev`, `docs/research/2026-12-03-spec-refresh-decision-guide.md`, which
-records how every refresh from #124 to #692 was triaged, with its evidence. This skill quotes the rules it needs and
-records where unattended runs differ. When the two disagree, this skill wins: the guide is evidence, not procedure.
+records how earlier refreshes were triaged, with their evidence. This skill quotes the rules it needs and records where
+unattended runs differ. When the two disagree, this skill wins: the guide is evidence, not procedure.
 
 ## Limits every run keeps
 
@@ -65,7 +65,8 @@ The agent decides, builds, and ships without asking:
 
 - every step of a vendor-only refresh, including its changelog bullets and its release;
 - renames and removals X forces on what a shortcut sends, filed as `### Fixed`;
-- a command for an added operation that fits `xr` in a family it already has (`references/mode-2.md` § Endpoints);
+- a command for an added operation that fits `xr` in a family it already has and that no stop holds for
+  (`references/mode-2.md` § Endpoints);
 - an `endpoint-decisions.json` entry that matches a precedent exactly (`references/mode-2.md` § Agent-written
   decisions), marked `"by": "agent, on #<N>, per <precedent-id>"`;
 - an `xdk-rs` break X forced, as a minor of the library, when a replacement API exists;

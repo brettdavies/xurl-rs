@@ -8,14 +8,14 @@ issue title carry one.
 
 | Reason | Condition | Why |
 | --- | --- | --- |
-| `new-family` | An added operation needs a new command family | A family is a design Brett makes; #583 built `drafts` while he was reachable |
-| `missing-credential` | An operation needs a scope, credential, or client flow `xr` lacks | #583: X refused the scopes, and Brett split the work |
-| `live-session` | A command would act inside a live broadcast or call | `AGENTS.md` § "Command grammar"; Brett, 2026-10-30 |
-| `decision-needed` | A decision outside the precedent rule (`references/mode-2.md` § Agent-written decisions), a decision that would change, or a trigger that fired | Brett decides every endpoint without a precedent |
+| `new-family` | An added operation needs a new command family | A family is a design Brett makes |
+| `missing-credential` | An operation needs a scope, credential, or client flow `xr` lacks | Only Brett can get a scope or a client flow from X |
+| `live-session` | An operation acts inside a live broadcast or call, or changes who is on air (inviting or removing a co-host, putting a speaker on air), even when it reads as roster admin | `AGENTS.md` § "Command grammar" |
+| `decision-needed` | A decision outside the precedent rule (`references/mode-2.md` § Agent-written decisions), an added operation that would stay a library shortcut with no command, a decision that would change, or a trigger that fired | Brett decides every endpoint without a precedent |
 | `unforced-contract-change` | A change renames, retypes, or removes an `xr` contract surface or an `xdk-rs` public item that X did not force | `RELEASES.md` § Versioning |
 | `break-without-replacement` | X forces an `xdk-rs` break and no replacement API exists | With a replacement, the run ships the break as a minor of `xdk-rs` |
-| `rename-old-still-arrives` | X renames a field while the old one still arrives | `RELEASES.md` § "X API changes" reads both spellings; no refresh has met it |
-| `outside-surfaces` | A fix touches files outside the refresh's surfaces, or a dependency (`Cargo.lock`) | #552 needed a scope grant for `icu_properties` |
+| `rename-old-still-arrives` | X renames a field while the old one still arrives | `RELEASES.md` § "X API changes" reads both spellings |
+| `outside-surfaces` | A fix touches files outside the refresh's surfaces, or a dependency (`Cargo.lock`) | A scope grant or a dependency is Brett's call |
 | `live-check-needed` | Only a check of X's live behavior would decide the change | The X API is pay-per-use |
 | `live-sign-in` | A live sign-in is needed to confirm a scope | It needs Brett at a browser |
 | `allowed-divergence` | A typed response seems to need an `ALLOWED_DIVERGENCES` entry | That list has never held one |

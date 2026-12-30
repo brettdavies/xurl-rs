@@ -14,40 +14,51 @@ change needed", with what reads it. Settle the map before writing code: decide e
 
 ## 2. Endpoints
 
-An added operation that no decision covers gets a command when it fits `xr`: it belongs to a family `xr` has or a domain
-it serves, uses a credential `xr` holds, and is a read or an action a user or agent would run from a CLI.
+Decide each added operation by the first of these steps that applies:
 
-- Build each one that fits, in a family `xr` already has, through every surface in `AGENTS.md` § "Adding a command
-  family". A new command family is a stop (`new-family`).
-- One that does not fit gets an `endpoint-decisions.json` entry when it matches a precedent (§ Agent-written
-  decisions); otherwise stop (`decision-needed`).
-- An operation that needs a scope, credential, or client flow `xr` lacks is a stop (`missing-credential`). One that
-  acts inside a live broadcast or call is a stop (`live-session`).
+1. **A decision covers it.** The body's "Endpoint decisions" list names it: build a `planned` one with the rest of the
+   refresh, and no command for a `raw-only` or `not-supported` one while it holds.
+2. **A precedent decides it.** It matches an existing entry by § 3's rule: write the entry.
+3. **A stop holds.** Check these before any build:
+   - it acts inside a live broadcast or call, or changes who is on air, such as inviting or removing a co-host or
+     putting a speaker on air, even when it reads as roster admin: stop (`live-session`);
+   - it needs a scope, credential, or client flow `xr` lacks: stop (`missing-credential`);
+   - it would stay in the library as a shortcut with no command, an outcome only Brett chooses: stop
+     (`decision-needed`);
+   - it needs a new command family: stop (`new-family`).
+4. **It fits `xr`.** It belongs to a family `xr` has, uses a credential `xr` holds, and is a read or an admin action
+   (adding, updating, removing, or cancelling a resource) a user or agent would run from a CLI: build it in that family
+   through every surface in `AGENTS.md` § "Adding a command family".
+5. **Otherwise** stop (`decision-needed`).
 
-The precedents, each with the factor that decided it:
+A library shortcut with no command is a settled outcome. Add no command for an operation whose shortcut in
+`crates/xdk/src/api/shortcuts.rs` no command sends, whatever the drift says about it; reconcile the shortcut itself by
+§ 4.
 
-| Endpoint (operations) | Decision | Deciding factor |
-| --- | --- | --- |
-| `GET /2/sources/{id}/stream_key` | command `broadcasts sources stream-key` | a read in an existing family, same credentials |
-| `clip` object on `POST /2/tweets` | flags `--clip`, `--clip-start`, `--clip-end` on `xr post` | new request fields tune an endpoint a command sends; a flag never selects an endpoint |
-| `GET /2/trends/locations` | command `trends locations` | a read in an existing family |
-| `PUT /2/broadcasts/{id}` | command `broadcasts update`, without `--category` | an admin change to a resource; the category list is raw-only |
-| `GET /2/users/search` gains Bearer | its accepted-auth row changes | the security list of a shortcut's endpoint |
-| `/2/media/library/**`, `/2/media/amplify/**` | `planned` (`media-library`) | X refused the scopes for `xr`'s app |
-| `/2/chat/**` | `not-supported` (`xchat`) | end-to-end encryption needs keys `chat-xdk-core` handles |
-| live call join and start | `not-supported` (`calls-live`) | a single-use token for an audio socket `xr` does not drive |
-| `/2/activity/**` | `raw-only` (`activity`) | raw mode covers subscriptions and streams the feed |
-| 14 stream operations | `raw-only` (`streams`) | `xr -s <path>` streams every declared stream |
-| full-archive search and counts | `raw-only` | a flag on `xr search` would select an endpoint |
-| reposts as objects, minor user reads, legacy DM media, ticket buyers | `raw-only` | niche reads; raw mode writes the body |
-| bots, compliance, connections, developer account | `raw-only` (`app-administration`) | a command would print minted bearer tokens |
-| `GET /2/openapi.json` | `raw-only` | the workflow fetches it |
-| `GET /2/users/{id}`, `/2/spaces/{id}`, `/2/media/{key}` | `raw-only` | a batch of one: the batch command takes 1 to 100 ids |
-| `/2/users/{id}/broadcasts`, `/2/users/{id}/sources` | `raw-only` | a second, deprecated path to what `xr broadcasts` reads |
-| two-step go-live, `POST /2/broadcasts` | `not-supported` | going live belongs to the app that drives the encoder |
-| `GET /2/broadcasts/categories` | `raw-only` | the list only feeds the go-live call `xr` leaves out |
+### Where precedents come from
 
-`endpoint-decisions.json` is the full record; read it for each entry's id, reason, and `revisit_when`.
+This skill names no endpoint's outcome. Read the precedents from the checkout:
+
+- `endpoint-decisions.json`, whole: each entry's operations, status, reason, and `revisit_when`;
+- `AGENTS.md` § "Command grammar: flags vs subcommands" and § "Spec-refresh PRs";
+- the squash messages of earlier refreshes, which name each command a refresh added and why:
+  `git log --grep='refresh vendored X API spec' origin/dev`;
+- the decision guide under `docs/research/`, when the checkout holds one.
+
+The deciding factors they follow:
+
+- A read or admin action in a family `xr` has, under a credential it holds, is a command.
+- New request fields on an endpoint a command sends are flags on that command. A flag never selects an endpoint, so a
+  variant of an endpoint that a flag would have to select stays raw.
+- A change to the security list of a shortcut's endpoint moves its accepted-auth row.
+- A second path to what a command already reads, a batch of one where a batch command takes many ids, and a stream that
+  `xr -s <path>` already reaches stay raw.
+- An operation whose answer a command would print as a minted secret, such as a bearer token, stays raw.
+- An operation that needs a scope X refuses `xr`'s app, keys `xr` does not hold, or a socket `xr` does not drive gets
+  no command.
+- Going live, ending a session, acting in its chat, and changing who is on air belong to the app that drives the
+  session: no command, and any library shortcut stays.
+- A list that only feeds an operation `xr` leaves out stays raw.
 
 ## 3. Agent-written decisions
 
@@ -55,9 +66,9 @@ Write an `endpoint-decisions.json` entry only when all of these hold; otherwise 
 
 1. The operation matches an existing entry's deciding factor exactly, or extends that entry's own scope: a path under
    its glob, a second path to what a command reads, a batch of one, a stream, a go-live, end, or chat action in a live
-   session, or an XChat operation.
+   session, or an operation in a domain an entry rules out as a whole.
 2. The status and `revisit_when` are copied from that entry.
-3. No command in an existing family could serve the operation as a plain read or admin action: those are built, not
+3. The operation does not fit a command by § 2: a plain read or admin action that passes § 2's stops is built, not
    decided.
 4. When the precedent's reason already covers the path, add the operation to that entry's `operations` rather than
    writing a new entry.
@@ -66,28 +77,28 @@ Write `"by": "agent, on #<N>, per <precedent-id>"`, `decided` as the merge date,
 present-tense style that names the precedent's factor. List every agent-written entry under an `### Agent decisions`
 heading inside the PR body's Summary.
 
-Never write an entry for an operation that needs a scope, credential, or sign-in flow `xr` lacks; for a new command
-family; for a `not-supported` entry with an external trigger; for a change to an existing entry or a fired trigger; or
-for an operation in a domain with no entry and no command. Each is a stop.
+Never write an entry for an operation that needs a scope, credential, or sign-in flow `xr` lacks; for one that changes
+who is on air; for a new command family; for a `not-supported` entry with an external trigger; for a change to an
+existing entry or a fired trigger; or for an operation in a domain with no entry and no command. Each is a stop.
 
 ## 4. Reconcile X's changes to existing surfaces
 
 In this order:
 
 - **A rename or removal of what a shortcut sends** (an enum value, a parameter, a pattern): change the request so the
-  call X now accepts goes out, filed under `### Fixed` in each crate whose behavior changed (#547, #552).
-- **A response field X stopped sending:** remove it from the typed response. That is an `xdk-rs`
-  `### Breaking changes` bullet with before and after code, and the `xr` output change is `### Fixed` (#523, #409). It
-  ships as a minor of `xdk-rs` when a replacement API exists, such as the field's new name or a new operation that
-  returns it; with none, stop (`break-without-replacement`).
+  call X now accepts goes out, filed under `### Fixed` in each crate whose behavior changed.
+- **A response field X stopped sending:** remove it from the typed response. That is an `xdk-rs` `### Breaking changes`
+  bullet with before and after code, and the `xr` output change is `### Fixed`. It ships as a minor of `xdk-rs` when a
+  replacement API exists, such as the field's new name or a new operation that returns it; with none, stop
+  (`break-without-replacement`).
 - **A rename X makes while the old field still arrives:** stop (`rename-old-still-arrives`). `RELEASES.md` § "X API
-  changes" reads both spellings in that case, and no refresh has met it.
-- **An added response field:** leave it out unless a command shows it; it lands in the type's unknown-field capture
-  (#474). Adding a field to a public struct breaks `xdk-rs`.
-- **A bound X raised or lowered:** move the constant and let `spec_bounds` hold it, filed as `### Fixed` (#474).
+  changes" reads both spellings in that case.
+- **An added response field:** leave it out unless a command shows it; it lands in the type's unknown-field capture.
+  Adding a field to a public struct breaks `xdk-rs`.
+- **A bound X raised or lowered:** move the constant and let `spec_bounds` hold it, filed as `### Fixed`.
 - **A security list change on a shortcut's endpoint:** change the row in
-  `crates/xurl-cli/src/cli/accepted_auth.rs` and the `--auth` help, filed as `### Added` (#583).
-- **An operation X re-publishes away before merge:** remove the code built for it (#409).
+  `crates/xurl-cli/src/cli/accepted_auth.rs` and the `--auth` help, filed as `### Added`.
+- **An operation X re-publishes away before merge:** remove the code built for it.
 
 Never rename, retype, or remove an `xr` contract surface or an `xdk-rs` public item that X did not force: stop
 (`unforced-contract-change`). A fix that reaches files outside the refresh's surfaces, or a dependency, stops too
