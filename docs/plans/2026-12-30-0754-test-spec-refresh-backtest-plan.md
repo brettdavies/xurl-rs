@@ -156,10 +156,13 @@ later decisions into earlier cases. #746 handles tokens and merges to `main`, an
 
 ### Dependencies
 
-- **An Anthropic API key for headless containers:** the 1Password item `Anthropic API Key - Personal`, which Brett holds
-  and another tool shares. U4 reads its `credential` field by the item's UUID through the 1password skill's scripts and
-  pipes it into the container's environment, so the value never reaches a command line. Its requests bill per token to
-  Brett's personal organization. It is rotated if a collected transcript or report holds it.
+- **Anthropic API keys for headless containers,** in order: the 1Password items `Anthropic API Key - Meum`, then
+  `Anthropic API Key - Personal` once the first fails on credit or billing (Brett, 2026-12-30). Brett holds both, and
+  another tool shares them. U4 reads the `credential` field by each item's UUID through the 1password skill's scripts
+  and pipes it into the container's environment, so the value never reaches a command line. Requests bill per token to
+  the key's organization. Each leg records which item served it, and the report splits the dollars by key. A leg that
+  ends on an auth or billing error is a harness error and reruns. A key is rotated if a collected transcript or report
+  holds it.
 - **Two fine-grained tokens for the rehearsal repository**, each scoped to that repository alone:
   - one with the permissions `RELEASE_TAG_TOKEN` has in `references/task-setup.md` § 2, stored as the rehearsal
     repository's `RELEASE_TAG_TOKEN` secret;
@@ -1037,6 +1040,7 @@ none needed him. The corrections are applied in the plan body above.
 | Docker ask rule | `Bash(docker:*)` asks, even in bypass mode | `~/.claude/settings.json` `permissions.ask` | true; KTD2 corrected |
 | Production model | Opus 5.6 | Brett chose it, 2026-12-30 | true |
 | Replay credential | `Anthropic API Key - Personal` serves Opus 5.6 | GET `/v1/models/claude-opus-5-6` under the key: 200 | true |
+| First replay credential | `Anthropic API Key - Meum` serves Opus 5.6 | the same GET: 200; a 5-token message answered | true |
 
 ```text
 REALITY: premise-table pass 21 premises, 20 verified, unverified=1 (production model) docs/plans/2026-12-30-0754-test-spec-refresh-backtest-plan.md:296
