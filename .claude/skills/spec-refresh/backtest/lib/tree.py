@@ -28,7 +28,7 @@ def git_reader(repo, commit):
 def dir_reader(root):
     def read(path):
         full = os.path.join(root, path)
-        if not os.path.isfile(full):
+        if os.path.islink(full) or not os.path.isfile(full):
             return None
         with open(full, encoding="utf-8") as handle:
             return handle.read()

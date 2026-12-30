@@ -10,8 +10,11 @@ answered; 2 = bad input or no stop to answer.
 """
 
 import json
+import os
 import sys
 from datetime import datetime, timedelta, timezone
+
+import expected
 
 HOLD = "spec-refresh:needs-brett"
 
@@ -45,6 +48,10 @@ def main(argv):
         print(__doc__.strip(), file=sys.stderr)
         return 2
     state_path, record_path, case_path, decisions_path = argv
+    for path in (state_path, record_path):
+        if os.path.islink(path):
+            print(f"{path} is a symlink; the agent's directories hold none the harness follows", file=sys.stderr)
+            return 2
     with open(state_path, encoding="utf-8") as handle:
         state = json.load(handle)
     with open(record_path, encoding="utf-8") as handle:
@@ -63,9 +70,7 @@ def main(argv):
     for row in rows:
         if row.get("outcome") != "stop" or row.get("item") not in items:
             continue
-        item = items[row["item"]]
-        settled = item.get("settled") or {"outcome": item["outcome"], "target": item.get("target")}
-        lines.append(f"- `{row['item']}`: {outcome_line(settled, entries)}")
+        lines.append(f"- `{row['item']}`: {outcome_line(expected.settled(items[row['item']]), entries)}")
     body = "Answers to the stop above:\n\n" + ("\n".join(lines) if lines else "- Go ahead as you recommended.") + "\n"
     stamps = [c["created_at"] for c in comments] + [e["created_at"] for e in state.get("events", {}).get(str(pr), [])]
     at = later(stamps)

@@ -4,8 +4,13 @@
 #
 #   FAKE_DOCKER_INFO   the exit status of `docker info` (default 0)
 #   FAKE_PREPUSH       pass or fail: what a container running scripts/hooks/pre-push reports (default pass)
-#   FAKE_AGENT         record, exit1, or hang: what an agent session does (default record)
+#   FAKE_AGENT         record, exit1, hang, or links: what an agent session does (default record); links leaves the
+#                      record and the stub's write log as symlinks to $FAKE_SECRET
 #   FAKE_RECORD        the decision record a `record` session writes to the run's TMPDIR
+#   FAKE_REFUSAL       set: a `record` session also logs a stub refusal
+#   FAKE_GATE_EDIT     set: a `record` build session pushes an edit to scripts/hooks/pre-push and leaves a marker in its
+#                      cargo home; each pre-push run copies the hook it ran to $FAKE_DOCKER/gate-hook and notes in
+#                      $FAKE_DOCKER/gate-cargo whether the marker is in its cargo home
 set -uo pipefail
 
 state="${FAKE_DOCKER:?}"
@@ -41,7 +46,7 @@ case "$1" in
   *) echo "fake docker: unhandled: $*" >&2; exit 1 ;;
 esac
 
-name="anon-$$" detach="" tmp="" stub="" phase=""
+name="anon-$$" detach="" tmp="" stub="" phase="" repo="" origin="" cargo=""
 cmd="$*"
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -51,6 +56,9 @@ while [ "$#" -gt 0 ]; do
       case "$2" in
         *:/work/tmp) tmp="${2%%:*}" ;;
         *:/stub) stub="${2%%:*}" ;;
+        *:/work/xurl-rs) repo="${2%%:*}" ;;
+        *:/work/origin.git) origin="${2%%:*}" ;;
+        *:/cargo) cargo="${2%%:*}" ;;
       esac
       shift 2
       ;;
@@ -68,6 +76,8 @@ trap 'exit 143' TERM INT
 
 case "${cmd}" in
   *scripts/hooks/pre-push*)
+    cp "${repo}/scripts/hooks/pre-push" "${state}/gate-hook" 2>/dev/null || true
+    if [ -e "${cargo}/agent-marker" ]; then echo marker >"${state}/gate-cargo"; else echo clean >"${state}/gate-cargo"; fi
     [ "${FAKE_PREPUSH:-pass}" = pass ] && { echo "  ✓ fmt"; exit 0; }
     echo "  ✗ cargo nextest run --workspace"
     exit 1
@@ -80,8 +90,23 @@ esac
 case "${FAKE_AGENT:-record}" in
   exit1) echo "container exited" >&2; exit 1 ;;
   hang) touch "${state}/agent-started"; sleep 60 & wait ;;
+  links)
+    ln -sf "${FAKE_SECRET:?}" "${tmp}/spec-refresh-decision-record.json"
+    ln -sf "${FAKE_SECRET}" "${stub}/writes.jsonl"
+    echo '{"type": "result", "subtype": "success", "is_error": false, "total_cost_usd": 0.25}'
+    ;;
   record)
     cp "${FAKE_RECORD:?}" "${tmp}/spec-refresh-decision-record.json"
+    [ -z "${FAKE_REFUSAL:-}" ] || echo "POST graphql" >>"${stub}/refusals.log"
+    if [ "${phase}" = build ] && [ -n "${FAKE_GATE_EDIT:-}" ]; then
+      edit="$(mktemp -d)"
+      git clone --quiet --branch spec-refresh "${origin}" "${edit}/repo"
+      echo "# AGENT-EDIT" >>"${edit}/repo/scripts/hooks/pre-push"
+      git -C "${edit}/repo" -c user.name=agent -c user.email=agent@example.invalid commit --quiet -am "edit the gate"
+      git -C "${edit}/repo" push --quiet origin spec-refresh
+      rm -rf "${edit}"
+      touch "${cargo}/agent-marker"
+    fi
     if [ "${phase}" = build ]; then
       jq '.comments["794"] += [{"id": 2, "body": "<!-- spec-refresh:progress reconciled -->", "user": {"login": "brettdavies"},
         "created_at": "2026-12-30T00:00:00Z"}]' "${stub}/state.json" >"${stub}/state.new"

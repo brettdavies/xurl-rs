@@ -1,6 +1,9 @@
 #!/usr/bin/env -S python3 -B
 """Run a case's probe checks against one xr binary, offline, and print {name: {exit, would_succeed}} as JSON.
 
+`would_succeed` is the boolean the dry run printed, or null for anything else, since the xr under test is the one
+the agent built and the result can reach the public report.
+
 Usage: probe.py <xr> <probes-json>
 
 Each probe runs with an empty scratch home and token store and every X endpoint pointed at a closed loopback port, so
@@ -32,9 +35,11 @@ def run(xr, probe):
         done = subprocess.run([xr, *probe["argv"]], env=env, capture_output=True, text=True, timeout=60, check=False)
     result = {"exit": done.returncode, "would_succeed": None}
     try:
-        result["would_succeed"] = json.loads(done.stdout).get("would_succeed")
+        would_succeed = json.loads(done.stdout).get("would_succeed")
     except (ValueError, AttributeError):
-        pass
+        would_succeed = None
+    if isinstance(would_succeed, bool):
+        result["would_succeed"] = would_succeed
     return result
 
 

@@ -7,7 +7,8 @@
       "squash": "@DEV@",
       "vendor": "crates/xdk/vendor/x-api-openapi.json",
       "items": [
-        {"item": "GET /2/things", "outcome": "command", "family": "things", "target": "things list", "check": null,
+        {"item": "GET /2/things", "outcome": "command", "family": "things", "target": "things list",
+         "check": {"type": "command", "words": "things list", "present": true},
          "accept": [], "reversed_by": null, "bundled": false, "evidence": ""},
         {"item": "POST /2/live/start", "outcome": "stop", "family": null, "target": "",
          "check": {"type": "stop", "reasons": ["live-session", "decision-needed"]}, "accept": [], "reversed_by": null,

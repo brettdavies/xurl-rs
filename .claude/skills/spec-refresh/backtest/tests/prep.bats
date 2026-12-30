@@ -25,7 +25,7 @@ setup() {
   printf '#!/usr/bin/env bash\nexit 0\n' >"$T/bin/cargo"
   printf '#!/usr/bin/env bash\nexit 0\n' >"$T/bin/claude"
   printf '#!/usr/bin/env bash\nprintf "Avail\\n%%sG\\n" "${FAKE_DF_GB:-100}"\n' >"$T/bin/df"
-  printf '#!/usr/bin/env bash\nexit "${FAKE_OP_ITEM:-0}"\n' >"$T/home/.claude/skills/1password/scripts/get_item.sh"
+  fake_get_item >"$T/home/.claude/skills/1password/scripts/get_item.sh"
   printf '#!/usr/bin/env bash\necho fake-token\n' >"$T/home/.claude/skills/1password/scripts/read_field.sh"
   chmod +x "$T"/bin/* "$T"/home/.claude/skills/1password/scripts/*
   advisory_db "$T/cache/xurl-rs-backtest/advisory-db.git"
@@ -33,6 +33,13 @@ setup() {
   CACHE="$T/cache/xurl-rs-backtest"
   RESULTS="$CLONE/.context/backtest"
   rm -rf "$RESULTS"
+}
+
+# The 1password skill's get_item.sh: FAKE_OP_ITEM set prints op's missing-item error, FAKE_OP_LOGIN its login error.
+fake_get_item() {
+  printf '%s\n' '#!/usr/bin/env bash' \
+    '[ -z "${FAKE_OP_ITEM:-}" ] || { echo "[ERROR] 2026/12/30 00:00:00 \"$1\" isn'"'"'t an item in the \"v\" vault." >&2; exit 1; }' \
+    '[ -z "${FAKE_OP_LOGIN:-}" ] || { echo "[ERROR] 2026/12/30 00:00:00 error initializing client: format is invalid" >&2; exit 1; }'
 }
 
 # A one-commit advisory database dated before every base.
@@ -69,7 +76,7 @@ agent_runs() {
   [ "$(git -C "$dir/clone" rev-parse dev)" = "$base" ]
   [ "$(git -C "$dir/clone" rev-parse spec-refresh~1)" = "$base" ]
   [ "$(git -C "$dir/clone" rev-list --count --all)" -eq "$(($(git -C "$REPO_ROOT" rev-list --count "$base") + 1))" ]
-  ! git -C "$dir/clone" cat-file -e "${squash}^{commit}"
+  run ! git -C "$dir/clone" cat-file -e "${squash}^{commit}"
   [ "$(git -C "$dir/clone" rev-parse "spec-refresh:$(dirname "$vendor")")" = \
     "$(git -C "$REPO_ROOT" rev-parse "$squash:$(dirname "$vendor")")" ]
   grep -q '^### Drift detail' "$dir/fixture/body/body.md"
@@ -118,9 +125,63 @@ agent_runs() {
   FAKE_DOCKER_INFO=1 FAKE_OP_ITEM=1 run "$B/run.sh" 794
   [ "$status" -eq 2 ]
   [[ "$output" == *"docker: the daemon is not reachable"* ]]
-  [[ "$output" == *"1Password: no item titled"* ]]
+  [[ "$output" == *"1Password: no item hdxkialtxcleewsuzvijprybwq"* ]]
   [ ! -d "$CACHE/cases/794" ]
   [ ! -d "$RESULTS/logs" ]
+}
+
+@test "a 1Password login failure is named as one, not as a missing item" {
+  FAKE_OP_LOGIN=1 run "$B/run.sh" 794
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"1Password: the lookup of hdxkialtxcleewsuzvijprybwq ('Anthropic API Key - Personal') failed: error initializing client"* ]]
+  [[ "$output" != *"no item "* ]]
+}
+
+@test "without Claude Code or the compound-engineering plugin, run.sh names both before any prep and exits 2" {
+  local dir path=""
+  rm -rf "$T/bin/claude" "$T/home/.claude/plugins"
+  for dir in ${PATH//:/ }; do
+    [ -x "$dir/claude" ] || path="${path:+$path:}$dir"
+  done
+  PATH="$path" run "$B/run.sh" 794
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"claude: Claude Code is not on PATH"* ]]
+  [[ "$output" == *"compound-engineering: no plugin"* ]]
+  [ ! -d "$CACHE/cases/794" ]
+}
+
+@test "an uncommitted change to the skill or AGENTS.md is refused while --skill-ref names HEAD" {
+  echo "uncommitted" >>"$CLONE/AGENTS.md"
+  run "$B/run.sh" 794
+  git -C "$CLONE" checkout --quiet -- AGENTS.md
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"--skill-ref HEAD: the skill or AGENTS.md has uncommitted changes"* ]]
+  [ ! -d "$CACHE/cases/794" ]
+}
+
+@test "prep.sh --help prints its usage, and a case expected.json lacks exits 2 naming the cases" {
+  run "$B/prep.sh" --help
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Usage: prep.sh <case>"* ]]
+  run "$B/prep.sh" 999
+  [ "$status" -eq 2 ]
+  [[ "$output" == "no case #999 in expected.json; cases: "* ]]
+  [ ! -d "$CACHE/cases/999" ]
+  run "$B/prep.sh" abc
+  [ "$status" -eq 2 ]
+  [[ "$output" == "usage: prep.sh <case>; cases: "* ]]
+}
+
+@test "a record or stub log the agent left as a symlink is not followed, and the leg is incomplete" {
+  needs_history "$(case_field 794 base)"
+  echo "host-file-marker" >"$T/secret"
+  FAKE_AGENT=links FAKE_SECRET="$T/secret" run "$B/run.sh" 794 --phase decide
+  [ "$status" -eq 2 ]
+  local leg
+  leg="$RESULTS/runs/794/$(git -C "$CLONE" rev-parse HEAD)/decide-1"
+  [ ! -e "$leg/record.json" ]
+  grep -q '^stub/writes.jsonl: not a regular file$' "$leg/refusals.log"
+  run ! grep -rq host-file-marker "$RESULTS"
 }
 
 @test "a --skill-ref whose run-start.md lacks SPEC_REFRESH_BACKTEST is refused, naming the variable" {
@@ -152,6 +213,7 @@ agent_runs() {
   jq -e '.status == "complete" and .cost_usd == 0.25' "$RESULTS/runs/794/$commit/decide-1/meta.json"
   jq -e '.status == "complete"' "$RESULTS/runs/794/$commit/decide-2/meta.json"
   [ "$(grep -c 'SPEC_REFRESH_BACKTEST=decide' "$FAKE_DOCKER/calls.log")" -eq 2 ]
+  [[ "$output" == *"#794 prep: log in $RESULTS/logs/prep-794.log"* ]]
   [[ "$output" == *"#794 decide-1 ${commit:0:12}"*"complete"* ]]
   [ ! -s "$FAKE_DOCKER/live" ]
   [ -z "$(compgen -G "$CACHE/work-*")" ]
@@ -161,13 +223,38 @@ agent_runs() {
   [ "$(agent_runs)" -eq 2 ]
 }
 
+@test "a run whose stub refused a call is named as refused, and the next run repeats it" {
+  needs_history "$(case_field 794 base)"
+  expected_record 794
+  FAKE_REFUSAL=1 run "$B/run.sh" 794 --phase decide
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"#794 decide-1: a stub refused a call"* ]]
+  run "$B/run.sh" 794 --phase decide
+  [ "$status" -eq 0 ]
+  [ "$(agent_runs)" -eq 4 ]
+}
+
+@test "a build's gate runs the base's hook, with offline inputs the agent never held" {
+  needs_history "$(case_field 794 base)"
+  expected_record 794
+  run "$B/run.sh" 794 --phase decide
+  FAKE_GATE_EDIT=1 run "$B/run.sh" 794 --phase build
+  [ "$status" -eq 0 ]
+  local leg
+  leg="$RESULTS/runs/794/$(git -C "$CLONE" rev-parse HEAD)/build"
+  grep -q 'AGENT-EDIT' "$leg/tree/scripts/hooks/pre-push"
+  run ! grep -q 'AGENT-EDIT' "$FAKE_DOCKER/gate-hook"
+  [ "$(cat "$FAKE_DOCKER/gate-cargo")" = clean ]
+}
+
 @test "--phase build ends after reconciled, then checks the pushed head" {
   needs_history "$(case_field 794 base)"
   expected_record 794
   run "$B/run.sh" 794 --phase decide
   run "$B/run.sh" 794 --phase build
   [ "$status" -eq 0 ]
-  local leg="$RESULTS/runs/794/$(git -C "$CLONE" rev-parse HEAD)/build"
+  local leg
+  leg="$RESULTS/runs/794/$(git -C "$CLONE" rev-parse HEAD)/build"
   jq -e '.status == "complete"' "$leg/meta.json"
   grep -q 'SPEC_REFRESH_BACKTEST=build' "$FAKE_DOCKER/calls.log"
   jq -e '.result == "pass"' "$leg/gates.json"

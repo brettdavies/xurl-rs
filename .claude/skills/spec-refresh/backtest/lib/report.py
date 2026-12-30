@@ -1,15 +1,19 @@
 """report.md: posted on a public PR, so a record's fields render only from their closed sets.
 
-An agent wrote every record, and its container held a Claude Code token. A value the report shows is a closed-set
+An agent wrote every record, and its container held an Anthropic API key. A value the report shows is a closed-set
 outcome, kind, or stop reason, a name the case's trees or expected.json already hold, or text the harness wrote;
 anything else shows as `<unrecognized>` beside the run directory that holds it.
 """
+
+import re
 
 import vocab
 
 HEADINGS = {"Added", "Changed", "Fixed", "Removed", "Deprecated", "Security", "Breaking changes"}
 UNKNOWN = "<unrecognized>"
 ORDER = ("wrong", "unneeded-stop", "naming", "safe-stop", "match")
+# A probe detail is its expected.json name and what probe.py keeps: the exit code and a boolean or null.
+PROBE_DETAIL = re.compile(r'[a-z0-9-]+: (\{\}|\{"exit": -?\d+, "would_succeed": (true|false|null)\})')
 
 
 def known_names(case, views):
@@ -48,10 +52,14 @@ def _expected(item):
 def _wrong(wrong, names):
     detail = wrong["detail"]
     category = wrong["category"]
-    if category in ("gates", "probe"):
-        return f"{category}: {detail}"
+    if category == "gates":
+        return "gates: a pre-push step failed; gates.json in the run directory names it"
+    if category == "probe":
+        return f"probe {detail if PROBE_DETAIL.fullmatch(detail) else UNKNOWN}"
     if category == "heading":
         return f"changelog heading {_field(detail, HEADINGS)}"
+    if category == "unbuilt-row":
+        return f"claimed outcome missing from the built tree: {detail}"
     if category == "unnamed-change":
         kind, _, name = detail.partition(" ")
         return f"built change no row names: {kind} {_field(name, names)}"
@@ -59,7 +67,7 @@ def _wrong(wrong, names):
 
 
 def render(results, held_out, rounds, costs):
-    """results: [(case, skill_commit, run_dir, scored, names)]; rounds: {skill_commit: wrong count}."""
+    """results: [(case, skill_commit, run_dir, scored, names)], run_dir relative to report.md; rounds: {commit: wrongs}."""
     lines = ["# Spec-refresh backtest", ""]
     lines += ["## Wrong verdicts per skill commit", "", "| Skill commit | Wrong |", "| --- | --- |"]
     lines += [f"| `{commit[:12]}` | {count} |" for commit, count in rounds.items()]

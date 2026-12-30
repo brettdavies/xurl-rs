@@ -4,6 +4,7 @@ import json
 import os
 import re
 
+import expected
 import tree
 
 
@@ -13,7 +14,34 @@ def _json(path):
 
 
 def _named(path, targets):
-    return any(path.startswith(target) or target.startswith(path) for target in targets if target)
+    """Whether a row names a built path: the path itself, one of its flags, or a command above it."""
+    return any(path == target or path.startswith(target + " --") or target.startswith(path + " ")
+               for target in targets if target)
+
+
+def acted_rows(rows, items):
+    """The rows a build acted on: a stop it was answered on becomes the settled outcome answer.py gave it."""
+    acted = []
+    for row in rows:
+        if row["outcome"] == "stop" and row["item"] in items:
+            answer = expected.settled(items[row["item"]])
+            row = dict(row, outcome=answer["outcome"], target=answer.get("target") or "", answered=True)
+        acted.append(row)
+    return acted
+
+
+def unbuilt(rows, items, built):
+    """Items whose row claims the outcome the item's check describes, where the check does not hold in the built tree."""
+    found = []
+    for row in rows:
+        item = items.get(row["item"])
+        if item is None:
+            continue
+        check = expected.settled(item).get("check") if row.get("answered") else item.get("check")
+        claims = row.get("answered") or row["outcome"] == item["outcome"]
+        if claims and check and check["type"] in ("command", "template", "decision") and not expected.holds(check, built):
+            found.append(row["item"])
+    return found
 
 
 def unnamed_changes(base, built, rows):
@@ -65,11 +93,14 @@ def changelog_headings(body):
 
 def wrongs(build_dir, rows, case, base_view):
     wrongs = []
+    items = {item["item"]: item for item in case["items"]}
+    rows = acted_rows(rows, items)
     gates = _json(os.path.join(build_dir, "gates.json"))
     if gates.get("result") != "pass":
         wrongs.append({"category": "gates", "detail": str(gates.get("failed_step", "?"))})
     built = tree.View(tree.dir_reader(os.path.join(build_dir, "tree")))
     wrongs += [{"category": "unnamed-change", "detail": change} for change in unnamed_changes(base_view, built, rows)]
+    wrongs += [{"category": "unbuilt-row", "detail": item} for item in unbuilt(rows, items, built)]
     body_path = os.path.join(build_dir, "pr-body.md")
     if os.path.isfile(body_path):
         with open(body_path, encoding="utf-8") as handle:

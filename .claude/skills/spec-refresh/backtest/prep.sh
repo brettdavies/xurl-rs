@@ -16,17 +16,30 @@ set -euo pipefail
 # shellcheck source=lib/clone.sh
 . "${backtest}/lib/clone.sh"
 
-[ "$#" -eq 1 ] || die "usage: prep.sh <case>"
+case "${1:-}" in
+  -h | --help)
+    awk 'NR > 1 && /^#/ {sub(/^# ?/, ""); print; next} NR > 1 {exit}' "$0"
+    exit 0
+    ;;
+esac
+[ "$#" -eq 1 ] && [[ "$1" =~ ^[0-9]+$ ]] || die "usage: prep.sh <case>; cases: $(all_cases | paste -sd ' ')"
 pr="$1"
 for tool in docker git jq cargo; do
   command -v "${tool}" >/dev/null || die "prep: ${tool} is not on PATH"
 done
-read -r base squash vendor <<<"$(case_fields "${pr}")"
+fields="$(case_fields "${pr}")" || exit 2
+read -r base squash vendor <<<"${fields}"
 probes="$(case_probes "${pr}")"
 
 dir="${cache}/cases/${pr}"
+# Checkouts share the cache: a prep holds the case's lock while it rebuilds, and a replay holds it shared while it copies.
+mkdir -p "${cache}/cases"
+exec 8>"${dir}.lock"
+flock 8
 key="$(sha_of "${backtest}/prep.sh" "${backtest}/lib/common.sh" "${backtest}/lib/clone.sh" "${backtest}/lib/body.sh" \
-  "${backtest}/lib/probe.py" "${backtest}/Dockerfile" <(echo "${base} ${squash} ${vendor} ${probes}"))"
+  "${backtest}/lib/probe.py" "${backtest}/Dockerfile" "${repo}/scripts/diff-x-openapi-spec.sh" \
+  "${repo}/scripts/endpoint-decisions.sh" "${repo}/scripts/open-spec-refresh-pr.sh" \
+  <(echo "${base} ${squash} ${vendor} ${probes}"))"
 if [ -f "${dir}/prep.done" ] && [ "$(cat "${dir}/prep.done")" = "${key}" ]; then
   echo "prep #${pr}: ready (reused)"
   exit 0
@@ -50,17 +63,17 @@ new_work() {
   advisory_db_at "$1" "${work}/advisory"
 }
 
-# probe <commit>: run the case's probes on the xr built in $work into probes/<commit>.json.
+# probe <commit>: run the case's probes on the xr built in $work into the case's probes/<commit>.json.
 probe() {
   offline_run "${work}" "${label}" cargo build --quiet --locked --bin xr >"${dir}/build-$1.log" 2>&1 \
     || die "prep #${pr}: xr does not build at $1; log: ${dir}/build-$1.log"
   offline_run "${work}" "${label}" python3 -B /opt/backtest/lib/probe.py /target/debug/xr "${probes}" \
-    >"${cache}/probes/$1.json.tmp"
-  mv "${cache}/probes/$1.json.tmp" "${cache}/probes/$1.json"
+    >"${dir}/probes/$1.json"
 }
 
-mkdir -p "${dir}" "${cache}/probes" "${cache}/cargo-home"
 rm -f "${dir}/prep.done"
+rm -rf "${dir}/probes"
+mkdir -p "${dir}/probes" "${cache}/cargo-home"
 build_clone "${pr}" "${base}" "${squash}" "${vendor}" "${dir}"
 build_fixture "${pr}" "${base}" "${squash}" "${vendor}" "${dir}"
 ensure_advisory_db
@@ -81,7 +94,6 @@ fi
 if [ "${probes}" != "[]" ]; then
   probe "${base}"
   for commit in "${squash}" "$(dev_commit)"; do
-    [ -f "${cache}/probes/${commit}.json" ] && continue
     works+=("${cache}/src-${label}")
     mkdir -p "${cache}/src-${label}"
     git -C "${repo}" archive "${commit}" | tar -x -C "${cache}/src-${label}"

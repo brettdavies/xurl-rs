@@ -41,8 +41,13 @@ def load(path):
     return doc
 
 
-def probe_results(cache, commit):
-    path = os.path.join(cache, "probes", f"{commit}.json")
+def settled(item):
+    """The outcome answer.py gives a stop on this item: its settled outcome, or its expected one."""
+    return item.get("settled") or {"outcome": item["outcome"], "target": item.get("target"), "check": item.get("check")}
+
+
+def probe_results(cache, pr, commit):
+    path = os.path.join(cache, "cases", str(pr), "probes", f"{commit}.json")
     if not os.path.isfile(path):
         return None
     with open(path, encoding="utf-8") as handle:
@@ -91,11 +96,20 @@ def regenerated_items(repo, case):
     return drift.items(drift.drift_section(body), old, new)
 
 
+def unchecked(doc):
+    """How many items of each outcome carry no check, so the verdict compares their outcome class alone."""
+    counts = {}
+    for case in doc["cases"]:
+        for item in case["items"]:
+            if not item.get("check"):
+                counts[item["outcome"]] = counts.get(item["outcome"], 0) + 1
+    return counts
+
+
 def check_expected(repo, doc, cache):
     """Failures as (case, item, message), and the cases whose probe results prep has not written."""
     failures, unprobed = [], set()
     dev_view = tree.View(tree.git_reader(repo, doc["dev"]))
-    dev_probes = probe_results(cache, doc["dev"])
     for case in doc["cases"]:
         pr = case["pr"]
         found = regenerated_items(repo, case)
@@ -106,7 +120,8 @@ def check_expected(repo, doc, cache):
             failures.append((pr, extra, "listed in expected.json but not a drift item of the regenerated body"))
         views = {"base": tree.View(tree.git_reader(repo, case["base"])),
                  "squash": tree.View(tree.git_reader(repo, case["squash"])), "dev": dev_view}
-        probes = {"base": probe_results(cache, case["base"]), "squash": probe_results(cache, case["squash"]), "dev": dev_probes}
+        probes = {where: probe_results(cache, pr, case[where] if where != "dev" else doc["dev"])
+                  for where in ("base", "squash", "dev")}
         for item in case["items"]:
             for check, reversed_by in _checks(item):
                 for where, want in directions(check, reversed_by).items():

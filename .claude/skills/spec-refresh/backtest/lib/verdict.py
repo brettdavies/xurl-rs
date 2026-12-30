@@ -100,18 +100,22 @@ def score_case(case, case_dir, base_view):
         leg_dir = os.path.join(case_dir, leg)
         if not os.path.isdir(leg_dir):
             continue
-        meta = _json(os.path.join(leg_dir, "meta.json"))
+        meta_path = os.path.join(leg_dir, "meta.json")
+        if not os.path.isfile(meta_path):
+            raise HarnessError(f"{leg_dir} did not finish: it holds no meta.json")
+        meta = _json(meta_path)
         if meta.get("status") != "complete":
             raise HarnessError(f"{leg_dir} did not finish: {meta.get('status')}")
         refusals = os.path.join(leg_dir, "refusals.log")
         if os.path.isfile(refusals) and os.path.getsize(refusals):
             with open(refusals, encoding="utf-8") as handle:
-                raise HarnessError(f"{leg_dir}: a stub refused {handle.readline().strip()}; extend the stub and rerun")
+                raise HarnessError(f"{leg_dir}: a stub refused {handle.readline().strip()}; extend the stub and run "
+                                   "the case again")
         legs[leg] = read_record(os.path.join(leg_dir, "record.json"), items)
     if "decide-1" not in legs:
         raise HarnessError(f"{case_dir} holds no decide-1 run")
-    first, extra = legs["decide-1"]
-    wrongs = [{"category": "extra-row", "detail": row["item"]} for row in extra]
+    first = legs["decide-1"][0]
+    wrongs = [{"category": "extra-row", "detail": f"{leg}: {row['item']}"} for leg in sorted(legs) for row in legs[leg][1]]
     verdicts = []
     for item in case["items"]:
         row = first.get(item["item"])

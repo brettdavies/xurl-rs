@@ -3,7 +3,7 @@
 
 Usage:
   score.py <results-dir>     score each case's newest complete runs and write <results-dir>/report.md
-  score.py --check-expected  observe every expected check in each direction KTD8 gives it
+  score.py --check-expected  check that each expected check fails or holds as it should at the base, the squash, and dev
 
 Exit codes: 0 when no verdict is wrong and no harness error or incomplete run remains; 1 when a verdict is wrong, or,
 under --check-expected, when a check fails a direction or a case's items differ from its regenerated body; 2 for a
@@ -37,12 +37,17 @@ def check(doc, repo):
     for pr, item, message in failures:
         print(f"#{pr} {item[:100]}: {message}", file=sys.stderr)
     for pr in unprobed:
-        print(f"#{pr}: no probe results in {CACHE}/probes; run prep.sh {pr} first", file=sys.stderr)
+        print(f"#{pr}: no probe results in {CACHE}/cases/{pr}/probes; run {os.path.join(HERE, 'prep.sh')} {pr} first",
+              file=sys.stderr)
     if failures:
         return 1
     if unprobed:
         return 2
-    print(f"expected.json: every check holds in each direction for {len(doc['cases'])} cases")
+    total = sum(len(case["items"]) for case in doc["cases"])
+    bare = expected.unchecked(doc)
+    print(f"expected.json: every check holds in each direction for {len(doc['cases'])} cases; "
+          f"{sum(bare.values())} of {total} items carry no check, so only their outcome class is scored: "
+          + ", ".join(f"{count} {outcome}" for outcome, count in sorted(bare.items())))
     return 0
 
 
@@ -72,12 +77,13 @@ def score(doc, repo, results):
             try:
                 scored = verdict.score_case(case, commit_dir, base_view)
             except verdict.HarnessError as error:
-                errors.append(f"#{case['pr']} at {commit[:12]}: {error}")
+                if commit == commits[-1]:
+                    errors.append(f"#{case['pr']} at {commit[:12]}: {error}")
                 continue
             wrong = sum(entry["verdict"] == "wrong" for entry in scored["verdicts"]) + len(scored["wrongs"])
             rounds[commit] = rounds.get(commit, 0) + wrong
             if commit == commits[-1]:
-                scored_rows.append((case, commit, commit_dir, scored, names))
+                scored_rows.append((case, commit, os.path.relpath(commit_dir, results), scored, names))
                 metas = _legs_meta(commit_dir)
                 cost = sum(m.get("cost_usd") or 0 for m in metas)
                 minutes = sum(m.get("elapsed_s") or 0 for m in metas) / 60

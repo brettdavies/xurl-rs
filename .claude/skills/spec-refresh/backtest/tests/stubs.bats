@@ -149,6 +149,7 @@ start_replay_network() {
 
 teardown() {
   [ -z "${WORK:-}" ] || rm -rf "${WORK}"
+  [ -z "${LISTENER:-}" ] || kill "${LISTENER}" 2>/dev/null || true
   [ -n "${NET:-}" ] || return 0
   docker ps -aq --filter "label=xr-backtest=${label}" | xargs -r docker rm -f >/dev/null 2>&1 || true
   docker network rm "${NET}" >/dev/null 2>&1 || true
@@ -174,6 +175,48 @@ teardown() {
   [ "$status" -ne 0 ]
   run docker logs "${NET}-proxy"
   [[ "$output" == *"allow api.anthropic.com:443"* ]] && [[ "$output" == *"deny github.com:443"* ]]
+}
+
+@test "a replay reaches no host listener, at its bridge's gateway or any other host address" {
+  start_replay_network
+  local subnet port addrs
+  subnet="$(docker network inspect -f '{{(index .IPAM.Config 0).Subnet}}' "${NET}")"
+  # The listener takes every host address, IPv4 and IPv6, writes "<port> <pid>", and serves from a forked child.
+  python3 -B -c '
+import os, socket, sys
+s = socket.socket(socket.AF_INET6)
+s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+s.bind(("::", 0))
+s.listen()
+pid = os.fork()
+if pid:
+    open(sys.argv[1], "w").write(f"{s.getsockname()[1]} {pid}\n")
+    sys.exit(0)
+s.settimeout(300)
+while True:
+    conn, _ = s.accept()
+    conn.sendall(b"host\n")
+    conn.close()
+' "$BATS_TEST_TMPDIR/listener"
+  read -r port LISTENER <"$BATS_TEST_TMPDIR/listener"
+  # The gateway address the network's subnet reserves, then every address the host holds.
+  addrs="${subnet%.*/*}.1 $(ip -o addr show | awk '{print $4}' | cut -d/ -f1 | grep -v -E '^(127\.|::1$)' | sort -u | paste -sd ' ')"
+  run in_replay "python3 -c '
+import socket, sys
+reached = []
+for addr in sys.argv[2:]:
+    host = addr + \"%eth0\" if addr.startswith(\"fe80:\") else addr
+    try:
+        socket.create_connection((host, int(sys.argv[1])), timeout=3).close()
+        reached.append(addr)
+    except OSError:
+        pass
+print(\"tried\", len(sys.argv) - 2, \"reached\", reached)
+sys.exit(1 if reached else 0)
+' ${port} ${addrs}"
+  echo "${output}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "tried "*" reached []" ]]
 }
 
 @test "a replay holds no Docker socket, no ~/.xurl, and no gh config" {

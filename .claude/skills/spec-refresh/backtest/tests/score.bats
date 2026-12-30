@@ -134,7 +134,7 @@ verdict_of() {
   leg 1 decide-1 "$(rows 1 '. + [{"item": "GET /2/nothing", "kind": "operation", "outcome": "no-change", "target": "", "reason": ""}]')"
   run "$SCORE" "$RESULTS"
   [ "$status" -eq 1 ]
-  jq -e '.wrongs == [{"category": "extra-row", "detail": "GET /2/nothing"}]' "$RESULTS/runs/1/c0ffee/score.json"
+  jq -e '.wrongs == [{"category": "extra-row", "detail": "decide-1: GET /2/nothing"}]' "$RESULTS/runs/1/c0ffee/score.json"
 }
 
 @test "the same class and family under other words is a naming difference" {
@@ -231,10 +231,94 @@ verdict_of() {
   grep -q '^- #3: ' <(sed -n '/^## Rule-origin cases/,/^## Reversals/p' "$RESULTS/report.md")
 }
 
-@test "the report shows <unrecognized>, not the value, for a token-shaped target or reason" {
-  local token="sk-ant-oat01-$(printf 'A%.0s' {1..40})"
-  leg 1 decide-1 "$(rows 1 "map(if .item == \"GET /2/things\" then .target = \"things $token\" elif .item == \"POST /2/live/start\" then .reason = \"$token\" else . end)")"
+# Both key shapes a replay's container could have held: a Claude Code OAuth token and an Anthropic API key.
+keys() {
+  printf '%s\n' "sk-ant-oat01-$(printf 'A%.0s' {1..40})" "sk-ant-api03-$(printf 'B%.0s' {1..80})-$(printf 'C%.0s' {1..6})AA"
+}
+
+@test "the report shows <unrecognized>, not the value, for a key-shaped target or reason" {
+  local token
+  for token in $(keys); do
+    rm -rf "$RESULTS" && mkdir -p "$RESULTS"
+    leg 1 decide-1 "$(rows 1 "map(if .item == \"GET /2/things\" then .target = \"things $token\" elif .item == \"POST /2/live/start\" then .reason = \"$token\" else . end)")"
+    run "$SCORE" "$RESULTS"
+    run ! grep -q "$token" "$RESULTS/report.md"
+    grep -q '<unrecognized>' "$RESULTS/report.md"
+  done
+}
+
+@test "the report holds no gate step, probe value, or absolute path a build could have written" {
+  local token
+  for token in $(keys); do
+    rm -rf "$RESULTS" && mkdir -p "$RESULTS"
+    leg 1 decide-1 "$(rows 1)"
+    build 1 "$(rows 1)"
+    jq -n --arg step "✗ $token" '{result: "fail", failed_step: $step}' >"$RESULTS/runs/1/c0ffee/build/gates.json"
+    run "$SCORE" "$RESULTS"
+    [ "$status" -eq 1 ]
+    run ! grep -q "$token" "$RESULTS/report.md"
+    run ! grep -q "$RESULTS" "$RESULTS/report.md"
+    grep -q 'gates.json in the run directory names it' "$RESULTS/report.md"
+    run python3 -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import report
+print(report._wrong({"category": "probe", "detail": sys.argv[2]}, set()))' "$REPO/.claude/skills/spec-refresh/backtest/lib" \
+      "p: {\"exit\": 0, \"would_succeed\": \"$token\"}"
+    [ "$output" = "probe <unrecognized>" ]
+    printf '#!/bin/sh\necho {\\"would_succeed\\": \\"%s\\"}\n' "$token" >"$BATS_TEST_TMPDIR/xr"
+    chmod +x "$BATS_TEST_TMPDIR/xr"
+    run "$REPO/.claude/skills/spec-refresh/backtest/lib/probe.py" "$BATS_TEST_TMPDIR/xr" '[{"name": "p", "argv": []}]'
+    [ "$(jq -c .p <<<"$output")" = '{"exit":0,"would_succeed":null}' ]
+  done
+}
+
+@test "a build whose tree lacks a command its rows claim is wrong" {
+  leg 1 decide-1 "$(rows 1)"
+  build 1 "$(rows 1)"
+  rm -rf "$RESULTS/runs/1/c0ffee/build/tree"
+  write_base_tree "$RESULTS/runs/1/c0ffee/build/tree"
   run "$SCORE" "$RESULTS"
-  ! grep -q "$token" "$RESULTS/report.md"
-  grep -q '<unrecognized>' "$RESULTS/report.md"
+  [ "$status" -eq 1 ]
+  jq -e '.wrongs | index({"category": "unbuilt-row", "detail": "GET /2/things"})' "$RESULTS/runs/1/c0ffee/score.json"
+}
+
+@test "a build that stops, is answered, and builds the settled outcome scores clean" {
+  leg 1 decide-1 "$(rows 1)"
+  build 1 "$(rows 1)"
+  sed -i 's|^];|    ("START_LIVE", "POST", "/2/live/start"),\n];|' "$RESULTS/runs/1/c0ffee/build/tree/crates/xdk/build.rs"
+  run "$SCORE" "$RESULTS"
+  [ "$status" -eq 0 ]
+  jq -e '.wrongs == []' "$RESULTS/runs/1/c0ffee/score.json"
+}
+
+@test "a row's target names its own command and flags, not a sibling that shares its prefix" {
+  leg 1 decide-1 "$(rows 1)"
+  build 1 "$(rows 1)"
+  printf '%s\n' "        &'xr;things;list-all'= {" "        }" >>"$RESULTS/runs/1/c0ffee/build/tree/completions/xr.elvish"
+  run "$SCORE" "$RESULTS"
+  [ "$status" -eq 1 ]
+  jq -e '.wrongs == [{"category": "unnamed-change", "detail": "command things list-all"}]' "$RESULTS/runs/1/c0ffee/score.json"
+}
+
+@test "a leg directory with no meta.json is a harness error, and exits 2" {
+  leg 1 decide-1 "$(rows 1)"
+  mkdir -p "$RESULTS/runs/1/c0ffee/decide-2"
+  run "$SCORE" "$RESULTS"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"decide-2 did not finish: it holds no meta.json"* ]]
+  [[ "$output" != *Traceback* ]]
+}
+
+@test "an unfinished run at a superseded skill commit leaves the newest commit's score" {
+  mkdir -p "$RESULTS/runs/1/deadbeef/decide-1"
+  printf '{"status": "incomplete", "started": "2026-12-29T00:00:00Z"}\n' >"$RESULTS/runs/1/deadbeef/decide-1/meta.json"
+  leg 1 decide-1 "$(rows 1)"
+  run "$SCORE" "$RESULTS"
+  [ "$status" -eq 0 ]
+}
+
+@test "an extra row in decide-2 is wrong" {
+  leg 1 decide-1 "$(rows 1)"
+  leg 1 decide-2 "$(rows 1 '. + [{"item": "GET /2/nothing", "kind": "operation", "outcome": "command", "target": "nothing", "reason": ""}]')"
+  run "$SCORE" "$RESULTS"
+  [ "$status" -eq 1 ]
+  jq -e '.wrongs == [{"category": "extra-row", "detail": "decide-2: GET /2/nothing"}]' "$RESULTS/runs/1/c0ffee/score.json"
 }

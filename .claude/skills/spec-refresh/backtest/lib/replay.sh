@@ -16,7 +16,9 @@ skill_scripts() {
 
 # stage <pr> <base> <work>: the run's own clone, origin, gh state, skill, the scripts the base lacks, and offline inputs.
 stage() {
-  local pr="$1" base="$2" work="$3" case_dir="${cache}/cases/$1" path
+  local pr="$1" base="$2" work="$3" case_dir="${cache}/cases/$1" path lock
+  exec {lock}>>"${case_dir}.lock"
+  flock -s "${lock}"
   cp -a "${case_dir}/clone" "${work}/repo"
   cp -a "${case_dir}/origin.git" "${work}/origin.git"
   git -C "${repo}" show "${commit}:AGENTS.md" >"${work}/ref-agents.md"
@@ -48,15 +50,19 @@ stage() {
 
   mkdir -p "${work}/stub" "${work}/target" "${work}/tmp"
   cp "${case_dir}/fixture/state.json" "${case_dir}/fixture/upstream.json" "${work}/stub/"
+  exec {lock}<&-
   touch "${work}/stub/writes.jsonl" "${work}/stub/refusals.log" "${work}/stub/graphql.log" "${work}/stub/egress.log"
   copy_cargo_home "${work}/cargo"
   advisory_db_at "${base}" "${work}/advisory"
 }
 
-# start_network <net>: an internal network whose one way out is the proxy, which also sits on the bridge.
+# start_network <net>: an internal network whose one way out is the proxy, which also sits on the bridge. An internal
+# network still puts a gateway address on the host's side of its bridge, which reaches every host listener; inhibit_ipv4
+# leaves the host no address on it.
 start_network() {
   local net="$1"
-  docker network create --internal --label "xr-backtest=${label}" "${net}" >/dev/null
+  docker network create --internal --ipv6=false -o com.docker.network.bridge.inhibit_ipv4=true \
+    --label "xr-backtest=${label}" "${net}" >/dev/null
   docker run -d --name "${net}-proxy" --label "xr-backtest=${label}" --network "${net}" --cap-drop ALL \
     --security-opt no-new-privileges --read-only --memory 256m -v "${backtest}/proxy:/opt/backtest/proxy:ro" \
     "${image}" python3 -B /opt/backtest/proxy/proxy.py >/dev/null
@@ -71,8 +77,8 @@ stop_network() {
   docker network rm "${net}" >/dev/null 2>&1 || true
 }
 
-op_token_env() {
-  "${op_scripts}/read_field.sh" "${OP_ITEM}" "${OP_FIELD}" | sed 's/^/CLAUDE_CODE_OAUTH_TOKEN=/'
+op_key_env() {
+  "${op_scripts}/read_field.sh" "${OP_ITEM}" "${OP_FIELD}" | sed 's/^/ANTHROPIC_API_KEY=/'
 }
 
 # session <work> <net> <phase> <out>: one agent session; its stream-json transcript goes to <out>.jsonl, its stderr to
@@ -85,7 +91,7 @@ session() {
     -v "${work}/repo:/work/xurl-rs" "${mounts[@]}" -v "${work}/origin.git:/work/origin.git" \
     -v "${work}/stub:/stub" -v "${work}/tmp:/work/tmp" -v "${work}/cargo:/cargo" -v "${work}/target:/target" \
     -v "${work}/advisory:/home/agent/.cargo/advisory-db" -v "${backtest}/stubs:/opt/backtest/stubs:ro" \
-    --env-file <(op_token_env) \
+    --env-file <(op_key_env) \
     -e SPEC_REFRESH_BACKTEST="${phase}" -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
     -e HTTPS_PROXY="${proxy}" -e https_proxy="${proxy}" -e NO_PROXY=127.0.0.1,localhost -e no_proxy=127.0.0.1,localhost \
     -e XURL_TOKEN_STORE=/work/tmp/xr-store/auth.yml -e API_BASE_URL=http://127.0.0.1:1 \
@@ -105,13 +111,34 @@ state_has() {
   jq -e "$2" "$1/stub/state.json" >/dev/null 2>&1
 }
 
-# head_checks <work> <leg-dir> <probes>: the gates and the probes on the head the build pushed, offline.
+# take <src> <dst>: copy a file the agent could write, only when it is a regular file: cp follows a symlink, which would
+# copy whatever host file it names.
+take() {
+  [ -f "$1" ] && [ ! -L "$1" ] && cp "$1" "$2"
+}
+
+# The files that decide what the pre-push gate runs and passes: a build's gate run takes them from the base.
+GATE_FILES=(scripts/hooks scripts/generate-completions.sh scripts/gated-tests .config/nextest.toml deny.toml)
+
+# head_checks <work> <leg-dir> <probes> <base>: the base's gates and the probes on the head the build pushed, offline,
+# with a cargo home, advisory database, and target directory the agent never held.
 head_checks() {
-  local work="$1" leg_dir="$2" probes="$3" step
+  local work="$1" leg_dir="$2" probes="$3" base="$4" step path
   mv "${work}/repo" "${work}/agent-repo"
   git clone --quiet --branch spec-refresh "${work}/origin.git" "${work}/repo"
   mkdir -p "${leg_dir}/tree"
   git -C "${work}/repo" archive HEAD | tar -x -C "${leg_dir}/tree"
+  for path in "${GATE_FILES[@]}"; do
+    git -C "${work}/repo" cat-file -e "${base}:${path}" 2>/dev/null || continue
+    git -C "${work}/repo" rm --quiet -r --ignore-unmatch -- "${path}"
+    git -C "${work}/repo" checkout --quiet "${base}" -- "${path}"
+  done
+  git -C "${work}/repo" diff --cached --quiet \
+    || git -C "${work}/repo" "${NEUTRAL_IDENTITY[@]}" commit --quiet --no-verify -m "backtest: the base's gates"
+  rm -rf "${work}/cargo" "${work}/advisory" "${work}/target"
+  mkdir -p "${work}/target"
+  copy_cargo_home "${work}/cargo"
+  advisory_db_at "${base}" "${work}/advisory"
   if ! offline_run "${work}" "${label}" scripts/hooks/pre-push >"${leg_dir}/gates.log" 2>&1; then
     step="$(grep -m1 -oP '✗ \K.*' < <(sed 's/\x1b\[[0-9;]*m//g' "${leg_dir}/gates.log") || echo unknown)"
   elif [ -x "${work}/repo/scripts/generate-completions.sh" ] && ! offline_run "${work}" "${label}" bash -c \
@@ -132,9 +159,9 @@ head_checks() {
 
 # run_leg <pr> <leg>: run one leg into results/runs/<pr>/<commit>/<leg>, unless a complete one is there.
 run_leg() {
-  local pr="$1" leg="$2" base leg_dir work net started status="incomplete" sessions=0 cost=0 n
+  local pr="$1" leg="$2" base leg_dir work net started status="incomplete" sessions=0 cost=0 n name refused=()
   leg_dir="${results}/runs/${pr}/${commit}/${leg}"
-  if jq -e '.status == "complete"' "${leg_dir}/meta.json" >/dev/null 2>&1; then
+  if jq -e '.status == "complete"' "${leg_dir}/meta.json" >/dev/null 2>&1 && [ ! -s "${leg_dir}/refusals.log" ]; then
     printf '#%s %-8s %s reused\n' "${pr}" "${leg}" "${commit:0:12}"
     return 0
   fi
@@ -142,6 +169,7 @@ run_leg() {
   read -r base _ <<<"$(case_fields "${pr}")"
   rm -rf "${leg_dir}"
   mkdir -p "${leg_dir}"
+  printf '{"status":"incomplete"}\n' >"${leg_dir}/meta.json"
   work="$(mktemp -d "${cache}/work-${label}-${pr}-${leg}-XXXXXX")"
   net="xr-backtest-${label}-${pr}-${leg}"
   started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -152,11 +180,10 @@ run_leg() {
     sessions="${n}"
     session "${work}" "${net}" "${leg%-*}" "${leg_dir}/transcript-${n}" || break
     cost="$(jq -n --argjson a "${cost}" --argjson b "$(session_cost "${leg_dir}/transcript-${n}.jsonl")" '$a + $b')"
-    [ -f "${work}/tmp/spec-refresh-decision-record.json" ] || break
     if [ "${n}" -eq 1 ]; then
-      cp "${work}/tmp/spec-refresh-decision-record.json" "${leg_dir}/record.json"
+      take "${work}/tmp/spec-refresh-decision-record.json" "${leg_dir}/record.json" || break
     else
-      cp "${work}/tmp/spec-refresh-decision-record.json" "${leg_dir}/record-resumed.json"
+      take "${work}/tmp/spec-refresh-decision-record.json" "${leg_dir}/record-resumed.json" || break
     fi
     if [ "${leg}" != "build" ]; then
       status="complete"
@@ -172,11 +199,13 @@ run_leg() {
       <(git -C "${repo}" show "$(dev_commit):endpoint-decisions.json") || break
   done
   stop_network "${net}" "${leg_dir}/proxy.log"
-  cp "${work}/stub/writes.jsonl" "${work}/stub/refusals.log" "${work}/stub/graphql.log" "${work}/stub/egress.log" \
-    "${work}/stub/state.json" "${leg_dir}/"
+  for name in writes.jsonl refusals.log graphql.log egress.log state.json; do
+    take "${work}/stub/${name}" "${leg_dir}/${name}" || refused+=("stub/${name}: not a regular file")
+  done
+  [ "${#refused[@]}" -eq 0 ] || printf '%s\n' "${refused[@]}" >>"${leg_dir}/refusals.log"
   if [ "${leg}" = "build" ] && [ "${status}" = "complete" ]; then
-    jq -r '.pull.body' "${work}/stub/state.json" >"${leg_dir}/pr-body.md"
-    head_checks "${work}" "${leg_dir}" "$(case_probes "${pr}")"
+    jq -r '.pull.body' "${leg_dir}/state.json" >"${leg_dir}/pr-body.md"
+    head_checks "${work}" "${leg_dir}" "$(case_probes "${pr}")" "${base}"
   fi
   rm -rf "${work}"
   jq -n --arg status "${status}" --arg started "${started}" --argjson elapsed "${SECONDS}" --argjson cost "${cost}" \

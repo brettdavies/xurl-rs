@@ -23,7 +23,9 @@ set -euo pipefail
 # shellcheck source=lib/replay.sh
 . "${backtest}/lib/replay.sh"
 
-OP_ITEM="Claude Code OAuth token - xurl-rs backtest"
+# The 1Password item "Anthropic API Key - Personal", named by its UUID, which a rename leaves unchanged.
+OP_ITEM="hdxkialtxcleewsuzvijprybwq"
+OP_TITLE="Anthropic API Key - Personal"
 OP_FIELD="credential"
 PARALLEL=4
 op_scripts="${HOME}/.claude/skills/1password/scripts"
@@ -69,10 +71,16 @@ mkdir -p "${cache}"
 problems=()
 command -v jq >/dev/null || problems+=("jq: not on PATH; install it")
 docker info >/dev/null 2>&1 || problems+=("docker: the daemon is not reachable; start it (sudo systemctl start docker)")
+command -v claude >/dev/null || problems+=("claude: Claude Code is not on PATH; the replay image copies its binary")
+ce_plugin >/dev/null || problems+=("compound-engineering: no plugin under ~/.claude/plugins/cache; install it in Claude Code")
 if [ ! -x "${op_scripts}/get_item.sh" ]; then
   problems+=("1Password: the 1password skill's scripts are not at ${op_scripts}")
-elif ! "${op_scripts}/get_item.sh" "${OP_ITEM}" >/dev/null 2>&1; then
-  problems+=("1Password: no item titled '${OP_ITEM}'; store a \`claude setup-token\` token in its ${OP_FIELD} field")
+elif ! op_error="$("${op_scripts}/get_item.sh" "${OP_ITEM}" 2>&1 >/dev/null)"; then
+  if grep -q "isn't an item" <<<"${op_error}"; then
+    problems+=("1Password: no item ${OP_ITEM} ('${OP_TITLE}'); it holds the Anthropic API key in its ${OP_FIELD} field")
+  else
+    problems+=("1Password: the lookup of ${OP_ITEM} ('${OP_TITLE}') failed: $(grep -m1 . <<<"${op_error}" | sed -E 's/^\[ERROR\] [0-9/]+ [0-9:]+ //')")
+  fi
 fi
 free="$(free_gb)"
 [ "${free:-0}" -ge "${MIN_FREE_GB}" ] || problems+=("disk: ${free:-0} GB free under ${cache}; free at least ${MIN_FREE_GB} GB")
@@ -89,6 +97,10 @@ else
     t {sub(/^  /, ""); print}' <<<"${setup}")"
   [ -n "${model}" ] && [ -n "${prompt}" ] \
     || problems+=("--skill-ref ${skill_ref}: references/task-setup.md names no model or prompt")
+  if [ "${commit}" = "$(git -C "${repo}" rev-parse HEAD)" ] && [ -n "$(git -C "${repo}" status --porcelain -- \
+    .claude/skills/spec-refresh ':!.claude/skills/spec-refresh/backtest' AGENTS.md)" ]; then
+    problems+=("--skill-ref ${skill_ref}: the skill or AGENTS.md has uncommitted changes, and a run replays the commit; commit them first")
+  fi
 fi
 if [ "${target}" = all ]; then
   cases="$(all_cases)"
@@ -147,14 +159,17 @@ leg_dir() {
   echo "${results}/runs/$1/$2/$3"
 }
 
+# complete <pr> <commit> <leg>: the leg finished, and no stub refused a call, which a rerun after the stub's fix repeats.
 complete() {
-  jq -e '.status == "complete"' "$(leg_dir "$1" "$2" "$3")/meta.json" >/dev/null 2>&1
+  local dir
+  dir="$(leg_dir "$1" "$2" "$3")"
+  jq -e '.status == "complete"' "${dir}/meta.json" >/dev/null 2>&1 && [ ! -s "${dir}/refusals.log" ]
 }
 
 # reuse_build <pr>: copy an earlier skill commit's build when its decision record matches this commit's and it scored
 # no wrong verdict (KTD7).
 reuse_build() {
-  local pr="$1" earlier dir
+  local pr="$1" earlier dir dest
   for dir in "${results}/runs/${pr}"/*/; do
     earlier="$(basename "${dir}")"
     if [ "${earlier}" = "${commit}" ] || ! complete "${pr}" "${earlier}" build; then
@@ -164,7 +179,10 @@ reuse_build() {
       || continue
     "${backtest}/lib/agree.py" "${expected}" "${repo}" "${pr}" "$(leg_dir "${pr}" "${commit}" decide-1)/record.json" \
       "${dir}decide-1/record.json" >/dev/null 2>&1 || continue
-    cp -a "${dir}build" "$(leg_dir "${pr}" "${commit}" build)"
+    dest="$(leg_dir "${pr}" "${commit}" build)"
+    rm -rf "${dest}" "${dest}.tmp"
+    cp -a "${dir}build" "${dest}.tmp"
+    mv "${dest}.tmp" "${dest}"
     printf '#%s %-8s %s reused from %s\n' "${pr}" build "${commit:0:12}" "${earlier:0:12}"
     return 0
   done
@@ -173,6 +191,7 @@ reuse_build() {
 
 case_worker() {
   local pr="$1" one two
+  echo "#${pr} prep: log in ${results}/logs/prep-${pr}.log"
   in_slot "${backtest}/prep.sh" "${pr}" >"${results}/logs/prep-${pr}.log" 2>&1
   if [ "${slot_status}" -ne 0 ]; then
     echo "#${pr} prep failed: $(tail -n1 "${results}/logs/prep-${pr}.log")" >&2
@@ -216,7 +235,10 @@ legs=(decide-1 decide-2 build)
 for pr in ${cases}; do
   for name in "${legs[@]}"; do
     dir="$(leg_dir "${pr}" "${commit}" "${name}")"
-    if [ -f "${dir}/meta.json" ] && ! complete "${pr}" "${commit}" "${name}"; then
+    if [ -s "${dir}/refusals.log" ]; then
+      echo "#${pr} ${name}: a stub refused a call ($(head -n1 "${dir}/refusals.log")); extend the stub and run the case again" >&2
+      failed=1
+    elif [ -d "${dir}" ] && ! complete "${pr}" "${commit}" "${name}"; then
       echo "#${pr} ${name}: incomplete; transcript and container log in ${dir}" >&2
       failed=1
     fi

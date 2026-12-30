@@ -56,13 +56,19 @@ sha_of() {
   cat "$@" | sha256sum | cut -c1-16
 }
 
+# The newest compound-engineering plugin in Claude Code's plugin cache; fails when there is none.
+ce_plugin() {
+  local plugin
+  plugin="$(printf '%s\n' "${HOME}"/.claude/plugins/cache/every-marketplace/compound-engineering/*/ | sort -V | tail -n1)"
+  [ -d "${plugin}" ] && echo "${plugin}"
+}
+
 # The replay image, built once per Dockerfile, Claude Code binary, and compound-engineering plugin.
 ensure_image() {
   local claude_bin plugin context tag
-  claude_bin="$(readlink -f "$(command -v claude)")"
-  plugin="$(printf '%s\n' "${HOME}"/.claude/plugins/cache/every-marketplace/compound-engineering/*/ | sort -V | tail -n1)"
-  [ -d "${plugin}" ] || plugin=""
-  [ -n "${plugin}" ] || die "no compound-engineering plugin under ~/.claude/plugins/cache; install it in Claude Code first"
+  claude_bin="$(command -v claude)" || die "claude: Claude Code is not on PATH; the replay image copies its binary"
+  claude_bin="$(readlink -f "${claude_bin}")"
+  plugin="$(ce_plugin)" || die "no compound-engineering plugin under ~/.claude/plugins/cache; install it in Claude Code first"
   tag="xurl-rs-backtest:$(printf '%s\n%s\n%s\n' "$(sha_of "${backtest}/Dockerfile")" "${claude_bin}" "${plugin}" | sha256sum | cut -c1-12)"
   if ! docker image inspect "${tag}" >/dev/null 2>&1; then
     context="${cache}/image-context"
