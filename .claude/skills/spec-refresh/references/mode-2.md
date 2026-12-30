@@ -92,7 +92,9 @@ In this order:
 - **A response field X stopped sending:** remove it from the typed response. That is an `xdk-rs` `### Breaking changes`
   bullet with before and after code, and the `xr` output change is `### Fixed`. It ships as a minor of `xdk-rs` when a
   replacement API exists, such as the field's new name or a new operation that returns it; with none, stop
-  (`break-without-replacement`).
+  (`break-without-replacement`). When another command reads the same type and its answer still carries the field, that
+  command takes a type of its own that keeps it, and the drift item on its answer's schema, such as a change to the
+  schema's `required` list, is a `fix` to that command.
 - **A rename X makes while the old field still arrives:** stop (`rename-old-still-arrives`). `RELEASES.md` § "X API
   changes" reads both spellings in that case.
 - **An added response field:** leave it out unless a command shows it; it lands in the type's unknown-field capture.
