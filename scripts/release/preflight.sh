@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Canonical version: 2026.12.19 (generic)
+# Canonical version: 2026.12.21 (generic)
 #
 # Run release preflight gates against the current checkout.
 #
@@ -37,7 +37,8 @@
 #   --smoke-home PATH   Run smoke and multi-app against the store at PATH/.xurl/auth.yml instead of
 #                       seeding one; exits 2 naming that path when it holds no store. PATH is never
 #                       shredded
-#   --no-cleanup        Keep the $SMOKE_HOME a gate seeded after exit (default: shred on exit)
+#   --no-cleanup        After exit, keep the $SMOKE_HOME a gate seeded (default: shred it); shred a
+#                       kept home yourself when done
 #   --tag TAG           Override LAST_TAG resolution (default: the newest `v[0-9]*` tag)
 #   --staging-url URL   Run surface-smoke against this deployed URL (default: STAGING_URL_DEFAULT
 #                       from release.env; with neither, the local server at $LOCAL_URL)
@@ -52,6 +53,12 @@
 #                       Access service token for a gated staging host. Set both for the one command;
 #                       the script restarts without them in its environment, so no child can read
 #                       them, and hands them to the surface smoke alone, on a pipe
+#   CANON_FETCH_TIMEOUT_SECONDS
+#                       Whole seconds, 1 to 999999, canon-drift allows each of its two fetches
+#                       (default 60). The bound needs a timeout or gtimeout that accepts
+#                       --foreground, as GNU's does and BusyBox's does not; with neither, a fetch
+#                       runs unbounded
+#   SMOKE_HOME          An existing seeded home to reuse, as with --smoke-home; never shredded
 #   PREVIOUS_BIN_PATH   The xr oauth2-interactive compares the release binary with (default:
 #                       Homebrew's)
 #
@@ -123,9 +130,20 @@ require_built_binary() {
 # EXIT trap. cleanup_canon runs first: under set -e a failing cleanup_gate_dirs
 # would end the trap before it. ------------------------------------------------
 
-# The home a gate seeded; empty when the caller named one, by --smoke-home or an
-# exported SMOKE_HOME. A named home is never shredded.
-SEEDED_HOME=""
+# 1 once ensure_smoke_home starts a seed, which it does only when no directory
+# exists at SMOKE_HOME, so a directory there afterwards is one preflight made. A
+# home from --smoke-home or an exported SMOKE_HOME never reaches that point and
+# is never shredded. The flag is set before the seed runs because a seed that
+# fails after its mktemp exits under set -e before ensure_smoke_home regains
+# control, and the half-seeded home can hold credentials. A gate gets its home
+# only through ensure_smoke_home, and every other directory it makes through
+# shreddable_dir.
+SMOKE_SEEDED=0
+
+cleanup_seeded_smoke() {
+  [[ "$SMOKE_SEEDED" -eq 1 ]] || return 0
+  cleanup_smoke
+}
 
 # Why the gates that need a seeded home skip: set when a 1Password field the
 # seed reads comes back empty, and empty otherwise.
@@ -160,21 +178,21 @@ remove_api_tmpdir() {
 }
 
 # Tries every directory, since under set -e one that fails to shred would end the
-# trap before the rest. The seeded home goes through cleanup_smoke, which keeps
-# it under --no-cleanup; a gate's own directory is shredded under either, and the
-# api-contract gate's is removed under either.
+# trap before the rest. A record outlives the gate's own shred, and in a shared
+# /tmp another user can then make a link or a directory under that name, so only a
+# real directory this user owns is shredded. The seeded home goes through
+# cleanup_seeded_smoke, which keeps it under --no-cleanup; a gate's own directory
+# is shredded under either, and the api-contract gate's is removed under either.
 cleanup_gate_dirs() {
   local dir failed=0
   remove_api_tmpdir || failed=1
   while IFS= read -r dir; do
-    [[ -n "$dir" ]] || continue
-    if [[ "$dir" == "$SEEDED_HOME" ]]; then
-      SMOKE_HOME="$SEEDED_HOME"
-      cleanup_smoke || failed=1
-    else
+    [[ -n "$dir" && ! -L "$dir" && -O "$dir" ]] || continue
+    if [[ "$SMOKE_SEEDED" -ne 1 || "$dir" != "$SMOKE_HOME" ]]; then
       shred_tmpdir "$dir" || failed=1
     fi
   done <<<"$SHREDDABLE_DIRS"
+  cleanup_seeded_smoke || failed=1
   return "$failed"
 }
 
@@ -189,15 +207,15 @@ smoke_store() {
 # shreddable_dir VAR NAME: a new directory NAME-XXXXXX that shred_tmpdir removes,
 # named in VAR and recorded for the EXIT trap. The caller's shell makes it, since
 # a command substitution would take the record to a subshell that ends. It sits
-# under TMPDIR where shred_tmpdir accepts that root and under /tmp elsewhere, as
-# on macOS, where TMPDIR is under /var/folders. The case repeats shred_tmpdir's
-# list of roots. Its locals carry a prefix that no VAR a caller passes can shadow.
+# under TMPDIR when TMPDIR is absolute, holds no newline, which would split the
+# one-per-line record, and resolves below a root shred_allows accepts, and under
+# /tmp elsewhere, as on macOS, where TMPDIR is under /var/folders. Its locals carry
+# a prefix that no VAR a caller passes can shadow.
 shreddable_dir() {
   local _sd_root="${TMPDIR:-/tmp}" _sd_dir
-  case "$_sd_root" in
-    /tmp/* | "$HOME"/*) ;;
-    *) _sd_root=/tmp ;;
-  esac
+  if [[ "$_sd_root" != /* || "$_sd_root" == *$'\n'* ]] || ! shred_allows "$(physical_dir "$_sd_root")"; then
+    _sd_root=/tmp
+  fi
   _sd_dir=$(mktemp -d "${_sd_root%/}/$2-XXXXXX")
   SHREDDABLE_DIRS+="$_sd_dir"$'\n'
   printf -v "$1" '%s' "$_sd_dir"
@@ -249,7 +267,6 @@ seed_smoke_store() {
   done
 
   shreddable_dir SMOKE_HOME xr-preflight
-  SEEDED_HOME="$SMOKE_HOME"
   local store exp
   store=$(smoke_store "$SMOKE_HOME")
 
@@ -277,9 +294,10 @@ seed_smoke_store() {
     ' "$store"
 }
 
-# A home the caller names is held as a plain path, with no trailing slash, `.`, or
-# `..`, so the store path a gate prints is the one it read and the shred guard,
-# which compares a path as written, refuses `$HOME` in any spelling if one reaches it.
+# A home the caller names is held as an absolute path, with no trailing slash, `.`,
+# or `..`. The smoke gate's typed-wire step hands the store path to cargo test,
+# which runs the test in crates/xdk, where a relative path names another file, and
+# the store path a gate prints is then the one it read.
 plain_dir() {
   local dir
   if [[ -n "$1" ]] && dir=$(CDPATH='' cd -- "$1" 2>/dev/null && pwd -L); then
@@ -298,6 +316,7 @@ ensure_smoke_home() {
     exit 2
   fi
   echo "  seeding isolated SMOKE_HOME from 1Password..."
+  SMOKE_SEEDED=1
   seed_smoke_store
 }
 
@@ -873,6 +892,9 @@ gate_drift() {
 
 readonly CANON_REPO="brettdavies/agent-skills"
 readonly CANON_CHECK="github-repo-setup/scripts/check-canonical-drift.sh"
+# Each fetch takes under 2 s on a fast link. The tarball is about 7 MB, so 60 s
+# still covers a link near 1 Mbit/s.
+CANON_FETCH_TIMEOUT_SECONDS="${CANON_FETCH_TIMEOUT_SECONDS:-60}"
 CANON_TMP=""
 
 cleanup_canon() {
@@ -888,6 +910,32 @@ canon_failure() {
   cleanup_canon
 }
 
+# canon_fetch ARGS...: `gh api ARGS`, bounded when this machine has a timeout or
+# gtimeout that accepts --foreground, with its stderr in $CANON_TMP/err. Returns
+# 124 only when the bound ended it, naming that in the same file, and 1 for any
+# other failure.
+# --foreground keeps gh in the script's process group, so Ctrl-C still reaches it.
+canon_fetch() {
+  local bound=() tool rc=0 started=$SECONDS
+  # The probe passes over a missing tool and BusyBox's, which has no --foreground.
+  for tool in timeout gtimeout; do
+    "$tool" --foreground 1 true >/dev/null 2>&1 || continue
+    bound=("$tool" --foreground -k 5 "$CANON_FETCH_TIMEOUT_SECONDS")
+    break
+  done
+  # Under set -u, bash before 4.4 rejects a bare expansion of an empty array.
+  ${bound[@]+"${bound[@]}"} gh api "$@" 2>"$CANON_TMP/err" || rc=$?
+  [[ "$rc" -ne 0 ]] || return 0
+  # timeout exits 137 for its own -k kill and for any other SIGKILL; only its
+  # own comes after the bound.
+  if [[ ${#bound[@]} -gt 0 && ($rc -eq 124 || $rc -eq 137) ]] \
+    && ((SECONDS - started >= CANON_FETCH_TIMEOUT_SECONDS)); then
+    echo "the fetch did not finish in ${CANON_FETCH_TIMEOUT_SECONDS}s" >"$CANON_TMP/err"
+    return 124
+  fi
+  return 1
+}
+
 gate_canon_drift() {
   header "Canon drift (vendored copies against $CANON_REPO)"
   require_bin gh
@@ -896,21 +944,38 @@ gate_canon_drift() {
 
   local rerun="scripts/release/preflight.sh canon-drift"
   local auth_fix="check gh auth status: the gate reads $CANON_REPO, a private repository, with gh's own login; then rerun $rerun"
-  local sha tree status=0 records summary in_sync owned drifted
+  local sha tree status=0 records summary in_sync owned drifted fetched=0 fix timeout_fix
 
+  # The elapsed-time test is integer arithmetic, which wraps in 64 bits, and
+  # timeout reads 0 as no bound.
+  if [[ ! "$CANON_FETCH_TIMEOUT_SECONDS" =~ ^[1-9][0-9]{0,5}$ ]]; then
+    canon_failure "CANON_FETCH_TIMEOUT_SECONDS is '$CANON_FETCH_TIMEOUT_SECONDS', not a whole number of seconds from 1 to 999999" \
+      "unset it for the 60s default, or rerun as CANON_FETCH_TIMEOUT_SECONDS=120 $rerun"
+    return
+  fi
+  # The suggested bound stays inside the range the check above accepts.
+  timeout_fix="check that this machine reaches api.github.com; if the fetch is only slow, rerun as CANON_FETCH_TIMEOUT_SECONDS=$((CANON_FETCH_TIMEOUT_SECONDS * 3 > 999999 ? 999999 : CANON_FETCH_TIMEOUT_SECONDS * 3)) $rerun"
   CANON_TMP=$(mktemp -d "${TMPDIR:-/tmp}/preflight-canon-XXXXXX")
   tree="$CANON_TMP/tree"
   mkdir "$tree"
 
   # heads/main names the branch; a bare main can resolve to a tag of that name.
-  if ! sha=$(gh api "repos/$CANON_REPO/commits/heads/main" --jq .sha 2>"$CANON_TMP/err") || [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
-    canon_failure "could not read the current commit of $CANON_REPO main: $(tr '\n' ' ' <"$CANON_TMP/err" | head -c 300)" "$auth_fix"
+  sha=$(canon_fetch "repos/$CANON_REPO/commits/heads/main" --jq .sha) || fetched=$?
+  if [[ "$fetched" -ne 0 || ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+    fix=$auth_fix
+    [[ "$fetched" -ne 124 ]] || fix=$timeout_fix
+    canon_failure "could not read the current commit of $CANON_REPO main: $(tr '\n' ' ' <"$CANON_TMP/err" | head -c 300)" "$fix"
     return
   fi
   printf "  canon: %s main at %s\n" "$CANON_REPO" "$sha"
 
-  if ! gh api "repos/$CANON_REPO/tarball/$sha" 2>"$CANON_TMP/err" | tar -xzf - -C "$tree" --strip-components=1 2>>"$CANON_TMP/err"; then
-    canon_failure "could not fetch and extract the tarball of $CANON_REPO at $sha: $(tr '\n' ' ' <"$CANON_TMP/err" | head -c 300)" "$auth_fix"
+  # A file, not a pipe into tar: under pipefail tar's status on a cut-off stream
+  # would replace the one that says the bound ended the fetch.
+  canon_fetch "repos/$CANON_REPO/tarball/$sha" >"$CANON_TMP/canon.tar.gz" || fetched=$?
+  if [[ "$fetched" -ne 0 ]] || ! tar -xzf "$CANON_TMP/canon.tar.gz" -C "$tree" --strip-components=1 2>>"$CANON_TMP/err"; then
+    fix=$auth_fix
+    [[ "$fetched" -ne 124 ]] || fix=$timeout_fix
+    canon_failure "could not fetch and extract the tarball of $CANON_REPO at $sha: $(tr '\n' ' ' <"$CANON_TMP/err" | head -c 300)" "$fix"
     return
   fi
   if [[ ! -f "$tree/$CANON_CHECK" ]]; then
@@ -949,7 +1014,7 @@ gate_canon_drift() {
   } <<<"$summary" || true
   drifted=${drifted%$'\n'}
   if [[ -n "$drifted" ]]; then
-    local fix="refresh each file from its source in $CANON_REPO at ${sha:0:12} (github-repo-setup/references/canonical-source-pointers.md there says how), or keep a difference: canonical:repo-begin and canonical:repo-end around the lines that differ in a normalized or section entry, or canonical: repo-owned in the first 10 lines of a file in a verbatim entry, which stops the check from comparing that file; then rerun $rerun"
+    fix="refresh each file from its source in $CANON_REPO at ${sha:0:12} (github-repo-setup/references/canonical-source-pointers.md there says how), or keep a difference: canonical:repo-begin and canonical:repo-end around the lines that differ in a normalized or section entry, or canonical: repo-owned in the first 10 lines of a file in a verbatim entry, which stops the check from comparing that file; then rerun $rerun"
     # An unread source is this machine's gap, and repo-owned would end that file's
     # comparison for good.
     [[ "$drifted" != *": source-missing, "* ]] \
