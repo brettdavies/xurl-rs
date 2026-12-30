@@ -646,8 +646,11 @@ Waits on: PR3, stacked.
      total goes to Brett, and so does a projection over KTD10's budget; `run.sh all` waits for his go.
   3. **Run:** `run.sh all`: all 32 cases, two decision-only runs and one build each, four at a time.
   4. **Fix:** a wrong verdict gets a general rule fix in the skill (KTD11), or a harness fix when the harness caused it.
-     Before each fix round reruns per KTD7, project its cost against the budget. A fix that raises the unneeded-stop
-     count goes to Brett before PR4 merges.
+     Each failure gets an entry in `backtest/findings.md`: the case, leg, and skill commit, what the agent or harness
+     did, its class (skill-instruction gap, harness defect, or answer-key error), the root cause, the fix commit with
+     the rule the skill now states, and the rerun that cleared it. It is written from the implementer's notes, never
+     from transcript text. Before each fix round reruns per KTD7, project its cost against the budget. A fix that raises
+     the unneeded-stop count goes to Brett before PR4 merges.
   5. **Final builds:** rerun the build of every case whose last build ran under an earlier skill commit (KTD7).
   6. **Hold out:** give any refresh that merged during the runs an `expected.json` entry, and replay it once.
   7. **Cap:** after three fix rounds without zero wrong, report to Brett.
