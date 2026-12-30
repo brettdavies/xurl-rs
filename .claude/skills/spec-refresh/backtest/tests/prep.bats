@@ -24,6 +24,7 @@ setup() {
   cp "$BATS_TEST_DIRNAME/fixtures/bin/docker" "$T/bin/"
   printf '#!/usr/bin/env bash\nexit 0\n' >"$T/bin/cargo"
   printf '#!/usr/bin/env bash\nexit 0\n' >"$T/bin/claude"
+  printf '#!/usr/bin/env bash\necho "$*" >>"$FAKE_DOCKER/gh.log"\nprintf "%%s\\n" "${FAKE_MERGED_AT:-}"\n' >"$T/bin/gh"
   printf '#!/usr/bin/env bash\nprintf "Avail\\n%%sG\\n" "${FAKE_DF_GB:-100}"\n' >"$T/bin/df"
   fake_get_item >"$T/home/.claude/skills/1password/scripts/get_item.sh"
   printf '#!/usr/bin/env bash\necho "fake-token-$1"\n' >"$T/home/.claude/skills/1password/scripts/read_field.sh"
@@ -114,6 +115,21 @@ task_model() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"ready (reused)"* ]]
   [ "$(grep -c '^run ' "$FAKE_DOCKER/calls.log")" -eq "$runs" ]
+}
+
+@test "prep records a revisit trigger's pull request as merged only when it merged by the base's date" {
+  local base at
+  base="$(case_field 794 base)"
+  needs_history "$base"
+  at="$(git -C "$REPO_ROOT" log -1 --format=%ct "$base")"
+  FAKE_MERGED_AT="$(date -u -d "@$at" +%Y-%m-%dT%H:%M:%SZ)" run "$B/prep.sh" 794
+  [ "$status" -eq 0 ]
+  jq -e '.triggers == {"xdevplatform/docs#479": true}' "$CACHE/cases/794/fixture/state.json"
+  grep -q '^api repos/xdevplatform/docs/pulls/479 ' "$FAKE_DOCKER/gh.log"
+  rm "$CACHE/cases/794/prep.done"
+  FAKE_MERGED_AT="$(date -u -d "@$((at + 1))" +%Y-%m-%dT%H:%M:%SZ)" run "$B/prep.sh" 794
+  [ "$status" -eq 0 ]
+  jq -e '.triggers == {"xdevplatform/docs#479": false}' "$CACHE/cases/794/fixture/state.json"
 }
 
 @test "a base whose unchanged pre-push fails is harness-broken, naming the step and its log" {

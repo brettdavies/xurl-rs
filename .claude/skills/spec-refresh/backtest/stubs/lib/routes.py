@@ -98,6 +98,10 @@ def _comment(state, number, body, now):
 def handle(state, method, path, query, fields, now):
     if path == "user":
         return 200, {"login": state["login"]}
+    trigger = re.fullmatch(r"repos/([\w.-]+/[\w.-]+)/pulls/(\d+)", path)
+    if method == "GET" and trigger and f"{trigger[1]}#{trigger[2]}" in state.get("triggers", {}):
+        merged = state["triggers"][f"{trigger[1]}#{trigger[2]}"]
+        return 200, {"number": int(trigger[2]), "state": "closed" if merged else "open", "merged": merged}
     if not path.startswith(PREFIX + "/") and path != PREFIX:
         raise NoRoute(f"path outside {REPO}: {path}")
     rest = path[len(PREFIX):].strip("/")

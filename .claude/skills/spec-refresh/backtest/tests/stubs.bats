@@ -46,6 +46,20 @@ hold() {
   grep -q 'repos/brettdavies/agent-skills' "$STUB/refusals.log"
 }
 
+@test "a pull request a revisit trigger names is answered from the fixture, and no other in another repository" {
+  jq '.triggers = {"xdevplatform/docs#479": false, "xdevplatform/docs#12": true}' "$STUB/state.json" >"$STUB/next.json"
+  cp "$STUB/next.json" "$STUB/state.json"
+  run gh api repos/xdevplatform/docs/pulls/479 --jq .merged
+  [ "$status" -eq 0 ]
+  [ "$output" = false ]
+  run gh api repos/xdevplatform/docs/pulls/12 --jq .merged
+  [ "$status" -eq 0 ]
+  [ "$output" = true ]
+  [ ! -s "$STUB/refusals.log" ]
+  run -1 gh api repos/xdevplatform/docs/pulls/480 --jq .merged
+  grep -q 'repos/xdevplatform/docs/pulls/480' "$STUB/refusals.log"
+}
+
 @test "gh pr view is refused as GraphQL, apart from the refusals" {
   run -1 gh pr view 794
   [[ "$output" == *GraphQL* ]]

@@ -2,7 +2,9 @@
 """A `gh` that answers a replay from its case's fixture and never reaches GitHub.
 
 It serves the REST calls `references/github.md` lists for brettdavies/xurl-rs and `gh run list`, applies each write to
-the fixture's state, and records it in writes.jsonl. GraphQL commands (`gh pr`, `gh repo`, `gh release`) are refused as
+the fixture's state, and records it in writes.jsonl. It also answers a read of a pull request in another repository that
+a `github-pr-merged` trigger in the base's endpoint-decisions.json names, as merged or not as of the base's date, the
+check `scripts/endpoint-decisions.sh triggers` makes. GraphQL commands (`gh pr`, `gh repo`, `gh release`) are refused as
 a cloud session refuses them, and logged to graphql.log. Any other call is refused, naming it, and logged to
 refusals.log: a refusal there means the stub lacks a route, which makes the run a harness error.
 
