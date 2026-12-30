@@ -32,6 +32,9 @@ def load(path):
             for extra in item.get("accept", []):
                 if extra not in outcomes:
                     raise BadExpected(f"{where}: accept {extra!r} is not in run-start.md's set")
+            also = item.get("also_names", [])
+            if not isinstance(also, list) or not all(isinstance(path, str) and path for path in also):
+                raise BadExpected(f"{where}: also_names must be a list of command paths")
             check = item.get("check")
             if check is not None and check.get("type") not in CHECK_TYPES:
                 raise BadExpected(f"{where}: check type {check.get('type')!r}")
@@ -130,12 +133,12 @@ def check_expected(repo, doc, cache):
         probes = {where: probe_results(cache, pr, case[where] if where != "dev" else doc["dev"])
                   for where in ("base", "squash", "dev")}
         for item in case["items"]:
-            for check, reversed_by in _checks(item):
+            for check, reversed_by, label in _checks(item):
                 for where, want in directions(check, reversed_by).items():
                     if check["type"] != "probe":
                         if holds(check, views[where]) != want:
                             state = "fails" if want else "holds"
-                            failures.append((pr, item["item"], f"{check['type']} check {state} at {where}"))
+                            failures.append((pr, item["item"], f"{label} {state} at {where}"))
                         continue
                     results = probes[where]
                     if results is None or check["name"] not in results:
@@ -149,9 +152,13 @@ def check_expected(repo, doc, cache):
 
 
 def _checks(item):
+    """Each check on the item with the reversal that decides its directions and the label a failure names it by: the
+    item's check, its settled check, and a present command check for each path in `also_names`."""
     check = item.get("check")
     if check and check["type"] != "stop":
-        yield check, item.get("reversed_by")
+        yield check, item.get("reversed_by"), f"{check['type']} check"
     settled = item.get("settled")
     if settled and settled.get("check"):
-        yield settled["check"], settled.get("reversed_by")
+        yield settled["check"], settled.get("reversed_by"), f"{settled['check']['type']} check"
+    for path in item.get("also_names", []):
+        yield {"type": "command", "words": path, "present": True}, item.get("reversed_by"), f"also_names `{path}`"

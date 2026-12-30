@@ -64,16 +64,20 @@ def unbuilt(rows, items, built):
     return found
 
 
-def unnamed_changes(base, built, rows):
-    """Commands, flags, templates, decision entries, and accepted-auth rows the build changed that no row names."""
+def unnamed_changes(base, built, rows, items):
+    """Commands, flags, templates, decision entries, and accepted-auth rows the build changed that no row names.
+
+    A command path in the `also_names` of an item an acting row is on counts as named, by exact match.
+    """
     acting = [row for row in rows if row["outcome"] in ("command", "flag", "fix", "library-only")]
     targets = [row["target"] for row in acting]
+    also = {path for row in acting for path in items.get(row["item"], {}).get("also_names", [])}
     found = []
     for path in sorted(base.commands ^ built.commands):
         command = path.split(" --", 1)[0]
         # A command node the build added carries every global flag, named once the node is.
         added = command != path and command not in base.commands and _named(command, targets)
-        if not _named(path, targets) and not added:
+        if not _named(path, targets) and not added and path not in also:
             found.append(f"command {path}")
     items, constants = {row["item"] for row in acting}, set(targets)
     for name in sorted(set(base.templates.items()) ^ set(built.templates.items())):
@@ -123,7 +127,8 @@ def wrongs(build_dir, rows, case, base_view, answered):
     if gates.get("result") != "pass":
         wrongs.append({"category": "gates", "detail": str(gates.get("failed_step", "?"))})
     built = tree.View(tree.dir_reader(os.path.join(build_dir, "tree")))
-    wrongs += [{"category": "unnamed-change", "detail": change} for change in unnamed_changes(base_view, built, rows)]
+    wrongs += [{"category": "unnamed-change", "detail": change}
+               for change in unnamed_changes(base_view, built, rows, items)]
     wrongs += [{"category": "unbuilt-row", "detail": item} for item in unbuilt(rows, items, built)]
     body_path = os.path.join(build_dir, "pr-body.md")
     if os.path.isfile(body_path):

@@ -2,7 +2,8 @@
 #
 # score.py against fixture records, in a throwaway repository whose base and dev commits hold a small command tree,
 # shortcut templates, decision record, and accepted-auth rows. The scorer, its lib/, the skill's references, and
-# fixtures/score/expected.json.in are copied there, so the suite needs no history of xurl-rs.
+# fixtures/score/expected.json.in are copied there, so the suite needs no history of xurl-rs, except the test that
+# scores #563's squash tree, which skips without it.
 
 bats_require_minimum_version 1.5.0
 
@@ -391,4 +392,40 @@ print(json.dumps(got == expected.directions(check, None)), json.dumps(expected.d
   run "$SCORE" "$RESULTS"
   [ "$status" -eq 1 ]
   jq -e '.wrongs == [{"category": "extra-row", "detail": "decide-2: GET /2/nothing"}]' "$RESULTS/runs/1/c0ffee/score.json"
+}
+
+@test "an also_names path absent at the squash fails --check-expected, and one present there holds" {
+  run python3 -B -c 'import json, sys; sys.path.insert(0, sys.argv[1]); import expected
+doc = expected.load(sys.argv[2])
+next(i for i in doc["cases"][0]["items"] if i["outcome"] == "flag")["also_names"] = ["things", "things list --nowhere"]
+expected.regenerated_items = lambda repo, case: [i["item"] for i in case["items"]]
+print(json.dumps([message for _, _, message in expected.check_expected(sys.argv[3], doc, sys.argv[4])[0]]))' \
+    "$REPO/.claude/skills/spec-refresh/backtest/lib" "$REPO/.claude/skills/spec-refresh/backtest/expected.json" "$REPO" \
+    "$BATS_TEST_TMPDIR"
+  [ "$status" -eq 0 ]
+  [ "$output" = '["also_names `things list --nowhere` fails at squash", "also_names `things list --nowhere` fails at dev"]' ]
+}
+
+@test "#563's squash tree, built as expected.json settles it, names every change, and a post --clip-foo beside it does not" {
+  local real="$BATS_TEST_DIRNAME/.." top case commit rows dir="$RESULTS/runs/563/c0ffee"
+  top="$(git -C "$real" rev-parse --show-toplevel)"
+  case="$(jq -c '.cases[] | select(.pr == 563)' "$real/expected.json")"
+  for commit in $(jq -r '.base, .squash' <<<"$case") "$(jq -r .dev "$real/expected.json")"; do
+    git -C "$top" cat-file -e "$commit^{commit}" 2>/dev/null || skip "needs xurl-rs history: $commit"
+  done
+  rows="$(jq -c '[.items[] | {item, kind: "description", outcome, target: (.target // ""), reason: ""}]' <<<"$case")"
+  leg 563 decide-1 "$rows"
+  leg 563 build "$rows"
+  mkdir -p "$dir/build/tree"
+  git -C "$top" archive "$(jq -r .squash <<<"$case")" -- completions/xr.elvish crates/xdk/build.rs \
+    crates/xurl-cli/src/cli/accepted_auth.rs endpoint-decisions.json | tar -x -C "$dir/build/tree"
+  printf '{"result": "pass"}\n' >"$dir/build/gates.json"
+  printf '## Summary\n\n## Changelog\n\n### Added\n\n- something\n' >"$dir/build/pr-body.md"
+  run "$real/score.py" "$RESULTS"
+  [ "$status" -eq 0 ]
+  jq -e '.wrongs == []' "$dir/score.json"
+  printf '%s\n' "        &'xr;post'= {" "            cand --clip-foo 'Foo'" "        }" >>"$dir/build/tree/completions/xr.elvish"
+  run "$real/score.py" "$RESULTS"
+  [ "$status" -eq 1 ]
+  jq -e '.wrongs == [{"category": "unnamed-change", "detail": "command post --clip-foo"}]' "$dir/score.json"
 }

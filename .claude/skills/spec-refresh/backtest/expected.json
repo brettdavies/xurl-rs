@@ -2293,7 +2293,11 @@
             "type": "command",
             "words": "post --clip",
             "present": true
-          }
+          },
+          "also_names": [
+            "post --clip-start",
+            "post --clip-end"
+          ]
         },
         {
           "item": "- `components.schemas.User.properties`: +`org_only`",
