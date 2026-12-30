@@ -38,6 +38,11 @@ outside the precedent rule" no longer covers a decision that matches a precedent
 
 ## What a stop does
 
+Before the refresh PR merged, decide every drift item before acting on any stop, so the record holds a row for each
+(`references/run-start.md` § The decision record). A stopped item takes `stop` and its reason. An item the stop leaves
+undecided, such as every item when the spec cannot be confirmed, takes `stop` and the same reason. Write the record,
+then act on the stop.
+
 Write one message, used for the comment and the issue, that gives in order:
 
 1. **The reason and the values behind it:** the reason code, what the run read or ran, and the error or finding.
@@ -56,7 +61,7 @@ Then, **before the refresh PR merged:**
 1. Add the question and recommendation under the PR body's Open decisions section.
 2. Turn the PR into a draft (`/ccr/convert_to_draft`), and cancel its auto-merge if one is pending.
 3. Swap `spec-refresh:agent-running` for `spec-refresh:needs-brett` on the PR.
-4. Post the message as a comment opening with `<!-- spec-refresh:stop <reason> -->`.
+4. Post the message as a comment opening with `<!-- spec-refresh:stop <reason> -->`, with the decision record after it.
 5. Prefix the PR's title with `[needs Brett]`, keeping the rest: the drift workflow finds the PR by its title phrase.
 6. Open an issue titled `spec-refresh stop: <reason> (#<refresh PR>)`, assigned to `brettdavies`, with the same
    message and without `spec-refresh:needs-brett`: the PR's label is the hold, and the issue is the notice.

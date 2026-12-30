@@ -9,7 +9,8 @@ runs Mode 1's steps 1 to 3, then the steps below in place of Mode 1's steps 4 to
 ## 1. Map every change
 
 With Mode 1's classification checks, list each change in the drift detail as "builds", "fixes", "documents", or "no
-change needed", with what reads it. Settle the map before writing code.
+change needed", with what reads it. Settle the map before writing code: decide every drift item by §§ 2 to 6 and
+`references/stops.md`, then write the decision record (`references/run-start.md` § The decision record).
 
 ## 2. Endpoints
 

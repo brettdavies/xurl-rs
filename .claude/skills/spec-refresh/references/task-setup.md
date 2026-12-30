@@ -58,6 +58,8 @@ Create a scheduled task at claude.ai/code/routines:
   trial release shows postflight's tap gate refused, add `brettdavies/homebrew-tap`: a refused read must not pass as a
   green link.
 - **Environment:** the one above.
+- **Model:** Opus 5.5 (`claude-opus-5-5`). The spec-refresh backtest replays past refreshes on the model named here,
+  so a change to it means running the backtest again.
 - **Approvals:** automatic, if the organization allows it. A run that waits for an approval posts nothing, so its hold
   goes stale after four hours and the stall alarm fails the drift workflow after eight.
 - **Triggers:** an API trigger, and a schedule every six hours at a minute other than 0.

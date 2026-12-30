@@ -46,6 +46,8 @@ records where unattended runs differ. When the two disagree, this skill wins: th
 2. **Reconcile** the refresh against X's current spec:
    - `references/mode-1.md` for a refresh whose diff is only the vendored files and that nothing in either crate reads;
    - `references/mode-2.md` for one that needs code, entered from Mode 1's classification.
+
+   Either way, the run records what it decided for every drift item (`references/run-start.md` § The decision record).
 3. **Merge** the refresh PR to `dev` through auto-merge.
 4. **Release** that one refresh (`references/release.md`): cut `release/v<version>-spec-refresh` from `origin/main`,
    cherry-pick the refresh's squash commit, bump, write the changelogs for that PR alone, run the offline gates, open
@@ -73,7 +75,8 @@ Everything else in `references/stops.md` goes to Brett.
 
 ## Files
 
-- `references/run-start.md`: the hold, pending work, claiming, the markers, and resuming after a stop.
+- `references/run-start.md`: the hold, pending work, claiming, the markers, the decision record, backtest runs, and
+  resuming after a stop.
 - `references/mode-1.md`: a vendor-only refresh.
 - `references/mode-2.md`: a refresh that needs code, endpoint judgment, and agent-written decisions.
 - `references/release.md`: the cherry-pick release, the gates, the release PR, the trial, publishing, and the backport.

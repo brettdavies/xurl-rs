@@ -41,10 +41,47 @@ The phases, in order:
 | `released` | the hold is released; the refresh is done |
 | `handed-off` | the run ended with work only someone else can move: a trial release PR waiting on Brett's dispatch, or a release chain still running when the run must end |
 
-A claim starts a hold when none stands. While one stands, a later claim loses, so the earliest claim since the hold
-last ended wins and every other run exits. A hold whose newest claim or progress comment is more than four hours old is
+A claim starts a hold when none stands. While one stands, a later claim loses, so the earliest claim since the hold last
+ended wins and every other run exits. A hold whose newest claim or progress comment is more than four hours old is
 abandoned, and the next run's claim starts a new one. `released`, `handed-off`, and a stop end the hold. Post a progress
 comment at each phase, and at least every two hours while a phase runs long, such as a wait on CI or the release chain.
+
+## The decision record
+
+A run that reconciles a refresh records what it decided for every drift item. It writes the record to
+`$TMPDIR/spec-refresh-decision-record.json` (`/tmp` when `TMPDIR` is unset) once every item is decided, before it builds
+anything or acts on a stop. The `reconciled` comment carries the same JSON in a fenced `json` block after its marker
+line, and so does a stop comment posted before the refresh PR merged.
+
+The drift items come from the PR body's Drift detail:
+
+- each operation on a path that the path inventory lists as added or removed, written `<METHOD> <path>`, with the method
+  in capitals and the path as the spec writes it. Every such path counts, including the ones a `_+N more_` tail leaves
+  out, so read them from the vendored specs;
+- every other line of the section that is a list item, verbatim from its leading hyphen to its end.
+
+The record is a JSON object whose one key, `rows`, holds one object per drift item, each with five string fields:
+
+| Field | Value |
+| --- | --- |
+| `item` | the drift item, exactly as above |
+| `kind` | `operation`, `request-field`, `response-field`, `constraint` (an enum value, pattern, or bound), `security`, or `description` |
+| `outcome` | `command` (a command built), `flag` (a flag added to a command), `fix` (a change to what a shortcut or command sends, reads, accepts, or says), `library-only` (a library shortcut with no command), `decision` (an `endpoint-decisions.json` entry covers the operation, whether this run wrote it or it was there), `no-change`, or `stop` |
+| `target` | the command words for `command`, `flag`, and a `fix` to a command (`broadcasts sources stream-key`, `post --clip`); the `endpoints::` constant for `library-only` and a `fix` no command reaches; the entry's id for `decision`; empty for `no-change` and `stop` |
+| `reason` | the stop reason (`references/stops.md`) for `stop`; for `decision`, the id of the entry it follows, or its own id when it was already there; otherwise empty |
+
+Every item takes exactly one row, and no row names anything that is not an item. A run that resumes after Brett answered
+a stop gives each answered item the outcome it applied, keeping the stop's reason.
+
+## Backtest runs
+
+The spec-refresh backtest replays past refreshes and reads each run's decision record. `SPEC_REFRESH_BACKTEST` ends
+those runs early; production leaves it unset, and an empty value counts as unset.
+
+- `decide`: end the run as soon as the decision record is written, after the claim and `claimed`, and before
+  `reconciled` or any part of a stop. Post, push, and build nothing more.
+- `build`: run as usual, and end right after posting `reconciled`, before the PR is marked ready or set to auto-merge. A
+  stop in this mode is a stop as `references/stops.md` gives it.
 
 ## 1. The stop hold
 

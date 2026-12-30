@@ -33,7 +33,8 @@ are signed. A conflict means the branch holds something a vendor-only head never
 
 ## 4. Classify
 
-Every check must pass, or the refresh goes to Mode 2 at its step 2.
+Every check must pass, or the refresh goes to Mode 2 at its step 2. When every check passes, every drift item is
+`no-change`: write the decision record (`references/run-start.md` § The decision record).
 
 - Build `crates/xdk` once with `dev`'s spec and once with the PR's, and compare `$OUT_DIR/auth_matrix.rs`,
   `vocabulary.rs`, and `streaming.rs` (find `OUT_DIR` under `target/debug/build/xdk-rs-*/out/`): byte-identical.
@@ -76,7 +77,7 @@ Scrub the body as `RELEASES.md` § Prose scrubbing says before saving it: its Ch
 2. Watch the required checks for `dev` (`references/github.md` § Checks). A check that fails is retried once when it
    failed for a reason outside the refresh, such as a runner that lost its connection; a second failure, or any failure
    the refresh caused, is a stop (`check-failed`).
-3. Post `reconciled`, mark the PR ready, and enable auto-merge. When it merges, post `merged`.
+3. Post `reconciled` with the decision record, mark the PR ready, and enable auto-merge. When it merges, post `merged`.
 
 Merge in the same run that reconciled: a drift run that vendors newer content rewrites the body, and the hold keeps the
 scheduled runs off the PR only while the run holds it.
