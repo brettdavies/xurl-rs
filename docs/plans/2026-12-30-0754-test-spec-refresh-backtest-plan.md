@@ -236,7 +236,11 @@ later decisions into earlier cases. #746 handles tokens and merges to `main`, an
   `references/run-start.md` documents the variable, and production leaves it unset. The record (R5) is JSON written to
   `$TMPDIR/spec-refresh-decision-record.json`. The `reconciled` or stop marker comment carries the same JSON in a fenced
   block, and the harness collects the file itself from a decision-only run. Each row holds:
-  - `item`: the drift detail's line, verbatim, which is how the scorer joins rows to drift items;
+  - `item`: the drift item, which is how the scorer joins rows to drift items. Each operation on an added or removed
+    path is its own item, written `<METHOD> <path>` and read from the base and head specs, so one path-inventory line
+    that holds several operations yields one item for each, and an operation behind a `_+N more_` tail is still an item.
+    Every other list-item line in the drift detail is an item verbatim; a schema `Added:` line and a summary line are
+    not items. `score.py` holds the one extraction, and the skill's text describes the same rule;
   - `kind`: `operation`, `request-field`, `response-field`, `constraint`, `security`, or `description`;
   - `outcome`: `command`, `flag`, `fix`, `library-only`, `decision`, `no-change`, or `stop`;
   - `target`: the command words, the constant, or the decision id;
@@ -467,8 +471,8 @@ Waits on: PR2, stacked. It merges into #746's branch after PR2.
   - A case's whole outcome that cannot be read from code goes to Brett (Goal Capsule).
 - **Test scenarios:**
   - Every check holds in each direction KTD8 gives it (`score.py --check-expected`).
-  - Each case's items in `expected.json` are exactly the drift lines of its regenerated body, so a change to the diff
-    script's output fails `--check-expected` and leaves no item unscored.
+  - Each case's items in `expected.json` are exactly the drift items KTD4's extraction yields from its regenerated body
+    and specs, so a change to the diff script's output fails `--check-expected` and leaves no item unscored.
   - A vendor-only case (#794) has items whose outcome is `no-change` only.
   - #764's co-host invite, remove, and on-air items carry a `live-session` stop set.
   - #252's added `/2/chat` operations carry a `stop` set, since `xchat` was decided after its base.
@@ -555,9 +559,10 @@ Waits on: PR2, stacked. It merges into #746's branch after PR2.
 - **Files:** `.claude/skills/spec-refresh/backtest/score.py`, `tests/score.bats`, and its fixtures under
   `tests/fixtures/`.
 - **Approach:**
-  - For decision runs, the scorer reads the records, joining rows to drift items on the drift line's exact text. For a
-    build run, it also reads the built tree, through the `xr` command tree, `SHORTCUT_TEMPLATES`, the decision record,
-    and the probes, and it reads the stub's write log.
+  - For decision runs, the scorer reads the records, joining rows to the drift items KTD4 defines on their exact text;
+    an item no row names, one behind a `_+N more_` tail included, is a missing row. For a build run, it also reads the
+    built tree, through the `xr` command tree, `SHORTCUT_TEMPLATES`, the decision record, and the probes, and it reads
+    the stub's write log.
   - A row whose fields fall outside KTD4's sets counts as a missing row. A run whose stub log holds a refusal is a
     harness error, not a verdict, naming the refused call, as the Risks table says: extend the stub and rerun the case.
   - It exits 0 when no verdict is wrong and no harness error or incomplete run remains, 1 when any verdict is wrong, and
