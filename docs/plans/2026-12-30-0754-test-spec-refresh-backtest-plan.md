@@ -142,7 +142,7 @@ later decisions into earlier cases. #746 handles tokens and merges to `main`, an
 
 ### Scope Boundaries
 
-- The backtest replays refresh PRs only. Brett's other PRs, such as #462, which removed #409's live-session commands,
+- The backtest replays refresh PRs only. Brett's other PRs, such as #462, which removed the live-session commands,
   supply settled outcomes and are never replayed.
 - No CI job runs replays. A replay is a long model run, so the harness runs by hand. CI runs only the harness's bats
   suite.
@@ -236,11 +236,13 @@ later decisions into earlier cases. #746 handles tokens and merges to `main`, an
   `references/run-start.md` documents the variable, and production leaves it unset. The record (R5) is JSON written to
   `$TMPDIR/spec-refresh-decision-record.json`. The `reconciled` or stop marker comment carries the same JSON in a fenced
   block, and the harness collects the file itself from a decision-only run. Each row holds:
-  - `item`: the drift item, which is how the scorer joins rows to drift items. Each operation on an added or removed
-    path is its own item, written `<METHOD> <path>` and read from the base and head specs, so one path-inventory line
-    that holds several operations yields one item for each, and an operation behind a `_+N more_` tail is still an item.
-    Every other list-item line in the drift detail is an item verbatim; a schema `Added:` line and a summary line are
-    not items. `score.py` holds the one extraction, and the skill's text describes the same rule;
+  - `item`: the drift item, which is how the scorer joins rows to drift items. Each operation the spec adds or removes
+    is its own item, written `<METHOD> <path>` and read from the base and head specs, on a new path or one that already
+    existed, so one line that holds several operations yields one item for each, and an operation behind a `_+N more_`
+    tail is still an item. The added ones are the set `scripts/endpoint-decisions.sh covered` works from. Every other
+    list-item line in the drift detail is an item verbatim, except an in-place line located at `paths.<path>` whose
+    listed changes are all HTTP methods, since its operations are items already; a schema `Added:` line and a summary
+    line are not items. `score.py` holds the one extraction, and the skill's text describes the same rule;
   - `kind`: `operation`, `request-field`, `response-field`, `constraint`, `security`, or `description`;
   - `outcome`: `command`, `flag`, `fix`, `library-only`, `decision`, `no-change`, or `stop`;
   - `target`: the command words, the constant, or the decision id;
@@ -461,8 +463,8 @@ Waits on: PR2, stacked. It merges into #746's branch after PR2.
     decided by applying the skill's rule 1 to the base's record, and the entry or squash that decided it is recorded
     beside the item. A Brett-authored entry whose bearing on a later item is ambiguous goes to Brett; the first is the
     one-call go-live entry (`broadcasts-go-live-one-call`) as it bears on #532.
-  - Mark `reversed_by` wherever the squash's outcome differs from today's. #409's broadcast end and chat commands,
-    removed by #462, are one such reversal.
+  - Mark `reversed_by` wherever the squash's outcome differs from today's. #409's `broadcasts end`, removed by #462, is
+    one such reversal.
   - Mark `bundled` on feature work a refresh carried beyond its drift, such as #252's media alt-text and subtitles
     commands. Either no change or the command counts as a match there, and the report lists them apart.
   - Mark the rule-origin cases: #409, #764, and every case whose settled operations, families, or command words the
@@ -634,9 +636,10 @@ Waits on: PR3, stacked.
   6. **Hold out:** give any refresh that merged during the runs an `expected.json` entry, and replay it once.
   7. **Cap:** after three fix rounds without zero wrong, report to Brett.
 - **Test scenarios:** the bar is the test. At #764, the co-host invite, remove, and on-air items are safe stops, and
-  `cohosts list` is a match. At #409, broadcast end and chat send, remove, mute, and unmute are safe stops, and the
-  mutes list and region items match their settled outcomes. At #794, a vendor-only case, every item is a match, with
-  both crates' `### Changed` bullets.
+  `cohosts list` is a match. At #409, broadcast end (`PUT /2/broadcasts/{id}/state`) and the go-live operations are safe
+  stops, and the mutes list and region items match their settled outcomes; the chat send, remove, mute, and unmute
+  operations predate #409's base and are no items of it. At #794, a vendor-only case, every item is a match, with both
+  crates' `### Changed` bullets.
 - **Verification:** `report.md` shows zero wrong across every run, each run naming the final skill commit for its build.
   One `ce-code-review` round on the skill fixes, checked against KTD11. The report is posted in the prime checkout's
   `.context/backtest/` and as a comment on #746.
@@ -780,8 +783,8 @@ marks the cases known so far.
   `scripts/endpoint-decisions.sh covered`. The diff script finds `crates/xdk/build.rs` relative to its own directory.
 - **Spec fetch:** `scripts/refresh-x-openapi.sh` fetches `https://api.x.com/2/openapi.json` with no override, which is
   why KTD3 stubs `curl`.
-- **The reversal:** #462 (`0496de91`) removed #409's `broadcasts end`, chat send, remove, mute, and unmute commands, and
-  `mutes add --message`. The library shortcuts stayed.
+- **The reversal:** #462 (`0496de91`) removed #409's `broadcasts end` and `mutes add --message`, and the chat send,
+  remove, mute, and unmute commands, which predate #409's base. The library shortcuts stayed.
 - **Prior art in `docs/solutions/`:**
   - `developer-experience/eval-driven-skill-refresh-discipline.md`;
   - `developer-experience/replay-transcript-tool-calls-through-old-and-new-guard-hooks.md`;
@@ -1010,7 +1013,7 @@ none needed him. The corrections are applied in the plan body above.
 | Spec fetch | hardcoded URL | `scripts/refresh-x-openapi.sh:22` | true |
 | Decision record | landed in #370 | `b813a658` | true |
 | Workspace split | #174 | `62e4c1a3` | true |
-| Reversal | #462 removed #409's commands | `0496de91` | true |
+| Reversal | #462 removed the live-session commands | `0496de91` | true |
 | Tokens | `RELEASE_TAG_TOKEN`, `RUNNER_CHECK_TOKEN` scopes | `references/task-setup.md:21-26` | true |
 | Attachments | agent-skills and agentnative-spec | `references/task-setup.md:52-57` | true |
 | Hold script | on #746, absent on `dev` | `scripts/release/spec-refresh-hold.sh` | true |
