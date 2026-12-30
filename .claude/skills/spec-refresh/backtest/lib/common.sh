@@ -112,6 +112,11 @@ offline_run() {
     "${image}" "$@"
 }
 
+# gate_step <log>: the first step a pre-push log marks failed, with its colour codes removed, or `unknown`.
+gate_step() {
+  grep -m1 -oP '✗ \K.*' < <(sed 's/\x1b\[[0-9;]*m//g' "$1") || echo unknown
+}
+
 # A run's own copy of the shared cargo registry, which prep fetched for every lock it needs.
 copy_cargo_home() {
   mkdir -p "$1"

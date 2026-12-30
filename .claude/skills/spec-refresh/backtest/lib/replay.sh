@@ -182,7 +182,7 @@ head_checks() {
   copy_cargo_home "${work}/cargo" || return 1
   advisory_db_at "${base}" "${work}/advisory" || return 1
   if ! offline_run "${work}" "${label}" scripts/hooks/pre-push >"${leg_dir}/gates.log" 2>&1; then
-    step="$(grep -m1 -oP '✗ \K.*' < <(sed 's/\x1b\[[0-9;]*m//g' "${leg_dir}/gates.log") || echo unknown)"
+    step="$(gate_step "${leg_dir}/gates.log")"
   elif [ -x "${work}/repo/scripts/generate-completions.sh" ] && ! offline_run "${work}" "${label}" bash -c \
     'scripts/generate-completions.sh && git diff --exit-code --stat -- completions/' >>"${leg_dir}/gates.log" 2>&1; then
     step="completions freshness"

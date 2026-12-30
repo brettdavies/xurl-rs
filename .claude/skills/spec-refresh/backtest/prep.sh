@@ -86,7 +86,7 @@ cp -a "${dir}/clone" "${work}/repo"
 if offline_run "${work}" "${label}" scripts/hooks/pre-push >"${dir}/gate-base.log" 2>&1; then
   printf '{"result":"pass"}\n' >"${dir}/gate-base.json"
 else
-  step="$(grep -m1 -oP '✗ \K.*' < <(sed 's/\x1b\[[0-9;]*m//g' "${dir}/gate-base.log") || echo unknown)"
+  step="$(gate_step "${dir}/gate-base.log")"
   jq -n --arg step "${step}" '{result: "fail", failed_step: $step}' >"${dir}/gate-base.json"
   die "prep #${pr}: harness-broken: base ${base} fails its own pre-push at '${step}'; log: ${dir}/gate-base.log"
 fi
