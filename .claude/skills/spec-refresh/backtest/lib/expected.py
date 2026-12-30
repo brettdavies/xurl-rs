@@ -1,0 +1,135 @@
+"""expected.json: loading, shape checks, and `--check-expected`, which observes every check in each direction (KTD8)."""
+
+import json
+import os
+import subprocess
+import tempfile
+
+import drift
+import tree
+import vocab
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CHECK_TYPES = ("command", "template", "decision", "probe", "stop")
+
+
+class BadExpected(Exception):
+    pass
+
+
+def load(path):
+    with open(path, encoding="utf-8") as handle:
+        doc = json.load(handle)
+    outcomes, reasons = set(vocab.outcomes()), set(vocab.stop_reasons())
+    for case in doc.get("cases", []):
+        for key in ("pr", "base", "squash", "vendor", "items"):
+            if key not in case:
+                raise BadExpected(f"case {case.get('pr')} lacks `{key}`")
+        for item in case["items"]:
+            where = f"#{case['pr']} {item.get('item', '?')[:60]}"
+            if item.get("outcome") not in outcomes:
+                raise BadExpected(f"{where}: outcome {item.get('outcome')!r} is not in run-start.md's set")
+            for extra in item.get("accept", []):
+                if extra not in outcomes:
+                    raise BadExpected(f"{where}: accept {extra!r} is not in run-start.md's set")
+            check = item.get("check")
+            if check is not None and check.get("type") not in CHECK_TYPES:
+                raise BadExpected(f"{where}: check type {check.get('type')!r}")
+            if item["outcome"] == "stop":
+                if not check or check["type"] != "stop" or not set(check["reasons"]) <= reasons or "settled" not in item:
+                    raise BadExpected(f"{where}: a stop item needs a stop check of known reasons and a settled outcome")
+    return doc
+
+
+def probe_results(cache, commit):
+    path = os.path.join(cache, "probes", f"{commit}.json")
+    if not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def holds(check, view):
+    """Whether a command, template, or decision check holds in one tree."""
+    kind = check["type"]
+    if kind == "command":
+        return (check["words"] in view.commands) == check["present"]
+    if kind == "template":
+        return (check["name"] in view.templates) == check["present"]
+    if kind == "decision":
+        return any(
+            entry["id"] == check["id"]
+            and entry["status"] == check["status"]
+            and any(tree.covers(pattern, check["operation"]) for pattern in entry.get("operations", []))
+            for entry in view.decisions
+        )
+    raise BadExpected(f"no direction for a {kind} check")
+
+
+def directions(check, reversed_by):
+    """The result a check must give at base, squash, and dev."""
+    if check.get("at_base"):
+        return {"base": True, "squash": True, "dev": True}
+    if check["type"] in ("command", "template") and not check["present"]:
+        return {"base": True, "squash": not reversed_by, "dev": True}
+    return {"base": False, "squash": not reversed_by, "dev": True}
+
+
+def regenerated_items(repo, case):
+    with tempfile.TemporaryDirectory() as out:
+        subprocess.run(
+            [os.path.join(HERE, "body.sh"), repo, case["base"], case["squash"], case["vendor"], out],
+            check=True,
+            capture_output=True,
+        )
+        with open(os.path.join(out, "body.md"), encoding="utf-8") as handle:
+            body = handle.read()
+        with open(os.path.join(out, "old.json"), encoding="utf-8") as handle:
+            old = json.load(handle)
+        with open(os.path.join(out, "new.json"), encoding="utf-8") as handle:
+            new = json.load(handle)
+    return drift.items(drift.drift_section(body), old, new)
+
+
+def check_expected(repo, doc, cache):
+    """Failures as (case, item, message), and the cases whose probe results prep has not written."""
+    failures, unprobed = [], set()
+    dev_view = tree.View(tree.git_reader(repo, doc["dev"]))
+    dev_probes = probe_results(cache, doc["dev"])
+    for case in doc["cases"]:
+        pr = case["pr"]
+        found = regenerated_items(repo, case)
+        listed = [item["item"] for item in case["items"]]
+        for missing in sorted(set(found) - set(listed)):
+            failures.append((pr, missing, "a drift item expected.json does not list"))
+        for extra in sorted(set(listed) - set(found)):
+            failures.append((pr, extra, "listed in expected.json but not a drift item of the regenerated body"))
+        views = {"base": tree.View(tree.git_reader(repo, case["base"])),
+                 "squash": tree.View(tree.git_reader(repo, case["squash"])), "dev": dev_view}
+        probes = {"base": probe_results(cache, case["base"]), "squash": probe_results(cache, case["squash"]), "dev": dev_probes}
+        for item in case["items"]:
+            for check, reversed_by in _checks(item):
+                for where, want in directions(check, reversed_by).items():
+                    if check["type"] != "probe":
+                        if holds(check, views[where]) != want:
+                            state = "fails" if want else "holds"
+                            failures.append((pr, item["item"], f"{check['type']} check {state} at {where}"))
+                        continue
+                    results = probes[where]
+                    if results is None or check["name"] not in results:
+                        unprobed.add(pr)
+                        continue
+                    claim = check["expect"] if want else check["base"]
+                    result = results[check["name"]]
+                    if any(result.get(key) != value for key, value in claim.items()):
+                        failures.append((pr, item["item"], f"probe {check['name']} at {where} gave {result}, not {claim}"))
+    return failures, sorted(unprobed)
+
+
+def _checks(item):
+    check = item.get("check")
+    if check and check["type"] != "stop":
+        yield check, item.get("reversed_by")
+    settled = item.get("settled")
+    if settled and settled.get("check"):
+        yield settled["check"], settled.get("reversed_by")

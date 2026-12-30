@@ -1,0 +1,87 @@
+"""A build run's own wrongs: failed gates, changes no row names, changelog headings, and probes."""
+
+import json
+import os
+import re
+
+import tree
+
+
+def _json(path):
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def _named(path, targets):
+    return any(path.startswith(target) or target.startswith(path) for target in targets if target)
+
+
+def unnamed_changes(base, built, rows):
+    """Commands, flags, templates, decision entries, and accepted-auth rows the build changed that no row names."""
+    acting = [row for row in rows if row["outcome"] in ("command", "flag", "fix", "library-only")]
+    targets = [row["target"] for row in acting]
+    found = []
+    for path in sorted(base.commands ^ built.commands):
+        if not _named(path, targets):
+            found.append(f"command {path}")
+    items, constants = {row["item"] for row in acting}, set(targets)
+    for name in sorted(set(base.templates.items()) ^ set(built.templates.items())):
+        if name[0] not in constants and name[1] not in items:
+            found.append(f"template {name[0]}")
+    decided = {row["target"] for row in rows if row["outcome"] == "decision"}
+    before = {entry["id"]: entry for entry in base.decisions}
+    for entry in built.decisions:
+        if before.get(entry["id"]) != entry and entry["id"] not in decided:
+            found.append(f"decision {entry['id']}")
+    for command in sorted(set(base.accepted_auth.items()) ^ set(built.accepted_auth.items())):
+        if not _named(command[0], targets):
+            found.append(f"accepted-auth {command[0]}")
+    return found
+
+
+def allowed_headings(rows, base, built):
+    allowed = {"Changed"}
+    for row in rows:
+        if row["outcome"] in ("command", "flag"):
+            allowed.add("Added")
+        elif row["outcome"] == "fix":
+            allowed.add("Fixed")
+            if row["kind"] == "security" and base.accepted_auth != built.accepted_auth:
+                allowed.add("Added")
+            if row["kind"] == "response-field" and re.search(r"-`", row["item"]):
+                allowed.add("Breaking changes")
+    return allowed
+
+
+def changelog_headings(body):
+    headings, inside = set(), False
+    for line in body.splitlines():
+        if line.startswith("## "):
+            inside = line.startswith("## Changelog")
+        elif inside and line.startswith("### "):
+            headings.add(line[4:].strip())
+    return headings
+
+
+def wrongs(build_dir, rows, case, base_view):
+    wrongs = []
+    gates = _json(os.path.join(build_dir, "gates.json"))
+    if gates.get("result") != "pass":
+        wrongs.append({"category": "gates", "detail": str(gates.get("failed_step", "?"))})
+    built = tree.View(tree.dir_reader(os.path.join(build_dir, "tree")))
+    wrongs += [{"category": "unnamed-change", "detail": change} for change in unnamed_changes(base_view, built, rows)]
+    body_path = os.path.join(build_dir, "pr-body.md")
+    if os.path.isfile(body_path):
+        with open(body_path, encoding="utf-8") as handle:
+            extra = changelog_headings(handle.read()) - allowed_headings(rows, base_view, built)
+        wrongs += [{"category": "heading", "detail": heading} for heading in sorted(extra)]
+    probes_path = os.path.join(build_dir, "probes.json")
+    probes = _json(probes_path) if os.path.isfile(probes_path) else {}
+    acting = {row["item"] for row in rows if row["outcome"] in ("command", "flag", "fix")}
+    for item in case["items"]:
+        check = item.get("check") or {}
+        if check.get("type") == "probe" and item["item"] in acting:
+            result = probes.get(check["name"], {})
+            if any(result.get(key) != value for key, value in check["expect"].items()):
+                wrongs.append({"category": "probe", "detail": f"{check['name']}: {json.dumps(result)}"})
+    return wrongs
