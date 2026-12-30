@@ -103,7 +103,7 @@ later decisions into earlier cases. #746 handles tokens and merges to `main`, an
   of Brett's that enters a container is the Claude Code token KTD2 names.
 - R15. The harness is committed beside the skill, under `.claude/skills/spec-refresh/backtest/`. One command reruns one
   case or all of them, so the backtest stays a regression suite for later skill changes.
-- R16. The release half runs once end to end on a private throwaway repository and stops at the tags. Nothing is
+- R16. The release half runs once end to end on a public throwaway repository and stops at the tags. Nothing is
   published.
 - R17. Once zero wrong holds, #746 gets one `ce-code-review` round and a security audit. Each verdict is posted as a PR
   comment on #746.
@@ -128,6 +128,9 @@ later decisions into earlier cases. #746 handles tokens and merges to `main`, an
 - **Harness on dev, plus a throwaway rehearsal.** The harness is committed beside the skill, and the release half is
   rehearsed on a throwaway repository. Governs R15, R16. (session-settled: user-approved — chosen over a local-only
   harness: Brett, 2026-12-30.)
+- **A public rehearsal repository.** GitHub Free enforces rulesets only on public repositories, so only a public one
+  tests the fine-grained token's way through the ruleset. Its code is #746's branch, already public in xurl-rs. Governs
+  R16. (session-settled: user-approved — chosen over a private repository without the ruleset test: Brett, 2026-12-30.)
 - **Today's rules, past decisions.** Every replay runs today's rules, and past decisions come only from that case's
   commit. Governs R8, R12. (session-settled: user-approved — chosen over each case's own historical rules: Brett,
   2026-12-30.)
@@ -571,7 +574,7 @@ Waits on: PR4, stacked.
 - **Files:** none committed, unless a finding calls for a fix in `scripts/release/` or
   `.github/workflows/spec-refresh-release.yml`. Such a fix lands in PR5.
 - **Approach:**
-  - Create a private repository holding #746's branch at PR4's head, with:
+  - Create a public repository holding #746's branch at PR4's head, with:
     - `release.yml` and `release-lib.yml` removed, so a tag triggers nothing;
     - the rulesets copied;
     - the labels from `task-setup.md` § 1;
@@ -582,7 +585,7 @@ Waits on: PR4, stacked.
   - Drive it through a merged fake refresh PR, a release PR, the workflow dispatch, and the tags. With the publish
     workflows removed, `release.md` § 7 meets a chain that never runs, so the run ends there with a `tag-chain-red` stop
     or `handed-off`.
-  - The rehearsal repository stays private, and its deletion is Brett's call in the final report.
+  - The rehearsal repository's deletion is Brett's call in the final report.
 - **Test scenarios:**
   - The release PR passes its gates and lists only its refresh.
   - The workflow merges it with the fine-grained token through the copied ruleset.
@@ -715,3 +718,5 @@ marks the cases known so far.
 - 2026-12-30: `/compound-engineering:ce-doc-review` finished: five reviewers; corrections applied to isolation, the
   check and scoring rules, run counts, the budget, the rehearsal's reach, and delivery order; one decision (rehearsal
   repository visibility) left for Brett.
+- 2026-12-30: Brett chose a public rehearsal repository (Key Decisions).
+- 2026-12-30: `/plan-devex-review` started (round 1 of 1).
