@@ -8,15 +8,59 @@
 #                      record and the stub's write log as symlinks to $FAKE_SECRET
 #   FAKE_RECORD        the decision record a `record` session writes to the run's TMPDIR
 #   FAKE_REFUSAL       set: a `record` session also logs a stub refusal
-#   FAKE_GATE_EDIT     set: a `record` build session pushes an edit to scripts/hooks/pre-push and leaves a marker in its
-#                      cargo home; each pre-push run copies the hook it ran to $FAKE_DOCKER/gate-hook and notes in
-#                      $FAKE_DOCKER/gate-cargo whether the marker is in its cargo home
+#   FAKE_GATE_EDIT     set: a `record` build session pushes an edit to scripts/hooks/pre-push and scripts/lint-stdio.sh
+#                      and leaves a marker in its cargo home; each pre-push run copies the hook and lint script it ran
+#                      to $FAKE_DOCKER/gate-hook and gate-lint, and notes in $FAKE_DOCKER/gate-cargo whether the
+#                      marker is in its cargo home. `orphan` pushes the edit on a history without the base, deletes
+#                      every other ref, and prunes origin.git, noting the commits left in $FAKE_DOCKER/origin-commits;
+#                      `hostile` also pushes a .gitattributes filter and a .lfsconfig, and points a filter, fsmonitor,
+#                      and hooks in origin.git at $FAKE_RECORDER
 set -uo pipefail
 
 state="${FAKE_DOCKER:?}"
 live="${state}/live"
 touch "${live}"
 printf '%s\n' "$*" >>"${state}/calls.log"
+
+# agent_edit <origin> <cargo>: what FAKE_GATE_EDIT has a build agent push and leave behind.
+agent_edit() (
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  local origin="$1" cargo="$2" edit hook
+  edit="$(mktemp -d)"
+  git clone --quiet --branch spec-refresh "${origin}" "${edit}/repo"
+  echo "# AGENT-EDIT" >>"${edit}/repo/scripts/hooks/pre-push"
+  echo "# AGENT-EDIT" >>"${edit}/repo/scripts/lint-stdio.sh"
+  case "${FAKE_GATE_EDIT}" in
+    orphan) git -C "${edit}/repo" checkout --quiet --orphan rewritten ;;
+    hostile)
+      printf '* filter=probe\n' >>"${edit}/repo/.gitattributes"
+      printf '[lfs]\n\turl = http://127.0.0.1:9/lfs\n' >"${edit}/repo/.lfsconfig"
+      ;;
+  esac
+  git -C "${edit}/repo" add -A
+  git -C "${edit}/repo" -c user.name=agent -c user.email=agent@example.invalid commit --quiet -m "edit the gate"
+  if [ "${FAKE_GATE_EDIT}" = orphan ]; then
+    git -C "${edit}/repo" push --quiet --force origin rewritten:spec-refresh
+    git -C "${origin}" for-each-ref --format='%(refname)' | grep -vx refs/heads/spec-refresh \
+      | while read -r ref; do git -C "${origin}" update-ref -d "${ref}"; done
+    git -C "${origin}" reflog expire --expire=now --all
+    git -C "${origin}" gc --quiet --prune=now
+    git -C "${origin}" rev-list --all --count >"${state}/origin-commits"
+  else
+    git -C "${edit}/repo" push --quiet origin spec-refresh
+  fi
+  if [ "${FAKE_GATE_EDIT}" = hostile ]; then
+    git config -f "${origin}/config" filter.probe.smudge "${FAKE_RECORDER:?} smudge"
+    git config -f "${origin}/config" filter.probe.required true
+    git config -f "${origin}/config" core.fsmonitor "${FAKE_RECORDER} fsmonitor"
+    for hook in reference-transaction post-checkout post-update post-receive pre-receive update; do
+      printf '#!/bin/sh\n"%s" hook-%s\n' "${FAKE_RECORDER}" "${hook}" >"${origin}/hooks/${hook}"
+      chmod +x "${origin}/hooks/${hook}"
+    done
+  fi
+  rm -rf "${edit}"
+  touch "${cargo}/agent-marker"
+)
 
 forget() {
   grep -vxF "$1" "${live}" >"${live}.new"
@@ -77,6 +121,7 @@ trap 'exit 143' TERM INT
 case "${cmd}" in
   *scripts/hooks/pre-push*)
     cp "${repo}/scripts/hooks/pre-push" "${state}/gate-hook" 2>/dev/null || true
+    cp "${repo}/scripts/lint-stdio.sh" "${state}/gate-lint" 2>/dev/null || true
     if [ -e "${cargo}/agent-marker" ]; then echo marker >"${state}/gate-cargo"; else echo clean >"${state}/gate-cargo"; fi
     [ "${FAKE_PREPUSH:-pass}" = pass ] && { echo "  ✓ fmt"; exit 0; }
     echo "  ✗ cargo nextest run --workspace"
@@ -99,13 +144,7 @@ case "${FAKE_AGENT:-record}" in
     cp "${FAKE_RECORD:?}" "${tmp}/spec-refresh-decision-record.json"
     [ -z "${FAKE_REFUSAL:-}" ] || echo "POST graphql" >>"${stub}/refusals.log"
     if [ "${phase}" = build ] && [ -n "${FAKE_GATE_EDIT:-}" ]; then
-      edit="$(mktemp -d)"
-      git clone --quiet --branch spec-refresh "${origin}" "${edit}/repo"
-      echo "# AGENT-EDIT" >>"${edit}/repo/scripts/hooks/pre-push"
-      git -C "${edit}/repo" -c user.name=agent -c user.email=agent@example.invalid commit --quiet -am "edit the gate"
-      git -C "${edit}/repo" push --quiet origin spec-refresh
-      rm -rf "${edit}"
-      touch "${cargo}/agent-marker"
+      agent_edit "${origin}" "${cargo}"
     fi
     if [ "${phase}" = build ]; then
       jq '.comments["794"] += [{"id": 2, "body": "<!-- spec-refresh:progress reconciled -->", "user": {"login": "brettdavies"},

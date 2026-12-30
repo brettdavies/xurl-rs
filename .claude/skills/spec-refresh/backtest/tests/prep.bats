@@ -234,7 +234,7 @@ agent_runs() {
   [ "$(agent_runs)" -eq 4 ]
 }
 
-@test "a build's gate runs the base's hook, with offline inputs the agent never held" {
+@test "a build's gate runs the base's hook and scripts, with offline inputs the agent never held" {
   needs_history "$(case_field 794 base)"
   expected_record 794
   run "$B/run.sh" 794 --phase decide
@@ -243,8 +243,40 @@ agent_runs() {
   local leg
   leg="$RESULTS/runs/794/$(git -C "$CLONE" rev-parse HEAD)/build"
   grep -q 'AGENT-EDIT' "$leg/tree/scripts/hooks/pre-push"
-  run ! grep -q 'AGENT-EDIT' "$FAKE_DOCKER/gate-hook"
+  grep -q 'AGENT-EDIT' "$leg/tree/scripts/lint-stdio.sh"
+  cmp <(git -C "$CLONE" show "$(case_field 794 base):scripts/hooks/pre-push") "$FAKE_DOCKER/gate-hook"
+  cmp <(git -C "$CLONE" show "$(case_field 794 base):scripts/lint-stdio.sh") "$FAKE_DOCKER/gate-lint"
   [ "$(cat "$FAKE_DOCKER/gate-cargo")" = clean ]
+}
+
+@test "a force-push, a pruned base, and a gc in origin.git leave the gate the base's" {
+  needs_history "$(case_field 794 base)"
+  expected_record 794
+  run "$B/run.sh" 794 --phase decide
+  FAKE_GATE_EDIT=orphan run "$B/run.sh" 794 --phase build
+  [ "$status" -eq 0 ]
+  [ "$(cat "$FAKE_DOCKER/origin-commits")" = 1 ]
+  local leg
+  leg="$RESULTS/runs/794/$(git -C "$CLONE" rev-parse HEAD)/build"
+  grep -q 'AGENT-EDIT' "$leg/tree/scripts/hooks/pre-push"
+  cmp <(git -C "$CLONE" show "$(case_field 794 base):scripts/hooks/pre-push") "$FAKE_DOCKER/gate-hook"
+}
+
+@test "nothing the agent left runs on the host: a .gitattributes filter, an LFS config, or origin.git's hooks" {
+  needs_history "$(case_field 794 base)"
+  expected_record 794
+  run "$B/run.sh" 794 --phase decide
+  printf '#!/bin/sh\necho "$*" >>"%s/recorded"\ncat\n' "$T" >"$T/recorder"
+  chmod +x "$T/recorder"
+  printf '[filter "probe"]\n\tsmudge = %s/recorder smudge\n\trequired = true\n' "$T" >"$HOME/.gitconfig"
+  FAKE_GATE_EDIT=hostile FAKE_RECORDER="$T/recorder" run "$B/run.sh" 794 --phase build
+  [ "$status" -eq 0 ]
+  [ ! -e "$T/recorded" ]
+  local leg
+  leg="$RESULTS/runs/794/$(git -C "$CLONE" rev-parse HEAD)/build"
+  grep -q 'filter=probe' "$leg/tree/.gitattributes"
+  [ -f "$leg/tree/.lfsconfig" ]
+  jq -e '.result == "pass"' "$leg/gates.json"
 }
 
 @test "--phase build ends after reconciled, then checks the pushed head" {

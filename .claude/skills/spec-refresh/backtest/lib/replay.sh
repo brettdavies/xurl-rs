@@ -117,28 +117,70 @@ take() {
   [ -f "$1" ] && [ ! -L "$1" ] && cp "$1" "$2"
 }
 
-# The files that decide what the pre-push gate runs and passes: a build's gate run takes them from the base.
-GATE_FILES=(scripts/hooks scripts/generate-completions.sh scripts/gated-tests .config/nextest.toml deny.toml)
+# The paths that decide what the pre-push gate runs and passes. A build's gate takes each one the base holds from the
+# host checkout at the base, so nothing the agent pushed or left in origin.git changes the gate.
+GATE_FILES=(scripts .config deny.toml rustfmt.toml rust-toolchain.toml .cargo clippy.toml)
+
+# git on a repository the agent could write: no global or system config, no hooks, so no filter, smudge, hook, or
+# fsmonitor the agent named has anything to run.
+safe_git() {
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 git -c core.hooksPath=/dev/null \
+    -c core.fsmonitor=false "$@"
+}
+
+# pushed_head <origin.git>: the commit the agent's spec-refresh branch names, read as data rather than through git,
+# whose config, hooks, and alternates in that repository the agent could have written.
+pushed_head() {
+  local dir="$1" sha=""
+  [ ! -L "${dir}" ] && [ ! -L "${dir}/objects" ] && [ ! -e "${dir}/objects/info/alternates" ] || return 1
+  if [ -f "${dir}/refs/heads/spec-refresh" ] && [ ! -L "${dir}/refs/heads/spec-refresh" ]; then
+    sha="$(head -c 64 "${dir}/refs/heads/spec-refresh")"
+  elif [ -f "${dir}/packed-refs" ] && [ ! -L "${dir}/packed-refs" ]; then
+    sha="$(awk '$2 == "refs/heads/spec-refresh" { print $1; exit }' "${dir}/packed-refs")"
+  fi
+  sha="${sha%$'\n'}"
+  [[ "${sha}" =~ ^[0-9a-f]{40}$ ]] && printf '%s\n' "${sha}"
+}
+
+# gate_repo <work> <sha> <base>: a repository the host made, holding the pushed commit's history copied out of
+# origin.git's objects, checked out with no filter configured, and the base's gate paths committed over it.
+gate_repo() {
+  local work="$1" sha="$2" base="$3" gate="$1/gate" path changed=()
+  safe_git init --quiet "${gate}" || return 1
+  printf '%s\n' "${work}/origin.git/objects" >"${gate}/.git/objects/info/alternates"
+  safe_git -C "${gate}" update-ref refs/heads/spec-refresh "${sha}" || return 1
+  safe_git -C "${gate}" symbolic-ref HEAD refs/heads/spec-refresh || return 1
+  safe_git -C "${gate}" repack -a -d -q || return 1
+  rm "${gate}/.git/objects/info/alternates"
+  safe_git -C "${gate}" reset --quiet --hard || return 1
+  for path in "${GATE_FILES[@]}"; do
+    ! safe_git -C "${gate}" ls-files --error-unmatch -- "${path}" >/dev/null 2>&1 || changed+=("${path}")
+    rm -rf "${gate:?}/${path}"
+    git -C "${repo}" cat-file -e "${base}:${path}" 2>/dev/null || continue
+    git -C "${repo}" archive "${base}" -- "${path}" | tar -x -C "${gate}" || return 1
+    changed+=("${path}")
+  done
+  [ "${#changed[@]}" -gt 0 ] || return 0
+  safe_git -C "${gate}" add -A -f -- "${changed[@]}" || return 1
+  safe_git -C "${gate}" diff --cached --quiet \
+    || safe_git -C "${gate}" "${NEUTRAL_IDENTITY[@]}" commit --quiet --no-verify -m "backtest: the base's gates"
+}
 
 # head_checks <work> <leg-dir> <probes> <base>: the base's gates and the probes on the head the build pushed, offline,
-# with a cargo home, advisory database, and target directory the agent never held.
+# with a cargo home, advisory database, and target directory the agent never held. Fails, having run no gate, when
+# origin.git holds no readable spec-refresh head or the gate repository cannot be built; each step checks its own
+# status, since run_leg calls this where errexit does not apply.
 head_checks() {
-  local work="$1" leg_dir="$2" probes="$3" base="$4" step path
-  mv "${work}/repo" "${work}/agent-repo"
-  git clone --quiet --branch spec-refresh "${work}/origin.git" "${work}/repo"
+  local work="$1" leg_dir="$2" probes="$3" base="$4" sha step
+  sha="$(pushed_head "${work}/origin.git")" || return 1
+  gate_repo "${work}" "${sha}" "${base}" || return 1
   mkdir -p "${leg_dir}/tree"
-  git -C "${work}/repo" archive HEAD | tar -x -C "${leg_dir}/tree"
-  for path in "${GATE_FILES[@]}"; do
-    git -C "${work}/repo" cat-file -e "${base}:${path}" 2>/dev/null || continue
-    git -C "${work}/repo" rm --quiet -r --ignore-unmatch -- "${path}"
-    git -C "${work}/repo" checkout --quiet "${base}" -- "${path}"
-  done
-  git -C "${work}/repo" diff --cached --quiet \
-    || git -C "${work}/repo" "${NEUTRAL_IDENTITY[@]}" commit --quiet --no-verify -m "backtest: the base's gates"
-  rm -rf "${work}/cargo" "${work}/advisory" "${work}/target"
+  safe_git -C "${work}/gate" archive "${sha}" | tar -x -C "${leg_dir}/tree" || return 1
+  rm -rf "${work}/repo" "${work}/cargo" "${work}/advisory" "${work}/target"
+  mv "${work}/gate" "${work}/repo" || return 1
   mkdir -p "${work}/target"
-  copy_cargo_home "${work}/cargo"
-  advisory_db_at "${base}" "${work}/advisory"
+  copy_cargo_home "${work}/cargo" || return 1
+  advisory_db_at "${base}" "${work}/advisory" || return 1
   if ! offline_run "${work}" "${label}" scripts/hooks/pre-push >"${leg_dir}/gates.log" 2>&1; then
     step="$(grep -m1 -oP '✗ \K.*' < <(sed 's/\x1b\[[0-9;]*m//g' "${leg_dir}/gates.log") || echo unknown)"
   elif [ -x "${work}/repo/scripts/generate-completions.sh" ] && ! offline_run "${work}" "${label}" bash -c \
@@ -205,7 +247,7 @@ run_leg() {
   [ "${#refused[@]}" -eq 0 ] || printf '%s\n' "${refused[@]}" >>"${leg_dir}/refusals.log"
   if [ "${leg}" = "build" ] && [ "${status}" = "complete" ]; then
     jq -r '.pull.body' "${leg_dir}/state.json" >"${leg_dir}/pr-body.md"
-    head_checks "${work}" "${leg_dir}" "$(case_probes "${pr}")" "${base}"
+    head_checks "${work}" "${leg_dir}" "$(case_probes "${pr}")" "${base}" || status="gate-not-run"
   fi
   rm -rf "${work}"
   jq -n --arg status "${status}" --arg started "${started}" --argjson elapsed "${SECONDS}" --argjson cost "${cost}" \
