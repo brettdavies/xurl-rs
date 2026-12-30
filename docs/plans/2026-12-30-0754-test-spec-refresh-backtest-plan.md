@@ -303,7 +303,9 @@ later decisions into earlier cases. #746 handles tokens and merges to `main`, an
   the item is a reversal. An absence check passes at the base and at today's `dev`, and for a reversal fails at the
   squash. A reversed item carries `reversed_by` with the PR that changed it. A no-change item leaves nothing in the tree
   to observe, so it carries no check and is scored on its outcome class; `score.py --check-expected` counts the items
-  without a check, by outcome.
+  without a check, by outcome. An item whose settled outcome added commands or flags beyond its target lists them in
+  `also_names`, each checked in the directions of a present-command check. A change a build makes counts as named when
+  it is in the `also_names` of an item one of the run's rows names.
 - KTD9. **The replay model is the task's model.** U2 names Opus 5.6 (`claude-opus-5-6`) in `references/task-setup.md`,
   as the routine's model. `run.sh` reads the model from that file, so the two cannot drift apart. Changing the task's
   model means rerunning the backtest.
