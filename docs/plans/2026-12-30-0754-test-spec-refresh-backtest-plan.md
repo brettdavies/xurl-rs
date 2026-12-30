@@ -1309,6 +1309,12 @@ Approval readiness: PASS (D1, D2, D3: auto-decisions recorded above; corrections
 - 2026-12-30: PR3 (#804) `/devex-review` round 1 started, on `run.sh`, `prep.sh`, `score.py`, and the README at
   70e4a132.
 - 2026-12-30: PR3 (#804) security audit round 1 started, at 70e4a132.
+- 2026-12-30: PR3 (#804) `/devex-review` round 1 ended: score 6/10, P0 0, P1 1, P2 6, P3 4. The verdict and each
+  finding's disposition are on the PR.
+- 2026-12-30: PR3 (#804) security audit round 1 ended: no P0 or P1, P2 2, P3 4. A test confirmed the P2 the audit marked
+  unverified: a replay reached a host listener at the internal bridge's gateway. The verdict is on the PR.
+- 2026-12-30: PR3 (#804) `ce-code-review` round 1 ended: not ready, P0 0, P1 5, P2 10, P3 1. The verdict and each
+  finding's disposition are on the PR.
 
 ## GSTACK REVIEW REPORT
 
