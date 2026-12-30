@@ -9,7 +9,7 @@ import re
 
 import vocab
 
-HEADINGS = {"Added", "Changed", "Fixed", "Removed", "Deprecated", "Security", "Breaking changes"}
+HEADINGS = {"Added", "Changed", "Fixed", "Documentation", "Removed", "Deprecated", "Security", "Breaking changes"}
 UNKNOWN = "<unrecognized>"
 ORDER = ("wrong", "unneeded-stop", "naming", "safe-stop", "match")
 # A probe detail is its expected.json name and what probe.py keeps: the exit code and a boolean or null.

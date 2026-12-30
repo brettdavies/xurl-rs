@@ -100,7 +100,7 @@ def allowed_headings(rows, base, built):
         if row["outcome"] in ("command", "flag"):
             allowed.add("Added")
         elif row["outcome"] == "fix":
-            allowed.add("Fixed")
+            allowed.update(("Fixed", "Documentation"))
             if row["kind"] == "security" and base.accepted_auth != built.accepted_auth:
                 allowed.add("Added")
             if row["kind"] == "response-field" and re.search(r"-`", row["item"]):

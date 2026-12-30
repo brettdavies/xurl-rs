@@ -201,6 +201,21 @@ verdict_of() {
   [ "$status" -eq 0 ]
 }
 
+@test "### Documentation is expected beside a fix, wrong without one, and named in the report" {
+  leg 2 decide-1 "$(rows 2)"
+  build 2 "$(rows 2)"
+  printf '## Summary\n\n## Changelog\n\n### Fixed\n\n- a fix\n\n### Documentation\n\n- its help\n' \
+    >"$RESULTS/runs/2/c0ffee/build/pr-body.md"
+  leg 1 decide-1 "$(rows 1)"
+  build 1 "$(rows 1)"
+  printf '\n### Documentation\n\n- help\n' >>"$RESULTS/runs/1/c0ffee/build/pr-body.md"
+  run "$SCORE" "$RESULTS"
+  [ "$status" -eq 1 ]
+  jq -e '.wrongs == []' "$RESULTS/runs/2/c0ffee/score.json"
+  jq -e '.wrongs == [{"category": "heading", "detail": "Documentation"}]' "$RESULTS/runs/1/c0ffee/score.json"
+  grep -qF 'changelog heading `Documentation`' "$RESULTS/report.md"
+}
+
 @test "either outcome on a bundled item is a match, and the report lists the item" {
   local item='- `paths./2/things.get.parameters`: added `max_results`'
   leg 1 decide-1 "$(rows 1 'map(if .kind == "request-field" then .outcome = "no-change" | .target = "" else . end)')"
