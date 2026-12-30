@@ -16,8 +16,9 @@ change needed", with what reads it. Settle the map before writing code: decide e
 
 Decide each added operation by the first of these steps that applies:
 
-1. **A decision covers it.** The body's "Endpoint decisions" list names it: build a `planned` one with the rest of the
-   refresh, and no command for a `raw-only` or `not-supported` one while it holds.
+1. **A decision covers it.** The body's "Endpoint decisions" list names it. A `raw-only` or `not-supported` one gets no
+   command while it holds (`decision`). A `planned` one names the family to build it in: build it with the rest of the
+   refresh (`command`), unless a stop in step 3 holds for it.
 2. **A precedent decides it.** It matches an existing entry by § 3's rule: write the entry.
 3. **A stop holds.** Check these before any build:
    - it acts inside a live broadcast or call, or changes who is on air, such as inviting or removing a co-host or
@@ -65,8 +66,8 @@ The deciding factors they follow:
 Write an `endpoint-decisions.json` entry only when all of these hold; otherwise stop with `decision-needed`:
 
 1. The operation matches an existing entry's deciding factor exactly, or extends that entry's own scope: a path under
-   its glob, a second path to what a command reads, a batch of one, a stream, a go-live, end, or chat action in a live
-   session, or an operation in a domain an entry rules out as a whole.
+   its glob, a second path to what a command reads, a batch of one, a stream, or an operation in a domain an entry rules
+   out as a whole.
 2. The status and `revisit_when` are copied from that entry.
 3. The operation does not fit a command by § 2: a plain read or admin action that passes § 2's stops is built, not
    decided.
@@ -77,9 +78,10 @@ Write `"by": "agent, on #<N>, per <precedent-id>"`, `decided` as the merge date,
 present-tense style that names the precedent's factor. List every agent-written entry under an `### Agent decisions`
 heading inside the PR body's Summary.
 
-Never write an entry for an operation that needs a scope, credential, or sign-in flow `xr` lacks; for one that changes
-who is on air; for a new command family; for a `not-supported` entry with an external trigger; for a change to an
-existing entry or a fired trigger; or for an operation in a domain with no entry and no command. Each is a stop.
+Never write an entry for an operation that needs a scope, credential, or sign-in flow `xr` lacks; for one that acts
+inside a live broadcast or call or changes who is on air; for a new command family; for a `not-supported` entry with an
+external trigger; for a change to an existing entry or a fired trigger; or for an operation in a domain with no entry
+and no command. Each is a stop.
 
 ## 4. Reconcile X's changes to existing surfaces
 

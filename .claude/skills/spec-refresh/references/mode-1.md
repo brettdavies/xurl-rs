@@ -33,8 +33,9 @@ are signed. A conflict means the branch holds something a vendor-only head never
 
 ## 4. Classify
 
-Every check must pass, or the refresh goes to Mode 2 at its step 2. When every check passes, every drift item is
-`no-change`: write the decision record (`references/run-start.md` § The decision record).
+Every check must pass, or the refresh goes to Mode 2 at its § 1. When every check passes, each added operation takes
+`decision` with the id of the entry that covers it, and every other drift item takes `no-change`: write the decision
+record (`references/run-start.md` § The decision record).
 
 - Build `crates/xdk` once with `dev`'s spec and once with the PR's, and compare `$OUT_DIR/auth_matrix.rs`,
   `vocabulary.rs`, and `streaming.rs` (find `OUT_DIR` under `target/debug/build/xdk-rs-*/out/`): byte-identical.

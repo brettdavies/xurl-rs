@@ -55,10 +55,12 @@ line, and so does a stop comment posted before the refresh PR merged.
 
 The drift items come from the PR body's Drift detail:
 
-- each operation on a path that the path inventory lists as added or removed, written `<METHOD> <path>`, with the method
-  in capitals and the path as the spec writes it. Every such path counts, including the ones a `_+N more_` tail leaves
-  out, so read them from the vendored specs;
-- every other line of the section that is a list item, verbatim from its leading hyphen to its end.
+- each operation the refresh adds or removes, written `<METHOD> <path>`, with the method in capitals and the path as the
+  spec writes it. Read them by comparing the `get`, `post`, `put`, `patch`, and `delete` keys under each path in `dev`'s
+  vendored spec and the PR's, on a new path or one that already existed: a line that lists several operations yields one
+  item for each, and an operation behind a `_+N more_` tail is still an item;
+- every other line of the section that is a list item, verbatim from its leading hyphen to its end, except an in-place
+  line located at `paths.<path>` whose listed changes are all methods, since its operations are items already.
 
 The record is a JSON object whose one key, `rows`, holds one object per drift item, each with five string fields:
 
@@ -67,11 +69,12 @@ The record is a JSON object whose one key, `rows`, holds one object per drift it
 | `item` | the drift item, exactly as above |
 | `kind` | `operation`, `request-field`, `response-field`, `constraint` (an enum value, pattern, or bound), `security`, or `description` |
 | `outcome` | `command` (a command built), `flag` (a flag added to a command), `fix` (a change to what a shortcut or command sends, reads, accepts, or says), `library-only` (a library shortcut with no command), `decision` (an `endpoint-decisions.json` entry covers the operation, whether this run wrote it or it was there), `no-change`, or `stop` |
-| `target` | the command words for `command`, `flag`, and a `fix` to a command (`broadcasts sources stream-key`, `post --clip`); the `endpoints::` constant for `library-only` and a `fix` no command reaches; the entry's id for `decision`; empty for `no-change` and `stop` |
+| `target` | the command words for `command`, `flag`, and a `fix` to a command (`<family> <verb>`, `<command> --<flag>`); the `endpoints::` constant for `library-only` and a `fix` no command reaches; the entry's id for `decision`; empty for `no-change` and `stop` |
 | `reason` | the stop reason (`references/stops.md`) for `stop`; for `decision`, the id of the entry it follows, or its own id when it was already there; otherwise empty |
 
-Every item takes exactly one row, and no row names anything that is not an item. A run that resumes after Brett answered
-a stop gives each answered item the outcome it applied, keeping the stop's reason.
+Every item takes exactly one row, and no row names anything that is not an item. A change made for drift that no item
+names, such as a prose edit the section only counts or a field change a `_+N more_` tail leaves out, takes no row. A run
+that resumes after Brett answered a stop gives each answered item the outcome it applied, keeping the stop's reason.
 
 ## Backtest runs
 
