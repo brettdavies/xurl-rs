@@ -1305,6 +1305,10 @@ Approval readiness: PASS (D1, D2, D3: auto-decisions recorded above; corrections
   finding's disposition are on the PR.
 - 2026-12-30: PR2 (#803) `ce-code-review` round 2 started, on round 1's P1 fix at 8e26739e.
 - 2026-12-30: PR2 (#803) `ce-code-review` round 2 ended: ready, P0 0, P1 0, no findings; the verdict is on the PR.
+- 2026-12-30: PR3 (#804) `ce-code-review` round 1 started, at 70e4a132.
+- 2026-12-30: PR3 (#804) `/devex-review` round 1 started, on `run.sh`, `prep.sh`, `score.py`, and the README at
+  70e4a132.
+- 2026-12-30: PR3 (#804) security audit round 1 started, at 70e4a132.
 
 ## GSTACK REVIEW REPORT
 
