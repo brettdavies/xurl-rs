@@ -274,7 +274,8 @@ later decisions into earlier cases. #746 handles tokens and merges to `main`, an
   set count as the same. Differing target words are a naming difference, not a disagreement.
 
   Expected changelog headings come from the item classes under today's rules: `### Added` for a command or flag, or for
-  a security item that changes an accepted-auth row (`references/mode-2.md` § 4), `### Fixed` for a fix,
+  a security item that changes an accepted-auth row (`references/mode-2.md` § 4), `### Fixed` and `### Documentation`
+  for a fix,
   `### Breaking changes` for a forced break, and each crate's `### Changed` spec bullet. No per-case heading data is
   kept.
 - KTD6. **Today's rules are spliced into the base by heading.** The harness mounts the skill read-only at
@@ -1047,6 +1048,8 @@ none needed him. The corrections are applied in the plan body above.
 | First replay credential | `Anthropic API Key - Meum` serves Opus 5.6 | the same GET: 200; a 5-token message answered | true |
 | Second replay credential | `Anthropic API Key - Streams` serves Opus 5.6 | the same GET: 200; a 5-token message answered | true |
 | Full-run approval | every case built once; first pass $139 and 3.8 h, at most $467 and 10.9 h under the cap | U6's measurement; Brett approved `run.sh all`, 2026-12-30 | true |
+| Build cost | #523's build costs $9.02 at the skill with F1 to F5 fixed; at that cost, building every case projects $201 for the first pass and $635 at three rounds | #523's build at `76b956ec` | true |
+| First-pass scope | every case's two decision runs, and builds of #523, #583, #764, and #794, within the approved $139 and $467; the other 28 builds wait for Brett on the dollars | the prime, from the two rows above | true |
 
 ```text
 REALITY: premise-table pass 21 premises, 20 verified, unverified=1 (production model) docs/plans/2026-12-30-0754-test-spec-refresh-backtest-plan.md:296
