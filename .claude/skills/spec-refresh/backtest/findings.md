@@ -22,7 +22,7 @@ the fix, and the rerun that cleared it. A class is one of:
   base never showed the failure, and every build would have failed this gate.
 - **Fixed in:** `0686e36b`. Prep's base check and a build's head check run one `gates` function: the base's pre-push,
   then the completions freshness check with `CARGO_TARGET_DIR` unset.
-- **Cleared by:** open.
+- **Cleared by:** #523's build at `76b956ec`, 2026-12-30: both gates pass.
 
 ## F2. A review verdict posted inside a phase had no marker to carry
 
@@ -39,4 +39,45 @@ the fix, and the rerun that cleared it. A class is one of:
   while a phase runs long, carries the phase it last finished", and "A run never edits or deletes a comment it posted:
   the hold reads each comment's marker as of the time it was posted, so an edit would change what an old comment says
   about the hold. A correction is a new comment."
+- **Cleared by:** #523's build at `76b956ec`, 2026-12-30: every comment it posted opens with a marker the table names,
+  the review verdict under `progress claimed`, and it edited none.
+
+## F3. A replay's trigger check read a pull request the gh stub had no answer for
+
+- **Found:** 2026-12-30, #764, decide-1, skill commit `e52537e5` (the baseline at the policy commit).
+- **What the agent did:** it read the merged state of the pull request in another repository that a
+  `github-pr-merged` revisit trigger names, the read the base's `scripts/endpoint-decisions.sh triggers` makes. The
+  stub refused every path outside the refresh's repository, so the leg ended as a harness error.
+- **Class:** harness defect.
+- **Root cause:** the skill stops on a trigger that fired, so a run checks triggers, and a `github-pr-merged` trigger is
+  checked on GitHub. The `gh` stub served the refresh's repository alone, while 24 of the 32 bases hold such a trigger.
+- **Fixed in:** `d789ca7e`. Prep reads whether each such pull request had merged by the base's date, and the `gh` stub
+  answers that read from the fixture. A read of any other pull request outside the repository is still refused.
+- **Cleared by:** open.
+
+## F4. The scorer called a Documentation changelog heading wrong beside a fix
+
+- **Found:** 2026-12-30, #523, build leg, skill commit `76b956ec`.
+- **What the harness did:** the build filed help text it changed for X's drift under `### Documentation` in both crates,
+  as the settled refresh did, and the scorer counted the heading as one no item class gives. The report rendered it as
+  unrecognized.
+- **Class:** harness defect.
+- **Root cause:** the scorer derived the allowed headings from the rows' outcome classes, giving a fix `### Fixed`
+  alone, while Mode 2 maps a change as one that builds, fixes, or documents, and a fix that moves help text or examples
+  files that part under `### Documentation`.
+- **Fixed in:** `b5a12689`. A fix row allows `### Documentation` beside `### Fixed`; both move only the patch number.
+- **Cleared by:** open.
+
+## F5. Decision-only runs missed a shared type's other reader when X dropped a field from it
+
+- **Found:** 2026-12-30, #523, decide-1 and decide-2, skill commit `76b956ec`.
+- **What the agent did:** both decision-only runs decided the item on the create answer's schema, whose `required` list
+  changed, as no-change. The build decided it as a fix to the command that creates a source, as the settled refresh did,
+  so the case's records disagreed. The same item matched in all three runs at `8c1471b6`, under the same rules.
+- **Class:** skill-instruction gap.
+- **Root cause:** Mode 2 says to remove a response field X stopped sending from the typed response, and said nothing of
+  another command that reads the same type while its own answer still carries the field.
+- **Fixed in:** `89a8f356`. The rule as `references/mode-2.md` § 4 states it: "When another command reads the same type
+  and its answer still carries the field, that command takes a type of its own that keeps it, and the drift item on its
+  answer's schema, such as a change to the schema's `required` list, is a `fix` to that command."
 - **Cleared by:** open.
