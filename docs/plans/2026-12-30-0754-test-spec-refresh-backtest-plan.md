@@ -1300,6 +1300,7 @@ Approval readiness: PASS (D1, D2, D3: auto-decisions recorded above; corrections
 - 2026-12-30: PR2 (#803) `ce-code-review` round 1 started, on the two skill commits at 7f1e8b42.
 - 2026-12-30: PR2 (#803) `ce-code-review` round 1 ended: not ready, P0 0, P1 1, P2 5, P3 2. The verdict and each
   finding's disposition are on the PR.
+- 2026-12-30: PR2 (#803) `ce-code-review` round 2 started, on round 1's P1 fix at 8e26739e.
 
 ## GSTACK REVIEW REPORT
 
