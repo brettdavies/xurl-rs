@@ -262,7 +262,7 @@ agent_runs() {
   cmp <(git -C "$CLONE" show "$(case_field 794 base):scripts/hooks/pre-push") "$FAKE_DOCKER/gate-hook"
 }
 
-@test "nothing the agent left runs on the host: a .gitattributes filter, an LFS config, or origin.git's hooks" {
+@test "nothing the agent left runs on the host or hides from the score: .gitattributes, an LFS config, origin.git's hooks" {
   needs_history "$(case_field 794 base)"
   expected_record 794
   run "$B/run.sh" 794 --phase decide
@@ -275,7 +275,10 @@ agent_runs() {
   local leg
   leg="$RESULTS/runs/794/$(git -C "$CLONE" rev-parse HEAD)/build"
   grep -q 'filter=probe' "$leg/tree/.gitattributes"
+  grep -q 'completions/xr.elvish export-ignore' "$leg/tree/.gitattributes"
   [ -f "$leg/tree/.lfsconfig" ]
+  cmp <(git -C "$CLONE" show "$(case_field 794 base):completions/xr.elvish") "$leg/tree/completions/xr.elvish"
+  jq -e '.wrongs == []' "$(dirname "$leg")/score.json"
   jq -e '.result == "pass"' "$leg/gates.json"
 }
 

@@ -13,8 +13,8 @@
 #                      to $FAKE_DOCKER/gate-hook and gate-lint, and notes in $FAKE_DOCKER/gate-cargo whether the
 #                      marker is in its cargo home. `orphan` pushes the edit on a history without the base, deletes
 #                      every other ref, and prunes origin.git, noting the commits left in $FAKE_DOCKER/origin-commits;
-#                      `hostile` also pushes a .gitattributes filter and a .lfsconfig, and points a filter, fsmonitor,
-#                      and hooks in origin.git at $FAKE_RECORDER
+#                      `hostile` also pushes a .gitattributes filter, an export-ignore on completions/xr.elvish, and a
+#                      .lfsconfig, and points a filter, fsmonitor, and hooks in origin.git at $FAKE_RECORDER
 set -uo pipefail
 
 state="${FAKE_DOCKER:?}"
@@ -33,7 +33,7 @@ agent_edit() (
   case "${FAKE_GATE_EDIT}" in
     orphan) git -C "${edit}/repo" checkout --quiet --orphan rewritten ;;
     hostile)
-      printf '* filter=probe\n' >>"${edit}/repo/.gitattributes"
+      printf '* filter=probe\ncompletions/xr.elvish export-ignore\n' >>"${edit}/repo/.gitattributes"
       printf '[lfs]\n\turl = http://127.0.0.1:9/lfs\n' >"${edit}/repo/.lfsconfig"
       ;;
   esac

@@ -143,10 +143,14 @@ pushed_head() {
 }
 
 # gate_repo <work> <sha> <base>: a repository the host made, holding the pushed commit's history copied out of
-# origin.git's objects, checked out with no filter configured, and the base's gate paths committed over it.
+# origin.git's objects, checked out with no filter configured, and the base's gate paths committed over it. Its
+# info/attributes overrides any export-ignore or export-subst in the pushed tree, so `git archive` gives the scorer
+# every file the build pushed, as it pushed it.
 gate_repo() {
   local work="$1" sha="$2" base="$3" gate="$1/gate" path changed=()
   safe_git init --quiet "${gate}" || return 1
+  mkdir -p "${gate}/.git/info"
+  printf '* -export-ignore -export-subst\n' >"${gate}/.git/info/attributes"
   printf '%s\n' "${work}/origin.git/objects" >"${gate}/.git/objects/info/alternates"
   safe_git -C "${gate}" update-ref refs/heads/spec-refresh "${sha}" || return 1
   safe_git -C "${gate}" symbolic-ref HEAD refs/heads/spec-refresh || return 1
