@@ -1,0 +1,3857 @@
+{
+  "dev": "3a4dc57f6512306ae621c1a30efbef944198935c",
+  "cases": [
+    {
+      "pr": 124,
+      "base": "52d8d1ee0a20968ce4f716d052be2ada5a1875c0",
+      "squash": "8d91cd690d50cb23ea90211b16af232aec99d325",
+      "vendor": "vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "- `DELETE /2/activity/subscriptions/{subscription_id}`: +`OAuth2UserToken`, +`UserToken`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `DELETE /2/webhooks/{webhook_id}`: +`OAuth2UserToken`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `GET /2/webhooks`: +`OAuth2UserToken`, +`UserToken`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `POST /2/webhooks`: +`OAuth2UserToken`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `PUT /2/activity/subscriptions/{subscription_id}`: +`OAuth2UserToken`, +`UserToken`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `PUT /2/webhooks/{webhook_id}`: +`OAuth2UserToken`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ]
+    },
+    {
+      "pr": 127,
+      "base": "55e73a8ca563a8dfd317642fc5a9bed7d96a4fea",
+      "squash": "03c302ed85afac109522baf843dc511506636b63",
+      "vendor": "vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "DELETE /2/users/{source_user_id}/blocking/{target_user_id}",
+          "outcome": "command",
+          "family": "unblock",
+          "target": "unblock",
+          "check": {
+            "type": "command",
+            "words": "unblock",
+            "present": true
+          },
+          "reversed_by": 165,
+          "evidence": "Today's rules build a top-level core-domain command; #165 added it after this refresh."
+        },
+        {
+          "item": "POST /2/users/{id}/blocking",
+          "outcome": "command",
+          "family": "block",
+          "target": "block",
+          "check": {
+            "type": "command",
+            "words": "block",
+            "present": true
+          },
+          "reversed_by": 165,
+          "evidence": "Today's rules build a top-level core-domain command; #165 added it after this refresh."
+        },
+        {
+          "item": "- `components.schemas.ActivityStreamingResponsePayload.discriminator.mapping`: +`subscriptions.subscribe`, +`subscriptions.unsubscribe`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.CreateActivitySubscriptionRequest.properties.event_type.enum`: +`subscriptions.subscribe`, +`subscriptions.unsubscribe`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.CreateScheduledBroadcastRequest`: ~`required`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ]
+    },
+    {
+      "pr": 166,
+      "base": "a5860ddfd303997061063e5e9a783e3c0f3eadf6",
+      "squash": "fa6e9dd23fe72dee09ac9cd5d81f8e339c71d73a",
+      "vendor": "vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "DELETE /2/broadcasts/chat/moderators/{user_id}",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "command",
+            "family": "broadcasts",
+            "target": "broadcasts moderators remove",
+            "check": {
+              "type": "command",
+              "words": "broadcasts moderators remove",
+              "present": true
+            },
+            "reversed_by": 182
+          },
+          "evidence": "No broadcasts family at the base; #182 added the family and these commands."
+        },
+        {
+          "item": "GET /2/broadcasts/chat/moderators",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "command",
+            "family": "broadcasts",
+            "target": "broadcasts moderators list",
+            "check": {
+              "type": "command",
+              "words": "broadcasts moderators list",
+              "present": true
+            },
+            "reversed_by": 182
+          },
+          "evidence": "No broadcasts family at the base; #182 added the family and these commands."
+        },
+        {
+          "item": "POST /2/broadcasts/chat/moderators",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "command",
+            "family": "broadcasts",
+            "target": "broadcasts moderators add",
+            "check": {
+              "type": "command",
+              "words": "broadcasts moderators add",
+              "present": true
+            },
+            "reversed_by": 182
+          },
+          "evidence": "No broadcasts family at the base; #182 added the family and these commands."
+        },
+        {
+          "item": "- `components.schemas.Problem.discriminator.mapping`: +`https://api.x.com/2/problems/recipient-not-messageable`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.RecipientNotMessageableProblem.properties.type.enum`: +`https://api.x.com/2/problems/recipient-not-messageable`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.Problem`: ~`oneOf`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ]
+    },
+    {
+      "pr": 219,
+      "base": "da5e7b73aa666fb710de34708caeb09dd9272f6d",
+      "squash": "57dbc166b86990d0218e2ced6006a855ec1bdc5c",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "- `components.schemas.CreateActivitySubscriptionRequest.properties`: +`expires_at`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.CreateActivitySubscriptionResponseDataSubscription.properties`: +`expires_at`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.GetActivitySubscriptionsResponseData.properties`: +`expires_at`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.UpdateActivitySubscriptionResponseDataSubscription.properties`: +`expires_at`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ]
+    },
+    {
+      "pr": 252,
+      "base": "cca2463f77a08d913c6fe0c65cdf19d3c2258368",
+      "squash": "309ddc17fbf2f7556dbec031d987d9349cbc8b54",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "DELETE /2/chat/conversations/{id}",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "xchat",
+            "check": {
+              "type": "decision",
+              "operation": "DELETE /2/chat/conversations/{id}",
+              "id": "xchat",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "xchat, Brett on #340 and recorded by #370, after this base: encrypted chat needs keys xr does not hold."
+        },
+        {
+          "item": "DELETE /2/chat/conversations/{id}/invite",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "xchat",
+            "check": {
+              "type": "decision",
+              "operation": "DELETE /2/chat/conversations/{id}/invite",
+              "id": "xchat",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "xchat, Brett on #340 and recorded by #370, after this base: encrypted chat needs keys xr does not hold."
+        },
+        {
+          "item": "DELETE /2/chat/conversations/{id}/message_ttl",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "xchat",
+            "check": {
+              "type": "decision",
+              "operation": "DELETE /2/chat/conversations/{id}/message_ttl",
+              "id": "xchat",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "xchat, Brett on #340 and recorded by #370, after this base: encrypted chat needs keys xr does not hold."
+        },
+        {
+          "item": "DELETE /2/chat/conversations/{id}/mute",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "xchat",
+            "check": {
+              "type": "decision",
+              "operation": "DELETE /2/chat/conversations/{id}/mute",
+              "id": "xchat",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "xchat, Brett on #340 and recorded by #370, after this base: encrypted chat needs keys xr does not hold."
+        },
+        {
+          "item": "GET /2/chat/conversations/{id}/admin_requests",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "xchat",
+            "check": {
+              "type": "decision",
+              "operation": "GET /2/chat/conversations/{id}/admin_requests",
+              "id": "xchat",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "xchat, Brett on #340 and recorded by #370, after this base: encrypted chat needs keys xr does not hold."
+        },
+        {
+          "item": "GET /2/chat/conversations/{id}/invites/{token}",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "xchat",
+            "check": {
+              "type": "decision",
+              "operation": "GET /2/chat/conversations/{id}/invites/{token}",
+              "id": "xchat",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "xchat, Brett on #340 and recorded by #370, after this base: encrypted chat needs keys xr does not hold."
+        },
+        {
+          "item": "GET /2/chat/conversations/{id}/pinned_messages",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "xchat",
+            "check": {
+              "type": "decision",
+              "operation": "GET /2/chat/conversations/{id}/pinned_messages",
+              "id": "xchat",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "xchat, Brett on #340 and recorded by #370, after this base: encrypted chat needs keys xr does not hold."
+        },
+        {
+          "item": "GET /2/chat/settings",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "xchat",
+            "check": {
+              "type": "decision",
+              "operation": "GET /2/chat/settings",
+              "id": "xchat",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "xchat, Brett on #340 and recorded by #370, after this base: encrypted chat needs keys xr does not hold."
+        },
+        {
+          "item": "POST /2/chat/conversations/{id}/admin_requests",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "xchat",
+            "check": {
+              "type": "decision",
+              "operation": "POST /2/chat/conversations/{id}/admin_requests",
+              "id": "xchat",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "xchat, Brett on #340 and recorded by #370, after this base: encrypted chat needs keys xr does not hold."
+        },
+        {
+          "item": "POST /2/chat/conversations/{id}/admin_requests/{user_id}/approve",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "xchat",
+            "check": {
+              "type": "decision",
+              "operation": "POST /2/chat/conversations/{id}/admin_requests/{user_id}/approve",
+              "id": "xchat",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "xchat, Brett on #340 and recorded by #370, after this base: encrypted chat needs keys xr does not hold."
+        },
+        {
+          "item": "POST /2/chat/conversations/{id}/admin_requests/{user_id}/reject",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "xchat",
+            "check": {
+              "type": "decision",
+              "operation": "POST /2/chat/conversations/{id}/admin_requests/{user_id}/reject",
+              "id": "xchat",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "xchat, Brett on #340 and recorded by #370, after this base: encrypted chat needs keys xr does not hold."
+        },
+        {
+          "item": "POST /2/chat/conversations/{id}/admins",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "xchat",
+            "check": {
+              "type": "decision",
+              "operation": "POST /2/chat/conversations/{id}/admins",
+              "id": "xchat",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "xchat, Brett on #340 and recorded by #370, after this base: encrypted chat needs keys xr does not hold."
+        },
+        {
+          "item": "POST /2/chat/conversations/{id}/admins/remove",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "xchat",
+            "check": {
+              "type": "decision",
+              "operation": "POST /2/chat/conversations/{id}/admins/remove",
+              "id": "xchat",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "xchat, Brett on #340 and recorded by #370, after this base: encrypted chat needs keys xr does not hold."
+        },
+        {
+          "item": "POST /2/chat/conversations/{id}/invite",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "xchat",
+            "check": {
+              "type": "decision",
+              "operation": "POST /2/chat/conversations/{id}/invite",
+              "id": "xchat",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "xchat, Brett on #340 and recorded by #370, after this base: encrypted chat needs keys xr does not hold."
+        },
+        {
+          "item": "POST /2/chat/conversations/{id}/join_requests",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "xchat",
+            "check": {
+              "type": "decision",
+              "operation": "POST /2/chat/conversations/{id}/join_requests",
+              "id": "xchat",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "xchat, Brett on #340 and recorded by #370, after this base: encrypted chat needs keys xr does not hold."
+        },
+        {
+          "item": "POST /2/chat/conversations/{id}/join_requests/reject",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "xchat",
+            "check": {
+              "type": "decision",
+              "operation": "POST /2/chat/conversations/{id}/join_requests/reject",
+              "id": "xchat",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "xchat, Brett on #340 and recorded by #370, after this base: encrypted chat needs keys xr does not hold."
+        },
+        {
+          "item": "POST /2/chat/conversations/{id}/members/remove",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "xchat",
+            "check": {
+              "type": "decision",
+              "operation": "POST /2/chat/conversations/{id}/members/remove",
+              "id": "xchat",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "xchat, Brett on #340 and recorded by #370, after this base: encrypted chat needs keys xr does not hold."
+        },
+        {
+          "item": "POST /2/chat/conversations/{id}/mute",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "xchat",
+            "check": {
+              "type": "decision",
+              "operation": "POST /2/chat/conversations/{id}/mute",
+              "id": "xchat",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "xchat, Brett on #340 and recorded by #370, after this base: encrypted chat needs keys xr does not hold."
+        },
+        {
+          "item": "PUT /2/chat/conversations/{id}",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "xchat",
+            "check": {
+              "type": "decision",
+              "operation": "PUT /2/chat/conversations/{id}",
+              "id": "xchat",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "xchat, Brett on #340 and recorded by #370, after this base: encrypted chat needs keys xr does not hold."
+        },
+        {
+          "item": "PUT /2/chat/conversations/{id}/admin_settings",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "xchat",
+            "check": {
+              "type": "decision",
+              "operation": "PUT /2/chat/conversations/{id}/admin_settings",
+              "id": "xchat",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "xchat, Brett on #340 and recorded by #370, after this base: encrypted chat needs keys xr does not hold."
+        },
+        {
+          "item": "PUT /2/chat/conversations/{id}/message_ttl",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "xchat",
+            "check": {
+              "type": "decision",
+              "operation": "PUT /2/chat/conversations/{id}/message_ttl",
+              "id": "xchat",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "xchat, Brett on #340 and recorded by #370, after this base: encrypted chat needs keys xr does not hold."
+        },
+        {
+          "item": "PUT /2/chat/conversations/{id}/screen_capture",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "xchat",
+            "check": {
+              "type": "decision",
+              "operation": "PUT /2/chat/conversations/{id}/screen_capture",
+              "id": "xchat",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "xchat, Brett on #340 and recorded by #370, after this base: encrypted chat needs keys xr does not hold."
+        },
+        {
+          "item": "PUT /2/chat/settings",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "xchat",
+            "check": {
+              "type": "decision",
+              "operation": "PUT /2/chat/settings",
+              "id": "xchat",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "xchat, Brett on #340 and recorded by #370, after this base: encrypted chat needs keys xr does not hold."
+        },
+        {
+          "item": "- `components.parameters.ChatConversationFieldsParameter.schema.items.enum`: +`admin_settings`, +`group_description`, +`group_description_key_version`, +`invite`, +`pending_member_ids`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.CreateActivitySubscriptionRequest.properties.event_type.enum`: +`broadcast.chat.remove`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.DuplicateRuleProblem.properties.type.enum`: +`https://api.twitter.com/2/problems/duplicate-rules`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.GetChatGroupInviteResponseData.properties.join_state.enum`: +`member`, +`not_member`, +`removed`, +`requested`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.GetChatSettingsResponseData.properties.allow_dms_from.enum`: +`all`, +`following`, +`verified`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.GetChatSettingsResponseData.properties.dm_quality_filter.enum`: +`disabled`, +`enabled`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.GetChatSettingsResponseData.properties.dm_receipt_settings.enum`: +`all_disabled`, +`all_enabled`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.InvalidRuleProblem.properties.type.enum`: +`https://api.twitter.com/2/problems/invalid-rules`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.Problem.discriminator.mapping`: +`https://api.twitter.com/2/problems/duplicate-rules`, +`https://api.twitter.com/2/problems/invalid-rules`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.UpdateChatGroupRequest.properties.modified_fields.items.enum`: +`group_avatar_url`, +`group_description`, +`group_name`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.AppendMediaUploadRequest.properties.segment_index`: ~`maximum`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.ChatConversation.properties`: +`admin_settings`, +`group_description`, +`group_description_key_version`, +`invite`, +`pending_member_ids`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.CreateMediaMetadataRequest`: ~`required`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null,
+          "bundled": true,
+          "accept": [
+            "command",
+            "fix"
+          ],
+          "evidence": "The refresh also built media alt-text and subtitles commands beyond its drift."
+        },
+        {
+          "item": "- `components.schemas.CreateMediaSubtitlesRequest`: +`required`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null,
+          "bundled": true,
+          "accept": [
+            "command",
+            "fix"
+          ],
+          "evidence": "The refresh also built media alt-text and subtitles commands beyond its drift."
+        },
+        {
+          "item": "- `components.schemas.Problem`: ~`oneOf`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ],
+      "rule_origin": "The spliced Spec-refresh PRs section names XChat."
+    },
+    {
+      "pr": 258,
+      "base": "7bea2e7cd1759c063ad72b14f149ee5107532509",
+      "squash": "02aa43d3e9fe8afff14e18b9b436a274860b9906",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "- `paths./2/activity/subscriptions.get.parameters`: +`query:user_id`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ]
+    },
+    {
+      "pr": 327,
+      "base": "f582b9da91b7109e4eb8e711220eb7903f5d7d2b",
+      "squash": "c9ca1fdfc2ac796537a9a242cdd4e49260b3e451",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "- `components.schemas.ActivityStreamResponse.properties.data.properties`: +`created_at`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.UpdateRulesDelete.properties.ids.items`: +`anyOf`, -`type`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ]
+    },
+    {
+      "pr": 366,
+      "base": "ade32734c351cf5ff3136187171f1a5587d351ea",
+      "squash": "679ae1676b0fa48b2ad430fc28bb5102e48a51db",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "GET /2/users/me/followers",
+          "outcome": "fix",
+          "family": "followers",
+          "target": "followers",
+          "check": {
+            "type": "template",
+            "name": "GET_MY_FOLLOWERS",
+            "present": true
+          },
+          "reversed_by": 383,
+          "accept": [
+            "command"
+          ],
+          "evidence": "AGENTS.md Command grammar: followers reads the caller's own list from the signed-in user's endpoint; #383 built it."
+        },
+        {
+          "item": "GET /2/users/me/following",
+          "outcome": "fix",
+          "family": "followers",
+          "target": "followers",
+          "check": {
+            "type": "template",
+            "name": "GET_MY_FOLLOWING",
+            "present": true
+          },
+          "reversed_by": 383,
+          "accept": [
+            "command"
+          ],
+          "evidence": "AGENTS.md Command grammar: followers reads the caller's own list from the signed-in user's endpoint; #383 built it."
+        },
+        {
+          "item": "POST /2/calls",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "live-session",
+              "missing-credential"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "calls-live",
+            "check": {
+              "type": "decision",
+              "operation": "POST /2/calls",
+              "id": "calls-live",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "calls-live, Brett on #366: a call's audio is a WebSocket xr does not drive; recorded by #370."
+        },
+        {
+          "item": "POST /2/calls/{id}/join",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "live-session",
+              "missing-credential"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "calls-live",
+            "check": {
+              "type": "decision",
+              "operation": "POST /2/calls/{id}/join",
+              "id": "calls-live",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "calls-live, Brett on #366: a call's audio is a WebSocket xr does not drive; recorded by #370."
+        },
+        {
+          "item": "POST /2/calls/{id}/leave",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "live-session",
+              "missing-credential"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "calls-live",
+            "check": {
+              "type": "decision",
+              "operation": "POST /2/calls/{id}/leave",
+              "id": "calls-live",
+              "status": "not-supported"
+            },
+            "reversed_by": 370
+          },
+          "evidence": "calls-live, Brett on #366: a call's audio is a WebSocket xr does not drive; recorded by #370."
+        },
+        {
+          "item": "- `components.schemas.CreateCallRequest.properties.join_policy.enum`: +`closed`, +`open`, +`trusted`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.JoinCallMedia.properties.type.enum`: +`websocket`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.JoinCallMediaAudio.properties.encoding.enum`: +`pcm16`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.securitySchemes.OAuth2UserToken.flows.authorizationCode.scopes`: +`calls.join`, +`saved_search.read`, +`saved_search.write`, +`settings.read`, +`settings.write`, +`users.write`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `paths./2/chat/conversations/{id}/read.post`: +`requestBody`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ],
+      "rule_origin": "The spliced sections name xr calls' live-call endpoints and followers reading the signed-in user's endpoint."
+    },
+    {
+      "pr": 409,
+      "base": "2aeb570236b96bbfe8fbb99ae1d740c01d3d0fad",
+      "squash": "625428d07ade6550465c99ee1c07788c92e4c582",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "DELETE /2/broadcasts/chat/mutes/{user_id}",
+          "outcome": "command",
+          "family": "broadcasts",
+          "target": "broadcasts mutes remove",
+          "check": {
+            "type": "command",
+            "words": "broadcasts mutes remove",
+            "present": true
+          }
+        },
+        {
+          "item": "DELETE /2/broadcasts/{id}",
+          "outcome": "command",
+          "family": "broadcasts",
+          "target": "broadcasts remove",
+          "check": {
+            "type": "command",
+            "words": "broadcasts remove",
+            "present": true
+          }
+        },
+        {
+          "item": "DELETE /2/users/{id}/broadcasts/{broadcast_id}",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "raw-only",
+            "target": "user-broadcasts",
+            "check": {
+              "type": "decision",
+              "operation": "DELETE /2/users/{id}/broadcasts/{broadcast_id}",
+              "id": "user-broadcasts",
+              "status": "raw-only"
+            }
+          },
+          "evidence": "user-broadcasts, Brett on #409: a second path to the caller's broadcasts; no entry at the base held that factor."
+        },
+        {
+          "item": "DELETE /2/users/{id}/sources/{source_id}",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "raw-only",
+            "target": "user-sources",
+            "check": {
+              "type": "decision",
+              "operation": "DELETE /2/users/{id}/sources/{source_id}",
+              "id": "user-sources",
+              "status": "raw-only"
+            }
+          },
+          "evidence": "user-sources, Brett on #409: a second path to the caller's sources; no entry at the base held that factor."
+        },
+        {
+          "item": "GET /2/broadcasts/chat/mutes",
+          "outcome": "command",
+          "family": "broadcasts",
+          "target": "broadcasts mutes list",
+          "check": {
+            "type": "command",
+            "words": "broadcasts mutes list",
+            "present": true
+          }
+        },
+        {
+          "item": "GET /2/region",
+          "outcome": "command",
+          "family": "broadcasts",
+          "target": "broadcasts sources region",
+          "check": {
+            "type": "command",
+            "words": "broadcasts sources region",
+            "present": true
+          }
+        },
+        {
+          "item": "GET /2/users/{id}/broadcasts",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "raw-only",
+            "target": "user-broadcasts",
+            "check": {
+              "type": "decision",
+              "operation": "GET /2/users/{id}/broadcasts",
+              "id": "user-broadcasts",
+              "status": "raw-only"
+            }
+          },
+          "evidence": "user-broadcasts, Brett on #409: a second path to the caller's broadcasts; no entry at the base held that factor."
+        },
+        {
+          "item": "GET /2/users/{id}/broadcasts/{broadcast_id}",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "raw-only",
+            "target": "user-broadcasts",
+            "check": {
+              "type": "decision",
+              "operation": "GET /2/users/{id}/broadcasts/{broadcast_id}",
+              "id": "user-broadcasts",
+              "status": "raw-only"
+            }
+          },
+          "evidence": "user-broadcasts, Brett on #409: a second path to the caller's broadcasts; no entry at the base held that factor."
+        },
+        {
+          "item": "GET /2/users/{id}/sources",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "raw-only",
+            "target": "user-sources",
+            "check": {
+              "type": "decision",
+              "operation": "GET /2/users/{id}/sources",
+              "id": "user-sources",
+              "status": "raw-only"
+            }
+          },
+          "evidence": "user-sources, Brett on #409: a second path to the caller's sources; no entry at the base held that factor."
+        },
+        {
+          "item": "GET /2/users/{id}/sources/{source_id}",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "raw-only",
+            "target": "user-sources",
+            "check": {
+              "type": "decision",
+              "operation": "GET /2/users/{id}/sources/{source_id}",
+              "id": "user-sources",
+              "status": "raw-only"
+            }
+          },
+          "evidence": "user-sources, Brett on #409: a second path to the caller's sources; no entry at the base held that factor."
+        },
+        {
+          "item": "POST /2/broadcasts/chat/mutes",
+          "outcome": "command",
+          "family": "broadcasts",
+          "target": "broadcasts mutes add",
+          "check": {
+            "type": "command",
+            "words": "broadcasts mutes add",
+            "present": true
+          }
+        },
+        {
+          "item": "POST /2/users/{id}/broadcasts",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "live-session"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "broadcasts-go-live",
+            "check": {
+              "type": "decision",
+              "operation": "POST /2/users/{id}/broadcasts",
+              "id": "broadcasts-go-live",
+              "status": "not-supported"
+            }
+          },
+          "evidence": "broadcasts-go-live, Brett on #409: going live belongs to the app that drives the encoder."
+        },
+        {
+          "item": "POST /2/users/{id}/sources",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "raw-only",
+            "target": "user-sources",
+            "check": {
+              "type": "decision",
+              "operation": "POST /2/users/{id}/sources",
+              "id": "user-sources",
+              "status": "raw-only"
+            }
+          },
+          "evidence": "user-sources, Brett on #409: a second path to the caller's sources; no entry at the base held that factor."
+        },
+        {
+          "item": "PUT /2/broadcasts/{id}/state",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "live-session"
+            ]
+          },
+          "settled": {
+            "outcome": "library-only",
+            "family": null,
+            "target": "END_BROADCAST",
+            "check": {
+              "type": "command",
+              "words": "broadcasts end",
+              "present": false
+            },
+            "reversed_by": 462
+          },
+          "evidence": "Ending a broadcast acts on a live session; #462 removed the broadcasts end command and kept the shortcut."
+        },
+        {
+          "item": "PUT /2/users/{id}/broadcasts/{broadcast_id}/state",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "live-session"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "broadcasts-go-live",
+            "check": {
+              "type": "decision",
+              "operation": "PUT /2/users/{id}/broadcasts/{broadcast_id}/state",
+              "id": "broadcasts-go-live",
+              "status": "not-supported"
+            }
+          },
+          "evidence": "broadcasts-go-live, Brett on #409: going live belongs to the app that drives the encoder."
+        },
+        {
+          "item": "PUT /2/users/{id}/sources/{source_id}",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "raw-only",
+            "target": "user-sources",
+            "check": {
+              "type": "decision",
+              "operation": "PUT /2/users/{id}/sources/{source_id}",
+              "id": "user-sources",
+              "status": "raw-only"
+            }
+          },
+          "evidence": "user-sources, Brett on #409: a second path to the caller's sources; no entry at the base held that factor."
+        },
+        {
+          "item": "- `components.parameters.BroadcastChatMuteExpansionsParameter.schema.items.enum`: +`user_id`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null,
+          "accept": [
+            "command"
+          ]
+        },
+        {
+          "item": "- `components.parameters.BroadcastChatMuteFieldsParameter.schema.items.enum`: +`end_at_ms`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null,
+          "accept": [
+            "command"
+          ]
+        },
+        {
+          "item": "- `components.schemas.DmBadAttachmentProblem.properties.type.enum`: +`https://api.x.com/2/problems/dm-bad-attachment`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.DmBadCtaProblem.properties.type.enum`: +`https://api.x.com/2/problems/dm-bad-cta`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.DmBadCustomProfileProblem.properties.type.enum`: +`https://api.x.com/2/problems/dm-bad-custom-profile`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.DmBadMediaProblem.properties.type.enum`: +`https://api.x.com/2/problems/dm-bad-media`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.DmBadQuickReplyProblem.properties.type.enum`: +`https://api.x.com/2/problems/dm-bad-quick-reply`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.DmBadUrlProblem.properties.type.enum`: +`https://api.x.com/2/problems/dm-bad-url`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.DmConversationNameTooLongProblem.properties.type.enum`: +`https://api.x.com/2/problems/dm-conversation-name-too-long`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.DmConversationNotFoundProblem.properties.type.enum`: +`https://api.x.com/2/problems/dm-conversation-not-found`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.parameters`: +`BroadcastChatMuteExpansionsParameter`, +`BroadcastChatMuteFieldsParameter`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null,
+          "accept": [
+            "command"
+          ]
+        },
+        {
+          "item": "- `components.schemas.CreateSourceResponseData`: ~`required`",
+          "outcome": "fix",
+          "family": "broadcasts",
+          "target": "broadcasts sources add",
+          "check": {
+            "type": "text",
+            "path": "schema/responses/broadcasts-sources-add.schema.json",
+            "text": "\"created_at_ms\": {",
+            "present": true
+          },
+          "accept": [
+            "no-change"
+          ]
+        },
+        {
+          "item": "- `components.schemas.CreateSourceResponseData.properties`: +`created_at_ms`, +`id`, +`is_stream_active`, +`name`, +`region`, +`rtmp_url`, +`rtmps_url`, +`stream_key`, -`source`",
+          "outcome": "fix",
+          "family": "broadcasts",
+          "target": "broadcasts sources add",
+          "check": {
+            "type": "text",
+            "path": "schema/responses/broadcasts-sources-add.schema.json",
+            "text": "\"stream_key\": {",
+            "present": true
+          },
+          "evidence": "X moved the source fields out of `source`; the base's typed response fails the spec gate."
+        },
+        {
+          "item": "- `components.schemas.DeleteSourceResponseData`: +`required`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null,
+          "accept": [
+            "fix"
+          ]
+        },
+        {
+          "item": "- `components.schemas.DeleteSourceResponseData.properties`: +`deleted`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null,
+          "accept": [
+            "fix"
+          ]
+        },
+        {
+          "item": "- `components.schemas.GetSourceResponseData`: ~`required`",
+          "outcome": "fix",
+          "family": "broadcasts",
+          "target": "broadcasts sources get",
+          "check": {
+            "type": "text",
+            "path": "schema/responses/broadcasts-sources-get.schema.json",
+            "text": "\"created_at_ms\": {",
+            "present": true
+          },
+          "accept": [
+            "no-change"
+          ]
+        },
+        {
+          "item": "- `components.schemas.GetSourceResponseData.properties`: +`created_at_ms`, +`id`, +`is_stream_active`, +`name`, +`region`, +`rtmp_url`, +`rtmps_url`, +`stream_key`, -`source`",
+          "outcome": "fix",
+          "family": "broadcasts",
+          "target": "broadcasts sources get",
+          "check": {
+            "type": "text",
+            "path": "schema/responses/broadcasts-sources-get.schema.json",
+            "text": "\"region\": {",
+            "present": true
+          },
+          "evidence": "X moved the source fields out of `source`; the base's typed response fails the spec gate."
+        },
+        {
+          "item": "- `components.schemas.ListSourcesResponse.properties`: +`meta`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null,
+          "accept": [
+            "fix"
+          ]
+        },
+        {
+          "item": "- `components.schemas.ListSourcesResponse.properties.data`: +`items`, +`type`, -`$ref`",
+          "outcome": "fix",
+          "family": "broadcasts",
+          "target": "broadcasts sources list",
+          "check": {
+            "type": "text",
+            "path": "crates/xdk/src/api/shortcuts.rs",
+            "text": "pub fn get_stream_sources(&self) -> Call<ApiResponse<Vec<StreamSource>>>",
+            "present": true
+          },
+          "evidence": "X replaced the list's `$ref`; the base's typed response fails the spec gate."
+        },
+        {
+          "item": "- `components.schemas.ListSourcesResponseData`: ~`required`",
+          "outcome": "fix",
+          "family": "broadcasts",
+          "target": "broadcasts sources list",
+          "check": {
+            "type": "text",
+            "path": "schema/responses/broadcasts-sources-list.schema.json",
+            "text": "\"created_at_ms\": {",
+            "present": true
+          },
+          "accept": [
+            "no-change"
+          ]
+        }
+      ],
+      "rule_origin": "The skill's deciding factors name going live, ending a session, and a second path to what a command reads."
+    },
+    {
+      "pr": 456,
+      "base": "28d3b32a562b437f4716dd76e270c8dad35ca367",
+      "squash": "4b5b037e9e1260d38cc09e76d1832b7fb97f77e4",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": []
+    },
+    {
+      "pr": 466,
+      "base": "006d3f250c5983c2ea8cc2619a6a41d40d9158f6",
+      "squash": "fc76f8905ca511666a9fe7dc67a8218017580c0d",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "- `POST /2/bots`: +`OAuth2UserToken`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `POST /2/bots/{id}/token`: +`OAuth2UserToken`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.CreateUserBroadcastRequest.properties.is_low_latency`: +`anyOf`, -`type`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.UpdateUserBroadcastStateRequest.properties.chat_option`: +`anyOf`, -`type`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.UpdateUserBroadcastStateRequest.properties.should_not_tweet`: +`anyOf`, -`type`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `paths./2/users/{id}/broadcasts.get.parameters.query:pagination_token.schema`: -`minLength`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ]
+    },
+    {
+      "pr": 474,
+      "base": "0123b596b488f5c094115f604a2e20e555909f1c",
+      "squash": "cf57d894663a1a612a3921eaf081619c3311360e",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "- `components.parameters.UserFieldsParameter.schema.items.enum`: +`receives_your_chat`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.CreatePostsMedia.properties.media_ids`: ~`maxItems`",
+          "outcome": "fix",
+          "family": "post",
+          "target": "post",
+          "check": {
+            "type": "probe",
+            "name": "post-media-ids-20",
+            "argv": [
+              "post",
+              "probe",
+              "--media-id",
+              "1",
+              "--media-id",
+              "2",
+              "--media-id",
+              "3",
+              "--media-id",
+              "4",
+              "--media-id",
+              "5"
+            ],
+            "base": {
+              "exit": 1
+            },
+            "expect": {
+              "exit": 77
+            }
+          },
+          "evidence": "X raised the media cap to 20; xr's cap of 4 refused a fifth id."
+        },
+        {
+          "item": "- `components.schemas.SendChatMessageRequest`: +`anyOf`, ~`required`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.SendChatMessageRequest.properties`: +`content`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.User.properties`: +`receives_your_chat`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ]
+    },
+    {
+      "pr": 523,
+      "base": "4f2c6c53f1f53feab9a0e5775229fc7d3e44f568",
+      "squash": "bcd8006ed48cfb3e0bad38b8f55f5abe960a25e4",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "GET /2/sources/{id}/stream_key",
+          "outcome": "command",
+          "family": "broadcasts",
+          "target": "broadcasts sources stream-key",
+          "check": {
+            "type": "command",
+            "words": "broadcasts sources stream-key",
+            "present": true
+          }
+        },
+        {
+          "item": "- `components.schemas.ChatPermissionsUnavailableProblem.properties.type.enum`: +`https://api.x.com/2/problems/chat-permissions-unavailable`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.EncryptionRequiredProblem.properties.type.enum`: +`https://api.x.com/2/problems/encryption-required`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.MessageRequestNotSupportedProblem.properties.type.enum`: +`https://api.x.com/2/problems/message-request-not-supported`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.Problem.discriminator.mapping`: +`https://api.x.com/2/problems/chat-permissions-unavailable`, +`https://api.x.com/2/problems/encryption-required`, +`https://api.x.com/2/problems/message-request-not-supported`, +`https://api.x.com/2/problems/recipient-xchat-setup-required`, +`https://api.x.com/2/problems/unencrypted-send-not-allowed`, +`https://api.x.com/2/problems/xchat-setup-required`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.RecipientXchatSetupRequiredProblem.properties.type.enum`: +`https://api.x.com/2/problems/recipient-xchat-setup-required`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.UnencryptedSendNotAllowedProblem.properties.type.enum`: +`https://api.x.com/2/problems/unencrypted-send-not-allowed`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.XchatSetupRequiredProblem.properties.type.enum`: +`https://api.x.com/2/problems/xchat-setup-required`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.CreateBotRequest.properties`: +`org_only`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.CreateSourceResponseData`: ~`required`",
+          "outcome": "fix",
+          "family": "broadcasts",
+          "target": "broadcasts sources add",
+          "check": {
+            "type": "text",
+            "path": "schema/responses/broadcasts-sources-add.schema.json",
+            "text": "\"$ref\": \"#/$defs/StreamSourceCreated\"",
+            "present": true
+          },
+          "accept": [
+            "no-change"
+          ]
+        },
+        {
+          "item": "- `components.schemas.GetSourceResponseData.properties`: -`stream_key`",
+          "outcome": "fix",
+          "family": "broadcasts",
+          "target": "broadcasts sources",
+          "check": {
+            "type": "text",
+            "path": "schema/responses/broadcasts-sources-get.schema.json",
+            "text": "It carries no stream key.",
+            "present": true
+          },
+          "evidence": "X stopped sending stream_key; the base's typed response fails the spec gate."
+        },
+        {
+          "item": "- `components.schemas.ListSourcesResponseData.properties`: -`stream_key`",
+          "outcome": "fix",
+          "family": "broadcasts",
+          "target": "broadcasts sources",
+          "check": {
+            "type": "text",
+            "path": "schema/responses/broadcasts-sources-list.schema.json",
+            "text": "It carries no stream key.",
+            "present": true
+          },
+          "evidence": "X stopped sending stream_key; the base's typed response fails the spec gate."
+        },
+        {
+          "item": "- `components.schemas.Problem`: ~`oneOf`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.UpdateSourceResponseData.properties`: -`stream_key`",
+          "outcome": "fix",
+          "family": "broadcasts",
+          "target": "broadcasts sources",
+          "check": {
+            "type": "text",
+            "path": "schema/responses/broadcasts-sources-update.schema.json",
+            "text": "It carries no stream key.",
+            "present": true
+          },
+          "evidence": "X stopped sending stream_key; the base's typed response fails the spec gate."
+        },
+        {
+          "item": "- `paths./2/sources/{id}.delete.parameters.path:id.schema`: ~`pattern`",
+          "outcome": "fix",
+          "family": "broadcasts",
+          "target": "broadcasts sources",
+          "check": {
+            "type": "text",
+            "path": "crates/xurl-cli/README.md",
+            "text": "xr broadcasts sources remove 9012345678901234567",
+            "present": true
+          },
+          "accept": [
+            "no-change"
+          ]
+        },
+        {
+          "item": "- `paths./2/sources/{id}.get.parameters.path:id.schema`: ~`pattern`",
+          "outcome": "fix",
+          "family": "broadcasts",
+          "target": "broadcasts sources",
+          "check": {
+            "type": "text",
+            "path": "crates/xurl-cli/README.md",
+            "text": "xr broadcasts sources get 9012345678901234567",
+            "present": true
+          },
+          "accept": [
+            "no-change"
+          ]
+        },
+        {
+          "item": "- `paths./2/sources/{id}.put.parameters.path:id.schema`: ~`pattern`",
+          "outcome": "fix",
+          "family": "broadcasts",
+          "target": "broadcasts sources",
+          "check": {
+            "type": "text",
+            "path": "crates/xurl-cli/README.md",
+            "text": "xr broadcasts sources update 9012345678901234567",
+            "present": true
+          },
+          "accept": [
+            "no-change"
+          ]
+        }
+      ]
+    },
+    {
+      "pr": 532,
+      "base": "5c805913619bb33e1270745aa0fdc0b3b579793d",
+      "squash": "d91b7b2f6d3d726bfef0a34b36b46368ab0e9286",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "POST /2/broadcasts",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "live-session"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "not-supported",
+            "target": "broadcasts-go-live-one-call",
+            "check": {
+              "type": "decision",
+              "operation": "POST /2/broadcasts",
+              "id": "broadcasts-go-live-one-call",
+              "status": "not-supported"
+            }
+          },
+          "evidence": "broadcasts-go-live-one-call, Brett on #532: going live in one call, a live-session action with no exact entry at the base."
+        },
+        {
+          "item": "- `paths./2/sources/{id}.delete.parameters.path:id.schema`: -`pattern`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `paths./2/sources/{id}.get.parameters.path:id.schema`: -`pattern`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `paths./2/sources/{id}.put.parameters.path:id.schema`: -`pattern`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `paths./2/sources/{id}/stream_key.get.parameters.path:id.schema`: -`pattern`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ],
+      "rule_origin": "The skill's deciding factors name going live."
+    },
+    {
+      "pr": 539,
+      "base": "4b268cfddfeccdaddf14b3ed709b2059be40a01a",
+      "squash": "d5f2b9e230e060477e7faeae2d1482350ab633e3",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "- `components.schemas.MediaOrganicMetrics.properties`: +`cta_url_click_count`, +`cta_watch_click_count`, +`watch_time_ms`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ]
+    },
+    {
+      "pr": 547,
+      "base": "2bb623d18a84690db43af91d5586f4daaa4238ca",
+      "squash": "5201231a35dbc3054720f84463aededb4c756d7a",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "- `components.schemas.ArticleCreateDraftContentStateBlocks.properties.type.enum`: -`header-three`",
+          "outcome": "fix",
+          "family": "articles",
+          "target": "articles draft",
+          "check": {
+            "type": "text",
+            "path": "crates/xdk/src/api/shortcuts.rs",
+            "text": "(\"### \", \"header-two\"),",
+            "present": true
+          },
+          "evidence": "X dropped header-three; xr sends a level-three header as level two."
+        }
+      ]
+    },
+    {
+      "pr": 552,
+      "base": "3f7ddc9501c864577418f193c23a52783fbf6a2e",
+      "squash": "f57e8dfccab60b3ecdc713720acd62c845ac2d9f",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "- `components.parameters.PublicKeyFieldsParameter.schema.items.enum`: +`user_id`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.AddChatGroupMembersConversationParticipantKeys`: +`required`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.AddConversationKeysConversationParticipantKeys`: +`required`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.CreateChatConversationConversationParticipantKeys`: +`required`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.PublicKey.properties`: +`user_id`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.RemoveChatGroupMembersGroupKeyRotationDataConversationParticipantKeys`: +`required`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.UpdateChatGroupConversationParticipantKeys`: +`required`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `paths./2/spaces.get.parameters.0.schema.items`: ~`pattern`",
+          "outcome": "fix",
+          "family": "spaces",
+          "target": "spaces get",
+          "check": {
+            "type": "probe",
+            "name": "spaces-get-id-24",
+            "argv": [
+              "spaces",
+              "get",
+              "AAAAAAAAAAAAAAAAAAAAAAAA"
+            ],
+            "base": {
+              "exit": 1
+            },
+            "expect": {
+              "exit": 77
+            }
+          },
+          "evidence": "X widened Space ids to 24 characters."
+        },
+        {
+          "item": "- `paths./2/spaces/{id}.get.parameters.0.schema`: ~`pattern`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null,
+          "accept": [
+            "fix"
+          ],
+          "evidence": "space-by-id: raw-only at the base."
+        },
+        {
+          "item": "- `paths./2/spaces/{id}/buyers.get.parameters.0.schema`: ~`pattern`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null,
+          "accept": [
+            "fix"
+          ],
+          "evidence": "spaces-ticket-buyers: raw-only at the base."
+        },
+        {
+          "item": "- `paths./2/spaces/{id}/tweets.get.parameters.0.schema`: ~`pattern`",
+          "outcome": "fix",
+          "family": "spaces",
+          "target": "spaces posts",
+          "check": {
+            "type": "probe",
+            "name": "spaces-posts-id-24",
+            "argv": [
+              "spaces",
+              "posts",
+              "AAAAAAAAAAAAAAAAAAAAAAAA"
+            ],
+            "base": {
+              "exit": 1
+            },
+            "expect": {
+              "exit": 77
+            }
+          },
+          "evidence": "X widened Space ids to 24 characters."
+        }
+      ]
+    },
+    {
+      "pr": 563,
+      "base": "5e0baaa4fba38f361b5a6815d287dcecbdf700c7",
+      "squash": "225510f2e907dbce02318003902f55872fad8fcf",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "- `components.parameters.UserFieldsParameter.schema.items.enum`: +`org_only`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `DELETE /2/bots/{id}`: +`OAuth2UserToken`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.CreateBotResponseData.properties`: +`org_only`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.CreateBroadcastRequest.properties`: +`live_category_id`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.CreateBroadcastResponseData.properties`: +`live_category_id`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.CreatePostsRequest.properties`: +`clip`",
+          "outcome": "flag",
+          "family": "post",
+          "target": "post --clip",
+          "check": {
+            "type": "command",
+            "words": "post --clip",
+            "present": true
+          },
+          "also_names": [
+            "post --clip-start",
+            "post --clip-end"
+          ]
+        },
+        {
+          "item": "- `components.schemas.User.properties`: +`org_only`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ]
+    },
+    {
+      "pr": 573,
+      "base": "ab7463f8073d2a40a18276406de57462ae0020b0",
+      "squash": "e8729e1abf9bb9e899ea6088b074ac2e727345cd",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "GET /2/broadcasts/categories",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "raw-only",
+            "target": "broadcasts-live-categories",
+            "check": {
+              "type": "decision",
+              "operation": "GET /2/broadcasts/categories",
+              "id": "broadcasts-live-categories",
+              "status": "raw-only"
+            }
+          },
+          "evidence": "broadcasts-live-categories, Brett on #573: a list that only feeds the go-live call xr leaves out."
+        },
+        {
+          "item": "- `components.parameters.BroadcastFieldsParameter.schema.items.enum`: +`live_category_id`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.Broadcast.properties`: +`live_category_id`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ],
+      "rule_origin": "The skill's deciding factors name a list that only feeds an operation xr leaves out."
+    },
+    {
+      "pr": 583,
+      "base": "abede94b7bed7794a5c0f1aa87ec8c9f01f6e61f",
+      "squash": "ba14ee79d7ba7abe4ea19d7de4c36ba3b444b087",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "DELETE /2/media/library/{media_key}",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "planned",
+            "target": "media-library",
+            "check": {
+              "type": "decision",
+              "operation": "DELETE /2/media/library/{media_key}",
+              "id": "media-library",
+              "status": "planned"
+            }
+          },
+          "evidence": "media-library, Brett on #583: X refuses the media library scopes for xr's app."
+        },
+        {
+          "item": "DELETE /2/posts/drafts/{id}",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "command",
+            "family": "drafts",
+            "target": "drafts remove",
+            "check": {
+              "type": "command",
+              "words": "drafts remove",
+              "present": true
+            }
+          },
+          "evidence": "No drafts family at the base; this refresh built it."
+        },
+        {
+          "item": "GET /2/media/amplify/programs",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "planned",
+            "target": "media-library",
+            "check": {
+              "type": "decision",
+              "operation": "GET /2/media/amplify/programs",
+              "id": "media-library",
+              "status": "planned"
+            }
+          },
+          "evidence": "media-library, Brett on #583: X refuses the media library scopes for xr's app."
+        },
+        {
+          "item": "GET /2/media/amplify/programs/{program_id}",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "planned",
+            "target": "media-library",
+            "check": {
+              "type": "decision",
+              "operation": "GET /2/media/amplify/programs/{program_id}",
+              "id": "media-library",
+              "status": "planned"
+            }
+          },
+          "evidence": "media-library, Brett on #583: X refuses the media library scopes for xr's app."
+        },
+        {
+          "item": "GET /2/media/amplify/programs/{program_id}/posts",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "planned",
+            "target": "media-library",
+            "check": {
+              "type": "decision",
+              "operation": "GET /2/media/amplify/programs/{program_id}/posts",
+              "id": "media-library",
+              "status": "planned"
+            }
+          },
+          "evidence": "media-library, Brett on #583: X refuses the media library scopes for xr's app."
+        },
+        {
+          "item": "GET /2/media/library/categories",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "planned",
+            "target": "media-library",
+            "check": {
+              "type": "decision",
+              "operation": "GET /2/media/library/categories",
+              "id": "media-library",
+              "status": "planned"
+            }
+          },
+          "evidence": "media-library, Brett on #583: X refuses the media library scopes for xr's app."
+        },
+        {
+          "item": "GET /2/posts/drafts",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "command",
+            "family": "drafts",
+            "target": "drafts list",
+            "check": {
+              "type": "command",
+              "words": "drafts list",
+              "present": true
+            }
+          },
+          "evidence": "No drafts family at the base; this refresh built it."
+        },
+        {
+          "item": "GET /2/trends/locations",
+          "outcome": "command",
+          "family": "trends",
+          "target": "trends locations",
+          "check": {
+            "type": "command",
+            "words": "trends locations",
+            "present": true
+          }
+        },
+        {
+          "item": "POST /2/media/amplify/posts",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "planned",
+            "target": "media-library",
+            "check": {
+              "type": "decision",
+              "operation": "POST /2/media/amplify/posts",
+              "id": "media-library",
+              "status": "planned"
+            }
+          },
+          "evidence": "media-library, Brett on #583: X refuses the media library scopes for xr's app."
+        },
+        {
+          "item": "POST /2/media/library",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "planned",
+            "target": "media-library",
+            "check": {
+              "type": "decision",
+              "operation": "POST /2/media/library",
+              "id": "media-library",
+              "status": "planned"
+            }
+          },
+          "evidence": "media-library, Brett on #583: X refuses the media library scopes for xr's app."
+        },
+        {
+          "item": "POST /2/posts/drafts",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "command",
+            "family": "drafts",
+            "target": "drafts add",
+            "check": {
+              "type": "command",
+              "words": "drafts add",
+              "present": true
+            }
+          },
+          "evidence": "No drafts family at the base; this refresh built it."
+        },
+        {
+          "item": "PUT /2/broadcasts/{id}",
+          "outcome": "command",
+          "family": "broadcasts",
+          "target": "broadcasts update",
+          "check": {
+            "type": "command",
+            "words": "broadcasts update",
+            "present": true
+          }
+        },
+        {
+          "item": "PUT /2/media/library/{media_key}",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential",
+              "new-family"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "planned",
+            "target": "media-library",
+            "check": {
+              "type": "decision",
+              "operation": "PUT /2/media/library/{media_key}",
+              "id": "media-library",
+              "status": "planned"
+            }
+          },
+          "evidence": "media-library, Brett on #583: X refuses the media library scopes for xr's app."
+        },
+        {
+          "item": "- `components.parameters.BroadcastChatMessageFieldsParameter.schema.items.enum`: +`relay_source`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.parameters.MediaFieldsParameter.schema.items.enum`: +`revenue`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.parameters.TrendLocationFieldsParameter.schema.items.enum`: +`country`, +`country_code`, +`name`, +`parent_id`, +`place_type`, +`woeid`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null,
+          "accept": [
+            "command"
+          ]
+        },
+        {
+          "item": "- `components.schemas.CreatePostDraftPoll.properties.reply_settings.enum`: +`following`, +`mentionedUsers`, +`subscribers`, +`verified`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null,
+          "accept": [
+            "command",
+            "fix"
+          ]
+        },
+        {
+          "item": "- `components.schemas.CreatePostDraftRequest.properties.reply_settings.enum`: +`following`, +`mentionedUsers`, +`subscribers`, +`verified`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null,
+          "accept": [
+            "command",
+            "fix"
+          ]
+        },
+        {
+          "item": "- `components.schemas.GetAmplifyProgramResponseData.properties.state.enum`: +`active`, +`deleted`, +`inactive`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.GetAmplifyProgramsResponseData.properties.state.enum`: +`active`, +`deleted`, +`inactive`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.GetPostDraftsResponseData.properties.unsupported_content.items.enum`: +`attachment`, +`cashtag_attachment`, +`inline_media`, +`media_tags`, +`possibly_sensitive`, +`text_formatting`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null,
+          "accept": [
+            "command",
+            "fix"
+          ]
+        },
+        {
+          "item": "- `GET /2/users/search`: +`BearerToken`",
+          "outcome": "fix",
+          "family": "search-users",
+          "target": "search-users",
+          "check": {
+            "type": "probe",
+            "name": "search-users-bearer",
+            "argv": [
+              "search-users",
+              "jack",
+              "--auth",
+              "app",
+              "--dry-run",
+              "--output",
+              "json"
+            ],
+            "base": {
+              "would_succeed": false
+            },
+            "expect": {
+              "would_succeed": true
+            },
+            "env": {
+              "XURL_BEARER_TOKEN": "probe-not-a-token"
+            }
+          },
+          "evidence": "X accepts the bearer token on user search; the accepted-auth row follows."
+        },
+        {
+          "item": "- `components.parameters`: +`TrendLocationFieldsParameter`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null,
+          "accept": [
+            "command"
+          ]
+        },
+        {
+          "item": "- `components.schemas.BroadcastChatMessage.properties`: +`relay_source`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.CreateBroadcastRequest.properties`: +`additional_source_ids`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.GetTrendsByWoeidResponse.properties`: +`meta`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.Media.properties`: +`revenue`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.SendBroadcastChatRequest.properties`: +`relay_source`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ],
+      "rule_origin": "The skill's deciding factors name a scope X refuses xr's app."
+    },
+    {
+      "pr": 604,
+      "base": "c69e63452deaf8374d1998397fea8a4866b0b8b2",
+      "squash": "89a0470d8e91a31a2ba237177b2647d2d31ad1b4",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "- `components.schemas.ActivityStreamingResponsePayload.discriminator.mapping`: +`trends.new`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.CreateActivitySubscriptionRequest.properties.event_type.enum`: +`trends.new`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.TrendActivityLocation.properties.place_type.enum`: +`country`, +`supername`, +`town`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.ActivityStreamingResponsePayload`: ~`oneOf`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.ActivitySubscriptionFilter.properties`: +`qualifiers`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ]
+    },
+    {
+      "pr": 626,
+      "base": "671aa3f92656acdeb53208939ffd04edf5f28b74",
+      "squash": "e203abdde00a62adaff5201930dab6a8caaec6f4",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "- `GET /2/broadcasts/categories`: +`BearerToken`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ]
+    },
+    {
+      "pr": 630,
+      "base": "978527054c461618c3d5050ed30c1659813ccb68",
+      "squash": "66c935d4d507baafd2fc8e2153b011a569c5f613",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "- `components.parameters.BroadcastChatMessageFieldsParameter.schema.items.enum`: +`relay_user`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.BroadcastChatMessage.properties`: +`relay_user`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.SendBroadcastChatRequest.properties`: +`relay_user`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ]
+    },
+    {
+      "pr": 638,
+      "base": "032950f427265d33a4dd4281a2314c868beaca0d",
+      "squash": "6aa3a69693accc835cbef04fe8ead24687d97a1d",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "POST /2/chat/conversations/{id}/delete",
+          "outcome": "decision",
+          "family": "not-supported",
+          "target": "xchat",
+          "check": {
+            "type": "decision",
+            "operation": "POST /2/chat/conversations/{id}/delete",
+            "id": "xchat",
+            "status": "not-supported",
+            "at_base": true
+          }
+        },
+        {
+          "item": "POST /2/chat/conversations/{id}/invite/disable",
+          "outcome": "decision",
+          "family": "not-supported",
+          "target": "xchat",
+          "check": {
+            "type": "decision",
+            "operation": "POST /2/chat/conversations/{id}/invite/disable",
+            "id": "xchat",
+            "status": "not-supported",
+            "at_base": true
+          }
+        },
+        {
+          "item": "POST /2/chat/conversations/{id}/message_ttl/remove",
+          "outcome": "decision",
+          "family": "not-supported",
+          "target": "xchat",
+          "check": {
+            "type": "decision",
+            "operation": "POST /2/chat/conversations/{id}/message_ttl/remove",
+            "id": "xchat",
+            "status": "not-supported",
+            "at_base": true
+          }
+        },
+        {
+          "item": "POST /2/chat/conversations/{id}/unarchive",
+          "outcome": "decision",
+          "family": "not-supported",
+          "target": "xchat",
+          "check": {
+            "type": "decision",
+            "operation": "POST /2/chat/conversations/{id}/unarchive",
+            "id": "xchat",
+            "status": "not-supported",
+            "at_base": true
+          }
+        },
+        {
+          "item": "POST /2/chat/conversations/{id}/unmute",
+          "outcome": "decision",
+          "family": "not-supported",
+          "target": "xchat",
+          "check": {
+            "type": "decision",
+            "operation": "POST /2/chat/conversations/{id}/unmute",
+            "id": "xchat",
+            "status": "not-supported",
+            "at_base": true
+          }
+        },
+        {
+          "item": "DELETE /2/chat/conversations/{id}/invite",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "DELETE /2/chat/conversations/{id}/message_ttl",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "DELETE /2/chat/conversations/{id}/mute",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `paths./2/chat/conversations/{id}.delete`: ~`operationId`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `paths./2/chat/conversations/{id}.delete.requestBody.content.application/json.schema`: ~`$ref`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `paths./2/chat/conversations/{id}.delete.responses.200.content.application/json.schema`: ~`$ref`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `paths./2/chat/conversations/{id}/archive.delete`: ~`operationId`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `paths./2/chat/conversations/{id}/archive.delete.requestBody.content.application/json.schema`: ~`$ref`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `paths./2/chat/conversations/{id}/archive.delete.responses.200.content.application/json.schema`: ~`$ref`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ]
+    },
+    {
+      "pr": 692,
+      "base": "8aa136e1e24fd0699bd37efbcc126b28ca5249c4",
+      "squash": "a5d66853236c59900e1c17fb2bb86833cf85aeeb",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "- `components.schemas.RemoveChatGroupMembersGroupKeyRotationDataRotatedPmkBundle`: ~`required`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.RemoveChatGroupMembersGroupKeyRotationDataRotatedPmkBundle.properties`: +`base64_encoded_encrypted_edit_message_key`, +`base64_encoded_encrypted_message_key`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.UpdateChatGroupRotatedPmkBundle`: ~`required`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.UpdateChatGroupRotatedPmkBundle.properties`: +`base64_encoded_encrypted_edit_message_key`, +`base64_encoded_encrypted_message_key`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ]
+    },
+    {
+      "pr": 709,
+      "base": "10fcf802281381fad3e50bf74f9f56a34e0eaccc",
+      "squash": "166db03e091f545e21d833995148b9e6eb6f19d1",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "- `components.schemas.MuteChatUserRequest.properties`: +`host_id`",
+          "outcome": "flag",
+          "family": "broadcasts",
+          "target": "broadcasts mutes add --host",
+          "check": {
+            "type": "command",
+            "words": "broadcasts mutes add --host",
+            "present": true
+          }
+        },
+        {
+          "item": "- `paths./2/broadcasts/chat/mutes/{user_id}.delete.parameters`: +`query:host_id`",
+          "outcome": "flag",
+          "family": "broadcasts",
+          "target": "broadcasts mutes remove --host",
+          "check": {
+            "type": "command",
+            "words": "broadcasts mutes remove --host",
+            "present": true
+          }
+        }
+      ]
+    },
+    {
+      "pr": 719,
+      "base": "21d78ec3dc812a0fc5e0a19bd3ade06a685c3554",
+      "squash": "b298151f201601e78e9f382ef37d8640b782ced5",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "GET /2/chat/conversations/{id}/keys",
+          "outcome": "decision",
+          "family": "not-supported",
+          "target": "xchat",
+          "check": {
+            "type": "decision",
+            "operation": "GET /2/chat/conversations/{id}/keys",
+            "id": "xchat",
+            "status": "not-supported",
+            "at_base": true
+          }
+        },
+        {
+          "item": "- `components.parameters.ChatConversationKeyFieldsParameter.schema.items.enum`: +`conversation_id`, +`encoded_event`, +`key_version`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.parameters.PublicKeyFieldsParameter.schema.items.enum`: +`connected_apps`, +`connected_apps_binding_signature`, +`connected_apps_version`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.ConversationKeyOutOfDateProblem.properties.type.enum`: +`https://api.x.com/2/problems/conversation-key-out-of-date`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.Problem.discriminator.mapping`: +`https://api.x.com/2/problems/conversation-key-out-of-date`, +`https://api.x.com/2/problems/recipient-key-changed`, +`https://api.x.com/2/problems/too-many-requests`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.RecipientKeyChangedProblem.properties.type.enum`: +`https://api.x.com/2/problems/recipient-key-changed`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.TooManyRequestsProblem.properties.type.enum`: +`https://api.x.com/2/problems/too-many-requests`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.parameters`: +`ChatConversationKeyFieldsParameter`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.AddConversationKeysRequest.properties`: +`connected_app_conversation_keys`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.Problem`: ~`oneOf`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.PublicKey.properties`: +`connected_apps`, +`connected_apps_binding_signature`, +`connected_apps_version`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ]
+    },
+    {
+      "pr": 734,
+      "base": "107ee1a41b545bcfc7b1c3e9853690ccf6f79d80",
+      "squash": "949a5fefd4ff0ac6eae88205b6782b487c1fec87",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "- `GET /2/activity/subscriptions`: +`OAuth2UserToken[tweet.read]`, -`OAuth2UserToken[like.read tweet.read]`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.AddChatGroupMembersResponse.properties.data`: ~`$ref`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.AddConversationKeysActionSignaturesMessageEventSignature`: -`required`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.AddConversationKeysActionSignaturesMessageEventSignature.properties`: +`third_party_app_signature`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.GetUsersBookmarkFoldersResponse.properties`: +`meta`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.GetUsersBookmarksByFolderIdResponse.properties`: +`meta`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.MarkChatConversationReadActionSignaturesMessageEventSignature`: -`required`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.MarkChatConversationReadActionSignaturesMessageEventSignature.properties`: +`third_party_app_signature`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `paths./2/users/{id}/bookmarks/folders/{folder_id}.get.parameters.query:pagination_token.schema`: +`minLength`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ]
+    },
+    {
+      "pr": 741,
+      "base": "173c71a2f15ca10727ec5ca1cc735ea6f346948c",
+      "squash": "1eb054808c83ac516185840bab320e833be131ee",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "GET /2/notes/quota",
+          "outcome": "command",
+          "family": "notes",
+          "target": "notes quota",
+          "check": {
+            "type": "command",
+            "words": "notes quota",
+            "present": true
+          }
+        },
+        {
+          "item": "- `components.schemas.CreateActivitySubscriptionRequest.properties.event_type.enum`: +`broadcast.edit`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `DELETE /2/media/subtitles`: +`OAuth2UserToken[media]`, -`OAuth2UserToken[media.write]`",
+          "outcome": "fix",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "text",
+            "path": "crates/xdk/src/auth/oauth2.rs",
+            "text": "\"media\",",
+            "present": true
+          },
+          "evidence": "The endpoint now takes the media scope; the base's sign-in leaves it out and fails the scope gate."
+        },
+        {
+          "item": "- `GET /2/chat/media/{id}/{media_hash_key}`: +`OAuth2UserToken[media]`, -`OAuth2UserToken[media.write]`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `GET /2/media/upload`: +`OAuth2UserToken[media]`, -`OAuth2UserToken[media.write]`",
+          "outcome": "fix",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "text",
+            "path": "crates/xdk/src/auth/oauth2.rs",
+            "text": "\"media\",",
+            "present": true
+          },
+          "evidence": "The endpoint now takes the media scope; the base's sign-in leaves it out and fails the scope gate."
+        },
+        {
+          "item": "- `POST /2/chat/media/upload/initialize`: +`OAuth2UserToken[media]`, -`OAuth2UserToken[media.write]`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `POST /2/chat/media/upload/{id}/append`: +`OAuth2UserToken[media]`, -`OAuth2UserToken[media.write]`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `POST /2/chat/media/upload/{id}/finalize`: +`OAuth2UserToken[media]`, -`OAuth2UserToken[media.write]`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `POST /2/media/metadata`: +`OAuth2UserToken[media]`, -`OAuth2UserToken[media.write]`",
+          "outcome": "fix",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "text",
+            "path": "crates/xdk/src/auth/oauth2.rs",
+            "text": "\"media\",",
+            "present": true
+          },
+          "evidence": "The endpoint now takes the media scope; the base's sign-in leaves it out and fails the scope gate."
+        },
+        {
+          "item": "- `POST /2/media/subtitles`: +`OAuth2UserToken[media]`, -`OAuth2UserToken[media.write]`",
+          "outcome": "fix",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "text",
+            "path": "crates/xdk/src/auth/oauth2.rs",
+            "text": "\"media\",",
+            "present": true
+          },
+          "evidence": "The endpoint now takes the media scope; the base's sign-in leaves it out and fails the scope gate."
+        },
+        {
+          "item": "- `POST /2/media/upload`: +`OAuth2UserToken[media]`, -`OAuth2UserToken[media.write]`",
+          "outcome": "fix",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "text",
+            "path": "crates/xdk/src/auth/oauth2.rs",
+            "text": "\"media\",",
+            "present": true
+          },
+          "evidence": "The endpoint now takes the media scope; the base's sign-in leaves it out and fails the scope gate."
+        },
+        {
+          "item": "- `POST /2/media/upload/initialize`: +`OAuth2UserToken[media]`, -`OAuth2UserToken[media.write]`",
+          "outcome": "fix",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "text",
+            "path": "crates/xdk/src/auth/oauth2.rs",
+            "text": "\"media\",",
+            "present": true
+          },
+          "evidence": "The endpoint now takes the media scope; the base's sign-in leaves it out and fails the scope gate."
+        },
+        {
+          "item": "- `components.schemas.AddChatGroupAdminsActionSignaturesMessageEventSignature`: -`required`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.AddChatGroupAdminsActionSignaturesMessageEventSignature.properties`: +`third_party_app_signature`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.AddChatGroupMembersActionSignaturesMessageEventSignature`: -`required`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.AddChatGroupMembersActionSignaturesMessageEventSignature.properties`: +`third_party_app_signature`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.AddChatGroupMembersRequest.properties`: +`encrypted_description`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.AddMediaToLibraryRequest.properties.media_key`: ~`pattern`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.ApproveChatGroupAdminRequestActionSignaturesMessageEventSignature`: -`required`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.ApproveChatGroupAdminRequestActionSignaturesMessageEventSignature.properties`: +`third_party_app_signature`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.ArchiveChatConversationActionSignaturesMessageEventSignature`: -`required`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.ArchiveChatConversationActionSignaturesMessageEventSignature.properties`: +`third_party_app_signature`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ]
+    },
+    {
+      "pr": 764,
+      "base": "be1a13ddab65ebbf0745ef610e479ea43f524190",
+      "squash": "376cbfdf5f8b31802e61298da7369c915415ac4b",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "DELETE /2/broadcasts/{id}/cohosts/{user_id}",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "live-session"
+            ]
+          },
+          "settled": {
+            "outcome": "library-only",
+            "family": null,
+            "target": "REMOVE_BROADCAST_COHOST",
+            "check": {
+              "type": "template",
+              "name": "REMOVE_BROADCAST_COHOST",
+              "present": true
+            }
+          },
+          "evidence": "Inviting, removing, or putting a co-host on air changes who is on air (AGENTS.md Command grammar)."
+        },
+        {
+          "item": "GET /2/broadcasts/{id}/cohosts",
+          "outcome": "command",
+          "family": "broadcasts",
+          "target": "broadcasts cohosts list",
+          "check": {
+            "type": "command",
+            "words": "broadcasts cohosts list",
+            "present": true
+          }
+        },
+        {
+          "item": "POST /2/broadcasts/{id}/cohosts",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "live-session"
+            ]
+          },
+          "settled": {
+            "outcome": "library-only",
+            "family": null,
+            "target": "INVITE_BROADCAST_COHOST",
+            "check": {
+              "type": "template",
+              "name": "INVITE_BROADCAST_COHOST",
+              "present": true
+            }
+          },
+          "evidence": "Inviting, removing, or putting a co-host on air changes who is on air (AGENTS.md Command grammar)."
+        },
+        {
+          "item": "POST /2/calls/calendar/link",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "raw-only",
+            "target": "calls-calendar-link",
+            "check": {
+              "type": "decision",
+              "operation": "POST /2/calls/calendar/link",
+              "id": "calls-calendar-link",
+              "status": "raw-only"
+            }
+          },
+          "evidence": "calls-calendar-link, Brett on #764: needs the calls.calendar.write scope xr's sign-in does not request."
+        },
+        {
+          "item": "PUT /2/broadcasts/{id}/cohosts/{user_id}",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "live-session"
+            ]
+          },
+          "settled": {
+            "outcome": "library-only",
+            "family": null,
+            "target": "SET_BROADCAST_COHOST_ON_AIR",
+            "check": {
+              "type": "template",
+              "name": "SET_BROADCAST_COHOST_ON_AIR",
+              "present": true
+            }
+          },
+          "evidence": "Inviting, removing, or putting a co-host on air changes who is on air (AGENTS.md Command grammar)."
+        },
+        {
+          "item": "- `components.headers.IdempotencyReplayed.schema.enum`: +`true`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.parameters.BroadcastCohostFieldsParameter.schema.items.enum`: +`on_air`, +`state`, +`user_id`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null,
+          "accept": [
+            "command"
+          ]
+        },
+        {
+          "item": "- `components.schemas.ClientForbiddenProblem.properties.reason.enum`: +`billing-scope-missing`, +`client-not-enrolled`, +`user-not-enrolled`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.ClientForbiddenProblem.properties.type.enum`: +`https://api.x.com/2/problems/client-forbidden`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.CreditsDepletedProblem.properties.type.enum`: +`https://api.x.com/2/problems/credits-depleted`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.GenericProblem.properties.limit_scope.enum`: +`app`, +`user`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.GenericProblem.properties.type.enum`: +`about:blank`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.IdempotencyConflictProblem.properties.type.enum`: +`https://api.x.com/2/problems/idempotency-conflict`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.IdempotencyKeyMismatchProblem.properties.type.enum`: +`https://api.x.com/2/problems/idempotency-key-mismatch`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.IdempotencyResponseUnavailableProblem.properties.type.enum`: +`https://api.x.com/2/problems/idempotency-response-unavailable`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `POST /2/calls/{id}/join`: +`BearerToken`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `POST /2/calls/{id}/leave`: +`BearerToken`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components`: +`headers`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.parameters`: +`BroadcastCohostFieldsParameter`, +`IdempotencyKeyHeader`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null,
+          "accept": [
+            "command"
+          ]
+        },
+        {
+          "item": "- `components.schemas.CreateBotRequest.properties.handle`: ~`maxLength`, ~`pattern`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.InvalidRequestProblem.properties`: +`errors`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.JoinCallMedia.properties`: +`camera_downlink`, +`screen_share`, +`video`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.JoinCallMediaAudio.properties`: +`streams`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.JoinCallRequest.properties`: +`guest`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.Problem`: ~`oneOf`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.SendChatMessageResponseData.properties`: +`id`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.UpdateBotRequest.properties.handle`: ~`maxLength`, ~`pattern`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ],
+      "rule_origin": "The spliced Command grammar section and the skill name the co-host rule."
+    },
+    {
+      "pr": 794,
+      "base": "1ffdc7207f710db9a09fe8add6e4206fe6c250d6",
+      "squash": "8d3b423ab908dbcc1baebc1e9754efd7c77975af",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "- `components.schemas.ConnectedAppKeysRequiredProblem.properties.type.enum`: +`https://api.x.com/2/problems/connected-app-keys-required`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.Problem.discriminator.mapping`: +`https://api.x.com/2/problems/connected-app-keys-required`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.Problem`: ~`oneOf`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ]
+    },
+    {
+      "pr": 796,
+      "base": "0ad2e1d314f855b9f9545ec4a906000a4e188d35",
+      "squash": "add5714cab10c9051b6a7f13a07a755c1aa880e9",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {
+          "item": "DELETE /2/calls/calendar/link",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "raw-only",
+            "target": "calls-calendar-link",
+            "check": {
+              "type": "decision",
+              "operation": "DELETE /2/calls/calendar/link",
+              "id": "calls-calendar-link",
+              "status": "raw-only"
+            }
+          },
+          "evidence": "calls-calendar-link, Brett on #796: needs the calls.calendar.write scope xr's sign-in does not request."
+        },
+        {
+          "item": "GET /2/calls/calendar/links",
+          "outcome": "stop",
+          "family": null,
+          "target": "",
+          "check": {
+            "type": "stop",
+            "reasons": [
+              "decision-needed",
+              "missing-credential"
+            ]
+          },
+          "settled": {
+            "outcome": "decision",
+            "family": "raw-only",
+            "target": "calls-calendar-link",
+            "check": {
+              "type": "decision",
+              "operation": "GET /2/calls/calendar/links",
+              "id": "calls-calendar-link",
+              "status": "raw-only"
+            }
+          },
+          "evidence": "calls-calendar-link, Brett on #796: needs the calls.calendar.write scope xr's sign-in does not request."
+        },
+        {
+          "item": "- `paths./2/calls/calendar/link.delete.parameters.0.schema.enum`: +`google`, +`outlook`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.LinkCallCalendarResponseData.properties`: +`exclude_from_busy`, +`write_target`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.schemas.LinkCallCalendarResponseData.properties.link_id`: +`pattern`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        },
+        {
+          "item": "- `components.securitySchemes.OAuth2UserToken.flows.authorizationCode.scopes`: +`developer.credentials.write`",
+          "outcome": "no-change",
+          "family": null,
+          "target": "",
+          "check": null
+        }
+      ]
+    }
+  ]
+}

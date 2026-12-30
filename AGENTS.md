@@ -670,6 +670,12 @@ build only through `tests/skill/xr-sandbox.sh`, which isolates the store and sen
 binary contradicts, and move the harness rows with the text. `metadata.xr-version` in `SKILL.md`'s frontmatter is the
 one place the skill names a release, and `skill_bundle_tests` fails when it differs from the crate version.
 
+On `dev`, `.claude/skills/spec-refresh/backtest/run.sh <case> --phase decide` replays a past spec refresh through the
+spec-refresh skill in an isolated container and scores the run's decisions against what the refresh settled on; its
+`README.md` gives the prerequisites and how to read the report. Commit a change to the skill, or to the task's model
+that `references/task-setup.md` names, then replay a case it bears on. `run.sh all` replays every case and takes the
+host for hours, so it starts only when no other build runs.
+
 ### `pre-push/missing-tool`
 
 `scripts/hooks/pre-push` runs the tests through nextest, and `cargo nextest show-config version` exited 101, because

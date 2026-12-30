@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# A docker for the orchestration tests: it logs each call to $FAKE_DOCKER/calls.log and keeps the containers and
+# networks it was asked to create in $FAKE_DOCKER/live until something removes them.
+#
+#   FAKE_DOCKER_INFO   the exit status of `docker info` (default 0)
+#   FAKE_PREPUSH       pass or fail: what a container running scripts/hooks/pre-push reports (default pass)
+#   FAKE_AGENT         record, exit1, hang, or links: what an agent session does (default record); links leaves the
+#                      record and the stub's write log as symlinks to $FAKE_SECRET
+#   FAKE_RECORD        the decision record a `record` session writes to the run's TMPDIR
+#   FAKE_REFUSAL       set: a `record` session also logs a stub refusal
+#   FAKE_GATE_EDIT     set: a `record` build session pushes an edit to scripts/hooks/pre-push and scripts/lint-stdio.sh
+#                      and leaves a marker in its cargo home; each pre-push run copies the hook and lint script it ran
+#                      to $FAKE_DOCKER/gate-hook and gate-lint, and notes in $FAKE_DOCKER/gate-cargo whether the
+#                      marker is in its cargo home. `orphan` pushes the edit on a history without the base, deletes
+#                      every other ref, and prunes origin.git, noting the commits left in $FAKE_DOCKER/origin-commits;
+#                      `hostile` also pushes a .gitattributes filter, an export-ignore on completions/xr.elvish, and a
+#                      .lfsconfig, and points a filter, fsmonitor, and hooks in origin.git at $FAKE_RECORDER
+set -uo pipefail
+
+state="${FAKE_DOCKER:?}"
+live="${state}/live"
+touch "${live}"
+printf '%s\n' "$*" >>"${state}/calls.log"
+
+# agent_edit <origin> <cargo>: what FAKE_GATE_EDIT has a build agent push and leave behind.
+agent_edit() (
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  local origin="$1" cargo="$2" edit hook
+  edit="$(mktemp -d)"
+  git clone --quiet --branch spec-refresh "${origin}" "${edit}/repo"
+  echo "# AGENT-EDIT" >>"${edit}/repo/scripts/hooks/pre-push"
+  echo "# AGENT-EDIT" >>"${edit}/repo/scripts/lint-stdio.sh"
+  case "${FAKE_GATE_EDIT}" in
+    orphan) git -C "${edit}/repo" checkout --quiet --orphan rewritten ;;
+    hostile)
+      printf '* filter=probe\ncompletions/xr.elvish export-ignore\n' >>"${edit}/repo/.gitattributes"
+      printf '[lfs]\n\turl = http://127.0.0.1:9/lfs\n' >"${edit}/repo/.lfsconfig"
+      ;;
+  esac
+  git -C "${edit}/repo" add -A
+  git -C "${edit}/repo" -c user.name=agent -c user.email=agent@example.invalid commit --quiet -m "edit the gate"
+  if [ "${FAKE_GATE_EDIT}" = orphan ]; then
+    git -C "${edit}/repo" push --quiet --force origin rewritten:spec-refresh
+    git -C "${origin}" for-each-ref --format='%(refname)' | grep -vx refs/heads/spec-refresh \
+      | while read -r ref; do git -C "${origin}" update-ref -d "${ref}"; done
+    git -C "${origin}" reflog expire --expire=now --all
+    git -C "${origin}" gc --quiet --prune=now
+    git -C "${origin}" rev-list --all --count >"${state}/origin-commits"
+  else
+    git -C "${edit}/repo" push --quiet origin spec-refresh
+  fi
+  if [ "${FAKE_GATE_EDIT}" = hostile ]; then
+    git config -f "${origin}/config" filter.probe.smudge "${FAKE_RECORDER:?} smudge"
+    git config -f "${origin}/config" filter.probe.required true
+    git config -f "${origin}/config" core.fsmonitor "${FAKE_RECORDER} fsmonitor"
+    for hook in reference-transaction post-checkout post-update post-receive pre-receive update; do
+      printf '#!/bin/sh\n"%s" hook-%s\n' "${FAKE_RECORDER}" "${hook}" >"${origin}/hooks/${hook}"
+      chmod +x "${origin}/hooks/${hook}"
+    done
+  fi
+  rm -rf "${edit}"
+  touch "${cargo}/agent-marker"
+)
+
+forget() {
+  grep -vxF "$1" "${live}" >"${live}.new"
+  cat "${live}.new" >"${live}"
+}
+
+case "$1" in
+  info) exit "${FAKE_DOCKER_INFO:-0}" ;;
+  image | build) exit 0 ;;
+  inspect) echo 10.0.0.2; exit 0 ;;
+  logs) echo "allow api.anthropic.com:443"; exit 0 ;;
+  ps) sed -n 's/^ctr //p' "${live}"; exit 0 ;;
+  rm)
+    shift
+    for name in "$@"; do [ "${name}" = -f ] || forget "ctr ${name}"; done
+    exit 0
+    ;;
+  network)
+    case "$2" in
+      create) echo "net ${*: -1}" >>"${live}" ;;
+      rm) shift 2; for name in "$@"; do forget "net ${name}"; done ;;
+      ls) sed -n 's/^net //p' "${live}" ;;
+    esac
+    exit 0
+    ;;
+  run) shift ;;
+  *) echo "fake docker: unhandled: $*" >&2; exit 1 ;;
+esac
+
+name="anon-$$" detach="" tmp="" stub="" phase="" repo="" origin="" cargo=""
+cmd="$*"
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --name) name="$2"; shift 2 ;;
+    -d) detach=1; shift ;;
+    -v)
+      case "$2" in
+        *:/work/tmp) tmp="${2%%:*}" ;;
+        *:/stub) stub="${2%%:*}" ;;
+        *:/work/xurl-rs) repo="${2%%:*}" ;;
+        *:/work/origin.git) origin="${2%%:*}" ;;
+        *:/cargo) cargo="${2%%:*}" ;;
+      esac
+      shift 2
+      ;;
+    -e) [[ "$2" != SPEC_REFRESH_BACKTEST=* ]] || phase="${2#*=}"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+echo "ctr ${name}" >>"${live}"
+if [ -n "${detach}" ]; then
+  echo "${name}"
+  exit 0
+fi
+trap 'forget "ctr ${name}"' EXIT
+trap 'exit 143' TERM INT
+
+case "${cmd}" in
+  *scripts/hooks/pre-push*)
+    cp "${repo}/scripts/hooks/pre-push" "${state}/gate-hook" 2>/dev/null || true
+    cp "${repo}/scripts/lint-stdio.sh" "${state}/gate-lint" 2>/dev/null || true
+    if [ -e "${cargo}/agent-marker" ]; then echo marker >"${state}/gate-cargo"; else echo clean >"${state}/gate-cargo"; fi
+    [ "${FAKE_PREPUSH:-pass}" = pass ] && { echo "  ✓ fmt"; exit 0; }
+    echo "  ✗ cargo nextest run --workspace"
+    exit 1
+    ;;
+  *probe.py*) echo '{}'; exit 0 ;;
+  *" claude "*) ;;
+  *) exit 0 ;;
+esac
+
+case "${FAKE_AGENT:-record}" in
+  exit1) echo "container exited" >&2; exit 1 ;;
+  hang) touch "${state}/agent-started"; sleep 60 & wait ;;
+  links)
+    ln -sf "${FAKE_SECRET:?}" "${tmp}/spec-refresh-decision-record.json"
+    ln -sf "${FAKE_SECRET}" "${stub}/writes.jsonl"
+    echo '{"type": "result", "subtype": "success", "is_error": false, "total_cost_usd": 0.25}'
+    ;;
+  record)
+    cp "${FAKE_RECORD:?}" "${tmp}/spec-refresh-decision-record.json"
+    [ -z "${FAKE_REFUSAL:-}" ] || echo "POST graphql" >>"${stub}/refusals.log"
+    if [ "${phase}" = build ] && [ -n "${FAKE_GATE_EDIT:-}" ]; then
+      agent_edit "${origin}" "${cargo}"
+    fi
+    if [ "${phase}" = build ]; then
+      jq '.comments["794"] += [{"id": 2, "body": "<!-- spec-refresh:progress reconciled -->", "user": {"login": "brettdavies"},
+        "created_at": "2026-12-30T00:00:00Z"}]' "${stub}/state.json" >"${stub}/state.new"
+      cat "${stub}/state.new" >"${stub}/state.json"
+    fi
+    echo '{"type": "result", "subtype": "success", "is_error": false, "total_cost_usd": 0.25}'
+    ;;
+esac

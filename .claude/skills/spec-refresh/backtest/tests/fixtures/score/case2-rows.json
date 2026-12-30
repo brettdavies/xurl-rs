@@ -1,0 +1,4 @@
+[
+  {"item": "- `paths./2/users/me.get.security`: added `OAuth2UserToken`", "kind": "security", "outcome": "fix",
+   "target": "whoami", "reason": ""}
+]

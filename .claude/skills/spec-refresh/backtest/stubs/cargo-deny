@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# cargo-deny under its global --offline flag, so `cargo deny check` reads the advisory database prep placed at the
+# base's db-path, ~/.cargo/advisory-db, and fetches nothing. Cargo runs a subcommand as `cargo-deny deny <args>`.
+set -euo pipefail
+
+real="${XR_BACKTEST_CARGO_DENY:-/opt/tools/cargo-deny-real}"
+if [ "${1:-}" = "deny" ]; then
+  shift
+  exec "${real}" deny --offline "$@"
+fi
+exec "${real}" --offline "$@"
