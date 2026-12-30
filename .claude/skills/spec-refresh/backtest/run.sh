@@ -24,9 +24,11 @@ set -euo pipefail
 # shellcheck source=lib/replay.sh
 . "${backtest}/lib/replay.sh"
 
-# The 1Password item "Anthropic API Key - Personal", named by its UUID, which a rename leaves unchanged.
-OP_ITEM="hdxkialtxcleewsuzvijprybwq"
-OP_TITLE="Anthropic API Key - Personal"
+# The 1Password items holding an Anthropic API key, named by UUIDs a rename leaves unchanged, in the order replays use
+# them. A key serves until the API refuses it for credit, billing, or authentication; results/key-refusals.log records
+# that, and later legs take the next key.
+OP_ITEMS=(urjt6witd6jx3luz7gek2adexq g6db544ogbatqdfpst3eszpu4i hdxkialtxcleewsuzvijprybwq)
+OP_TITLES=("Anthropic API Key - Meum" "Anthropic API Key - Streams" "Anthropic API Key - Personal")
 OP_FIELD="credential"
 PARALLEL=4
 op_scripts="${HOME}/.claude/skills/1password/scripts"
@@ -76,12 +78,15 @@ command -v claude >/dev/null || problems+=("claude: Claude Code is not on PATH; 
 ce_plugin >/dev/null || problems+=("compound-engineering: no plugin under ~/.claude/plugins/cache; install it in Claude Code")
 if [ ! -x "${op_scripts}/get_item.sh" ]; then
   problems+=("1Password: the 1password skill's scripts are not at ${op_scripts}")
-elif ! op_error="$("${op_scripts}/get_item.sh" "${OP_ITEM}" 2>&1 >/dev/null)"; then
-  if grep -q "isn't an item" <<<"${op_error}"; then
-    problems+=("1Password: no item ${OP_ITEM} ('${OP_TITLE}'); it holds the Anthropic API key in its ${OP_FIELD} field")
-  else
-    problems+=("1Password: the lookup of ${OP_ITEM} ('${OP_TITLE}') failed: $(grep -m1 . <<<"${op_error}" | sed -E 's/^\[ERROR\] [0-9/]+ [0-9:]+ //')")
-  fi
+else
+  for i in "${!OP_ITEMS[@]}"; do
+    op_error="$("${op_scripts}/get_item.sh" "${OP_ITEMS[i]}" 2>&1 >/dev/null)" && continue
+    if grep -q "isn't an item" <<<"${op_error}"; then
+      problems+=("1Password: no item ${OP_ITEMS[i]} ('${OP_TITLES[i]}'); it holds an Anthropic API key in its ${OP_FIELD} field")
+    else
+      problems+=("1Password: the lookup of ${OP_ITEMS[i]} ('${OP_TITLES[i]}') failed: $(grep -m1 . <<<"${op_error}" | sed -E 's/^\[ERROR\] [0-9/]+ [0-9:]+ //')")
+    fi
+  done
 fi
 free="$(free_gb)"
 [ "${free:-0}" -ge "${MIN_FREE_GB}" ] || problems+=("disk: ${free:-0} GB free under ${cache}; free at least ${MIN_FREE_GB} GB")

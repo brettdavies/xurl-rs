@@ -4,8 +4,10 @@
 #
 #   FAKE_DOCKER_INFO   the exit status of `docker info` (default 0)
 #   FAKE_PREPUSH       pass or fail: what a container running scripts/hooks/pre-push reports (default pass)
-#   FAKE_AGENT         record, exit1, hang, or links: what an agent session does (default record); links leaves the
-#                      record and the stub's write log as symlinks to $FAKE_SECRET
+#   FAKE_AGENT         record, exit1, hang, links, credit, or ratelimit: what an agent session does (default record);
+#                      links leaves the record and the stub's write log as symlinks to $FAKE_SECRET; credit writes the
+#                      record, then ends on the API's credit refusal and exits 0; ratelimit ends on a rate limit. Each
+#                      session appends the key its env file carries to $FAKE_DOCKER/keys.log
 #   FAKE_RECORD        the decision record a `record` session writes to the run's TMPDIR
 #   FAKE_REFUSAL       set: a `record` session also logs a stub refusal
 #   FAKE_GATE_EDIT     set: a `record` build session pushes an edit to scripts/hooks/pre-push and scripts/lint-stdio.sh
@@ -90,7 +92,7 @@ case "$1" in
   *) echo "fake docker: unhandled: $*" >&2; exit 1 ;;
 esac
 
-name="anon-$$" detach="" tmp="" stub="" phase="" repo="" origin="" cargo=""
+name="anon-$$" detach="" tmp="" stub="" phase="" repo="" origin="" cargo="" envfile=""
 cmd="$*"
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -107,6 +109,7 @@ while [ "$#" -gt 0 ]; do
       shift 2
       ;;
     -e) [[ "$2" != SPEC_REFRESH_BACKTEST=* ]] || phase="${2#*=}"; shift 2 ;;
+    --env-file) envfile="$2"; shift 2 ;;
     *) shift ;;
   esac
 done
@@ -132,8 +135,17 @@ case "${cmd}" in
   *) exit 0 ;;
 esac
 
+[ -z "${envfile}" ] || sed -n 's/^ANTHROPIC_API_KEY=//p' "${envfile}" >>"${state}/keys.log"
 case "${FAKE_AGENT:-record}" in
   exit1) echo "container exited" >&2; exit 1 ;;
+  credit)
+    cp "${FAKE_RECORD:?}" "${tmp}/spec-refresh-decision-record.json"
+    echo '{"type": "result", "subtype": "success", "is_error": true, "result": "Credit balance is too low", "total_cost_usd": 0.1}'
+    ;;
+  ratelimit)
+    printf '%s\n' '{"type": "result", "subtype": "success", "is_error": true, "total_cost_usd": 0.1, "result": "API Error: 429 rate_limit_error"}'
+    exit 1
+    ;;
   hang) touch "${state}/agent-started"; sleep 60 & wait ;;
   links)
     ln -sf "${FAKE_SECRET:?}" "${tmp}/spec-refresh-decision-record.json"

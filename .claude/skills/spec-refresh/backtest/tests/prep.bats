@@ -26,7 +26,7 @@ setup() {
   printf '#!/usr/bin/env bash\nexit 0\n' >"$T/bin/claude"
   printf '#!/usr/bin/env bash\nprintf "Avail\\n%%sG\\n" "${FAKE_DF_GB:-100}"\n' >"$T/bin/df"
   fake_get_item >"$T/home/.claude/skills/1password/scripts/get_item.sh"
-  printf '#!/usr/bin/env bash\necho fake-token\n' >"$T/home/.claude/skills/1password/scripts/read_field.sh"
+  printf '#!/usr/bin/env bash\necho "fake-token-$1"\n' >"$T/home/.claude/skills/1password/scripts/read_field.sh"
   chmod +x "$T"/bin/* "$T"/home/.claude/skills/1password/scripts/*
   advisory_db "$T/cache/xurl-rs-backtest/advisory-db.git"
   export PATH="$T/bin:$PATH" HOME="$T/home" XDG_CACHE_HOME="$T/cache" FAKE_DOCKER="$T/docker"
@@ -240,6 +240,42 @@ task_model() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"#794 decide-1 ${commit:0:12} reused"* ]]
   [ "$(agent_runs)" -eq 2 ]
+}
+
+@test "a session the API refuses for credit is a harness error, its key is set aside, and the rerun takes the next key" {
+  needs_history "$(case_field 794 base)"
+  expected_record 794
+  FAKE_AGENT=credit run "$B/run.sh" 794 --phase decide
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"the API refused Anthropic API Key - Meum for credit, billing, or authentication"* ]]
+  [[ "$output" == *"did not finish: api-error"* ]]
+  local leg
+  leg="$RESULTS/runs/794/$(git -C "$CLONE" rev-parse HEAD)/decide-1"
+  jq -e '.status == "api-error" and .key_item == "urjt6witd6jx3luz7gek2adexq" and .key_title == "Anthropic API Key - Meum"' \
+    "$leg/meta.json"
+  [ ! -e "$(dirname "$leg")/score.json" ]
+  grep -q '^urjt6witd6jx3luz7gek2adexq' "$RESULTS/key-refusals.log"
+  run "$B/run.sh" 794 --phase decide
+  [ "$status" -eq 0 ]
+  jq -e '.status == "complete" and .key_title == "Anthropic API Key - Streams"' "$leg/meta.json"
+  [ "$(sort -u "$FAKE_DOCKER/keys.log" | paste -sd ' ')" = "fake-token-g6db544ogbatqdfpst3eszpu4i fake-token-urjt6witd6jx3luz7gek2adexq" ]
+  [ "$(tail -n 2 "$FAKE_DOCKER/keys.log" | sort -u)" = fake-token-g6db544ogbatqdfpst3eszpu4i ]
+  run ! grep -rq 'fake-token' "$RESULTS"
+}
+
+@test "a rate-limited session is a harness error, and the rerun keeps the same key" {
+  needs_history "$(case_field 794 base)"
+  expected_record 794
+  FAKE_AGENT=ratelimit run "$B/run.sh" 794 --phase decide
+  [ "$status" -eq 2 ]
+  local leg
+  leg="$RESULTS/runs/794/$(git -C "$CLONE" rev-parse HEAD)/decide-1"
+  jq -e '.status == "api-error" and .key_title == "Anthropic API Key - Meum"' "$leg/meta.json"
+  [ ! -e "$RESULTS/key-refusals.log" ]
+  run "$B/run.sh" 794 --phase decide
+  [ "$status" -eq 0 ]
+  jq -e '.status == "complete" and .key_title == "Anthropic API Key - Meum"' "$leg/meta.json"
+  [ "$(sort -u "$FAKE_DOCKER/keys.log")" = fake-token-urjt6witd6jx3luz7gek2adexq ]
 }
 
 @test "a run whose stub refused a call is named as refused, and the next run repeats it" {

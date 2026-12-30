@@ -9,9 +9,12 @@ outcome and check per drift item. A run happens in a container that reaches only
 
 - Linux with Docker, as a user in the `docker` group.
 - Claude Code and the compound-engineering plugin installed on the host. The replay image copies both.
-- The 1Password item `Anthropic API Key - Personal` (UUID `hdxkialtxcleewsuzvijprybwq`), whose `credential` field holds
-  the Anthropic API key the replays bill to. `run.sh` reads it through the 1password skill's `read_field.sh` and pipes
-  it into each container's `ANTHROPIC_API_KEY`. It never writes the key to disk or prints it.
+- The 1Password items whose `credential` fields hold the Anthropic API keys the replays bill to, in the order they
+  serve: `Anthropic API Key - Meum` (UUID `urjt6witd6jx3luz7gek2adexq`), `Anthropic API Key - Streams`
+  (`g6db544ogbatqdfpst3eszpu4i`), and `Anthropic API Key - Personal` (`hdxkialtxcleewsuzvijprybwq`). `run.sh` reads a
+  key through the 1password skill's `read_field.sh` and pipes it into each container's `ANTHROPIC_API_KEY`. It never
+  writes a key to disk or prints it. A key serves until the API refuses it for credit, billing, or authentication; then
+  later legs take the next one.
 - 60 GB free under `${XDG_CACHE_HOME:-~/.cache}/xurl-rs-backtest`, the cache. `run.sh` refuses to start below that, and
   pauses before a run while the disk stays below it.
 
@@ -59,10 +62,17 @@ Results go to `.context/backtest/` in the checkout that runs `run.sh`; in an age
 checkout's:
 
 - `runs/<case>/<skill commit>/<decide-1|decide-2|build>/`: each run's `record.json`, the stub's `writes.jsonl` and
-  `refusals.log`, `transcript-<n>.jsonl` and its container log, and `meta.json` (status, elapsed time, cost, model); a
-  build adds the pushed `tree/`, `gates.json`, `probes.json`, and `pr-body.md`;
+  `refusals.log`, `transcript-<n>.jsonl` and its container log, and `meta.json` (status, elapsed time, cost, model, and
+  the title and UUID of the key's 1Password item); a build adds the pushed `tree/`, `gates.json`, `probes.json`, and
+  `pr-body.md`;
 - `logs/`: each case's prep output;
-- `report.md`: the verdicts.
+- `key-refusals.log`: each key the API refused for credit, billing, or authentication, which no later leg uses. Remove a
+  key's line once it can serve again;
+- `report.md`: the verdicts, and the dollars each key paid.
+
+A run that ends on an API error has the status `api-error` and runs again the next time: a credit, billing, or
+authentication refusal on the next key, and anything else, such as a rate limit Claude Code stopped retrying, on the
+same one.
 
 A transcript holds whatever the agent printed, its environment included, so transcripts stay on the host and are never
 attached to a PR or an issue.

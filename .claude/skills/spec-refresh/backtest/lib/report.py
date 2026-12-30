@@ -66,11 +66,15 @@ def _wrong(wrong, names):
     return "extra row"
 
 
-def render(results, held_out, rounds, costs):
-    """results: [(case, skill_commit, run_dir, scored, names)], run_dir relative to report.md; rounds: {commit: wrongs}."""
+def render(results, held_out, rounds, costs, spend):
+    """results: [(case, skill_commit, run_dir, scored, names)], run_dir relative to report.md; rounds: {commit: wrongs};
+    spend: {key title: (legs, dollars)}."""
     lines = ["# Spec-refresh backtest", ""]
     lines += ["## Wrong verdicts per skill commit", "", "| Skill commit | Wrong |", "| --- | --- |"]
     lines += [f"| `{commit[:12]}` | {count} |" for commit, count in rounds.items()]
+    lines += ["", "## Spend by key", "", "Every leg under `runs/`, at any case or skill commit.", "",
+              "| Key | Legs | Dollars |", "| --- | --- | --- |"]
+    lines += [f"| {_cell(title)} | {legs} | ${dollars:.2f} |" for title, (legs, dollars) in sorted(spend.items())]
     sections = {"rule-origin": [], "reversals": [], "unneeded": [], "naming": [], "bundled": []}
     for case, commit, run_dir, scored, names in results:
         counts = {verdict: 0 for verdict in ORDER}

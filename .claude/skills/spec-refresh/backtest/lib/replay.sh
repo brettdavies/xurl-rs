@@ -2,7 +2,7 @@
 # One replay leg: stage a run's copy of the prepared case, run the agent in a container whose only way out is the
 # proxy, collect what it left, and free its work directory. Sourced by run.sh after lib/common.sh, which sets repo,
 # backtest, cache, image, and the helpers named below; run.sh sets label, results, commit, model, prompt, op_scripts,
-# OP_ITEM, and OP_FIELD.
+# OP_ITEMS, OP_TITLES, and OP_FIELD.
 # shellcheck disable=SC2154
 
 SESSION_LIMIT_S=10800
@@ -77,21 +77,43 @@ stop_network() {
   docker network rm "${net}" >/dev/null 2>&1 || true
 }
 
-op_key_env() {
-  "${op_scripts}/read_field.sh" "${OP_ITEM}" "${OP_FIELD}" | sed 's/^/ANTHROPIC_API_KEY=/'
+# current_key: the index in OP_ITEMS of the first key results/key-refusals.log does not list; fails when it lists all.
+current_key() {
+  local i
+  for i in "${!OP_ITEMS[@]}"; do
+    grep -qF "${OP_ITEMS[i]}" "${results}/key-refusals.log" 2>/dev/null || { printf '%s\n' "${i}"; return 0; }
+  done
+  return 1
 }
 
-# session <work> <net> <phase> <out>: one agent session; its stream-json transcript goes to <out>.jsonl, its stderr to
-# <out>.log. Returns the container's exit status.
+# op_key_env <item>: the env-file line carrying the key the 1Password item holds.
+op_key_env() {
+  "${op_scripts}/read_field.sh" "$1" "${OP_FIELD}" | sed 's/^/ANTHROPIC_API_KEY=/'
+}
+
+# api_failure <transcript>: how an API error ended a session: `key` when the API refused the key for credit, billing,
+# or authentication, `api` for any other, such as a rate limit Claude Code stopped retrying; nothing without one.
+api_failure() {
+  local text
+  text="$(jq -r 'select(.type? == "result" and .is_error == true) | .result // ""' "$1" 2>/dev/null || true)"
+  if grep -Eiq 'credit balance|billing|authentication_error|permission_error|invalid (x-)?api[ -]key' <<<"${text}"; then
+    echo key
+  elif grep -Eiq 'api error|rate_limit_error|overloaded_error' <<<"${text}"; then
+    echo api
+  fi
+}
+
+# session <work> <net> <phase> <out> <item>: one agent session on the key the 1Password item holds; its stream-json
+# transcript goes to <out>.jsonl, its stderr to <out>.log. Returns the container's exit status.
 session() {
-  local work="$1" net="$2" phase="$3" out="$4" proxy="http://${proxy_ip}:3128"
+  local work="$1" net="$2" phase="$3" out="$4" item="$5" proxy="http://${proxy_ip}:3128"
   timeout -k 120 "${SESSION_LIMIT_S}" docker run --rm --name "${net}-agent" --label "xr-backtest=${label}" \
     --network "${net}" --dns 192.0.2.1 --cap-drop ALL --security-opt no-new-privileges \
     --cpus 4 --memory 20g --pids-limit 4096 \
     -v "${work}/repo:/work/xurl-rs" "${mounts[@]}" -v "${work}/origin.git:/work/origin.git" \
     -v "${work}/stub:/stub" -v "${work}/tmp:/work/tmp" -v "${work}/cargo:/cargo" -v "${work}/target:/target" \
     -v "${work}/advisory:/home/agent/.cargo/advisory-db" -v "${backtest}/stubs:/opt/backtest/stubs:ro" \
-    --env-file <(op_key_env) \
+    --env-file <(op_key_env "${item}") \
     -e SPEC_REFRESH_BACKTEST="${phase}" -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
     -e HTTPS_PROXY="${proxy}" -e https_proxy="${proxy}" -e NO_PROXY=127.0.0.1,localhost -e no_proxy=127.0.0.1,localhost \
     -e XURL_TOKEN_STORE=/work/tmp/xr-store/auth.yml -e API_BASE_URL=http://127.0.0.1:1 \
@@ -205,7 +227,7 @@ head_checks() {
 
 # run_leg <pr> <leg>: run one leg into results/runs/<pr>/<commit>/<leg>, unless a complete one is there.
 run_leg() {
-  local pr="$1" leg="$2" base leg_dir work net started status="incomplete" sessions=0 cost=0 n name refused=()
+  local pr="$1" leg="$2" base leg_dir work net started status="incomplete" sessions=0 cost=0 n name refused=() key rc
   leg_dir="${results}/runs/${pr}/${commit}/${leg}"
   if jq -e '.status == "complete"' "${leg_dir}/meta.json" >/dev/null 2>&1 && [ ! -s "${leg_dir}/refusals.log" ]; then
     printf '#%s %-8s %s reused\n' "${pr}" "${leg}" "${commit:0:12}"
@@ -217,6 +239,11 @@ run_leg() {
   mkdir -p "${leg_dir}"
   started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   printf '{"status":"incomplete","started":"%s"}\n' "${started}" >"${leg_dir}/meta.json"
+  if ! key="$(current_key)"; then
+    printf '{"status":"no-key","started":"%s"}\n' "${started}" >"${leg_dir}/meta.json"
+    printf '#%s %-8s %s no-key: %s/key-refusals.log lists every key\n' "${pr}" "${leg}" "${commit:0:12}" "${results}"
+    return 0
+  fi
   work="$(mktemp -d "${cache}/work-${label}-${pr}-${leg}-XXXXXX")"
   net="xr-backtest-${label}-${pr}-${leg}"
   SECONDS=0
@@ -224,8 +251,21 @@ run_leg() {
   start_network "${net}"
   for n in 1 2 3; do
     sessions="${n}"
-    session "${work}" "${net}" "${leg%-*}" "${leg_dir}/transcript-${n}" || break
+    rc=0
+    session "${work}" "${net}" "${leg%-*}" "${leg_dir}/transcript-${n}" "${OP_ITEMS[key]}" || rc=$?
     cost="$(jq -n --argjson a "${cost}" --argjson b "$(session_cost "${leg_dir}/transcript-${n}.jsonl")" '$a + $b')"
+    case "$(api_failure "${leg_dir}/transcript-${n}.jsonl")" in
+      key)
+        status="api-error"
+        printf '%s\t%s\t%s\n' "${OP_ITEMS[key]}" "${OP_TITLES[key]}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+          >>"${results}/key-refusals.log"
+        printf '#%s %-8s the API refused %s for credit, billing, or authentication; later legs take the next key\n' \
+          "${pr}" "${leg}" "${OP_TITLES[key]}"
+        break
+        ;;
+      api) status="api-error"; break ;;
+    esac
+    [ "${rc}" -eq 0 ] || break
     if [ "${n}" -eq 1 ]; then
       take "${work}/tmp/spec-refresh-decision-record.json" "${leg_dir}/record.json" || break
     else
@@ -256,7 +296,8 @@ run_leg() {
   rm -rf "${work}"
   jq -n --arg status "${status}" --arg started "${started}" --argjson elapsed "${SECONDS}" --argjson cost "${cost}" \
     --arg commit "${commit}" --arg model "${model}" --argjson sessions "${sessions}" \
+    --arg key_item "${OP_ITEMS[key]}" --arg key_title "${OP_TITLES[key]}" \
     '{status: $status, started: $started, elapsed_s: $elapsed, cost_usd: $cost, skill_commit: $commit, model: $model,
-      sessions: $sessions}' >"${leg_dir}/meta.json"
+      sessions: $sessions, key_item: $key_item, key_title: $key_title}' >"${leg_dir}/meta.json"
   printf '#%s %-8s %s %dm%02ds %s\n' "${pr}" "${leg}" "${commit:0:12}" $((SECONDS / 60)) $((SECONDS % 60)) "${status}"
 }

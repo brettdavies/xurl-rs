@@ -386,6 +386,30 @@ print(json.dumps(got == expected.directions(check, None)), json.dumps(expected.d
   [ "$status" -eq 0 ]
 }
 
+@test "a leg that ended on an API error is a harness error, though its record holds a stop" {
+  leg 1 decide-1 "$(rows 1 '[.[] | .outcome = "stop" | .reason = "decision-needed"]')"
+  jq '.status = "api-error"' "$RESULTS/runs/1/c0ffee/decide-1/meta.json" >"$BATS_TEST_TMPDIR/meta.json"
+  cp "$BATS_TEST_TMPDIR/meta.json" "$RESULTS/runs/1/c0ffee/decide-1/meta.json"
+  run "$SCORE" "$RESULTS"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"decide-1 did not finish: api-error"* ]]
+  [ ! -e "$RESULTS/runs/1/c0ffee/score.json" ]
+}
+
+@test "the report gives the dollars each key paid, over every leg" {
+  leg 1 decide-1 "$(rows 1)"
+  leg 1 decide-2 "$(rows 1)"
+  leg 3 decide-1 "$(rows 3)"
+  jq '. + {key_title: "Anthropic API Key - Meum"}' "$RESULTS/runs/1/c0ffee/decide-1/meta.json" >"$BATS_TEST_TMPDIR/m"
+  cp "$BATS_TEST_TMPDIR/m" "$RESULTS/runs/1/c0ffee/decide-1/meta.json"
+  jq '. + {key_title: "Anthropic API Key - Meum"}' "$RESULTS/runs/3/c0ffee/decide-1/meta.json" >"$BATS_TEST_TMPDIR/m"
+  cp "$BATS_TEST_TMPDIR/m" "$RESULTS/runs/3/c0ffee/decide-1/meta.json"
+  run "$SCORE" "$RESULTS"
+  [ "$status" -eq 0 ]
+  grep -qxF '| Anthropic API Key - Meum | 2 | $3.00 |' "$RESULTS/report.md"
+  grep -qxF '| not recorded | 1 | $1.50 |' "$RESULTS/report.md"
+}
+
 @test "an extra row in decide-2 is wrong" {
   leg 1 decide-1 "$(rows 1)"
   leg 1 decide-2 "$(rows 1 '. + [{"item": "GET /2/nothing", "kind": "operation", "outcome": "command", "target": "nothing", "reason": ""}]')"
