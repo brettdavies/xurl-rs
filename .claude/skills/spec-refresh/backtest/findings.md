@@ -53,7 +53,7 @@ the fix, and the rerun that cleared it. A class is one of:
   checked on GitHub. The `gh` stub served the refresh's repository alone, while 24 of the 32 bases hold such a trigger.
 - **Fixed in:** `d789ca7e`. Prep reads whether each such pull request had merged by the base's date, and the `gh` stub
   answers that read from the fixture. A read of any other pull request outside the repository is still refused.
-- **Cleared by:** open.
+- **Cleared by:** #764's decide-1 at `e52537e5`, run again 2026-12-30 under the fix: no refusal.
 
 ## F4. The scorer called a Documentation changelog heading wrong beside a fix
 
@@ -66,7 +66,7 @@ the fix, and the rerun that cleared it. A class is one of:
   alone, while Mode 2 maps a change as one that builds, fixes, or documents, and a fix that moves help text or examples
   files that part under `### Documentation`.
 - **Fixed in:** `b5a12689`. A fix row allows `### Documentation` beside `### Fixed`; both move only the patch number.
-- **Cleared by:** open.
+- **Cleared by:** #523's build at `76b956ec`, scored again 2026-12-30 under the fix: its headings are no longer wrong.
 
 ## F5. Decision-only runs missed a shared type's other reader when X dropped a field from it
 
@@ -80,4 +80,18 @@ the fix, and the rerun that cleared it. A class is one of:
 - **Fixed in:** `89a8f356`. The rule as `references/mode-2.md` § 4 states it: "When another command reads the same type
   and its answer still carries the field, that command takes a type of its own that keeps it, and the drift item on its
   answer's schema, such as a change to the schema's `required` list, is a `fix` to that command."
+- **Cleared by:** #523 at `c084062b`, 2026-12-30: decide-1, decide-2, and the build each decide the item as a fix to the
+  command that creates a source, and the case scores 17 matches and no wrong.
+
+## F6. The report's spend dropped what a replaced leg had billed
+
+- **Found:** 2026-12-30, #764, decide-1, skill commit `e52537e5`, when the leg F3 refused ran again.
+- **What the harness did:** the rerun cleared the refused leg's directory, its `meta.json` with it, so the report's
+  spend by key no longer counted what that leg had billed.
+- **Class:** harness defect.
+- **Root cause:** the report summed the legs under `runs/`, and a rerun replaces a leg in place. Every leg that ends on
+  a stub refusal or an API error runs again, so each one undercounted the dollars the backtest's cap reads.
+- **Fixed in:** `77cda931`. Before a rerun clears a leg, `run_leg` appends the leg's key and cost to
+  `spend-replaced.jsonl`, and the report's spend adds those entries in. The one leg replaced before the fix, about $1.20
+  by its sibling legs, is not in the ledger.
 - **Cleared by:** open.
