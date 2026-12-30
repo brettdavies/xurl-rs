@@ -3,7 +3,9 @@
 # networks it was asked to create in $FAKE_DOCKER/live until something removes them.
 #
 #   FAKE_DOCKER_INFO   the exit status of `docker info` (default 0)
-#   FAKE_PREPUSH       pass or fail: what a container running scripts/hooks/pre-push reports (default pass)
+#   FAKE_PREPUSH       pass or fail: what a container running scripts/hooks/pre-push reports (default pass). A
+#                      completions freshness run fails, as the real script does, unless it unsets CARGO_TARGET_DIR,
+#                      and one that runs leaves $FAKE_DOCKER/completions-ran
 #   FAKE_AGENT         record, exit1, hang, links, credit, or ratelimit: what an agent session does (default record);
 #                      links leaves the record and the stub's write log as symlinks to $FAKE_SECRET; credit writes the
 #                      record, then ends on the API's credit refusal and exits 0; ratelimit ends on a rate limit. Each
@@ -129,6 +131,11 @@ case "${cmd}" in
     [ "${FAKE_PREPUSH:-pass}" = pass ] && { echo "  ✓ fmt"; exit 0; }
     echo "  ✗ cargo nextest run --workspace"
     exit 1
+    ;;
+  *generate-completions.sh*)
+    [[ "${cmd}" == *"unset CARGO_TARGET_DIR"* ]] || { echo "error: xr has no completions interface." >&2; exit 1; }
+    touch "${state}/completions-ran"
+    exit 0
     ;;
   *probe.py*) echo '{}'; exit 0 ;;
   *" claude "*) ;;

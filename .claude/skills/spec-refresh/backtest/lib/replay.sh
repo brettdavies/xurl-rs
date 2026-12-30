@@ -207,16 +207,10 @@ head_checks() {
   mkdir -p "${work}/target"
   copy_cargo_home "${work}/cargo" || return 1
   advisory_db_at "${base}" "${work}/advisory" || return 1
-  if ! offline_run "${work}" "${label}" scripts/hooks/pre-push >"${leg_dir}/gates.log" 2>&1; then
-    step="$(gate_step "${leg_dir}/gates.log")"
-  elif [ -x "${work}/repo/scripts/generate-completions.sh" ] && ! offline_run "${work}" "${label}" bash -c \
-    'scripts/generate-completions.sh && git diff --exit-code --stat -- completions/' >>"${leg_dir}/gates.log" 2>&1; then
-    step="completions freshness"
-  fi
-  if [ -n "${step:-}" ]; then
-    jq -n --arg step "${step}" '{result: "fail", failed_step: $step}' >"${leg_dir}/gates.json"
-  else
+  if step="$(gates "${work}" "${label}" "${leg_dir}/gates.log")"; then
     printf '{"result":"pass"}\n' >"${leg_dir}/gates.json"
+  else
+    jq -n --arg step "${step}" '{result: "fail", failed_step: $step}' >"${leg_dir}/gates.json"
   fi
   if [ "${probes}" != "[]" ]; then
     offline_run "${work}" "${label}" cargo build --quiet --locked --bin xr >>"${leg_dir}/gates.log" 2>&1 \

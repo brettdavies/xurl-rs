@@ -80,15 +80,15 @@ ensure_advisory_db
 ensure_image
 CARGO_HOME="${cache}/cargo-home" cargo fetch --quiet --locked --manifest-path "${dir}/clone/Cargo.toml"
 
-# The base's own pre-push, unchanged and offline: a base that fails it cannot score a replay.
+# The base's own gates, unchanged and offline, as a build's gate step runs them: a base that fails them cannot score a
+# replay.
 new_work "${base}"
 cp -a "${dir}/clone" "${work}/repo"
-if offline_run "${work}" "${label}" scripts/hooks/pre-push >"${dir}/gate-base.log" 2>&1; then
+if step="$(gates "${work}" "${label}" "${dir}/gate-base.log")"; then
   printf '{"result":"pass"}\n' >"${dir}/gate-base.json"
 else
-  step="$(gate_step "${dir}/gate-base.log")"
   jq -n --arg step "${step}" '{result: "fail", failed_step: $step}' >"${dir}/gate-base.json"
-  die "prep #${pr}: harness-broken: base ${base} fails its own pre-push at '${step}'; log: ${dir}/gate-base.log"
+  die "prep #${pr}: harness-broken: base ${base} fails its own gates at '${step}'; log: ${dir}/gate-base.log"
 fi
 
 if [ "${probes}" != "[]" ]; then

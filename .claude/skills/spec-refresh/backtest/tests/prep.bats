@@ -71,7 +71,7 @@ task_model() {
   git -C "$CLONE" show "$1:.claude/skills/spec-refresh/references/task-setup.md" | grep -m1 -oP '^- \*\*Model:\*\*.*?\(`\K[^`]+'
 }
 
-@test "prep of #794 leaves the base's clone, the squash's vendored spec, and the regenerated body" {
+@test "prep of #794 leaves the base's clone, the squash's vendored spec, the regenerated body, and passes both of the base's gates" {
   local base squash vendor
   base="$(case_field 794 base)" squash="$(case_field 794 squash)" vendor="$(case_field 794 vendor)"
   needs_history "$base" "$squash"
@@ -86,6 +86,7 @@ task_model() {
     "$(git -C "$REPO_ROOT" rev-parse "$squash:$(dirname "$vendor")")" ]
   grep -q '^### Drift detail' "$dir/fixture/body/body.md"
   jq -e '.result == "pass"' "$dir/gate-base.json"
+  [ -f "$FAKE_DOCKER/completions-ran" ]
 }
 
 @test "prep of #124 reads a base with no decision record, and the splice adds today's sections" {

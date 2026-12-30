@@ -117,6 +117,23 @@ gate_step() {
   grep -m1 -oP '✗ \K.*' < <(sed 's/\x1b\[[0-9;]*m//g' "$1") || echo unknown
 }
 
+# gates <work> <label> <log>: the gates over <work>/repo, offline: its pre-push, then the completions freshness check CI runs
+# beside it. That check runs with cargo's default target directory, since the script looks for its binary under
+# ./target. Prints the first step that fails and returns 1, or returns 0.
+gates() {
+  local work="$1" label="$2" log="$3"
+  if ! offline_run "${work}" "${label}" scripts/hooks/pre-push >"${log}" 2>&1; then
+    gate_step "${log}"
+    return 1
+  fi
+  if [ -x "${work}/repo/scripts/generate-completions.sh" ] && ! offline_run "${work}" "${label}" bash -c \
+    'unset CARGO_TARGET_DIR; scripts/generate-completions.sh && git diff --exit-code --stat -- completions/' \
+    >>"${log}" 2>&1; then
+    echo "completions freshness"
+    return 1
+  fi
+}
+
 # A run's own copy of the shared cargo registry, which prep fetched for every lock it needs.
 copy_cargo_home() {
   mkdir -p "$1"
