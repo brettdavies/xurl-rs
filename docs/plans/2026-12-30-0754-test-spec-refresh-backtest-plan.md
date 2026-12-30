@@ -299,9 +299,9 @@ later decisions into earlier cases. #746 handles tokens and merges to `main`, an
   or a probe whose result changes, fails at the base, passes at today's `dev`, and passes at the squash unless the item
   is a reversal. An absence check, or a no-change item, passes at the base and at today's `dev`, and for a reversal
   fails at the squash. A reversed item carries `reversed_by` with the PR that changed it.
-- KTD9. **The replay model is the task's model.** U2 names Opus 5.5 in `references/task-setup.md`, as the routine's
-  model. `run.sh` reads the model from that file, so the two cannot drift apart. Changing the task's model means
-  rerunning the backtest.
+- KTD9. **The replay model is the task's model.** U2 names Opus 5.6 (`claude-opus-5-6`) in `references/task-setup.md`,
+  as the routine's model. `run.sh` reads the model from that file, so the two cannot drift apart. Changing the task's
+  model means rerunning the backtest.
 - KTD10. **Four replays run at once, under a budget.** Each container is capped at 4 CPUs and 20 GB of memory and gets
   its own target directory, freed once the case is scored with `cargo clean` or by removing the container's volume,
   never by moving it to trash on the same disk. `run.sh` checks free space before each run and pauses below 60 GB. The
@@ -370,7 +370,7 @@ flowchart TB
 
 - Old bases build with their own pinned toolchains offline, once U4's prep fetches what they need. U4 checks this per
   case before any agent run.
-- Opus 5.5 is the model the production task runs on (KTD9). Brett may choose another, which reruns the backtest.
+- Opus 5.6 is the model the production task runs on (Brett, 2026-12-30; KTD9). Another model reruns the backtest.
 
 ### Risks
 
@@ -1023,7 +1023,7 @@ none needed him. The corrections are applied in the plan body above.
 | Corpus | 32 merged refresh PRs, none open | `gh pr list` search | true |
 | Go-live entry | `broadcasts-go-live-one-call` exists | `endpoint-decisions.json:270` | true |
 | Docker ask rule | `Bash(docker:*)` asks, even in bypass mode | `~/.claude/settings.json` `permissions.ask` | true; KTD2 corrected |
-| Production model | Opus 5.5 | `task-setup.md` names no model yet | unverified: Brett's choice (KTD9) |
+| Production model | Opus 5.6 | Brett chose it, 2026-12-30 | true |
 
 ```text
 REALITY: premise-table pass 21 premises, 20 verified, unverified=1 (production model) docs/plans/2026-12-30-0754-test-spec-refresh-backtest-plan.md:296
