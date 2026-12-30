@@ -1043,6 +1043,7 @@ none needed him. The corrections are applied in the plan body above.
 | Replay credential | `Anthropic API Key - Personal` serves Opus 5.6 | GET `/v1/models/claude-opus-5-6` under the key: 200 | true |
 | First replay credential | `Anthropic API Key - Meum` serves Opus 5.6 | the same GET: 200; a 5-token message answered | true |
 | Second replay credential | `Anthropic API Key - Streams` serves Opus 5.6 | the same GET: 200; a 5-token message answered | true |
+| Full-run approval | every case built once; first pass $139 and 3.8 h, at most $467 and 10.9 h under the cap | U6's measurement; Brett approved `run.sh all`, 2026-12-30 | true |
 
 ```text
 REALITY: premise-table pass 21 premises, 20 verified, unverified=1 (production model) docs/plans/2026-12-30-0754-test-spec-refresh-backtest-plan.md:296
