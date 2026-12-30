@@ -1325,6 +1325,8 @@ Approval readiness: PASS (D1, D2, D3: auto-decisions recorded above; corrections
 - 2026-12-30: PR3 (#804) `ce-code-review` round 1 ended: not ready, P0 0, P1 5, P2 10, P3 1. The verdict and each
   finding's disposition are on the PR.
 - 2026-12-30: PR3 (#804) `ce-code-review` round 2 started, on round 1's five P1 fixes at d9af0e96.
+- 2026-12-30: PR3 (#804) `ce-code-review` round 2 ended: ready with fixes, P0 0, P1 3, P2 3, P3 2. Two pre-existing P1s
+  it found are fixed in PR3 too. The verdict and each finding's disposition are on the PR.
 
 ## GSTACK REVIEW REPORT
 
