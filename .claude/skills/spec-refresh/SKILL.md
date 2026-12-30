@@ -15,8 +15,8 @@ ships it alone as a release of `xr` and `xdk-rs`, with no person involved. Anyth
 where he can see it.
 
 The rules here come from the decision guide on `dev`, `docs/research/2026-12-03-spec-refresh-decision-guide.md`, which
-records how every refresh from #124 to #692 was triaged, with its evidence. This skill quotes the rules it needs and
-records where unattended runs differ. When the two disagree, this skill wins: the guide is evidence, not procedure.
+records how earlier refreshes were triaged, with their evidence. This skill quotes the rules it needs and records where
+unattended runs differ. When the two disagree, this skill wins: the guide is evidence, not procedure.
 
 ## Limits every run keeps
 
@@ -46,6 +46,8 @@ records where unattended runs differ. When the two disagree, this skill wins: th
 2. **Reconcile** the refresh against X's current spec:
    - `references/mode-1.md` for a refresh whose diff is only the vendored files and that nothing in either crate reads;
    - `references/mode-2.md` for one that needs code, entered from Mode 1's classification.
+
+   Either way, the run records what it decided for every drift item (`references/run-start.md` § The decision record).
 3. **Merge** the refresh PR to `dev` through auto-merge.
 4. **Release** that one refresh (`references/release.md`): cut `release/v<version>-spec-refresh` from `origin/main`,
    cherry-pick the refresh's squash commit, bump, write the changelogs for that PR alone, run the offline gates, open
@@ -63,7 +65,8 @@ The agent decides, builds, and ships without asking:
 
 - every step of a vendor-only refresh, including its changelog bullets and its release;
 - renames and removals X forces on what a shortcut sends, filed as `### Fixed`;
-- a command for an added operation that fits `xr` in a family it already has (`references/mode-2.md` § Endpoints);
+- a command for an added operation that fits `xr` in a family it already has and that no stop holds for
+  (`references/mode-2.md` § Endpoints);
 - an `endpoint-decisions.json` entry that matches a precedent exactly (`references/mode-2.md` § Agent-written
   decisions), marked `"by": "agent, on #<N>, per <precedent-id>"`;
 - an `xdk-rs` break X forced, as a minor of the library, when a replacement API exists;
@@ -73,7 +76,8 @@ Everything else in `references/stops.md` goes to Brett.
 
 ## Files
 
-- `references/run-start.md`: the hold, pending work, claiming, the markers, and resuming after a stop.
+- `references/run-start.md`: the hold, pending work, claiming, the markers, the decision record, backtest runs, and
+  resuming after a stop.
 - `references/mode-1.md`: a vendor-only refresh.
 - `references/mode-2.md`: a refresh that needs code, endpoint judgment, and agent-written decisions.
 - `references/release.md`: the cherry-pick release, the gates, the release PR, the trial, publishing, and the backport.

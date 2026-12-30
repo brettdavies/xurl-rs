@@ -4,7 +4,7 @@
 //! the schemas alone also passes with a `### Fixed` bullet), or whose surface
 //! shrinks without a `### Breaking changes` bullet starting "Remove". The trees
 //! in every case are copies of the repository's own completions, envelope
-//! schema, changelog generator, and manifest, so the parser runs against the
+//! schema, changelog generator, and manifests, so the parser runs against the
 //! committed formats rather than hand-written copies of them. Only
 //! `surface_reads_commands_flags_values_and_schema_leaves` reads every schema
 //! of the repository: the script spawns one `jq` per schema file for each tree
@@ -22,14 +22,14 @@ use tempfile::TempDir;
 
 const SCRIPT: &str = "scripts/check-surface-bump.sh";
 
-/// What `check` reads from a tree: the completions and the envelope schema
-/// whose surface it compares, and the generator and manifest that name the
-/// changelog block's headings.
+/// What `check` reads from a tree, beside the members' manifests: the
+/// completions and the envelope schema whose surface it compares, and the
+/// generator and workspace manifest that name the changelog block's headings.
 const TREE_FILES: [&str; 4] = [
     "completions/xr.bash",
     "schema/output.schema.json",
     "scripts/generate-changelog.py",
-    "crates/xurl-cli/Cargo.toml",
+    "Cargo.toml",
 ];
 
 struct Outcome {
@@ -61,14 +61,27 @@ fn run(args: &[&Path]) -> Outcome {
 }
 
 /// A copy of the repository's files `check` reads, for a tree to diverge from.
+/// The generator reads the heading through `cargo metadata`, which loads every
+/// member's manifest and refuses one with no target, so each member gets an
+/// empty `src/lib.rs`.
 fn tree() -> TempDir {
     let root = common::workspace_root();
     let dir = TempDir::new().expect("tempdir");
-    for file in TREE_FILES {
+    let copy = |file: &Path| {
         let dest = dir.path().join(file);
         fs::create_dir_all(dest.parent().expect("a file sits in a directory"))
             .expect("create the directory");
-        fs::copy(root.join(file), &dest).unwrap_or_else(|e| panic!("copy {file}: {e}"));
+        fs::copy(root.join(file), &dest).unwrap_or_else(|e| panic!("copy {}: {e}", file.display()));
+    };
+    for file in TREE_FILES {
+        copy(Path::new(file));
+    }
+    for entry in fs::read_dir(root.join("crates")).expect("list the members") {
+        let member = Path::new("crates").join(entry.expect("read a member").file_name());
+        copy(&member.join("Cargo.toml"));
+        let src = dir.path().join(member).join("src");
+        fs::create_dir(&src).expect("create the member's src");
+        fs::write(src.join("lib.rs"), "").expect("write the member's lib.rs");
     }
     dir
 }

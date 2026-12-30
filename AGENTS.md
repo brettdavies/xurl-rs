@@ -447,9 +447,11 @@ failure message carries a `Cause:` line) is named here, and no document lists th
 - A renamed command word gets a row in `crates/xurl-cli/src/cli/retired_verbs.rs`, so the old word refuses naming its
   replacement rather than running as an alias.
 - A command is an admin shortcut or a read: it adds, updates, removes, or cancels a resource, or reads one. No command
-  acts inside a live broadcast or call, such as going live, ending one, or sending, removing, or muting in its chat; that
-  belongs to the app that drives the session. The library keeps its shortcuts for those endpoints in
-  `crates/xdk/src/api/shortcuts.rs` for an embedder that drives a session, and raw mode reaches them.
+  acts inside a live broadcast or call, such as going live, ending one, or sending, removing, or muting in its chat;
+  that belongs to the app that drives the session. So does an action X allows during a live broadcast or call that can
+  change who is on air, even when it reads as roster admin: inviting or removing a co-host, and putting a speaker on
+  air. The library keeps its shortcuts for these endpoints in `crates/xdk/src/api/shortcuts.rs` for an embedder that
+  drives a session, and raw mode reaches them.
 
 Routing a new endpoint: when an existing family noun owns it (an API-namespace sibling), add a subcommand there; when it
 stands alone in the core domain, add a top-level command; never add an endpoint-selecting flag to an existing command.
@@ -539,7 +541,7 @@ is library, and opening the browser and printing the paste-the-URL advice is bin
 - Cross-platform: Linux, macOS, Windows (MSVC). Pre-push and CI both run a Windows compatibility check.
 
 The pinned toolchain (`rust-toolchain.toml`) is the supply-chain anchor. Rustup verifies component SHA256s from the
-distribution manifest; the pin is effectively a SHA pin. Toolchain bumps land via reviewed PR after ≥3-day quarantine.
+distribution manifest; the pin is effectively a SHA pin. Bump via reviewed PR only after a new stable has aged ≥3 days.
 
 ## Testing
 
@@ -590,8 +592,8 @@ reads the same file and leaves a gate's tests out of its `cargo nextest run` whe
 hand run runs everything. `crates/xurl-cli/tests/all/gated_tests_guard.rs` fails, naming `.config/nextest.toml` and
 `scripts/gated-tests`, when the `ci` profile's `default-filter` is anything but `not (<filterset>)` for each line, joined
 by ` and `, so a line cannot leave tests running in `Tests` and a leftover exclusion cannot leave tests running nowhere.
-Each case reads a copy of the four files `check` needs, not every schema of the repository, because the script spawns
-one `jq` per schema file for each tree; only `surface_reads_commands_flags_values_and_schema_leaves` reads them all.
+Each case reads a copy of the files `check` needs, not every schema of the repository, because the script spawns one
+`jq` per schema file for each tree; only `surface_reads_commands_flags_values_and_schema_leaves` reads them all.
 
 A development build run by hand moves a single-file `~/.xurl` into the directory layout like any other `xr`, and a
 released `xr` 4.3.0 or earlier cannot read the store afterwards. Set `XURL_TOKEN_STORE` to a scratch path for a manual
