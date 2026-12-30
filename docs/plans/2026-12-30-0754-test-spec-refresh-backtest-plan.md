@@ -1297,6 +1297,7 @@ Approval readiness: PASS (D1, D2, D3: auto-decisions recorded above; corrections
   docker kept inside the scripts, closed-set report text, the rehearsal's scheduled workflows, prep reuse, and host
   scheduling; one critical gap (agent text reaching the public report) fixed; outside voice disabled; no decision left
   open.
+- 2026-12-30: PR2 (#803) `ce-code-review` round 1 started, on the two skill commits at 7f1e8b42.
 
 ## GSTACK REVIEW REPORT
 
