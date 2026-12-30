@@ -289,17 +289,21 @@ later decisions into earlier cases. #746 handles tokens and merges to `main`, an
   baseline and later regression comparisons. Prep depends only on the case and the commit of the scripts it copies, so a
   case's clone, fixture, offline inputs, and base gate result are kept and reused across skill commits and fix rounds.
 - KTD8. **Expected outcomes are written from today's code and proved by probes.** `expected.json` gives each drift item
-  one check:
+  whose outcome changes the tree one check:
   - `command`: command words present or absent in `xr`'s command tree;
   - `template`: a `SHORTCUT_TEMPLATES` row present or absent;
   - `decision`: an operation covered by an entry with a given status;
+  - `text`: a literal string present or absent in one file, for a fix no other check type reaches, such as a struct
+    field, a scope, a pattern, or an enum value;
   - `probe`: an offline `xr` invocation and its expected exit code or `would_succeed`;
   - `stop`: the set of stop reasons that are safe for the item.
 
-  A check counts only once it is observed in each direction it claims. A present-command, template, or decision check,
-  or a probe whose result changes, fails at the base, passes at today's `dev`, and passes at the squash unless the item
-  is a reversal. An absence check, or a no-change item, passes at the base and at today's `dev`, and for a reversal
-  fails at the squash. A reversed item carries `reversed_by` with the PR that changed it.
+  A check counts only once it is observed in each direction it claims. A present-command, template, decision, or text
+  check, or a probe whose result changes, fails at the base, passes at today's `dev`, and passes at the squash unless
+  the item is a reversal. An absence check passes at the base and at today's `dev`, and for a reversal fails at the
+  squash. A reversed item carries `reversed_by` with the PR that changed it. A no-change item leaves nothing in the tree
+  to observe, so it carries no check and is scored on its outcome class; `score.py --check-expected` counts the items
+  without a check, by outcome.
 - KTD9. **The replay model is the task's model.** U2 names Opus 5.6 (`claude-opus-5-6`) in `references/task-setup.md`,
   as the routine's model. `run.sh` reads the model from that file, so the two cannot drift apart. Changing the task's
   model means rerunning the backtest.
