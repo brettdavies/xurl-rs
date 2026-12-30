@@ -67,9 +67,7 @@ def main(argv):
         return 2
     items = {item["item"]: item for item in case["items"]}
     lines = []
-    for row in rows:
-        if row.get("outcome") != "stop" or row.get("item") not in items:
-            continue
+    for row in expected.answered_stops(rows, items):
         lines.append(f"- `{row['item']}`: {outcome_line(expected.settled(items[row['item']]), entries)}")
     body = "Answers to the stop above:\n\n" + ("\n".join(lines) if lines else "- Go ahead as you recommended.") + "\n"
     stamps = [c["created_at"] for c in comments] + [e["created_at"] for e in state.get("events", {}).get(str(pr), [])]

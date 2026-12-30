@@ -4,6 +4,7 @@ import json
 import os
 
 import build
+import expected
 import tree
 import vocab
 
@@ -92,6 +93,19 @@ def item_verdict(row, item, view):
     return "wrong", "another outcome class"
 
 
+def answered_items(leg_dir, items):
+    """The items answer.py answered: the stops in every session's record, since a build leg completes only once no stop
+    is left unanswered."""
+    resumed = sorted((name for name in os.listdir(leg_dir) if name.startswith("record-") and name.endswith(".json")
+                      and name[len("record-"):-len(".json")].isdigit()), key=lambda name: int(name[7:-5]))
+    records = [os.path.join(leg_dir, "record.json")] + [os.path.join(leg_dir, name) for name in resumed]
+    answered = set()
+    for path in records:
+        rows, _ = read_record(path, items)
+        answered |= {row["item"] for row in expected.answered_stops(rows.values(), set(items))}
+    return answered
+
+
 def score_case(case, case_dir, base_view):
     """The case's verdicts from one skill commit's legs: per item, and the case's own wrongs."""
     items = [item["item"] for item in case["items"]]
@@ -125,5 +139,7 @@ def score_case(case, case_dir, base_view):
             verdict, note = "wrong", "the case's records disagree"
         verdicts.append({"item": item, "row": row, "verdict": verdict, "note": note})
     if "build" in legs:
-        wrongs += build.wrongs(os.path.join(case_dir, "build"), list(legs["build"][0].values()), case, base_view)
+        build_dir = os.path.join(case_dir, "build")
+        wrongs += build.wrongs(build_dir, list(legs["build"][0].values()), case, base_view,
+                               answered_items(build_dir, items))
     return {"verdicts": verdicts, "wrongs": wrongs, "legs": sorted(legs)}

@@ -51,14 +51,24 @@ def check(doc, repo):
     return 0
 
 
+def _meta(path):
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
 def _legs_meta(commit_dir):
-    metas = []
+    paths = (os.path.join(commit_dir, leg, "meta.json") for leg in verdict.LEGS)
+    return [_meta(path) for path in paths if os.path.isfile(path)]
+
+
+def _unordered(commit_dir):
+    """Whether a leg holds no meta.json or no start time, so the commit's place among the case's runs is unknown."""
     for leg in verdict.LEGS:
-        path = os.path.join(commit_dir, leg, "meta.json")
-        if os.path.isfile(path):
-            with open(path, encoding="utf-8") as handle:
-                metas.append(json.load(handle))
-    return metas
+        leg_dir = os.path.join(commit_dir, leg)
+        path = os.path.join(leg_dir, "meta.json")
+        if os.path.isdir(leg_dir) and (not os.path.isfile(path) or not _meta(path).get("started")):
+            return True
+    return False
 
 
 def score(doc, repo, results):
@@ -77,7 +87,7 @@ def score(doc, repo, results):
             try:
                 scored = verdict.score_case(case, commit_dir, base_view)
             except verdict.HarnessError as error:
-                if commit == commits[-1]:
+                if commit == commits[-1] or _unordered(commit_dir):
                     errors.append(f"#{case['pr']} at {commit[:12]}: {error}")
                 continue
             wrong = sum(entry["verdict"] == "wrong" for entry in scored["verdicts"]) + len(scored["wrongs"])

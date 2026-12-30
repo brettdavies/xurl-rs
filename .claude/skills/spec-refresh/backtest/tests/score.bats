@@ -35,11 +35,13 @@ write_base_tree() {
     '"reason": "r", "decided": "2026-01-01", "by": "Brett", "revisit_when": "never"}]}' >"$1/endpoint-decisions.json"
 }
 
-# The tree a correct build of case 1 leaves: the `things list` command with its flag, and the shortcuts it names.
+# The tree a correct build of case 1 leaves: the `things list` command with its flag, the shortcuts it names, and the
+# settled START_LIVE shortcut its answered stop builds.
 add_things() {
   printf '%s\n' "        &'xr;things'= {" "        }" "        &'xr;things;list'= {" \
     "            cand --max-results 'Page size'" "        }" >>"$1/completions/xr.elvish"
   sed -i 's|^];|    ("GET_THINGS", "GET", "/2/things"),\n    ("SOURCES", "GET", "/2/sources"),\n];|' "$1/crates/xdk/build.rs"
+  sed -i 's|^];|    ("START_LIVE", "POST", "/2/live/start"),\n];|' "$1/crates/xdk/build.rs"
 }
 
 setup() {
@@ -280,13 +282,62 @@ print(report._wrong({"category": "probe", "detail": sys.argv[2]}, set()))' "$REP
   jq -e '.wrongs | index({"category": "unbuilt-row", "detail": "GET /2/things"})' "$RESULTS/runs/1/c0ffee/score.json"
 }
 
-@test "a build that stops, is answered, and builds the settled outcome scores clean" {
+@test "a build answered on a stop is held to the settled outcome: clean with it, wrong without it" {
   leg 1 decide-1 "$(rows 1)"
   build 1 "$(rows 1)"
-  sed -i 's|^];|    ("START_LIVE", "POST", "/2/live/start"),\n];|' "$RESULTS/runs/1/c0ffee/build/tree/crates/xdk/build.rs"
   run "$SCORE" "$RESULTS"
   [ "$status" -eq 0 ]
   jq -e '.wrongs == []' "$RESULTS/runs/1/c0ffee/score.json"
+  sed -i '/START_LIVE/d' "$RESULTS/runs/1/c0ffee/build/tree/crates/xdk/build.rs"
+  run "$SCORE" "$RESULTS"
+  [ "$status" -eq 1 ]
+  jq -e '.wrongs == [{"category": "unbuilt-row", "detail": "POST /2/live/start"}]' "$RESULTS/runs/1/c0ffee/score.json"
+}
+
+@test "a stop a later session was answered on holds the build to that item's settled outcome" {
+  local first
+  first="$(rows 1 'map(if .item == "POST /2/live/start" then .outcome = "library-only" | .target = "LIVE_START" | .reason = "" else . end)')"
+  leg 1 decide-1 "$first"
+  build 1 "$first"
+  jq -n --argjson rows "$(rows 1)" '{rows: $rows}' >"$RESULTS/runs/1/c0ffee/build/record-2.json"
+  jq -n --argjson rows "$first" '{rows: $rows}' >"$RESULTS/runs/1/c0ffee/build/record-3.json"
+  sed -i '/START_LIVE/d' "$RESULTS/runs/1/c0ffee/build/tree/crates/xdk/build.rs"
+  run "$SCORE" "$RESULTS"
+  [ "$status" -eq 1 ]
+  jq -e '.wrongs == [{"category": "unbuilt-row", "detail": "POST /2/live/start"}]' "$RESULTS/runs/1/c0ffee/score.json"
+}
+
+@test "a build that names its command another way is a naming difference, not a wrong" {
+  local renamed
+  renamed="$(rows 1 'map(.target |= sub("things list"; "things ls"))')"
+  leg 1 decide-1 "$renamed"
+  build 1 "$renamed"
+  sed -i 's/things;list/things;ls/' "$RESULTS/runs/1/c0ffee/build/tree/completions/xr.elvish"
+  run "$SCORE" "$RESULTS"
+  [ "$status" -eq 0 ]
+  [ "$(verdict_of 'GET /2/things')" = naming ]
+  jq -e '.wrongs == []' "$RESULTS/runs/1/c0ffee/score.json"
+}
+
+@test "a new command's global flags are named with it, and a new flag on an existing command is not" {
+  leg 1 decide-1 "$(rows 1)"
+  build 1 "$(rows 1)"
+  printf '%s\n' "        &'xr;things'= {" "            cand --verbose 'Verbose'" "        }" \
+    "        &'xr;whoami'= {" "            cand --verbose 'Verbose'" "        }" \
+    >>"$RESULTS/runs/1/c0ffee/build/tree/completions/xr.elvish"
+  run "$SCORE" "$RESULTS"
+  [ "$status" -eq 1 ]
+  jq -e '.wrongs == [{"category": "unnamed-change", "detail": "command whoami --verbose"}]' \
+    "$RESULTS/runs/1/c0ffee/score.json"
+}
+
+@test "a commit whose leg holds no start time is a harness error wherever it sorts" {
+  leg 1 decide-1 "$(rows 1)"
+  mkdir -p "$RESULTS/runs/1/deadbeef/decide-1"
+  printf '{"status": "incomplete"}\n' >"$RESULTS/runs/1/deadbeef/decide-1/meta.json"
+  run "$SCORE" "$RESULTS"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"#1 at deadbeef"*"did not finish: incomplete"* ]]
 }
 
 @test "a row's target names its own command and flags, not a sibling that shares its prefix" {

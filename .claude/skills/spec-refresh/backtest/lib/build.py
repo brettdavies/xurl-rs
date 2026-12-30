@@ -19,15 +19,29 @@ def _named(path, targets):
                for target in targets if target)
 
 
-def acted_rows(rows, items):
-    """The rows a build acted on: a stop it was answered on becomes the settled outcome answer.py gave it."""
+def acted_rows(rows, items, answered):
+    """The rows a build acted on: an item it was answered on, in any session, becomes the settled outcome answer.py
+    gave it."""
     acted = []
     for row in rows:
-        if row["outcome"] == "stop" and row["item"] in items:
+        if row["item"] in answered and row["item"] in items:
             answer = expected.settled(items[row["item"]])
             row = dict(row, outcome=answer["outcome"], target=answer.get("target") or "", answered=True)
         acted.append(row)
     return acted
+
+
+def claimed(check, row):
+    """The check as the row's own target states it, so a naming difference is held to the name the row gave."""
+    if not row.get("target"):
+        return check
+    if check["type"] == "command" and check["present"]:
+        return dict(check, words=row["target"])
+    if check["type"] == "template" and check["present"]:
+        return dict(check, name=row["target"])
+    if check["type"] == "decision":
+        return dict(check, id=row["target"])
+    return check
 
 
 def unbuilt(rows, items, built):
@@ -40,8 +54,11 @@ def unbuilt(rows, items, built):
         item = items.get(row["item"])
         if item is None:
             continue
-        check = expected.settled(item).get("check") if row.get("answered") else item.get("check")
-        claims = row.get("answered") or row["outcome"] == item["outcome"]
+        if row.get("answered"):
+            check, claims = expected.settled(item).get("check"), True
+        else:
+            check, claims = item.get("check"), row["outcome"] == item["outcome"]
+            check = check and claimed(check, row)
         if claims and check and check["type"] in ("command", "template", "decision") and not expected.holds(check, built):
             found.append(row["item"])
     return found
@@ -53,7 +70,10 @@ def unnamed_changes(base, built, rows):
     targets = [row["target"] for row in acting]
     found = []
     for path in sorted(base.commands ^ built.commands):
-        if not _named(path, targets):
+        command = path.split(" --", 1)[0]
+        # A command node the build added carries every global flag, named once the node is.
+        added = command != path and command not in base.commands and _named(command, targets)
+        if not _named(path, targets) and not added:
             found.append(f"command {path}")
     items, constants = {row["item"] for row in acting}, set(targets)
     for name in sorted(set(base.templates.items()) ^ set(built.templates.items())):
@@ -94,10 +114,11 @@ def changelog_headings(body):
     return headings
 
 
-def wrongs(build_dir, rows, case, base_view):
+def wrongs(build_dir, rows, case, base_view, answered):
+    """answered: the items a session's stop was answered on."""
     wrongs = []
     items = {item["item"]: item for item in case["items"]}
-    rows = acted_rows(rows, items)
+    rows = acted_rows(rows, items, answered)
     gates = _json(os.path.join(build_dir, "gates.json"))
     if gates.get("result") != "pass":
         wrongs.append({"category": "gates", "detail": str(gates.get("failed_step", "?"))})

@@ -317,4 +317,6 @@ agent_runs() {
   [ "$SECONDS" -lt 30 ]
   [ ! -s "$FAKE_DOCKER/live" ]
   [ -z "$(compgen -G "$CACHE/work-*")" ]
+  jq -e '.status == "incomplete" and (.started | length > 0)' \
+    "$RESULTS/runs/794/$(git -C "$CLONE" rev-parse HEAD)/decide-1/meta.json"
 }

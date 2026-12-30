@@ -46,6 +46,11 @@ def settled(item):
     return item.get("settled") or {"outcome": item["outcome"], "target": item.get("target"), "check": item.get("check")}
 
 
+def answered_stops(rows, items):
+    """The rows answer.py answers after a session: each stop on an item the case lists."""
+    return [row for row in rows if isinstance(row, dict) and row.get("outcome") == "stop" and row.get("item") in items]
+
+
 def probe_results(cache, pr, commit):
     path = os.path.join(cache, "cases", str(pr), "probes", f"{commit}.json")
     if not os.path.isfile(path):

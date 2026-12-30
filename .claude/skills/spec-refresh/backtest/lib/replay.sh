@@ -211,10 +211,10 @@ run_leg() {
   read -r base _ <<<"$(case_fields "${pr}")"
   rm -rf "${leg_dir}"
   mkdir -p "${leg_dir}"
-  printf '{"status":"incomplete"}\n' >"${leg_dir}/meta.json"
+  started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  printf '{"status":"incomplete","started":"%s"}\n' "${started}" >"${leg_dir}/meta.json"
   work="$(mktemp -d "${cache}/work-${label}-${pr}-${leg}-XXXXXX")"
   net="xr-backtest-${label}-${pr}-${leg}"
-  started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   SECONDS=0
   stage "${pr}" "${base}" "${work}"
   start_network "${net}"
@@ -225,7 +225,7 @@ run_leg() {
     if [ "${n}" -eq 1 ]; then
       take "${work}/tmp/spec-refresh-decision-record.json" "${leg_dir}/record.json" || break
     else
-      take "${work}/tmp/spec-refresh-decision-record.json" "${leg_dir}/record-resumed.json" || break
+      take "${work}/tmp/spec-refresh-decision-record.json" "${leg_dir}/record-${n}.json" || break
     fi
     if [ "${leg}" != "build" ]; then
       status="complete"
