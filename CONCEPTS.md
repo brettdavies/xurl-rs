@@ -200,10 +200,10 @@ guarded by a walk.
 
 ### Live session
 
-A broadcast or call while it is running. No `xr` command acts inside one: going live, ending it, and taking part in its
-chat or audio belong to the app that drives the session, while commands manage the resources around it and read what it
-leaves behind. The library keeps its calls for those endpoints for a program that drives a session, and raw mode
-reaches them.
+A broadcast or call while it is running. No `xr` command acts inside one: going live, ending it, changing who is on air
+(inviting or removing a co-host, putting a speaker on air), and taking part in its chat or audio belong to the app that
+drives the session, while commands manage the resources around it and read what it leaves behind. The library keeps its
+calls for those endpoints for a program that drives a session, and raw mode reaches them.
 
 ### Dry-run envelope
 
