@@ -72,6 +72,7 @@ checkout's:
 - `logs/`: each case's prep output;
 - `key-refusals.log`: each key the API refused for credit, billing, or authentication, which no later leg uses. Remove a
   key's line once it can serve again;
+- `spend-replaced.jsonl`: the key and dollars of each run a rerun replaced, which the report's spend adds in;
 - `report.md`: the verdicts, and the dollars each key paid.
 
 A run that ends on an API error has the status `api-error` and runs again the next time: a credit, billing, or

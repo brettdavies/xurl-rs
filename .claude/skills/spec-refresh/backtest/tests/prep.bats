@@ -277,6 +277,8 @@ task_model() {
   jq -e '.status == "complete" and .key_title == "Anthropic API Key - Streams"' "$leg/meta.json"
   [ "$(sort -u "$FAKE_DOCKER/keys.log" | paste -sd ' ')" = "fake-token-g6db544ogbatqdfpst3eszpu4i fake-token-urjt6witd6jx3luz7gek2adexq" ]
   [ "$(tail -n 2 "$FAKE_DOCKER/keys.log" | sort -u)" = fake-token-g6db544ogbatqdfpst3eszpu4i ]
+  jq -s -e 'length == 2 and all(.key_title == "Anthropic API Key - Meum" and .cost_usd > 0)' \
+    "$RESULTS/spend-replaced.jsonl"
   run ! grep -rq 'fake-token' "$RESULTS"
 }
 

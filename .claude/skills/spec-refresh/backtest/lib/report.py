@@ -72,7 +72,7 @@ def render(results, held_out, rounds, costs, spend):
     lines = ["# Spec-refresh backtest", ""]
     lines += ["## Wrong verdicts per skill commit", "", "| Skill commit | Wrong |", "| --- | --- |"]
     lines += [f"| `{commit[:12]}` | {count} |" for commit, count in rounds.items()]
-    lines += ["", "## Spend by key", "", "Every leg under `runs/`, at any case or skill commit.", "",
+    lines += ["", "## Spend by key", "", "Every leg under `runs/`, at any case or skill commit, and every leg a rerun replaced.", "",
               "| Key | Legs | Dollars |", "| --- | --- | --- |"]
     lines += [f"| {_cell(title)} | {legs} | ${dollars:.2f} |" for title, (legs, dollars) in sorted(spend.items())]
     sections = {"rule-origin": [], "reversals": [], "unneeded": [], "naming": [], "bundled": []}

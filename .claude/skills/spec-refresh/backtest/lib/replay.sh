@@ -229,6 +229,10 @@ run_leg() {
   fi
   wait_for_space
   read -r base _ <<<"$(case_fields "${pr}")"
+  # The run this one replaces billed its key too, so the report's spend keeps it.
+  jq -c --arg pr "${pr}" --arg commit "${commit}" --arg leg "${leg}" \
+    'select(.cost_usd) | {pr: $pr, commit: $commit, leg: $leg, key_title, key_item, cost_usd, started}' \
+    "${leg_dir}/meta.json" >>"${results}/spend-replaced.jsonl" 2>/dev/null || true
   rm -rf "${leg_dir}"
   mkdir -p "${leg_dir}"
   started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"

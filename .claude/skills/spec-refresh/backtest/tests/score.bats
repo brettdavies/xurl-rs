@@ -425,6 +425,16 @@ print(json.dumps(got == expected.directions(check, None)), json.dumps(expected.d
   grep -qxF '| not recorded | 1 | $1.50 |' "$RESULTS/report.md"
 }
 
+@test "the report's spend adds in each leg a rerun replaced" {
+  leg 1 decide-1 "$(rows 1)"
+  printf '%s\n' '{"pr": "1", "commit": "c0ffee", "leg": "decide-1", "key_title": "Anthropic API Key - Meum", "cost_usd": 1.2}' \
+    >"$RESULTS/spend-replaced.jsonl"
+  run "$SCORE" "$RESULTS"
+  [ "$status" -eq 0 ]
+  grep -qxF '| Anthropic API Key - Meum | 1 | $1.20 |' "$RESULTS/report.md"
+  grep -qxF '| not recorded | 1 | $1.50 |' "$RESULTS/report.md"
+}
+
 @test "an extra row in decide-2 is wrong" {
   leg 1 decide-1 "$(rows 1)"
   leg 1 decide-2 "$(rows 1 '. + [{"item": "GET /2/nothing", "kind": "operation", "outcome": "command", "target": "nothing", "reason": ""}]')"

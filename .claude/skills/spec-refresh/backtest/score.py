@@ -63,10 +63,15 @@ def _legs_meta(commit_dir):
 
 
 def _spend(results):
-    """Legs and dollars per key title over every leg under runs/, at any case or skill commit."""
+    """Legs and dollars per key title over every leg under runs/, at any case or skill commit, and every leg a rerun
+    replaced, from spend-replaced.jsonl."""
     spend = {}
-    for path in sorted(glob.glob(os.path.join(results, "runs", "*", "*", "*", "meta.json"))):
-        meta = _meta(path)
+    metas = [_meta(path) for path in sorted(glob.glob(os.path.join(results, "runs", "*", "*", "*", "meta.json")))]
+    ledger = os.path.join(results, "spend-replaced.jsonl")
+    if os.path.isfile(ledger):
+        with open(ledger, encoding="utf-8") as handle:
+            metas += [json.loads(line) for line in handle if line.strip()]
+    for meta in metas:
         title = meta.get("key_title") or "not recorded"
         legs, dollars = spend.get(title, (0, 0.0))
         spend[title] = (legs + 1, dollars + (meta.get("cost_usd") or 0))
