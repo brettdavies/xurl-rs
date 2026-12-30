@@ -928,6 +928,7 @@ evidence.
 - 2026-12-30: `/plan-devex-review` finished: score 5.5 to 7.5; a prerequisite check, exit codes, reuse of complete runs,
   per-item transcript links, and the harness's discoverability added to U4 and U5; outside voice disabled; no decision
   left open.
+- 2026-12-30: `/plan-eng-review` started (round 1 of 1).
 
 ## GSTACK REVIEW REPORT
 
