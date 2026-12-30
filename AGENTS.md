@@ -447,9 +447,11 @@ failure message carries a `Cause:` line) is named here, and no document lists th
 - A renamed command word gets a row in `crates/xurl-cli/src/cli/retired_verbs.rs`, so the old word refuses naming its
   replacement rather than running as an alias.
 - A command is an admin shortcut or a read: it adds, updates, removes, or cancels a resource, or reads one. No command
-  acts inside a live broadcast or call, such as going live, ending one, or sending, removing, or muting in its chat; that
-  belongs to the app that drives the session. The library keeps its shortcuts for those endpoints in
-  `crates/xdk/src/api/shortcuts.rs` for an embedder that drives a session, and raw mode reaches them.
+  acts inside a live broadcast or call, such as going live, ending one, or sending, removing, or muting in its chat;
+  that belongs to the app that drives the session. So does an action X allows during a live broadcast or call that can
+  change who is on air, even when it reads as roster admin: inviting or removing a co-host, and putting a speaker on
+  air. The library keeps its shortcuts for these endpoints in `crates/xdk/src/api/shortcuts.rs` for an embedder that
+  drives a session, and raw mode reaches them.
 
 Routing a new endpoint: when an existing family noun owns it (an API-namespace sibling), add a subcommand there; when it
 stands alone in the core domain, add a top-level command; never add an endpoint-selecting flag to an existing command.
