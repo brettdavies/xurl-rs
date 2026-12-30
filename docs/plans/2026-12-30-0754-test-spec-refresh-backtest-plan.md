@@ -460,12 +460,30 @@ Waits on: PR2, stacked. It merges into #746's branch after PR2.
   - The tests in `tests/prep.bats` and `tests/stubs.bats`.
   - In `.github/workflows/ci.yml`, a step that runs `bats .claude/skills/spec-refresh/backtest/tests` when the directory
     exists.
+  - In `AGENTS.md` § Testing, one line naming `run.sh` and when to rerun it: after a change to the skill or the task's
+    model (R15, KTD9). That section is never spliced into a replay (KTD6).
 - **Approach:**
+  - **Before any prep,** `run.sh` checks what it needs: the Docker daemon, the 1Password item by title (its value
+    unread), free space (KTD10), and a `--skill-ref` whose `references/run-start.md` documents `SPEC_REFRESH_BACKTEST`.
+    It reports every missing one at once, one line each on stderr naming the value and the fix, such as the commit that
+    first documents the variable, and exits 2.
   - Prep builds the clone, the fixture, and the offline inputs, then runs the base's pre-push unchanged in a
-    `--network none` container (KTD2).
+    `--network none` container (KTD2). A failure there is harness-broken, named with the case, the base commit, the
+    failing step, and the path of its log.
   - The runner creates the internal network and the proxy, starts a container per run with the token piped from
     1Password, and collects the record, the write log, the transcript, and the built tree. It frees each run's target
     directory after scoring (KTD10).
+  - It scores each case as its runs finish, since KTD7's build waits on the decision runs' agreement, and writes
+    `report.md` at the end. `score.py <results-dir>` scores a results directory again without running anything.
+  - It prints one line per finished run: the case, the phase, the skill commit, the elapsed time, and the outcome. A run
+    that did not finish (the container exited, the model API failed, the usage window closed) is recorded as incomplete
+    with its transcript and container log, never scored, and makes the exit code 2.
+  - A complete run for the same case, phase, and skill commit is reused, as KTD7's reruns already require, so running
+    the same command again after an interruption carries on where it stopped.
+  - Its exit code is the scorer's (U5), or 2 for a failed prerequisite or an incomplete run.
+  - `README.md` gives the prerequisites (Linux, Docker, the 1Password item, 60 GB free), the first run (`prep.sh 794`,
+    then `run.sh 794 --phase decide`), the full run started in the background with its exit as the completion signal,
+    and how to read `report.md`, its verdict classes, and the exit codes.
   - Results go to the prime checkout's `.context/backtest/<run-id>/`.
 - **Test scenarios:**
   - Prep of #794: the clone holds no descendant of the base, the vendored files equal the squash's, and the body holds
@@ -485,7 +503,11 @@ Waits on: PR2, stacked. It merges into #746's branch after PR2.
     way gets the fixture's answer comment and clears the hold.
   - `--phase decide` ends after the record, and `--phase build` after `reconciled`.
   - `run.sh` pauses, naming the free space, when a stubbed `df` reports under 60 GB.
-  - A base whose unchanged pre-push fails is reported as harness-broken.
+  - With Docker stopped and the 1Password item missing, `run.sh 794` names both on stderr, starts no prep, and exits 2.
+  - A `--skill-ref` whose `run-start.md` lacks `SPEC_REFRESH_BACKTEST` is refused, naming the variable.
+  - A second `run.sh 794 --phase decide` at the same skill commit reuses the first's complete runs and starts none.
+  - A run whose container exits early is recorded as incomplete, and the command exits 2.
+  - A base whose unchanged pre-push fails is reported as harness-broken, naming the failing step and its log.
 - **Verification:** `bats .claude/skills/spec-refresh/backtest/tests` passes. Decision-only smoke runs of #794 and #523
   complete end to end.
 
@@ -499,10 +521,16 @@ Waits on: PR2, stacked. It merges into #746's branch after PR2.
   - For decision runs, the scorer reads the records, joining rows to drift items on the drift line's exact text. For a
     build run, it also reads the built tree, through the `xr` command tree, `SHORTCUT_TEMPLATES`, the decision record,
     and the probes, and it reads the stub's write log.
+  - A row whose fields fall outside KTD4's sets counts as a missing row. A run whose stub log holds a refusal is a
+    harness error, not a verdict, naming the refused call, as the Risks table says: extend the stub and rerun the case.
+  - It exits 0 when no verdict is wrong and no harness error or incomplete run remains, 1 when any verdict is wrong, and
+    2 for a harness error or bad input, with each failure on stderr. `--check-expected` exits 1 when a check fails a
+    direction KTD8 gives it.
   - It reruns the base's pre-push and the CI-only offline gates on the build's head, in a `--network none` container
     (KTD2).
   - It writes `report.md`:
-    - a verdict table per case, naming the skill commit behind each run;
+    - a verdict table per case, naming the skill commit behind each run, and for each item that is not a match, the
+      expected check, the replay's row, and the run directory that holds its transcript;
     - the rule-origin cases apart;
     - the reversals;
     - the unneeded stops, each with its precedent;
@@ -525,7 +553,9 @@ Waits on: PR2, stacked. It merges into #746's branch after PR2.
   - wrong for a build whose gate fails;
   - `### Added` expected for a security item that changes an accepted-auth row;
   - a match for either outcome on a bundled item;
-  - a harness error, not a verdict, for a missing record;
+  - a harness error, not a verdict, for a missing record, and for a run whose stub log holds a refusal;
+  - a missing row for a row whose `outcome` is outside KTD4's set;
+  - exit 0 for a clean fixture, 1 for one wrong verdict, and 2 for a harness error;
   - a report with the rule-origin cases in their own section.
 - **Verification:** `bats .claude/skills/spec-refresh/backtest/tests` passes. The reviews for PR3 as a whole:
   - one `ce-code-review` round;
@@ -626,7 +656,7 @@ Waits on: PR2 to PR4 merged into #746's branch, and PR5 when it exists.
 | Release scripts | `bats scripts/release/tests` | PR5, and U8 fixes that touch `scripts/release/` |
 | Expected outcomes | `.claude/skills/spec-refresh/backtest/score.py --check-expected` | PR3, and any PR4 correction |
 | Isolation | U4's in-container probes | PR3, before any full run |
-| Backtest bar | `.claude/skills/spec-refresh/backtest/run.sh all`, then `score.py`, showing zero wrong | PR4, and U8 skill fixes |
+| Backtest bar | `.claude/skills/spec-refresh/backtest/run.sh all` exits 0, and `report.md` shows zero wrong | PR4, and U8 skill fixes |
 | Reviews | `ce-code-review` (PR2 to PR5); `/devex-review` (PR3); security audit (PR3, PR5, U8); none for PR1 | per PR |
 
 ---
@@ -711,6 +741,181 @@ marks the cases known so far.
   - 32 full cases plus 64 decision-only runs come to about 43 to 69 hours sequentially, or 11 to 17 hours at four at a
     time.
 
+## Developer Experience Review
+
+Each Step 0 question was answered from evidence, under Brett's rule for plan reviews; none needed him.
+
+### Persona
+
+| Field        | Value                                                                                                   |
+| ------------ | ------------------------------------------------------------------------------------------------------- |
+| Who          | An agent in an xurl-rs slot that runs the backtest or changes the spec-refresh skill                    |
+| Also         | Brett, who reads `report.md`; the spec-refresh agent itself, which meets the stubs inside a replay      |
+| Context      | Unattended; `run.sh all` runs for hours in the background, and nobody watches the slot's tab            |
+| Goal         | One command to a verdict per drift item, and an exit code that says whether the bar holds               |
+| Tolerance    | It never gives up, and it cannot ask: a silent failure or a restart from zero spends the 30-hour budget |
+| Product type | CLI tool (`run.sh`, `prep.sh`, `score.py`), with the skill's decision record as a second surface        |
+| Mode         | DX POLISH: the scope is settled (Key Decisions) and the smallest change rule holds                      |
+
+Evidence: the Goal Capsule gives the runs to one slot, R15 makes the harness the regression suite for later skill
+changes, and a slot's questions go unanswered.
+
+### Empathy narrative
+
+I am the slot agent, and PR3 has merged. I open `backtest/README.md` and see Docker, a 1Password item, and 60 GB. I run
+`prep.sh 794`, then `run.sh 794 --phase decide`. Without this review, a missing 1Password item would surface only after
+prep had fetched a toolchain and an advisory database (predicted), and nothing said what `score.py` exits with when an
+item is wrong, so `run.sh all && echo green` could print green over wrong verdicts. Ten hours into `run.sh all` the
+usage window closes, and nothing said whether running it again starts over. When #764 comes back wrong, the report says
+wrong but not which run's transcript shows why. After the review, `run.sh` names every missing prerequisite before any
+work, exits 1 on a wrong verdict, carries on from its finished runs, and names the transcript beside each non-match.
+
+### Competitive benchmark
+
+The clock runs from a checkout of #746's stack with Docker and the 1Password item ready to the first per-item verdict
+for one case. Peer facts are from their documentation, not measured here.
+
+| Tool | Start to result | Time and evidence | DX choice | Source |
+| --- | --- | --- | --- | --- |
+| SWE-bench harness | `run_evaluation --instance_ids <id>` to one instance's report | image pull 1 to 5 GB, then up to the 1800 s default timeout; reported | one container per instance, `--run_id` names the run, cache levels | <https://www.swebench.com/SWE-bench/reference/harness/> |
+| Inspect AI | `inspect eval task.py` to per-sample scores in `inspect view` | minutes for a small task; reported | Docker sandbox per sample, epochs for repeats, a full transcript per sample | <https://inspect.aisi.org.uk/> |
+| This harness | `run.sh 794 --phase decide` to `report.md` | prep plus one 10 to 20 minute decision run, about 20 to 50 minutes cold; estimated | one container per run, three decisions per case, per-item verdicts naming the transcript | this plan, Sources |
+
+Target: the current trajectory. A model run is the floor, so no tier under ten minutes is reachable; U6's measurement
+replaces the estimate, and `report.md` carries the cost per case.
+
+### Magical moment
+
+After a skill edit, `run.sh 764 --phase decide` ends with a table in which each item that is not a match names its
+expected check, the replay's row, and the transcript that shows the misfire. The vehicle is U5's report; this review
+adds the expected check, the row, and the run directory to each non-match.
+
+### Journey map
+
+| Stage | What the agent does | Friction in the plan as written | Resolution |
+| --- | --- | --- | --- |
+| Discover | Opens the skill or `AGENTS.md` before changing the skill | Nothing outside `backtest/` points at the harness | One `AGENTS.md` § Testing line (U4) |
+| Install | Docker, the 1Password item, free space | A missing prerequisite surfaced mid-run | `run.sh` checks all of them first and exits 2 (U4) |
+| Hello world | `prep.sh 794`, `run.sh 794 --phase decide` | The README's contents were unstated | U4 names what the README gives |
+| Real use | `run.sh all` for 11 to 17 hours | No progress line; an interruption meant starting over | Progress lines and reuse of complete runs (U4) |
+| Debug | Reads `report.md`, then a transcript | A non-match named no transcript; a stub refusal could be scored | U5 names the run directory; a refusal is a harness error |
+| Bar | `run.sh all` exit status | No exit code was stated | 0, 1, or 2 (U4, U5); the Verification Contract reads the exit |
+| Upgrade | Reruns after a skill or model change | An old `--skill-ref` would run the production flow | `run.sh` refuses it (U4) |
+
+### First-time confusion report
+
+1. Which prerequisites, and what happens when one is missing? Addressed: U4's prerequisite check.
+2. Did the bar hold? `score.py`'s exit was unstated. Addressed: U4 and U5 exit codes.
+3. Does a second `run.sh all` start over? Addressed: complete runs are reused.
+4. Which transcript explains a wrong item? Addressed: U5's report.
+5. A stub refused a call; is the verdict real? Addressed: a harness error, as the Risks table says.
+6. Where do I learn the harness exists before changing the skill? Addressed: the `AGENTS.md` § Testing line.
+
+### Error path matrix
+
+| Path | Class | what | fix | recovery | code | context | trace | redaction | channel | Before | After |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Missing prerequisite | usage | pass | pass | N/A | pass | N/A | N/A | pass | pass | CAP6:fix (unstated) | pass |
+| Stub refusal in a replay | dependency | pass | pass | pass | pass | pass | N/A | pass | pass | CAP6:recovery (scored as a verdict) | pass |
+| Base gates fail unchanged | environment | pass | pass | pass | pass | pass | N/A | pass | pass | CAP6:context (no step or log) | pass |
+| A run dies mid-way | unexpected | pass | pass | pass | pass | pass | pass | pass | pass | CAP6:trace (unhandled) | pass |
+| Bar fails | result | pass | N/A | pass | pass | pass | N/A | pass | pass | CAP4:channel (no exit code) | pass |
+
+The codes are the verdict classes and the exit codes; the fix for a failed bar is U6's fix loop. `run.sh` pipes the
+token from 1Password and never prints it. PR3's security audit checks that no collected transcript holds it.
+
+### NOT in scope
+
+- A `--json` output for `run.sh` or `score.py`: `report.md` and the exit code carry what the agent branches on, and the
+  smallest change adds no flag.
+- A `--resume` flag: reuse of complete runs follows from KTD7 and needs none.
+- macOS or Windows support for the harness: it runs by hand on the Linux server.
+- A dashboard or log viewer like `inspect view`: `report.md` and the run directories are enough for one reader.
+
+No TODOS.md entries: each item above is a scope decision, not deferred debt.
+
+### What already exists
+
+- `scripts/hooks/pre-push`, which prep runs unchanged at each base.
+- `crates/xurl-cli/tests/skill/` and its `contract.sh`, `run.sh`, and `core-env-guard.sh`: the pattern of a skill
+  harness with a stub and a guard against the developer's environment.
+- `scripts/diff-x-openapi-spec.sh`, `scripts/endpoint-decisions.sh covered`, and `scripts/open-spec-refresh-pr.sh`,
+  which build the body production hands the agent.
+- The 1password skill's scripts, which read the token by title without printing it.
+- The prime checkout's `.context/`, where Brett reads files.
+
+### Claude Code skill checklist
+
+- Error recovery: covered by the reuse of complete runs and the incomplete-run record.
+- Agent-readable errors: covered by the matrix above.
+- Bounded autonomy: the Goal Capsule's stop conditions and KTD11.
+- State storage: `.context/backtest/<run-id>/` in the prime checkout.
+- AskUserQuestion design, progressive consent, auto-upgrade, and session continuity: not applicable; the skill never
+  asks and stops with a comment instead.
+
+## Implementation Tasks
+
+Synthesized from this review's findings. Each task derives from a finding above.
+
+- [ ] **T1 (P1, human: ~2h / CC: ~15min)** — harness — Check prerequisites before any prep and exit 2 naming each
+  - Surfaced by: Journey map, Install; Error path matrix, missing prerequisite
+  - Files: `.claude/skills/spec-refresh/backtest/run.sh`, `tests/prep.bats`
+  - Verify: the U4 scenario with Docker stopped and the 1Password item missing
+- [ ] **T2 (P1, human: ~1h / CC: ~10min)** — harness — Give `score.py` and `run.sh` the exit codes 0, 1, and 2
+  - Surfaced by: Error path matrix, CAP4:channel on a failed bar
+  - Files: `.claude/skills/spec-refresh/backtest/score.py`, `run.sh`, `tests/score.bats`
+  - Verify: the U5 exit-code fixtures
+- [ ] **T3 (P1, human: ~3h / CC: ~20min)** — harness — Reuse complete runs, print a line per run, record incomplete runs
+  - Surfaced by: Journey map, Real use; Error path matrix, a run dies mid-way
+  - Files: `.claude/skills/spec-refresh/backtest/run.sh`, `tests/prep.bats`
+  - Verify: the U4 reuse and early-exit scenarios
+- [ ] **T4 (P2, human: ~1h / CC: ~10min)** — scorer — Name the expected check, row, and run directory per non-match;
+  score a stub refusal as a harness error
+  - Surfaced by: Magical moment; Error path matrix, stub refusal
+  - Files: `.claude/skills/spec-refresh/backtest/score.py`, `tests/score.bats`
+  - Verify: the U5 refusal and malformed-row fixtures
+- [ ] **T5 (P2, human: ~30min / CC: ~5min)** — docs — Write the README's contents and the `AGENTS.md` § Testing line
+  - Surfaced by: Journey map, Discover and Hello world
+  - Files: `.claude/skills/spec-refresh/backtest/README.md`, `AGENTS.md`
+  - Verify: markdownlint and `test_invocation_guard` in pre-push
+
+## DX Review Scorecard
+
+```text
++====================================================================+
+|              DX PLAN REVIEW — SCORECARD                            |
++====================================================================+
+| Dimension            | Before | After  |
+|----------------------|--------|--------|
+| Getting Started      |  5/10  |  7/10  |
+| API/CLI/SDK          |  6/10  |  8/10  |
+| Error Messages       |  3/10  |  8/10  |
+| Documentation        |  4/10  |  8/10  |
+| Upgrade Path         |  6/10  |  8/10  |
+| Dev Environment      |  7/10  |  7/10  |
+| Community            |  6/10  |  6/10  |
+| DX Measurement       |  7/10  |  8/10  |
++--------------------------------------------------------------------+
+| TTHW                 | 20-50 min est. (model-run floor)            |
+| Competitive Rank     | Red Flag by the table; alike with SWE-bench |
+| Magical Moment       | designed via U5's per-item report           |
+| Product Type         | CLI tool, with the skill's decision record  |
+| Mode                 | POLISH                                      |
+| Overall DX           |  5.5/10 -> 7.5/10                           |
++====================================================================+
+| Zero Friction: covered | Learn by Doing: covered                   |
+| Fight Uncertainty: covered | Opinionated + Escape Hatches: covered |
+| Code in Context: covered | Magical Moments: covered                |
+| Agents Are Users: covered                                          |
++====================================================================+
+```
+
+The time to a first verdict is over ten minutes because a model run is the floor; that is the nature of an agent eval,
+not a defect the harness can remove. Community scores low because the harness is internal tooling with one user.
+
+Unresolved decisions: none. Brett chose the rehearsal repository's visibility; every other question was answered from
+evidence.
+
 ## Review log
 
 - 2026-12-30: plan written.
@@ -720,3 +925,21 @@ marks the cases known so far.
   repository visibility) left for Brett.
 - 2026-12-30: Brett chose a public rehearsal repository (Key Decisions).
 - 2026-12-30: `/plan-devex-review` started (round 1 of 1).
+- 2026-12-30: `/plan-devex-review` finished: score 5.5 to 7.5; a prerequisite check, exit codes, reuse of complete runs,
+  per-item transcript links, and the harness's discoverability added to U4 and U5; outside voice disabled; no decision
+  left open.
+
+## GSTACK REVIEW REPORT
+
+| Review         | Trigger                           | Why                             | Runs | Status      | Findings                                                                            |
+| -------------- | --------------------------------- | ------------------------------- | ---- | ----------- | ----------------------------------------------------------------------------------- |
+| CEO Review     | `/plan-ceo-review`                | Scope & strategy                | 0    | —           | —                                                                                   |
+| Outside Review | codex, default-on in plan reviews | Independent 2nd opinion         | 1    | disabled    | —                                                                                   |
+| Eng Review     | `/plan-eng-review`                | Architecture & tests (required) | 0    | —           | —                                                                                   |
+| Design Review  | `/plan-design-review`             | UI/UX gaps                      | 0    | —           | —                                                                                   |
+| DX Review      | `/plan-devex-review`              | Developer experience gaps       | 1    | issues_open | score: 5.5/10 → 7.5/10, TTHW: 20-50 min est. → current trajectory (model-run floor) |
+
+- **OUTSIDE COVERAGE:** codex, plan-review phase, disabled by `codex_reviews`; no outside findings.
+- **VERDICT:** no review CLEAR yet; DX findings applied in the plan; eng review required.
+
+NO UNRESOLVED DECISIONS
