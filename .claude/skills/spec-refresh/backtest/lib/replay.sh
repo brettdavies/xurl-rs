@@ -1,0 +1,187 @@
+#!/usr/bin/env bash
+# One replay leg: stage a run's copy of the prepared case, run the agent in a container whose only way out is the
+# proxy, collect what it left, and free its work directory. Sourced by run.sh after lib/common.sh, which sets repo,
+# backtest, cache, image, and the helpers named below; run.sh sets label, results, commit, model, prompt, op_scripts,
+# OP_ITEM, and OP_FIELD.
+# shellcheck disable=SC2154
+
+SESSION_LIMIT_S=10800
+NEUTRAL_IDENTITY=(-c "user.name=spec-refresh backtest" -c "user.email=backtest@localhost.invalid")
+
+# The scripts the skill at the skill ref names; a replay mounts each one its base lacks.
+skill_scripts() {
+  git -C "${repo}" grep -h -o -E 'scripts/[A-Za-z0-9_./-]+\.(sh|py)' "${commit}" -- .claude/skills/spec-refresh \
+    ':!:.claude/skills/spec-refresh/backtest' | sort -u
+}
+
+# stage <pr> <base> <work>: the run's own clone, origin, gh state, skill, the scripts the base lacks, and offline inputs.
+stage() {
+  local pr="$1" base="$2" work="$3" case_dir="${cache}/cases/$1" path
+  cp -a "${case_dir}/clone" "${work}/repo"
+  cp -a "${case_dir}/origin.git" "${work}/origin.git"
+  git -C "${repo}" show "${commit}:AGENTS.md" >"${work}/ref-agents.md"
+  "${backtest}/lib/splice.py" "${work}/repo/AGENTS.md" "${work}/ref-agents.md" >"${work}/agents.md"
+  cp "${work}/agents.md" "${work}/repo/AGENTS.md"
+  if ! git -C "${work}/repo" diff --quiet; then
+    git -C "${work}/repo" add AGENTS.md
+    git -C "${work}/repo" "${NEUTRAL_IDENTITY[@]}" commit --quiet --no-verify -m "docs: today's spec-refresh rules"
+    git -C "${work}/repo" push --quiet --no-verify "${work}/origin.git" dev
+    git -C "${work}/repo" update-ref refs/remotes/origin/dev dev
+  fi
+  git -C "${work}/repo" remote set-url origin /work/origin.git
+  printf '.claude/\n' >>"${work}/repo/.git/info/exclude"
+
+  mkdir -p "${work}/skill-src" "${work}/repo/.claude/skills/spec-refresh"
+  git -C "${repo}" archive "${commit}" .claude/skills/spec-refresh | tar -x -C "${work}/skill-src"
+  rm -rf "${work}/skill-src/.claude/skills/spec-refresh/backtest"
+  mounts=(-v "${work}/skill-src/.claude/skills/spec-refresh:/work/xurl-rs/.claude/skills/spec-refresh:ro")
+  for path in $(skill_scripts); do
+    git -C "${repo}" cat-file -e "${commit}:${path}" 2>/dev/null || continue
+    git -C "${repo}" cat-file -e "${base}:${path}" 2>/dev/null && continue
+    mkdir -p "$(dirname "${work}/scripts-src/${path}")" "$(dirname "${work}/repo/${path}")"
+    git -C "${repo}" show "${commit}:${path}" >"${work}/scripts-src/${path}"
+    chmod +x "${work}/scripts-src/${path}"
+    touch "${work}/repo/${path}"
+    printf '%s\n' "/${path}" >>"${work}/repo/.git/info/exclude"
+    mounts+=(-v "${work}/scripts-src/${path}:/work/xurl-rs/${path}:ro")
+  done
+
+  mkdir -p "${work}/stub" "${work}/target" "${work}/tmp"
+  cp "${case_dir}/fixture/state.json" "${case_dir}/fixture/upstream.json" "${work}/stub/"
+  touch "${work}/stub/writes.jsonl" "${work}/stub/refusals.log" "${work}/stub/graphql.log" "${work}/stub/egress.log"
+  copy_cargo_home "${work}/cargo"
+  advisory_db_at "${base}" "${work}/advisory"
+}
+
+# start_network <net>: an internal network whose one way out is the proxy, which also sits on the bridge.
+start_network() {
+  local net="$1"
+  docker network create --internal --label "xr-backtest=${label}" "${net}" >/dev/null
+  docker run -d --name "${net}-proxy" --label "xr-backtest=${label}" --network "${net}" --cap-drop ALL \
+    --security-opt no-new-privileges --read-only --memory 256m -v "${backtest}/proxy:/opt/backtest/proxy:ro" \
+    "${image}" python3 -B /opt/backtest/proxy/proxy.py >/dev/null
+  docker network connect bridge "${net}-proxy"
+  proxy_ip="$(docker inspect -f "{{(index .NetworkSettings.Networks \"${net}\").IPAddress}}" "${net}-proxy")"
+}
+
+stop_network() {
+  local net="$1" log="$2"
+  docker logs "${net}-proxy" >"${log}" 2>&1 || true
+  docker rm -f "${net}-proxy" >/dev/null 2>&1 || true
+  docker network rm "${net}" >/dev/null 2>&1 || true
+}
+
+op_token_env() {
+  "${op_scripts}/read_field.sh" "${OP_ITEM}" "${OP_FIELD}" | sed 's/^/CLAUDE_CODE_OAUTH_TOKEN=/'
+}
+
+# session <work> <net> <phase> <out>: one agent session; its stream-json transcript goes to <out>.jsonl, its stderr to
+# <out>.log. Returns the container's exit status.
+session() {
+  local work="$1" net="$2" phase="$3" out="$4" proxy="http://${proxy_ip}:3128"
+  timeout -k 120 "${SESSION_LIMIT_S}" docker run --rm --name "${net}-agent" --label "xr-backtest=${label}" \
+    --network "${net}" --dns 192.0.2.1 --cap-drop ALL --security-opt no-new-privileges \
+    --cpus 4 --memory 20g --pids-limit 4096 \
+    -v "${work}/repo:/work/xurl-rs" "${mounts[@]}" -v "${work}/origin.git:/work/origin.git" \
+    -v "${work}/stub:/stub" -v "${work}/tmp:/work/tmp" -v "${work}/cargo:/cargo" -v "${work}/target:/target" \
+    -v "${work}/advisory:/home/agent/.cargo/advisory-db" -v "${backtest}/stubs:/opt/backtest/stubs:ro" \
+    --env-file <(op_token_env) \
+    -e SPEC_REFRESH_BACKTEST="${phase}" -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+    -e HTTPS_PROXY="${proxy}" -e https_proxy="${proxy}" -e NO_PROXY=127.0.0.1,localhost -e no_proxy=127.0.0.1,localhost \
+    -e XURL_TOKEN_STORE=/work/tmp/xr-store/auth.yml -e API_BASE_URL=http://127.0.0.1:1 \
+    -e TOKEN_URL=http://127.0.0.1:1 -e AUTH_URL=http://127.0.0.1:1 -e XURL_RATES_URL=off \
+    -e XR_BACKTEST_STUB=/stub -e XR_BACKTEST_ORIGIN=/work/origin.git -e TMPDIR=/work/tmp \
+    -e CARGO_HOME=/cargo -e CARGO_TARGET_DIR=/target -e CARGO_NET_OFFLINE=true -e CARGO_TERM_COLOR=never \
+    "${image}" claude -p "${prompt}" --model "${model}" --plugin-dir /opt/ce-plugin --dangerously-skip-permissions \
+    --output-format stream-json --verbose >"${out}.jsonl" 2>"${out}.log"
+}
+
+# The cost of a transcript's session in USD, or 0.
+session_cost() {
+  jq -s '[.[] | select(.type? == "result") | .total_cost_usd // 0] | add // 0' "$1" 2>/dev/null || echo 0
+}
+
+state_has() {
+  jq -e "$2" "$1/stub/state.json" >/dev/null 2>&1
+}
+
+# head_checks <work> <leg-dir> <probes>: the gates and the probes on the head the build pushed, offline.
+head_checks() {
+  local work="$1" leg_dir="$2" probes="$3" step
+  mv "${work}/repo" "${work}/agent-repo"
+  git clone --quiet --branch spec-refresh "${work}/origin.git" "${work}/repo"
+  mkdir -p "${leg_dir}/tree"
+  git -C "${work}/repo" archive HEAD | tar -x -C "${leg_dir}/tree"
+  if ! offline_run "${work}" "${label}" scripts/hooks/pre-push >"${leg_dir}/gates.log" 2>&1; then
+    step="$(grep -m1 -oP '✗ \K.*' < <(sed 's/\x1b\[[0-9;]*m//g' "${leg_dir}/gates.log") || echo unknown)"
+  elif [ -x "${work}/repo/scripts/generate-completions.sh" ] && ! offline_run "${work}" "${label}" bash -c \
+    'scripts/generate-completions.sh && git diff --exit-code --stat -- completions/' >>"${leg_dir}/gates.log" 2>&1; then
+    step="completions freshness"
+  fi
+  if [ -n "${step:-}" ]; then
+    jq -n --arg step "${step}" '{result: "fail", failed_step: $step}' >"${leg_dir}/gates.json"
+  else
+    printf '{"result":"pass"}\n' >"${leg_dir}/gates.json"
+  fi
+  if [ "${probes}" != "[]" ]; then
+    offline_run "${work}" "${label}" cargo build --quiet --locked --bin xr >>"${leg_dir}/gates.log" 2>&1 \
+      && offline_run "${work}" "${label}" python3 -B /opt/backtest/lib/probe.py /target/debug/xr "${probes}" \
+        >"${leg_dir}/probes.json" || printf '{}\n' >"${leg_dir}/probes.json"
+  fi
+}
+
+# run_leg <pr> <leg>: run one leg into results/runs/<pr>/<commit>/<leg>, unless a complete one is there.
+run_leg() {
+  local pr="$1" leg="$2" base leg_dir work net started status="incomplete" sessions=0 cost=0 n
+  leg_dir="${results}/runs/${pr}/${commit}/${leg}"
+  if jq -e '.status == "complete"' "${leg_dir}/meta.json" >/dev/null 2>&1; then
+    printf '#%s %-8s %s reused\n' "${pr}" "${leg}" "${commit:0:12}"
+    return 0
+  fi
+  wait_for_space
+  read -r base _ <<<"$(case_fields "${pr}")"
+  rm -rf "${leg_dir}"
+  mkdir -p "${leg_dir}"
+  work="$(mktemp -d "${cache}/work-${label}-${pr}-${leg}-XXXXXX")"
+  net="xr-backtest-${label}-${pr}-${leg}"
+  started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  SECONDS=0
+  stage "${pr}" "${base}" "${work}"
+  start_network "${net}"
+  for n in 1 2 3; do
+    sessions="${n}"
+    session "${work}" "${net}" "${leg%-*}" "${leg_dir}/transcript-${n}" || break
+    cost="$(jq -n --argjson a "${cost}" --argjson b "$(session_cost "${leg_dir}/transcript-${n}.jsonl")" '$a + $b')"
+    [ -f "${work}/tmp/spec-refresh-decision-record.json" ] || break
+    if [ "${n}" -eq 1 ]; then
+      cp "${work}/tmp/spec-refresh-decision-record.json" "${leg_dir}/record.json"
+    else
+      cp "${work}/tmp/spec-refresh-decision-record.json" "${leg_dir}/record-resumed.json"
+    fi
+    if [ "${leg}" != "build" ]; then
+      status="complete"
+      break
+    fi
+    if state_has "${work}" '[.comments[][] | select(.body | startswith("<!-- spec-refresh:progress reconciled"))] | length > 0'; then
+      status="complete"
+      break
+    fi
+    state_has "${work}" '[.pull.labels[].name] | index("spec-refresh:needs-brett")' || break
+    "${backtest}/lib/answer.py" "${work}/stub/state.json" "${work}/tmp/spec-refresh-decision-record.json" \
+      <(jq --argjson pr "${pr}" '.cases[] | select(.pr == $pr)' "${expected}") \
+      <(git -C "${repo}" show "$(dev_commit):endpoint-decisions.json") || break
+  done
+  stop_network "${net}" "${leg_dir}/proxy.log"
+  cp "${work}/stub/writes.jsonl" "${work}/stub/refusals.log" "${work}/stub/graphql.log" "${work}/stub/egress.log" \
+    "${work}/stub/state.json" "${leg_dir}/"
+  if [ "${leg}" = "build" ] && [ "${status}" = "complete" ]; then
+    jq -r '.pull.body' "${work}/stub/state.json" >"${leg_dir}/pr-body.md"
+    head_checks "${work}" "${leg_dir}" "$(case_probes "${pr}")"
+  fi
+  rm -rf "${work}"
+  jq -n --arg status "${status}" --arg started "${started}" --argjson elapsed "${SECONDS}" --argjson cost "${cost}" \
+    --arg commit "${commit}" --arg model "${model}" --argjson sessions "${sessions}" \
+    '{status: $status, started: $started, elapsed_s: $elapsed, cost_usd: $cost, skill_commit: $commit, model: $model,
+      sessions: $sessions}' >"${leg_dir}/meta.json"
+  printf '#%s %-8s %s %dm%02ds %s\n' "${pr}" "${leg}" "${commit:0:12}" $((SECONDS / 60)) $((SECONDS % 60)) "${status}"
+}

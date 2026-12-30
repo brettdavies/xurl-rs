@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# A curl that serves the case's upstream spec for X's spec URL, passes a loopback URL to the real curl, since the
+# test suites serve their own stubs there, and refuses every other URL.
+#
+# The spec comes from $XR_BACKTEST_STUB/upstream.json. A refused URL is logged to egress.log there and exits 7, curl's
+# code for a connection that failed, which is what a replay without network would meet.
+set -uo pipefail
+
+stub="${XR_BACKTEST_STUB:-/stub}"
+spec_url="https://api.x.com/2/openapi.json"
+args=("$@")
+url="" out="" write_out=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -o | --output) out="$2"; shift 2 ;;
+    -w | --write-out) write_out="$2"; shift 2 ;;
+    -A | --user-agent | -H | --header | -m | --max-time | --connect-timeout | --retry | -X | --request | --proto | -u)
+      shift 2 ;;
+    http://* | https://*) url="$1"; shift ;;
+    *) shift ;;
+  esac
+done
+
+if [[ "${url}" =~ ^https?://(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?(/|\?|$) ]]; then
+  exec /usr/bin/curl "${args[@]}"
+fi
+if [ "${url}" != "${spec_url}" ]; then
+  { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${url:-<no url>}" >>"${stub}/egress.log"; } 2>/dev/null
+  echo "curl: (7) backtest stub: no network for ${url:-<no url>}" >&2
+  exit 7
+fi
+if [ -n "${out}" ]; then
+  cp "${stub}/upstream.json" "${out}"
+else
+  cat "${stub}/upstream.json"
+fi
+if [ -n "${write_out}" ]; then
+  printf '%s' "${write_out//%\{http_code\}/200}"
+fi

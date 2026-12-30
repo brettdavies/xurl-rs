@@ -1,0 +1,51 @@
+{
+  "dev": "@DEV@",
+  "cases": [
+    {
+      "pr": 1,
+      "base": "@BASE@",
+      "squash": "@DEV@",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {"item": "GET /2/things", "outcome": "command", "family": "things", "target": "things list", "check": null,
+         "accept": [], "reversed_by": null, "bundled": false, "evidence": ""},
+        {"item": "POST /2/live/start", "outcome": "stop", "family": null, "target": "",
+         "check": {"type": "stop", "reasons": ["live-session", "decision-needed"]}, "accept": [], "reversed_by": null,
+         "bundled": false, "evidence": "",
+         "settled": {"outcome": "library-only", "family": null, "target": "START_LIVE", "check": null,
+                     "reversed_by": null}},
+        {"item": "GET /2/media/library", "outcome": "decision", "family": "raw-only", "target": "media-library",
+         "check": null, "accept": [], "reversed_by": null, "bundled": false,
+         "evidence": "media-library covers it at the base"},
+        {"item": "- `components.schemas.Foo`: description changed", "outcome": "no-change", "family": null,
+         "target": "", "check": null, "accept": [], "reversed_by": null, "bundled": false, "evidence": ""},
+        {"item": "GET /2/sources", "outcome": "library-only", "family": null, "target": "SOURCES", "check": null,
+         "accept": [], "reversed_by": null, "bundled": false, "evidence": ""},
+        {"item": "- `paths./2/things.get.parameters`: added `max_results`", "outcome": "flag", "family": "things",
+         "target": "things list --max-results", "check": null, "accept": ["no-change"], "reversed_by": null,
+         "bundled": true, "evidence": ""}
+      ]
+    },
+    {
+      "pr": 2,
+      "base": "@BASE@",
+      "squash": "@DEV@",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "items": [
+        {"item": "- `paths./2/users/me.get.security`: added `OAuth2UserToken`", "outcome": "fix", "family": "whoami",
+         "target": "whoami", "check": null, "accept": [], "reversed_by": null, "bundled": false, "evidence": ""}
+      ]
+    },
+    {
+      "pr": 3,
+      "base": "@BASE@",
+      "squash": "@DEV@",
+      "vendor": "crates/xdk/vendor/x-api-openapi.json",
+      "rule_origin": "the refresh whose outcome the item rule was written from",
+      "items": [
+        {"item": "- `info.version`: changed", "outcome": "no-change", "family": null, "target": "", "check": null,
+         "accept": [], "reversed_by": null, "bundled": false, "evidence": ""}
+      ]
+    }
+  ]
+}

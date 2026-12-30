@@ -310,6 +310,12 @@ jobs:
           pipx install "check-jsonschema==${version}"
       - name: bats scripts/tests
         run: bats scripts/tests
+      # The spec-refresh backtest's suites, which exist on `dev` alone. Without
+      # the bases' history, Claude Code, or the replay image, the tests that need
+      # them skip and say so.
+      - name: bats .claude/skills/spec-refresh/backtest/tests
+        if: hashFiles('.claude/skills/spec-refresh/backtest/tests/*.bats') != ''
+        run: bats .claude/skills/spec-refresh/backtest/tests
       - name: Install Rust
         if: needs.scope.outputs.surface_bump != 'false'
         timeout-minutes: 2
