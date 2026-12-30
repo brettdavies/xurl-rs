@@ -6,7 +6,8 @@
 #   <case>        a refresh PR number expected.json holds, such as 794, or `all` for every case
 #   --phase       decide: the two decision-only runs; build: the build run alone. With neither, the two decision-only
 #                 runs, then the build when their records agree.
-#   --skill-ref   the commit whose skill and AGENTS.md spec-refresh sections the replays read (default: HEAD)
+#   --skill-ref   the commit whose skill and AGENTS.md spec-refresh sections the replays read (default: HEAD). The
+#                 model is the one references/task-setup.md names at this checkout's HEAD, whatever --skill-ref names.
 #
 # Each case is prepared first (prep.sh). Results land under <repo>/.context/backtest/: runs/<case>/<skill-commit>/<leg>/
 # for each run, logs/ for prep, and report.md from score.py. A complete run for the same case, leg, and skill commit is
@@ -92,16 +93,19 @@ elif ! grep -q SPEC_REFRESH_BACKTEST < <(git -C "${repo}" show "${commit}:${run_
   problems+=("--skill-ref ${skill_ref}: ${run_start} does not document SPEC_REFRESH_BACKTEST; the first commit that does is ${first:-none on this checkout}")
 else
   setup="$(git -C "${repo}" show "${commit}:.claude/skills/spec-refresh/references/task-setup.md")"
-  model="$(grep -m1 -oP '^- \*\*Model:\*\*.*?\(`\K[^`]+' <<<"${setup}" || true)"
   prompt="$(awk '/^- \*\*Prompt:\*\*/ {p = 1; next} p && /^  ```text/ {t = 1; next} t && /^  ```/ {exit}
     t {sub(/^  /, ""); print}' <<<"${setup}")"
-  [ -n "${model}" ] && [ -n "${prompt}" ] \
-    || problems+=("--skill-ref ${skill_ref}: references/task-setup.md names no model or prompt")
+  [ -n "${prompt}" ] || problems+=("--skill-ref ${skill_ref}: references/task-setup.md names no prompt")
   if [ "${commit}" = "$(git -C "${repo}" rev-parse HEAD)" ] && [ -n "$(git -C "${repo}" status --porcelain -- \
     .claude/skills/spec-refresh ':!.claude/skills/spec-refresh/backtest' AGENTS.md)" ]; then
     problems+=("--skill-ref ${skill_ref}: the skill or AGENTS.md has uncommitted changes, and a run replays the commit; commit them first")
   fi
 fi
+# The replay model is the production task's, as this checkout's HEAD names it, so a run at an older --skill-ref
+# changes the skill alone.
+model="$(grep -m1 -oP '^- \*\*Model:\*\*.*?\(`\K[^`]+' \
+  < <(git -C "${repo}" show HEAD:.claude/skills/spec-refresh/references/task-setup.md 2>/dev/null) || true)"
+[ -n "${model}" ] || problems+=("HEAD's .claude/skills/spec-refresh/references/task-setup.md names no model")
 if [ "${target}" = all ]; then
   cases="$(all_cases)"
 elif jq -e --argjson pr "${target}" 'any(.cases[]; .pr == $pr)' "${expected}" >/dev/null 2>&1; then

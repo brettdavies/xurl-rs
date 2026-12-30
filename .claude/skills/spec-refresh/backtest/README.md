@@ -25,7 +25,8 @@ outcome and check per drift item. A run happens in a container that reaches only
 
 A run replays the skill and the `AGENTS.md` spec-refresh sections as committed at `--skill-ref`, `HEAD` by default, so
 commit a skill change before replaying it: `run.sh` refuses while either has uncommitted changes and `--skill-ref` names
-`HEAD`.
+`HEAD`. The model is the production task's, the one `references/task-setup.md` names at this checkout's `HEAD`, whatever
+commit `--skill-ref` names, so a replay at an older commit differs from today's in the skill alone.
 
 `run.sh` prepares a case the first time it meets it, which takes about 15 minutes; `prep.sh <case>` does that step
 alone. It builds the case once:

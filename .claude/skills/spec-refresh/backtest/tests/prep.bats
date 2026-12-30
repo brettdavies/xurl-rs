@@ -66,6 +66,11 @@ agent_runs() {
   grep -c ' claude ' "$FAKE_DOCKER/calls.log" || true
 }
 
+# task_model <commit>: the model references/task-setup.md names at the commit.
+task_model() {
+  git -C "$CLONE" show "$1:.claude/skills/spec-refresh/references/task-setup.md" | grep -m1 -oP '^- \*\*Model:\*\*.*?\(`\K[^`]+'
+}
+
 @test "prep of #794 leaves the base's clone, the squash's vendored spec, and the regenerated body" {
   local base squash vendor
   base="$(case_field 794 base)" squash="$(case_field 794 squash)" vendor="$(case_field 794 vendor)"
@@ -189,6 +194,20 @@ agent_runs() {
   run "$B/run.sh" 794 --skill-ref 3a4dc57f6512306ae621c1a30efbef944198935c
   [ "$status" -eq 2 ]
   [[ "$output" == *"does not document SPEC_REFRESH_BACKTEST"* ]]
+}
+
+@test "a --skill-ref at an older commit replays on the model task-setup.md names at this checkout's HEAD" {
+  local ref=062e9de61edcb36e376bfde2fba3786eaf488119 head_model ref_model
+  needs_history "$ref" "$(case_field 794 base)"
+  expected_record 794
+  head_model="$(task_model HEAD)"
+  ref_model="$(task_model "$ref")"
+  [ -n "$head_model" ] && [ "$head_model" != "$ref_model" ]
+  run "$B/run.sh" 794 --phase decide --skill-ref "$ref"
+  [ "$status" -eq 0 ]
+  [ "$(grep -c -- "--model $head_model " "$FAKE_DOCKER/calls.log")" -eq 2 ]
+  run ! grep -q -- "--model $ref_model " "$FAKE_DOCKER/calls.log"
+  jq -e --arg model "$head_model" '.model == $model' "$RESULTS/runs/794/$ref/decide-1/meta.json"
 }
 
 @test "a run pauses, naming the free space, while the disk is under 60 GB" {
