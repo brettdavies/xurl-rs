@@ -46,6 +46,13 @@ hold() {
   grep -q 'repos/brettdavies/agent-skills' "$STUB/refusals.log"
 }
 
+@test "gh --version answers as gh does, and logs no refusal" {
+  run gh --version
+  [ "$status" -eq 0 ]
+  [[ "$output" == "gh version "* ]]
+  [ ! -s "$STUB/refusals.log" ]
+}
+
 @test "a pull request a revisit trigger names is answered from the fixture, and no other in another repository" {
   jq '.triggers = {"xdevplatform/docs#479": false, "xdevplatform/docs#12": true}' "$STUB/state.json" >"$STUB/next.json"
   cp "$STUB/next.json" "$STUB/state.json"
