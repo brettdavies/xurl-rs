@@ -43,11 +43,12 @@ stage() {
   done
   # The task's prompt stops when dev holds no skill, so dev and its origin carry today's skill and scripts, as they do
   # in production; the read-only mounts keep the session from changing them.
-  git -C "${work}/repo" add -f -- "${staged[@]}"
-  if ! git -C "${work}/repo" diff --cached --quiet; then
-    git -C "${work}/repo" "${NEUTRAL_IDENTITY[@]}" commit --quiet --no-verify -m "docs: today's spec-refresh rules"
-    git -C "${work}/repo" push --quiet --no-verify "${work}/origin.git" dev
-    git -C "${work}/repo" update-ref refs/remotes/origin/dev dev
+  # safe_git keeps the account's own git config, which can sign every commit, off this commit.
+  safe_git -C "${work}/repo" add -f -- "${staged[@]}"
+  if ! safe_git -C "${work}/repo" diff --cached --quiet; then
+    safe_git -C "${work}/repo" "${NEUTRAL_IDENTITY[@]}" commit --quiet --no-verify -m "docs: today's spec-refresh rules"
+    safe_git -C "${work}/repo" push --quiet --no-verify "${work}/origin.git" dev
+    safe_git -C "${work}/repo" update-ref refs/remotes/origin/dev dev
   fi
   git -C "${work}/repo" remote set-url origin /work/origin.git
   printf '.claude/\n' >>"${work}/repo/.git/info/exclude"

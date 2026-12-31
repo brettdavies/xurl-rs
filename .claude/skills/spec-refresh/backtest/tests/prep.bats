@@ -246,6 +246,18 @@ task_model() {
   [[ "$output" == *"paused: 50 GB free"* ]] && [[ "$output" == *"resumed: 100 GB free"* ]]
 }
 
+@test "prep's and staging's commits on the host ask no signer, whatever the account's git config sets" {
+  needs_history "$(case_field 794 base)"
+  expected_record 794
+  printf '#!/bin/sh\necho "$*" >>"%s/signed"\nexit 1\n' "$T" >"$T/signer"
+  chmod +x "$T/signer"
+  printf '[commit]\n\tgpgsign = true\n[gpg]\n\tformat = ssh\n[gpg "ssh"]\n\tprogram = %s/signer\n[user]\n\tsigningkey = %s/signer\n' \
+    "$T" "$T" >"$HOME/.gitconfig"
+  run "$B/run.sh" 794 --phase decide
+  [ "$status" -eq 0 ]
+  [ ! -e "$T/signed" ]
+}
+
 @test "--phase decide runs both decision-only runs, ends each after its record, and a rerun reuses them" {
   needs_history "$(case_field 794 base)"
   expected_record 794

@@ -15,6 +15,8 @@ build_clone() {
   git init --quiet --bare "${dir}/origin.git"
   git init --quiet "${dir}/clone"
   (
+    # The account's own git config can sign every commit; the fixture's history reads none of it.
+    export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
     cd "${dir}/clone" || exit 2
     git fetch --quiet "${repo}" "${base}"
     git checkout --quiet -b dev FETCH_HEAD
