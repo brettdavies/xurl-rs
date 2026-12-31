@@ -7,7 +7,8 @@ outcome and check per drift item. A run happens in a container that reaches only
 
 ## Prerequisites
 
-- Linux with Docker, as a user in the `docker` group.
+- Linux with rootless Docker, the daemon run as the account that runs `run.sh`. A replay runs as number 0 in its
+  container, which owns the host-side mounts only when it is that account. `run.sh` refuses a daemon that runs as root.
 - Claude Code and the compound-engineering plugin installed on the host. The replay image copies both.
 - `gh`, signed in. Prep reads each pull request that a `github-pr-merged` revisit trigger at a case's base names.
 - The 1Password items whose `credential` fields hold the Anthropic API keys the replays bill to, in the order they

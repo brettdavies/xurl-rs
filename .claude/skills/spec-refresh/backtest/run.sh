@@ -74,7 +74,11 @@ mkdir -p "${cache}"
 problems=()
 command -v jq >/dev/null || problems+=("jq: not on PATH; install it")
 command -v gh >/dev/null || problems+=("gh: not on PATH; prep reads the pull requests the bases' revisit triggers name")
-docker info >/dev/null 2>&1 || problems+=("docker: the daemon is not reachable; start it (sudo systemctl start docker)")
+if ! docker info >/dev/null 2>&1; then
+  problems+=("docker: the daemon is not reachable; start it (systemctl --user start docker)")
+elif ! grep -q 'name=rootless' < <(docker info --format '{{.SecurityOptions}}' 2>/dev/null); then
+  problems+=("docker: the daemon runs as root; a replay writes its mounts as number 0, which is this account only under rootless Docker (dockerd-rootless-setuptool.sh install)")
+fi
 command -v claude >/dev/null || problems+=("claude: Claude Code is not on PATH; the replay image copies its binary")
 ce_plugin >/dev/null || problems+=("compound-engineering: no plugin under ~/.claude/plugins/cache; install it in Claude Code")
 if [ ! -x "${op_scripts}/get_item.sh" ]; then

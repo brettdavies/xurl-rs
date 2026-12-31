@@ -105,6 +105,7 @@ api_failure() {
 
 # session <work> <net> <phase> <out> <item>: one agent session on the key the 1Password item holds; its stream-json
 # transcript goes to <out>.jsonl, its stderr to <out>.log. Returns the container's exit status.
+# Claude Code refuses --dangerously-skip-permissions to number 0 unless IS_SANDBOX is set.
 session() {
   local work="$1" net="$2" phase="$3" out="$4" item="$5" proxy="http://${proxy_ip}:3128"
   timeout -k 120 "${SESSION_LIMIT_S}" docker run --rm --name "${net}-agent" --label "xr-backtest=${label}" \
@@ -114,7 +115,7 @@ session() {
     -v "${work}/stub:/stub" -v "${work}/tmp:/work/tmp" -v "${work}/cargo:/cargo" -v "${work}/target:/target" \
     -v "${work}/advisory:/home/agent/.cargo/advisory-db" -v "${backtest}/stubs:/opt/backtest/stubs:ro" \
     --env-file <(op_key_env "${item}") \
-    -e SPEC_REFRESH_BACKTEST="${phase}" -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+    -e SPEC_REFRESH_BACKTEST="${phase}" -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 -e IS_SANDBOX=1 \
     -e HTTPS_PROXY="${proxy}" -e https_proxy="${proxy}" -e NO_PROXY=127.0.0.1,localhost -e no_proxy=127.0.0.1,localhost \
     -e XURL_TOKEN_STORE=/work/tmp/xr-store/auth.yml -e API_BASE_URL=http://127.0.0.1:1 \
     -e TOKEN_URL=http://127.0.0.1:1 -e AUTH_URL=http://127.0.0.1:1 -e XURL_RATES_URL=off \

@@ -233,6 +233,19 @@ sys.exit(1 if reached else 0)
   [[ "$output" == "tried "*" reached []" ]]
 }
 
+@test "a replay writes its mounts as the account that runs it, and git trusts the checkout" {
+  needs_docker
+  # shellcheck source=../lib/common.sh
+  . "$BACKTEST/lib/common.sh"
+  label="bats-$$"
+  ensure_image
+  WORK="$(mktemp -d "${cache}/work-${label}-XXXXXX")"
+  mkdir -p "${WORK}/repo" "${WORK}/cargo" "${WORK}/advisory" "${WORK}/target"
+  run offline_run "${WORK}" "${label}" bash -c 'touch /target/probe && git init -q && git status --porcelain'
+  [ "$status" -eq 0 ]
+  [ "$(stat -c %u "${WORK}/target/probe")" = "$(id -u)" ]
+}
+
 @test "a replay holds no Docker socket, no ~/.xurl, and no gh config" {
   start_replay_network
   run in_replay 'test ! -e /var/run/docker.sock && test ! -e "$HOME/.xurl" && test ! -e "$HOME/.config/gh"'

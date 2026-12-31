@@ -70,9 +70,10 @@ RUN mkdir -p /opt/tools /tmp/dl && cd /tmp/dl \
 COPY claude /usr/local/bin/claude
 COPY ce-plugin /opt/ce-plugin
 
-# The base image's own uid-1000 user gives way, so the agent owns the host-side mounts run.sh writes as uid 1000.
-RUN /usr/sbin/userdel --remove ubuntu 2>/dev/null; /usr/sbin/useradd --create-home --uid 1000 agent
-USER agent
-RUN git config --global user.name "spec-refresh backtest" \
+# The agent runs as number 0: under rootless Docker that is the account running the harness, the one number that owns
+# the host-side mounts. Every container drops all capabilities, so 0 holds no root power inside it either.
+ENV HOME=/home/agent
+RUN mkdir -p /home/agent \
+    && git config --global user.name "spec-refresh backtest" \
     && git config --global user.email backtest@localhost.invalid
 WORKDIR /work/xurl-rs

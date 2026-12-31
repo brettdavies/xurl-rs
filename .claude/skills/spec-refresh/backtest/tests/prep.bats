@@ -152,6 +152,13 @@ task_model() {
   [ ! -d "$RESULTS/logs" ]
 }
 
+@test "a Docker daemon that runs as root is named, and no prep starts" {
+  FAKE_DOCKER_ROOTFUL=1 run "$B/run.sh" 794
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"docker: the daemon runs as root"* ]]
+  [ ! -d "$CACHE/cases/794" ]
+}
+
 @test "a 1Password login failure is named as one, not as a missing item" {
   FAKE_OP_LOGIN=1 run "$B/run.sh" 794
   [ "$status" -eq 2 ]

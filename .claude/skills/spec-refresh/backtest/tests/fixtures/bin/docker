@@ -3,6 +3,7 @@
 # networks it was asked to create in $FAKE_DOCKER/live until something removes them.
 #
 #   FAKE_DOCKER_INFO   the exit status of `docker info` (default 0)
+#   FAKE_DOCKER_ROOTFUL  set: `docker info` reports a daemon that runs as root, not a rootless one
 #   FAKE_PREPUSH       pass or fail: what a container running scripts/hooks/pre-push reports (default pass). A
 #                      completions freshness run fails, as the real script does, unless it unsets CARGO_TARGET_DIR,
 #                      and one that runs leaves $FAKE_DOCKER/completions-ran
@@ -72,7 +73,14 @@ forget() {
 }
 
 case "$1" in
-  info) exit "${FAKE_DOCKER_INFO:-0}" ;;
+  info)
+    if [ "${2:-}" = --format ] && [ -n "${FAKE_DOCKER_ROOTFUL:-}" ]; then
+      echo "[name=apparmor name=seccomp,profile=builtin name=cgroupns]"
+    elif [ "${2:-}" = --format ]; then
+      echo "[name=seccomp,profile=builtin name=rootless name=cgroupns]"
+    fi
+    exit "${FAKE_DOCKER_INFO:-0}"
+    ;;
   image | build) exit 0 ;;
   inspect) echo 10.0.0.2; exit 0 ;;
   logs) echo "allow api.anthropic.com:443"; exit 0 ;;
