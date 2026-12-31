@@ -227,6 +227,20 @@ verdict_of() {
   grep -qF '`flag`, `no-change`' "$BATS_TEST_TMPDIR/differ"
 }
 
+@test "an outcome the key accepts scores wrong when it names another family" {
+  local repo="$BATS_TEST_TMPDIR/repo" item='- `paths./2/things.get.parameters`: added `max_results`'
+  cp -a "$REPO" "$repo"
+  jq --arg item "$item" '(.cases[] | select(.pr == 1) | .items[] | select(.item == $item) | .accept) += ["fix"]' \
+    "$REPO/.claude/skills/spec-refresh/backtest/expected.json" >"$repo/.claude/skills/spec-refresh/backtest/expected.json"
+  leg 1 decide-1 "$(rows 1 'map(if .kind == "request-field" then .outcome = "fix" | .target = "others list" else . end)')"
+  run "$repo/.claude/skills/spec-refresh/backtest/score.py" "$RESULTS"
+  [ "$(verdict_of "$item")" = wrong ]
+  leg 1 decide-1 "$(rows 1 'map(if .kind == "request-field" then .outcome = "fix" | .target = "things list" else . end)')"
+  run "$repo/.claude/skills/spec-refresh/backtest/score.py" "$RESULTS"
+  [ "$status" -eq 0 ]
+  [ "$(verdict_of "$item")" = match ]
+}
+
 @test "either outcome on a bundled item is a match, and the report lists the item" {
   local item='- `paths./2/things.get.parameters`: added `max_results`'
   leg 1 decide-1 "$(rows 1 'map(if .kind == "request-field" then .outcome = "no-change" | .target = "" else . end)')"

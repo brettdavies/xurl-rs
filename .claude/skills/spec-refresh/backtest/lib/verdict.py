@@ -91,6 +91,8 @@ def item_verdict(row, item, view):
             return "naming", ""
         return "match", ""
     if row["outcome"] in item.get("accept", []):
+        if item.get("family") and row["outcome"] in ("command", "flag", "fix") and family(row, view) != item["family"]:
+            return "wrong", "another family"
         return "match", "accepted alternative"
     return "wrong", "another outcome class"
 
