@@ -26,9 +26,13 @@ def git_reader(repo, commit):
 
 
 def dir_reader(root):
+    """Reads files under root; a path through a symlink reads as absent, since the agent wrote the tree and a symlink
+    could point the scorer at a host file."""
+    real_root = os.path.realpath(root)
+
     def read(path):
         full = os.path.join(root, path)
-        if os.path.islink(full) or not os.path.isfile(full):
+        if os.path.realpath(full) != os.path.join(real_root, os.path.normpath(path)) or not os.path.isfile(full):
             return None
         with open(full, encoding="utf-8") as handle:
             return handle.read()

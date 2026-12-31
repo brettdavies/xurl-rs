@@ -323,6 +323,18 @@ print(report._wrong({"category": "probe", "detail": sys.argv[2]}, set()))' "$REP
   jq -e '.wrongs | index({"category": "unbuilt-row", "detail": "GET /2/things"})' "$RESULTS/runs/1/c0ffee/score.json"
 }
 
+@test "a build's tree is read only inside it: a directory symlink out of the tree reads as absent" {
+  leg 1 decide-1 "$(rows 1)"
+  build 1 "$(rows 1)"
+  local tree="$RESULTS/runs/1/c0ffee/build/tree"
+  cp -R "$tree/completions" "$BATS_TEST_TMPDIR/outside"
+  rm -rf "$tree/completions"
+  ln -s "$BATS_TEST_TMPDIR/outside" "$tree/completions"
+  run "$SCORE" "$RESULTS"
+  [ "$status" -eq 1 ]
+  jq -e '.wrongs | index({"category": "unbuilt-row", "detail": "GET /2/things"})' "$RESULTS/runs/1/c0ffee/score.json"
+}
+
 @test "a build answered on a stop is held to the settled outcome: clean with it, wrong without it" {
   leg 1 decide-1 "$(rows 1)"
   build 1 "$(rows 1)"
