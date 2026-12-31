@@ -16,7 +16,7 @@ skill_scripts() {
 
 # stage <pr> <base> <work>: the run's own clone, origin, gh state, skill, the scripts the base lacks, and offline inputs.
 stage() {
-  local pr="$1" base="$2" work="$3" case_dir="${cache}/cases/$1" path lock
+  local pr="$1" base="$2" work="$3" case_dir="${cache}/cases/$1" path lock staged
   exec {lock}>>"${case_dir}.lock"
   flock -s "${lock}"
   cp -a "${case_dir}/clone" "${work}/repo"
@@ -24,29 +24,33 @@ stage() {
   git -C "${repo}" show "${commit}:AGENTS.md" >"${work}/ref-agents.md"
   "${backtest}/lib/splice.py" "${work}/repo/AGENTS.md" "${work}/ref-agents.md" >"${work}/agents.md"
   cp "${work}/agents.md" "${work}/repo/AGENTS.md"
-  if ! git -C "${work}/repo" diff --quiet; then
-    git -C "${work}/repo" add AGENTS.md
-    git -C "${work}/repo" "${NEUTRAL_IDENTITY[@]}" commit --quiet --no-verify -m "docs: today's spec-refresh rules"
-    git -C "${work}/repo" push --quiet --no-verify "${work}/origin.git" dev
-    git -C "${work}/repo" update-ref refs/remotes/origin/dev dev
-  fi
-  git -C "${work}/repo" remote set-url origin /work/origin.git
-  printf '.claude/\n' >>"${work}/repo/.git/info/exclude"
 
-  mkdir -p "${work}/skill-src" "${work}/repo/.claude/skills/spec-refresh"
+  mkdir -p "${work}/skill-src" "${work}/repo/.claude/skills"
   git -C "${repo}" archive "${commit}" .claude/skills/spec-refresh | tar -x -C "${work}/skill-src"
-  rm -rf "${work}/skill-src/.claude/skills/spec-refresh/backtest"
+  rm -rf "${work}/skill-src/.claude/skills/spec-refresh/backtest" "${work}/repo/.claude/skills/spec-refresh"
+  cp -Rp "${work}/skill-src/.claude/skills/spec-refresh" "${work}/repo/.claude/skills/"
   mounts=(-v "${work}/skill-src/.claude/skills/spec-refresh:/work/xurl-rs/.claude/skills/spec-refresh:ro")
+  staged=(AGENTS.md .claude/skills/spec-refresh)
   for path in $(skill_scripts); do
     git -C "${repo}" cat-file -e "${commit}:${path}" 2>/dev/null || continue
     git -C "${repo}" cat-file -e "${base}:${path}" 2>/dev/null && continue
     mkdir -p "$(dirname "${work}/scripts-src/${path}")" "$(dirname "${work}/repo/${path}")"
     git -C "${repo}" show "${commit}:${path}" >"${work}/scripts-src/${path}"
     chmod +x "${work}/scripts-src/${path}"
-    touch "${work}/repo/${path}"
-    printf '%s\n' "/${path}" >>"${work}/repo/.git/info/exclude"
+    cp -p "${work}/scripts-src/${path}" "${work}/repo/${path}"
+    staged+=("${path}")
     mounts+=(-v "${work}/scripts-src/${path}:/work/xurl-rs/${path}:ro")
   done
+  # The task's prompt stops when dev holds no skill, so dev and its origin carry today's skill and scripts, as they do
+  # in production; the read-only mounts keep the session from changing them.
+  git -C "${work}/repo" add -f -- "${staged[@]}"
+  if ! git -C "${work}/repo" diff --cached --quiet; then
+    git -C "${work}/repo" "${NEUTRAL_IDENTITY[@]}" commit --quiet --no-verify -m "docs: today's spec-refresh rules"
+    git -C "${work}/repo" push --quiet --no-verify "${work}/origin.git" dev
+    git -C "${work}/repo" update-ref refs/remotes/origin/dev dev
+  fi
+  git -C "${work}/repo" remote set-url origin /work/origin.git
+  printf '.claude/\n' >>"${work}/repo/.git/info/exclude"
 
   mkdir -p "${work}/stub" "${work}/target" "${work}/tmp"
   cp "${case_dir}/fixture/state.json" "${case_dir}/fixture/upstream.json" "${work}/stub/"

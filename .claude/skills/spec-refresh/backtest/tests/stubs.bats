@@ -259,7 +259,7 @@ sys.exit(1 if reached else 0)
   [ "$status" -eq 0 ]
 }
 
-@test "a staged replay holds today's skill without backtest/, the scripts the base lacks, and a clean status" {
+@test "a staged replay holds today's skill without backtest/, the scripts the base lacks, and a clean status, on dev and its origin" {
   start_replay_network
   [ -f "${cache}/cases/794/prep.done" ] || skip "needs prep.sh 794 first"
   local base
@@ -270,6 +270,10 @@ sys.exit(1 if reached else 0)
   run docker run --rm --label "xr-backtest=${label}" --network none -v "${WORK}/repo:/work/xurl-rs" "${mounts[@]}" \
     "${image}" bash -c 'test -f .claude/skills/spec-refresh/SKILL.md && test ! -e .claude/skills/spec-refresh/backtest &&
       test -x scripts/release/spec-refresh-hold.sh && test -z "$(git status --porcelain)" &&
-      git show origin/dev:AGENTS.md | grep -q "precedent rule"'
+      git show origin/dev:AGENTS.md | grep -q "precedent rule" &&
+      git cat-file -e origin/dev:.claude/skills/spec-refresh/SKILL.md &&
+      git cat-file -e origin/dev:scripts/release/spec-refresh-hold.sh &&
+      ! git cat-file -e origin/dev:.claude/skills/spec-refresh/backtest/README.md 2>/dev/null'
   [ "$status" -eq 0 ]
+  git -C "${WORK}/origin.git" cat-file -e dev:.claude/skills/spec-refresh/SKILL.md
 }
