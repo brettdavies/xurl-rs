@@ -295,6 +295,8 @@ run_leg() {
       <(jq --argjson pr "${pr}" '.cases[] | select(.pr == $pr)' "${expected}") \
       <(git -C "${repo}" show "$(dev_commit):endpoint-decisions.json") || break
   done
+  # A timeout kills the docker client, not its container, so the container goes before the host reads its mounts.
+  docker rm -f "${net}-agent" >/dev/null 2>&1 || true
   stop_network "${net}" "${leg_dir}/proxy.log"
   for name in writes.jsonl refusals.log graphql.log egress.log state.json; do
     take "${work}/stub/${name}" "${leg_dir}/${name}" || refused+=("stub/${name}: not a regular file")

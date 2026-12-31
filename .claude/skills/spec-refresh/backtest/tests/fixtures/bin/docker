@@ -7,7 +7,8 @@
 #   FAKE_PREPUSH       pass or fail: what a container running scripts/hooks/pre-push reports (default pass). A
 #                      completions freshness run fails, as the real script does, unless it unsets CARGO_TARGET_DIR,
 #                      and one that runs leaves $FAKE_DOCKER/completions-ran
-#   FAKE_AGENT         record, exit1, hang, links, credit, or ratelimit: what an agent session does (default record);
+#   FAKE_AGENT         record, exit1, hang, outlive, links, credit, or ratelimit: what an agent session does (default
+#                      record); outlive ends the client as a timeout's kill does and leaves its container running;
 #                      links leaves the record and the stub's write log as symlinks to $FAKE_SECRET; credit writes the
 #                      record, then ends on the API's credit refusal and exits 0; ratelimit ends on a rate limit. Each
 #                      session appends the key its env file carries to $FAKE_DOCKER/keys.log, and one whose env
@@ -167,6 +168,7 @@ if ! grep -q '^ANTHROPIC_API_KEY=.' <<<"${envtext}"; then
 fi
 case "${FAKE_AGENT:-record}" in
   exit1) echo "container exited" >&2; exit 1 ;;
+  outlive) trap - EXIT; exit 137 ;;
   credit)
     cp "${FAKE_RECORD:?}" "${tmp}/spec-refresh-decision-record.json"
     echo '{"type": "result", "subtype": "success", "is_error": true, "result": "Credit balance is too low", "total_cost_usd": 0.1}'

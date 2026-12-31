@@ -347,6 +347,19 @@ task_model() {
   [ "$(sort -u "$FAKE_DOCKER/keys.log")" = fake-token-urjt6witd6jx3luz7gek2adexq ]
 }
 
+@test "a session whose container outlives its client has the container removed before the leg's files are taken" {
+  needs_history "$(case_field 794 base)"
+  expected_record 794
+  FAKE_AGENT=outlive run "$B/run.sh" 794 --phase decide
+  [ "$status" -eq 2 ]
+  local agent network
+  agent="$(grep -n -m1 -E '^rm -f .*xr-backtest-[^ ]*-794-decide-1-agent( |$)' "$FAKE_DOCKER/calls.log" | cut -d: -f1)"
+  network="$(grep -n -m1 -E '^network rm xr-backtest-[^ ]*-794-decide-1$' "$FAKE_DOCKER/calls.log" | cut -d: -f1)"
+  [ -n "$agent" ]
+  [ -n "$network" ]
+  [ "$agent" -lt "$network" ]
+}
+
 @test "a run whose stub refused a call is named as refused, and the next run repeats it" {
   needs_history "$(case_field 794 base)"
   expected_record 794
