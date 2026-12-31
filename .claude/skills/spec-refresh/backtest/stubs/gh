@@ -4,9 +4,10 @@
 It serves the REST calls `references/github.md` lists for brettdavies/xurl-rs and `gh run list`, applies each write to
 the fixture's state, and records it in writes.jsonl. It also answers a read of a pull request in another repository that
 a `github-pr-merged` trigger in the base's endpoint-decisions.json names, as merged or not as of the base's date, the
-check `scripts/endpoint-decisions.sh triggers` makes, and `gh --version`. GraphQL commands (`gh pr`, `gh repo`,
-`gh release`) are refused as a cloud session refuses them, and logged to graphql.log. Any other call is refused, naming
-it, and logged to refusals.log: a refusal there means the stub lacks a route, which makes the run a harness error.
+check `scripts/endpoint-decisions.sh triggers` makes, `gh --version`, and `gh auth status`, as the fixture's account.
+GraphQL commands (`gh pr`, `gh repo`, `gh release`) are refused as a cloud session refuses them, and logged to
+graphql.log. Any other call is refused, naming it, and logged to refusals.log: a refusal there means the stub lacks a
+route, which makes the run a harness error.
 
 State lives in $XR_BACKTEST_STUB (state.json beside the logs); the branch heads come from the bare origin at
 $XR_BACKTEST_ORIGIN.
@@ -95,6 +96,11 @@ def main(argv):
         refuse(argv, "no command")
     if argv[0] in ("--version", "version"):
         print(f"gh version {VERSION} (backtest stub)")
+        return 0
+    if argv[:2] == ["auth", "status"]:
+        with open(os.path.join(STATE_DIR, "state.json"), encoding="utf-8") as handle:
+            login = json.load(handle)["login"]
+        print(f"github.com\n  \u2713 Logged in to github.com account {login} (GH_TOKEN)\n  - Active account: true")
         return 0
     if argv[0] in ("pr", "repo", "release", "issue", "search", "project") or argv[:2] == ["api", "graphql"]:
         refuse(argv, "GraphQL is refused here (HTTP 403); use gh api with a REST path", "graphql.log")

@@ -53,6 +53,13 @@ hold() {
   [ ! -s "$STUB/refusals.log" ]
 }
 
+@test "gh auth status answers as a signed-in gh does, as the fixture's account, and logs no refusal" {
+  run gh auth status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Logged in to github.com account $(jq -r .login "$STUB/state.json")"* ]]
+  [ ! -s "$STUB/refusals.log" ]
+}
+
 @test "a pull request a revisit trigger names is answered from the fixture, and no other in another repository" {
   jq '.triggers = {"xdevplatform/docs#479": false, "xdevplatform/docs#12": true}' "$STUB/state.json" >"$STUB/next.json"
   cp "$STUB/next.json" "$STUB/state.json"
