@@ -436,6 +436,21 @@ task_model() {
   jq -e '.result == "pass"' "$leg/gates.json"
 }
 
+@test "a build a later skill commit reuses names the one it copies, and the report's spend counts it once" {
+  local ref=062e9de61edcb36e376bfde2fba3786eaf488119
+  needs_history "$ref" "$(case_field 794 base)"
+  expected_record 794
+  run "$B/run.sh" 794 --phase decide --skill-ref "$ref"
+  run "$B/run.sh" 794 --phase build --skill-ref "$ref"
+  [ "$status" -eq 0 ]
+  run "$B/run.sh" 794
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"#794 build"*"reused from ${ref:0:12}"* ]]
+  jq -e --arg ref "$ref" '.reused_from == $ref' \
+    "$RESULTS/runs/794/$(git -C "$CLONE" rev-parse HEAD)/build/meta.json"
+  grep -qxF '| Anthropic API Key - Meum | 5 | $1.25 |' "$RESULTS/report.md"
+}
+
 @test "--phase build ends after reconciled, then checks the pushed head" {
   needs_history "$(case_field 794 base)"
   expected_record 794

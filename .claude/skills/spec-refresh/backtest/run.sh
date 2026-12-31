@@ -193,6 +193,7 @@ reuse_build() {
     dest="$(leg_dir "${pr}" "${commit}" build)"
     rm -rf "${dest}" "${dest}.tmp"
     cp -a "${dir}build" "${dest}.tmp"
+    jq --arg from "${earlier}" '. + {reused_from: $from}' "${dir}build/meta.json" >"${dest}.tmp/meta.json"
     mv "${dest}.tmp" "${dest}"
     printf '#%s %-8s %s reused from %s\n' "${pr}" build "${commit:0:12}" "${earlier:0:12}"
     return 0

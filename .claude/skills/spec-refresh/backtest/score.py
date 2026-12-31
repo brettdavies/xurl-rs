@@ -64,9 +64,11 @@ def _legs_meta(commit_dir):
 
 def _spend(results):
     """Legs and dollars per key title over every leg under runs/, at any case or skill commit, and every leg a rerun
-    replaced, from spend-replaced.jsonl."""
+    replaced, from spend-replaced.jsonl. A build copied from an earlier skill commit counts where it ran."""
     spend = {}
-    metas = [_meta(path) for path in sorted(glob.glob(os.path.join(results, "runs", "*", "*", "*", "meta.json")))]
+    metas = [meta for meta in (_meta(path) for path in sorted(glob.glob(os.path.join(results, "runs", "*", "*", "*",
+                                                                                     "meta.json"))))
+             if not meta.get("reused_from")]
     ledger = os.path.join(results, "spend-replaced.jsonl")
     if os.path.isfile(ledger):
         with open(ledger, encoding="utf-8") as handle:
