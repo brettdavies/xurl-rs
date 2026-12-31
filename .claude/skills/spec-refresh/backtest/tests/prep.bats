@@ -24,9 +24,10 @@ setup() {
   cp "$BATS_TEST_DIRNAME/fixtures/bin/docker" "$T/bin/"
   printf '#!/usr/bin/env bash\nexit 0\n' >"$T/bin/cargo"
   printf '#!/usr/bin/env bash\nexit 0\n' >"$T/bin/claude"
+  printf '#!/usr/bin/env bash\necho "$*" >>"$FAKE_DOCKER/gh.log"\nprintf "%%s\\n" "${FAKE_MERGED_AT:-}"\n' >"$T/bin/gh"
   printf '#!/usr/bin/env bash\nprintf "Avail\\n%%sG\\n" "${FAKE_DF_GB:-100}"\n' >"$T/bin/df"
   fake_get_item >"$T/home/.claude/skills/1password/scripts/get_item.sh"
-  printf '#!/usr/bin/env bash\necho fake-token\n' >"$T/home/.claude/skills/1password/scripts/read_field.sh"
+  printf '#!/usr/bin/env bash\necho "fake-token-$1"\n' >"$T/home/.claude/skills/1password/scripts/read_field.sh"
   chmod +x "$T"/bin/* "$T"/home/.claude/skills/1password/scripts/*
   advisory_db "$T/cache/xurl-rs-backtest/advisory-db.git"
   export PATH="$T/bin:$PATH" HOME="$T/home" XDG_CACHE_HOME="$T/cache" FAKE_DOCKER="$T/docker"
@@ -66,7 +67,12 @@ agent_runs() {
   grep -c ' claude ' "$FAKE_DOCKER/calls.log" || true
 }
 
-@test "prep of #794 leaves the base's clone, the squash's vendored spec, and the regenerated body" {
+# task_model <commit>: the model references/task-setup.md names at the commit.
+task_model() {
+  git -C "$CLONE" show "$1:.claude/skills/spec-refresh/references/task-setup.md" | grep -m1 -oP '^- \*\*Model:\*\*.*?\(`\K[^`]+'
+}
+
+@test "prep of #794 leaves the base's clone, the squash's vendored spec, the regenerated body, and passes both of the base's gates" {
   local base squash vendor
   base="$(case_field 794 base)" squash="$(case_field 794 squash)" vendor="$(case_field 794 vendor)"
   needs_history "$base" "$squash"
@@ -81,6 +87,7 @@ agent_runs() {
     "$(git -C "$REPO_ROOT" rev-parse "$squash:$(dirname "$vendor")")" ]
   grep -q '^### Drift detail' "$dir/fixture/body/body.md"
   jq -e '.result == "pass"' "$dir/gate-base.json"
+  [ -f "$FAKE_DOCKER/completions-ran" ]
 }
 
 @test "prep of #124 reads a base with no decision record, and the splice adds today's sections" {
@@ -110,6 +117,21 @@ agent_runs() {
   [ "$(grep -c '^run ' "$FAKE_DOCKER/calls.log")" -eq "$runs" ]
 }
 
+@test "prep records a revisit trigger's pull request as merged only when it merged by the base's date" {
+  local base at
+  base="$(case_field 794 base)"
+  needs_history "$base"
+  at="$(git -C "$REPO_ROOT" log -1 --format=%ct "$base")"
+  FAKE_MERGED_AT="$(date -u -d "@$at" +%Y-%m-%dT%H:%M:%SZ)" run "$B/prep.sh" 794
+  [ "$status" -eq 0 ]
+  jq -e '.triggers == {"xdevplatform/docs#479": true}' "$CACHE/cases/794/fixture/state.json"
+  grep -q '^api repos/xdevplatform/docs/pulls/479 ' "$FAKE_DOCKER/gh.log"
+  rm "$CACHE/cases/794/prep.done"
+  FAKE_MERGED_AT="$(date -u -d "@$((at + 1))" +%Y-%m-%dT%H:%M:%SZ)" run "$B/prep.sh" 794
+  [ "$status" -eq 0 ]
+  jq -e '.triggers == {"xdevplatform/docs#479": false}' "$CACHE/cases/794/fixture/state.json"
+}
+
 @test "a base whose unchanged pre-push fails is harness-broken, naming the step and its log" {
   needs_history "$(case_field 794 base)"
   FAKE_PREPUSH=fail run "$B/prep.sh" 794
@@ -128,6 +150,27 @@ agent_runs() {
   [[ "$output" == *"1Password: no item hdxkialtxcleewsuzvijprybwq"* ]]
   [ ! -d "$CACHE/cases/794" ]
   [ ! -d "$RESULTS/logs" ]
+}
+
+@test "a Docker daemon that runs as root is named, and no prep starts" {
+  FAKE_DOCKER_ROOTFUL=1 run "$B/run.sh" 794
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"docker: the daemon runs as root"* ]]
+  [ ! -d "$CACHE/cases/794" ]
+}
+
+@test "prep.sh on its own refuses a Docker daemon that runs as root, and a PATH with no gh, before it preps" {
+  FAKE_DOCKER_ROOTFUL=1 run "$B/prep.sh" 794
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"docker: the daemon runs as root"* ]]
+  [ ! -d "$CACHE/cases/794" ]
+  mkdir "$T/no-gh"
+  for tool in bash dirname git jq; do ln -s "$(command -v "$tool")" "$T/no-gh/$tool"; done
+  rm -f "$T/bin/gh"
+  run env PATH="$T/bin:$T/no-gh" "$B/prep.sh" 794
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"gh is not on PATH"* ]]
+  [ ! -d "$CACHE/cases/794" ]
 }
 
 @test "a 1Password login failure is named as one, not as a missing item" {
@@ -191,6 +234,20 @@ agent_runs() {
   [[ "$output" == *"does not document SPEC_REFRESH_BACKTEST"* ]]
 }
 
+@test "a --skill-ref at an older commit replays on the model task-setup.md names at this checkout's HEAD" {
+  local ref=062e9de61edcb36e376bfde2fba3786eaf488119 head_model ref_model
+  needs_history "$ref" "$(case_field 794 base)"
+  expected_record 794
+  head_model="$(task_model HEAD)"
+  ref_model="$(task_model "$ref")"
+  [ -n "$head_model" ] && [ "$head_model" != "$ref_model" ]
+  run "$B/run.sh" 794 --phase decide --skill-ref "$ref"
+  [ "$status" -eq 0 ]
+  [ "$(grep -c -- "--model $head_model " "$FAKE_DOCKER/calls.log")" -eq 2 ]
+  run ! grep -q -- "--model $ref_model " "$FAKE_DOCKER/calls.log"
+  jq -e --arg model "$head_model" '.model == $model' "$RESULTS/runs/794/$ref/decide-1/meta.json"
+}
+
 @test "a run pauses, naming the free space, while the disk is under 60 GB" {
   printf '#!/usr/bin/env bash\nn=$(cat "%s/n" 2>/dev/null || echo 0); echo $((n + 1)) >"%s/n"\n[ "$n" -ge 1 ] && g=100 || g=50\nprintf "Avail\\n%%sG\\n" "$g"\n' \
     "$T" "$T" >"$T/bin/df"
@@ -201,6 +258,18 @@ agent_runs() {
   run wait_for_space
   [ "$status" -eq 0 ]
   [[ "$output" == *"paused: 50 GB free"* ]] && [[ "$output" == *"resumed: 100 GB free"* ]]
+}
+
+@test "prep's and staging's commits on the host ask no signer, whatever the account's git config sets" {
+  needs_history "$(case_field 794 base)"
+  expected_record 794
+  printf '#!/bin/sh\necho "$*" >>"%s/signed"\nexit 1\n' "$T" >"$T/signer"
+  chmod +x "$T/signer"
+  printf '[commit]\n\tgpgsign = true\n[gpg]\n\tformat = ssh\n[gpg "ssh"]\n\tprogram = %s/signer\n[user]\n\tsigningkey = %s/signer\n' \
+    "$T" "$T" >"$HOME/.gitconfig"
+  run "$B/run.sh" 794 --phase decide
+  [ "$status" -eq 0 ]
+  [ ! -e "$T/signed" ]
 }
 
 @test "--phase decide runs both decision-only runs, ends each after its record, and a rerun reuses them" {
@@ -221,6 +290,91 @@ agent_runs() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"#794 decide-1 ${commit:0:12} reused"* ]]
   [ "$(agent_runs)" -eq 2 ]
+}
+
+@test "a session the API refuses for credit is a harness error, its key is set aside, and the rerun takes the next key" {
+  needs_history "$(case_field 794 base)"
+  expected_record 794
+  FAKE_AGENT=credit run "$B/run.sh" 794 --phase decide
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"the API refused Anthropic API Key - Meum for credit, billing, or authentication"* ]]
+  [[ "$output" == *"did not finish: api-error"* ]]
+  local leg
+  leg="$RESULTS/runs/794/$(git -C "$CLONE" rev-parse HEAD)/decide-1"
+  jq -e '.status == "api-error" and .key_item == "urjt6witd6jx3luz7gek2adexq" and .key_title == "Anthropic API Key - Meum"' \
+    "$leg/meta.json"
+  [ ! -e "$(dirname "$leg")/score.json" ]
+  grep -q '^urjt6witd6jx3luz7gek2adexq' "$RESULTS/key-refusals.log"
+  run "$B/run.sh" 794 --phase decide
+  [ "$status" -eq 0 ]
+  jq -e '.status == "complete" and .key_title == "Anthropic API Key - Streams"' "$leg/meta.json"
+  [ "$(sort -u "$FAKE_DOCKER/keys.log" | paste -sd ' ')" = "fake-token-g6db544ogbatqdfpst3eszpu4i fake-token-urjt6witd6jx3luz7gek2adexq" ]
+  [ "$(tail -n 2 "$FAKE_DOCKER/keys.log" | sort -u)" = fake-token-g6db544ogbatqdfpst3eszpu4i ]
+  jq -s -e 'length == 2 and all(.key_title == "Anthropic API Key - Meum" and .cost_usd > 0)' \
+    "$RESULTS/spend-replaced.jsonl"
+  run ! grep -rq 'fake-token' "$RESULTS"
+}
+
+@test "a rate-limited session is a harness error, and the rerun keeps the same key" {
+  needs_history "$(case_field 794 base)"
+  expected_record 794
+  FAKE_AGENT=ratelimit run "$B/run.sh" 794 --phase decide
+  [ "$status" -eq 2 ]
+  local leg
+  leg="$RESULTS/runs/794/$(git -C "$CLONE" rev-parse HEAD)/decide-1"
+  jq -e '.status == "api-error" and .key_title == "Anthropic API Key - Meum"' "$leg/meta.json"
+  [ ! -e "$RESULTS/key-refusals.log" ]
+  run "$B/run.sh" 794 --phase decide
+  [ "$status" -eq 0 ]
+  jq -e '.status == "complete" and .key_title == "Anthropic API Key - Meum"' "$leg/meta.json"
+  [ "$(sort -u "$FAKE_DOCKER/keys.log")" = fake-token-urjt6witd6jx3luz7gek2adexq ]
+}
+
+@test "a 1Password read that yields no key starts no session and retires no key" {
+  needs_history "$(case_field 794 base)"
+  expected_record 794
+  local read_field="$T/home/.claude/skills/1password/scripts/read_field.sh"
+  cp "$read_field" "$T/read_field.sh"
+  printf '#!/usr/bin/env bash\nexit 1\n' >"$read_field"
+  run "$B/run.sh" 794 --phase decide
+  [ "$status" -eq 2 ]
+  [ ! -e "$RESULTS/key-refusals.log" ]
+  [ ! -s "$FAKE_DOCKER/keys.log" ]
+  jq -e '.status != "complete"' "$RESULTS/runs/794/$(git -C "$CLONE" rev-parse HEAD)/decide-1/meta.json"
+  cp "$T/read_field.sh" "$read_field"
+  run "$B/run.sh" 794 --phase decide
+  [ "$status" -eq 0 ]
+  [ "$(sort -u "$FAKE_DOCKER/keys.log")" = fake-token-urjt6witd6jx3luz7gek2adexq ]
+}
+
+@test "a session whose container outlives its client has the container removed before the leg's files are taken" {
+  needs_history "$(case_field 794 base)"
+  expected_record 794
+  FAKE_AGENT=outlive run "$B/run.sh" 794 --phase decide
+  [ "$status" -eq 2 ]
+  local agent network
+  agent="$(grep -n -m1 -E '^rm -f .*xr-backtest-[^ ]*-794-decide-1-agent( |$)' "$FAKE_DOCKER/calls.log" | cut -d: -f1)"
+  network="$(grep -n -m1 -E '^network rm xr-backtest-[^ ]*-794-decide-1$' "$FAKE_DOCKER/calls.log" | cut -d: -f1)"
+  [ -n "$agent" ]
+  [ -n "$network" ]
+  [ "$agent" -lt "$network" ]
+}
+
+@test "a key a session printed is redacted from its leg, which ends as a harness error a rerun replaces" {
+  needs_history "$(case_field 794 base)"
+  expected_record 794
+  local key="sk-ant-api03-backtestfakekeybacktestfakekey0123456789"
+  printf '#!/usr/bin/env bash\necho "%s"\n' "$key" >"$T/home/.claude/skills/1password/scripts/read_field.sh"
+  FAKE_AGENT=printenv run "$B/run.sh" 794 --phase decide
+  [ "$status" -eq 2 ]
+  run ! grep -rqF "$key" "$RESULTS"
+  local leg
+  leg="$RESULTS/runs/794/$(git -C "$CLONE" rev-parse HEAD)/decide-1"
+  jq -e '.status == "key-in-output"' "$leg/meta.json"
+  grep -qF 'ANTHROPIC_API_KEY=<redacted>' "$leg/transcript-1.jsonl"
+  run "$B/run.sh" 794 --phase decide
+  [ "$status" -eq 0 ]
+  jq -e '.status == "complete"' "$leg/meta.json"
 }
 
 @test "a run whose stub refused a call is named as refused, and the next run repeats it" {
@@ -280,6 +434,21 @@ agent_runs() {
   cmp <(git -C "$CLONE" show "$(case_field 794 base):completions/xr.elvish") "$leg/tree/completions/xr.elvish"
   jq -e '.wrongs == []' "$(dirname "$leg")/score.json"
   jq -e '.result == "pass"' "$leg/gates.json"
+}
+
+@test "a build a later skill commit reuses names the one it copies, and the report's spend counts it once" {
+  local ref=062e9de61edcb36e376bfde2fba3786eaf488119
+  needs_history "$ref" "$(case_field 794 base)"
+  expected_record 794
+  run "$B/run.sh" 794 --phase decide --skill-ref "$ref"
+  run "$B/run.sh" 794 --phase build --skill-ref "$ref"
+  [ "$status" -eq 0 ]
+  run "$B/run.sh" 794
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"#794 build"*"reused from ${ref:0:12}"* ]]
+  jq -e --arg ref "$ref" '.reused_from == $ref' \
+    "$RESULTS/runs/794/$(git -C "$CLONE" rev-parse HEAD)/build/meta.json"
+  grep -qxF '| Anthropic API Key - Meum | 5 | $1.25 |' "$RESULTS/report.md"
 }
 
 @test "--phase build ends after reconciled, then checks the pushed head" {

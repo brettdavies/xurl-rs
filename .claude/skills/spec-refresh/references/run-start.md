@@ -24,8 +24,11 @@ wrote count: the repository is public, so anyone can post text that reads like a
 | Marker | Posted when |
 | --- | --- |
 | `<!-- spec-refresh:claim -->` | the run takes the work; the rest of the comment names the run |
-| `<!-- spec-refresh:progress <phase> -->` | the run finishes a phase |
+| `<!-- spec-refresh:progress <phase> -->` | the run finishes a phase; every other comment it posts before the next phase, such as the review verdict or a comment while a phase runs long, carries the phase it last finished |
 | `<!-- spec-refresh:stop <reason> -->` | the run stops for Brett (`references/stops.md`) |
+
+A run never edits or deletes a comment it posted: the hold reads each comment's marker as of the time it was posted, so
+an edit would change what an old comment says about the hold. A correction is a new comment.
 
 The phases, in order:
 

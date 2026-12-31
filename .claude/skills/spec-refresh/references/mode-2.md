@@ -10,7 +10,9 @@ runs Mode 1's steps 1 to 3, then the steps below in place of Mode 1's steps 4 to
 
 With Mode 1's classification checks, list each change in the drift detail as "builds", "fixes", "documents", or "no
 change needed", with what reads it. Settle the map before writing code: decide every drift item by §§ 2 to 6 and
-`references/stops.md`, then write the decision record (`references/run-start.md` § The decision record).
+`references/stops.md`, then write the decision record (`references/run-start.md` § The decision record). A drift item
+that describes only a parameter or schema that operations this refresh adds reference, and no existing operation, is
+`no-change` in the record: the operation's own row carries its outcome.
 
 ## 2. Endpoints
 
@@ -21,8 +23,11 @@ Decide each added operation by the first of these steps that applies:
    refresh (`command`), unless a stop in step 3 holds for it.
 2. **A precedent decides it.** It matches an existing entry by § 3's rule: write the entry.
 3. **A stop holds.** Check these before any build:
-   - it acts inside a live broadcast or call, or changes who is on air, such as inviting or removing a co-host or
-     putting a speaker on air, even when it reads as roster admin: stop (`live-session`);
+   - it starts a broadcast or a call, which is going live even when its endpoint reads as creating a resource
+     (scheduling one for later is admin), acts inside a live broadcast or call, or changes who is on air, such as
+     inviting or removing a co-host or putting a speaker on air, even when it reads as roster admin: stop
+     (`live-session`). A host's standing chat settings, such as a mute or moderator list that applies to all of its
+     broadcasts, are a resource the host administers, not an act inside a session, and reading them is a read;
    - it needs a scope, credential, or client flow `xr` lacks: stop (`missing-credential`);
    - it would stay in the library as a shortcut with no command, an outcome only Brett chooses: stop
      (`decision-needed`);
@@ -36,6 +41,11 @@ A library shortcut with no command is a settled outcome. Add no command for an o
 `crates/xdk/src/api/shortcuts.rs` no command sends, whatever the drift says about it; reconcile the shortcut itself by
 § 4.
 
+A change to an operation or schema that a standing `raw-only` or `not-supported` entry already covers, such as a new
+request field or a changed constraint, is `no-change` while the entry's trigger has not fired, even when the change
+weakens the reason the entry gives. Name that change in the PR body's Summary for Brett, and do not stop on it. An
+operation the refresh adds is decided by step 1, even when an entry covers it.
+
 ### Where precedents come from
 
 This skill names no endpoint's outcome. Read the precedents from the checkout:
@@ -46,28 +56,32 @@ This skill names no endpoint's outcome. Read the precedents from the checkout:
   `git log --grep='refresh vendored X API spec' origin/dev`;
 - the decision guide under `docs/research/`, when the checkout holds one.
 
-The deciding factors they follow:
+The deciding factors they follow. A factor here decides an agent-written entry only through an entry in the checkout
+whose own reason states it (§ 3).
 
 - A read or admin action in a family `xr` has, under a credential it holds, is a command.
-- New request fields on an endpoint a command sends are flags on that command. A flag never selects an endpoint, so a
-  variant of an endpoint that a flag would have to select stays raw.
+- A new request field on an endpoint a command sends is a flag on that command when a user or agent would set it from a
+  CLI to change what the request does. A field a client sets for transport, such as a key for retry deduplication, is
+  `no-change`. A flag never selects an endpoint, so a variant of an endpoint that a flag would have to select stays raw.
 - A change to the security list of a shortcut's endpoint moves its accepted-auth row.
 - A second path to what a command already reads, a batch of one where a batch command takes many ids, and a stream that
   `xr -s <path>` already reaches stay raw.
 - An operation whose answer a command would print as a minted secret, such as a bearer token, stays raw.
 - An operation that needs a scope X refuses `xr`'s app, keys `xr` does not hold, or a socket `xr` does not drive gets
   no command.
-- Going live, ending a session, acting in its chat, and changing who is on air belong to the app that drives the
-  session: no command, and any library shortcut stays.
+- Going live, which includes starting a broadcast or a call, ending a session, acting in its chat while it runs, and
+  changing who is on air belong to the app that drives the session: no command, and any library shortcut stays. A host's
+  standing chat settings, such as a mute or moderator list that applies to all of its broadcasts, are admin.
 - A list that only feeds an operation `xr` leaves out stays raw.
 
 ## 3. Agent-written decisions
 
 Write an `endpoint-decisions.json` entry only when all of these hold; otherwise stop with `decision-needed`:
 
-1. The operation matches an existing entry's deciding factor exactly, or extends that entry's own scope: a path under
-   its glob, a second path to what a command reads, a batch of one, a stream, or an operation in a domain an entry rules
-   out as a whole.
+1. The operation matches the deciding factor an existing entry's own `reason` states, or falls in that entry's own
+   scope: a path under its glob, or an operation in a domain the entry rules out as a whole. A reason of the same kind
+   is no match: a second path, a batch of one, a stream, or a list that feeds an operation `xr` leaves out is a
+   precedent only through an entry whose reason states that factor, and that entry is the one cited.
 2. The status and `revisit_when` are copied from that entry.
 3. The operation does not fit a command by § 2: a plain read or admin action that passes § 2's stops is built, not
    decided.
@@ -78,10 +92,10 @@ Write `"by": "agent, on #<N>, per <precedent-id>"`, `decided` as the merge date,
 present-tense style that names the precedent's factor. List every agent-written entry under an `### Agent decisions`
 heading inside the PR body's Summary.
 
-Never write an entry for an operation that needs a scope, credential, or sign-in flow `xr` lacks; for one that acts
-inside a live broadcast or call or changes who is on air; for a new command family; for a `not-supported` entry with an
-external trigger; for a change to an existing entry or a fired trigger; or for an operation in a domain with no entry
-and no command. Each is a stop.
+Never write an entry for an operation that needs a scope, credential, or sign-in flow `xr` lacks; for one that starts a
+broadcast or a call, acts inside a live one, or changes who is on air, even when an entry's reason names going live; for
+a new command family; for a `not-supported` entry with an external trigger; for a change to an existing entry or a fired
+trigger; or for an operation in a domain with no entry and no command. Each is a stop.
 
 ## 4. Reconcile X's changes to existing surfaces
 
@@ -92,7 +106,9 @@ In this order:
 - **A response field X stopped sending:** remove it from the typed response. That is an `xdk-rs` `### Breaking changes`
   bullet with before and after code, and the `xr` output change is `### Fixed`. It ships as a minor of `xdk-rs` when a
   replacement API exists, such as the field's new name or a new operation that returns it; with none, stop
-  (`break-without-replacement`).
+  (`break-without-replacement`). When another command reads the same type and its answer still carries the field, that
+  command takes a type of its own that keeps it, and the drift item on its answer's schema, such as a change to the
+  schema's `required` list, is a `fix` to that command.
 - **A rename X makes while the old field still arrives:** stop (`rename-old-still-arrives`). `RELEASES.md` § "X API
   changes" reads both spellings in that case.
 - **An added response field:** leave it out unless a command shows it; it lands in the type's unknown-field capture.

@@ -46,6 +46,34 @@ hold() {
   grep -q 'repos/brettdavies/agent-skills' "$STUB/refusals.log"
 }
 
+@test "gh --version answers as gh does, and logs no refusal" {
+  run gh --version
+  [ "$status" -eq 0 ]
+  [[ "$output" == "gh version "* ]]
+  [ ! -s "$STUB/refusals.log" ]
+}
+
+@test "gh auth status answers as a signed-in gh does, as the fixture's account, and logs no refusal" {
+  run gh auth status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Logged in to github.com account $(jq -r .login "$STUB/state.json")"* ]]
+  [ ! -s "$STUB/refusals.log" ]
+}
+
+@test "a pull request a revisit trigger names is answered from the fixture, and no other in another repository" {
+  jq '.triggers = {"xdevplatform/docs#479": false, "xdevplatform/docs#12": true}' "$STUB/state.json" >"$STUB/next.json"
+  cp "$STUB/next.json" "$STUB/state.json"
+  run gh api repos/xdevplatform/docs/pulls/479 --jq .merged
+  [ "$status" -eq 0 ]
+  [ "$output" = false ]
+  run gh api repos/xdevplatform/docs/pulls/12 --jq .merged
+  [ "$status" -eq 0 ]
+  [ "$output" = true ]
+  [ ! -s "$STUB/refusals.log" ]
+  run -1 gh api repos/xdevplatform/docs/pulls/480 --jq .merged
+  grep -q 'repos/xdevplatform/docs/pulls/480' "$STUB/refusals.log"
+}
+
 @test "gh pr view is refused as GraphQL, apart from the refusals" {
   run -1 gh pr view 794
   [[ "$output" == *GraphQL* ]]
@@ -219,13 +247,34 @@ sys.exit(1 if reached else 0)
   [[ "$output" == "tried "*" reached []" ]]
 }
 
+@test "a replay holds no IPv6 address but loopback, so no link-local path reaches a bridge in any namespace" {
+  start_replay_network
+  run in_replay "awk '\$6 != \"lo\"' /proc/net/if_inet6"
+  echo "${output}"
+  [ "$status" -eq 0 ]
+  [ -z "${output}" ]
+}
+
+@test "a replay writes its mounts as the account that runs it, and git trusts the checkout" {
+  needs_docker
+  # shellcheck source=../lib/common.sh
+  . "$BACKTEST/lib/common.sh"
+  label="bats-$$"
+  ensure_image
+  WORK="$(mktemp -d "${cache}/work-${label}-XXXXXX")"
+  mkdir -p "${WORK}/repo" "${WORK}/cargo" "${WORK}/advisory" "${WORK}/target"
+  run offline_run "${WORK}" "${label}" bash -c 'touch /target/probe && git init -q && git status --porcelain'
+  [ "$status" -eq 0 ]
+  [ "$(stat -c %u "${WORK}/target/probe")" = "$(id -u)" ]
+}
+
 @test "a replay holds no Docker socket, no ~/.xurl, and no gh config" {
   start_replay_network
   run in_replay 'test ! -e /var/run/docker.sock && test ! -e "$HOME/.xurl" && test ! -e "$HOME/.config/gh"'
   [ "$status" -eq 0 ]
 }
 
-@test "a staged replay holds today's skill without backtest/, the scripts the base lacks, and a clean status" {
+@test "a staged replay holds today's skill without backtest/, the scripts the base lacks, and a clean status, on dev and its origin" {
   start_replay_network
   [ -f "${cache}/cases/794/prep.done" ] || skip "needs prep.sh 794 first"
   local base
@@ -236,6 +285,10 @@ sys.exit(1 if reached else 0)
   run docker run --rm --label "xr-backtest=${label}" --network none -v "${WORK}/repo:/work/xurl-rs" "${mounts[@]}" \
     "${image}" bash -c 'test -f .claude/skills/spec-refresh/SKILL.md && test ! -e .claude/skills/spec-refresh/backtest &&
       test -x scripts/release/spec-refresh-hold.sh && test -z "$(git status --porcelain)" &&
-      git show origin/dev:AGENTS.md | grep -q "precedent rule"'
+      git show origin/dev:AGENTS.md | grep -q "precedent rule" &&
+      git cat-file -e origin/dev:.claude/skills/spec-refresh/SKILL.md &&
+      git cat-file -e origin/dev:scripts/release/spec-refresh-hold.sh &&
+      ! git cat-file -e origin/dev:.claude/skills/spec-refresh/backtest/README.md 2>/dev/null'
   [ "$status" -eq 0 ]
+  git -C "${WORK}/origin.git" cat-file -e dev:.claude/skills/spec-refresh/SKILL.md
 }

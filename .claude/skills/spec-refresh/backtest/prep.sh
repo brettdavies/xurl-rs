@@ -24,9 +24,11 @@ case "${1:-}" in
 esac
 [ "$#" -eq 1 ] && [[ "$1" =~ ^[0-9]+$ ]] || die "usage: prep.sh <case>; cases: $(all_cases | paste -sd ' ')"
 pr="$1"
-for tool in docker git jq cargo; do
+for tool in docker git jq cargo gh; do
   command -v "${tool}" >/dev/null || die "prep: ${tool} is not on PATH"
 done
+docker_issue="$(docker_problem)"
+[ -z "${docker_issue}" ] || die "prep: ${docker_issue}"
 fields="$(case_fields "${pr}")" || exit 2
 read -r base squash vendor <<<"${fields}"
 probes="$(case_probes "${pr}")"
@@ -80,15 +82,15 @@ ensure_advisory_db
 ensure_image
 CARGO_HOME="${cache}/cargo-home" cargo fetch --quiet --locked --manifest-path "${dir}/clone/Cargo.toml"
 
-# The base's own pre-push, unchanged and offline: a base that fails it cannot score a replay.
+# The base's own gates, unchanged and offline, as a build's gate step runs them: a base that fails them cannot score a
+# replay.
 new_work "${base}"
 cp -a "${dir}/clone" "${work}/repo"
-if offline_run "${work}" "${label}" scripts/hooks/pre-push >"${dir}/gate-base.log" 2>&1; then
+if step="$(gates "${work}" "${label}" "${dir}/gate-base.log")"; then
   printf '{"result":"pass"}\n' >"${dir}/gate-base.json"
 else
-  step="$(gate_step "${dir}/gate-base.log")"
   jq -n --arg step "${step}" '{result: "fail", failed_step: $step}' >"${dir}/gate-base.json"
-  die "prep #${pr}: harness-broken: base ${base} fails its own pre-push at '${step}'; log: ${dir}/gate-base.log"
+  die "prep #${pr}: harness-broken: base ${base} fails its own gates at '${step}'; log: ${dir}/gate-base.log"
 fi
 
 if [ "${probes}" != "[]" ]; then

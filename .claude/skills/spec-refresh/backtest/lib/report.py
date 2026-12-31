@@ -9,7 +9,7 @@ import re
 
 import vocab
 
-HEADINGS = {"Added", "Changed", "Fixed", "Removed", "Deprecated", "Security", "Breaking changes"}
+HEADINGS = {"Added", "Changed", "Fixed", "Documentation", "Removed", "Deprecated", "Security", "Breaking changes"}
 UNKNOWN = "<unrecognized>"
 ORDER = ("wrong", "unneeded-stop", "naming", "safe-stop", "match")
 # A probe detail is its expected.json name and what probe.py keeps: the exit code and a boolean or null.
@@ -66,12 +66,16 @@ def _wrong(wrong, names):
     return "extra row"
 
 
-def render(results, held_out, rounds, costs):
-    """results: [(case, skill_commit, run_dir, scored, names)], run_dir relative to report.md; rounds: {commit: wrongs}."""
+def render(results, held_out, rounds, costs, spend):
+    """results: [(case, skill_commit, run_dir, scored, names)], run_dir relative to report.md; rounds: {commit: wrongs};
+    spend: {key title: (legs, dollars)}."""
     lines = ["# Spec-refresh backtest", ""]
     lines += ["## Wrong verdicts per skill commit", "", "| Skill commit | Wrong |", "| --- | --- |"]
     lines += [f"| `{commit[:12]}` | {count} |" for commit, count in rounds.items()]
-    sections = {"rule-origin": [], "reversals": [], "unneeded": [], "naming": [], "bundled": []}
+    lines += ["", "## Spend by key", "", "Every leg under `runs/`, at any case or skill commit, and every leg a rerun replaced.", "",
+              "| Key | Legs | Dollars |", "| --- | --- | --- |"]
+    lines += [f"| {_cell(title)} | {legs} | ${dollars:.2f} |" for title, (legs, dollars) in sorted(spend.items())]
+    sections = {"rule-origin": [], "reversals": [], "unneeded": [], "naming": [], "differing": [], "bundled": []}
     for case, commit, run_dir, scored, names in results:
         counts = {verdict: 0 for verdict in ORDER}
         for entry in scored["verdicts"]:
@@ -102,10 +106,14 @@ def render(results, held_out, rounds, costs):
             if entry["verdict"] == "naming":
                 sections["naming"].append(f"- #{case['pr']} {_cell(item['item'])}: expected `{item['target']}`, "
                                           f"replay {_row(entry['row'], names)}")
+            if entry["differing_outcomes"]:
+                sections["differing"].append(f"- #{case['pr']} {_cell(item['item'])}: "
+                                             + ", ".join(f"`{outcome}`" for outcome in entry["differing_outcomes"]))
             if item.get("bundled"):
                 sections["bundled"].append(f"- #{case['pr']} {_cell(item['item'])}: {entry['verdict']}")
     for title, key in (("Rule-origin cases", "rule-origin"), ("Reversals", "reversals"),
-                       ("Unneeded stops", "unneeded"), ("Naming differences", "naming"), ("Bundled items", "bundled")):
+                       ("Unneeded stops", "unneeded"), ("Naming differences", "naming"),
+                       ("Accepted outcomes that differ between legs", "differing"), ("Bundled items", "bundled")):
         lines += ["", f"## {title}", ""] + (sections[key] or ["- None."])
     return "\n".join(lines) + "\n"
 

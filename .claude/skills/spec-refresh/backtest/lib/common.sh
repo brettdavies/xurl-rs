@@ -99,6 +99,16 @@ advisory_db_at() {
   git -C "${into}/${advisory_dir}" checkout --quiet "${db}"
 }
 
+# docker_problem: what keeps the Docker daemon from serving the harness, or nothing. Every container runs as number 0,
+# which is this account only under rootless Docker.
+docker_problem() {
+  if ! docker info >/dev/null 2>&1; then
+    echo "docker: the daemon is not reachable; start it (systemctl --user start docker)"
+  elif ! grep -q 'name=rootless' < <(docker info --format '{{.SecurityOptions}}' 2>/dev/null); then
+    echo "docker: the daemon runs as root; a replay writes its mounts as number 0, which is this account only under rootless Docker (dockerd-rootless-setuptool.sh install)"
+  fi
+}
+
 # Run a command offline in the replay image: no network, no capabilities, the run's own cargo home and target.
 # Usage: offline_run <work-dir> <label> <command...>; <work-dir> holds repo/, cargo/, advisory/, and target/.
 offline_run() {
@@ -115,6 +125,23 @@ offline_run() {
 # gate_step <log>: the first step a pre-push log marks failed, with its colour codes removed, or `unknown`.
 gate_step() {
   grep -m1 -oP '✗ \K.*' < <(sed 's/\x1b\[[0-9;]*m//g' "$1") || echo unknown
+}
+
+# gates <work> <label> <log>: the gates over <work>/repo, offline: its pre-push, then the completions freshness check CI runs
+# beside it. That check runs with cargo's default target directory, since the script looks for its binary under
+# ./target. Prints the first step that fails and returns 1, or returns 0.
+gates() {
+  local work="$1" label="$2" log="$3"
+  if ! offline_run "${work}" "${label}" scripts/hooks/pre-push >"${log}" 2>&1; then
+    gate_step "${log}"
+    return 1
+  fi
+  if [ -x "${work}/repo/scripts/generate-completions.sh" ] && ! offline_run "${work}" "${label}" bash -c \
+    'unset CARGO_TARGET_DIR; scripts/generate-completions.sh && git diff --exit-code --stat -- completions/' \
+    >>"${log}" 2>&1; then
+    echo "completions freshness"
+    return 1
+  fi
 }
 
 # A run's own copy of the shared cargo registry, which prep fetched for every lock it needs.

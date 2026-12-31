@@ -201,6 +201,46 @@ verdict_of() {
   [ "$status" -eq 0 ]
 }
 
+@test "### Documentation is expected beside a fix, wrong without one, and named in the report" {
+  leg 2 decide-1 "$(rows 2)"
+  build 2 "$(rows 2)"
+  printf '## Summary\n\n## Changelog\n\n### Fixed\n\n- a fix\n\n### Documentation\n\n- its help\n' \
+    >"$RESULTS/runs/2/c0ffee/build/pr-body.md"
+  leg 1 decide-1 "$(rows 1)"
+  build 1 "$(rows 1)"
+  printf '\n### Documentation\n\n- help\n' >>"$RESULTS/runs/1/c0ffee/build/pr-body.md"
+  run "$SCORE" "$RESULTS"
+  [ "$status" -eq 1 ]
+  jq -e '.wrongs == []' "$RESULTS/runs/2/c0ffee/score.json"
+  jq -e '.wrongs == [{"category": "heading", "detail": "Documentation"}]' "$RESULTS/runs/1/c0ffee/score.json"
+  grep -qF 'changelog heading `Documentation`' "$RESULTS/report.md"
+}
+
+@test "records whose outcomes differ but each match the key score a match, listed apart in the report" {
+  leg 1 decide-1 "$(rows 1)"
+  leg 1 decide-2 "$(rows 1 'map(if .kind == "request-field" then .outcome = "no-change" | .target = "" else . end)')"
+  run "$SCORE" "$RESULTS"
+  [ "$status" -eq 0 ]
+  [ "$(verdict_of '- `paths./2/things.get.parameters`: added `max_results`')" = match ]
+  sed -n '/^## Accepted outcomes that differ between legs/,/^## /p' "$RESULTS/report.md" >"$BATS_TEST_TMPDIR/differ"
+  grep -qF 'paths./2/things.get.parameters' "$BATS_TEST_TMPDIR/differ"
+  grep -qF '`flag`, `no-change`' "$BATS_TEST_TMPDIR/differ"
+}
+
+@test "an outcome the key accepts scores wrong when it names another family" {
+  local repo="$BATS_TEST_TMPDIR/repo" item='- `paths./2/things.get.parameters`: added `max_results`'
+  cp -a "$REPO" "$repo"
+  jq --arg item "$item" '(.cases[] | select(.pr == 1) | .items[] | select(.item == $item) | .accept) += ["fix"]' \
+    "$REPO/.claude/skills/spec-refresh/backtest/expected.json" >"$repo/.claude/skills/spec-refresh/backtest/expected.json"
+  leg 1 decide-1 "$(rows 1 'map(if .kind == "request-field" then .outcome = "fix" | .target = "others list" else . end)')"
+  run "$repo/.claude/skills/spec-refresh/backtest/score.py" "$RESULTS"
+  [ "$(verdict_of "$item")" = wrong ]
+  leg 1 decide-1 "$(rows 1 'map(if .kind == "request-field" then .outcome = "fix" | .target = "things list" else . end)')"
+  run "$repo/.claude/skills/spec-refresh/backtest/score.py" "$RESULTS"
+  [ "$status" -eq 0 ]
+  [ "$(verdict_of "$item")" = match ]
+}
+
 @test "either outcome on a bundled item is a match, and the report lists the item" {
   local item='- `paths./2/things.get.parameters`: added `max_results`'
   leg 1 decide-1 "$(rows 1 'map(if .kind == "request-field" then .outcome = "no-change" | .target = "" else . end)')"
@@ -278,6 +318,18 @@ print(report._wrong({"category": "probe", "detail": sys.argv[2]}, set()))' "$REP
   build 1 "$(rows 1)"
   rm -rf "$RESULTS/runs/1/c0ffee/build/tree"
   write_base_tree "$RESULTS/runs/1/c0ffee/build/tree"
+  run "$SCORE" "$RESULTS"
+  [ "$status" -eq 1 ]
+  jq -e '.wrongs | index({"category": "unbuilt-row", "detail": "GET /2/things"})' "$RESULTS/runs/1/c0ffee/score.json"
+}
+
+@test "a build's tree is read only inside it: a directory symlink out of the tree reads as absent" {
+  leg 1 decide-1 "$(rows 1)"
+  build 1 "$(rows 1)"
+  local tree="$RESULTS/runs/1/c0ffee/build/tree"
+  cp -R "$tree/completions" "$BATS_TEST_TMPDIR/outside"
+  rm -rf "$tree/completions"
+  ln -s "$BATS_TEST_TMPDIR/outside" "$tree/completions"
   run "$SCORE" "$RESULTS"
   [ "$status" -eq 1 ]
   jq -e '.wrongs | index({"category": "unbuilt-row", "detail": "GET /2/things"})' "$RESULTS/runs/1/c0ffee/score.json"
@@ -384,6 +436,40 @@ print(json.dumps(got == expected.directions(check, None)), json.dumps(expected.d
   run ! grep -q '/2/sources' "$RESULTS/runs/2/c0ffee/build/tree/crates/xdk/build.rs"
   run "$SCORE" "$RESULTS"
   [ "$status" -eq 0 ]
+}
+
+@test "a leg that ended on an API error is a harness error, though its record holds a stop" {
+  leg 1 decide-1 "$(rows 1 '[.[] | .outcome = "stop" | .reason = "decision-needed"]')"
+  jq '.status = "api-error"' "$RESULTS/runs/1/c0ffee/decide-1/meta.json" >"$BATS_TEST_TMPDIR/meta.json"
+  cp "$BATS_TEST_TMPDIR/meta.json" "$RESULTS/runs/1/c0ffee/decide-1/meta.json"
+  run "$SCORE" "$RESULTS"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"decide-1 did not finish: api-error"* ]]
+  [ ! -e "$RESULTS/runs/1/c0ffee/score.json" ]
+}
+
+@test "the report gives the dollars each key paid, over every leg" {
+  leg 1 decide-1 "$(rows 1)"
+  leg 1 decide-2 "$(rows 1)"
+  leg 3 decide-1 "$(rows 3)"
+  jq '. + {key_title: "Anthropic API Key - Meum"}' "$RESULTS/runs/1/c0ffee/decide-1/meta.json" >"$BATS_TEST_TMPDIR/m"
+  cp "$BATS_TEST_TMPDIR/m" "$RESULTS/runs/1/c0ffee/decide-1/meta.json"
+  jq '. + {key_title: "Anthropic API Key - Meum"}' "$RESULTS/runs/3/c0ffee/decide-1/meta.json" >"$BATS_TEST_TMPDIR/m"
+  cp "$BATS_TEST_TMPDIR/m" "$RESULTS/runs/3/c0ffee/decide-1/meta.json"
+  run "$SCORE" "$RESULTS"
+  [ "$status" -eq 0 ]
+  grep -qxF '| Anthropic API Key - Meum | 2 | $3.00 |' "$RESULTS/report.md"
+  grep -qxF '| not recorded | 1 | $1.50 |' "$RESULTS/report.md"
+}
+
+@test "the report's spend adds in each leg a rerun replaced" {
+  leg 1 decide-1 "$(rows 1)"
+  printf '%s\n' '{"pr": "1", "commit": "c0ffee", "leg": "decide-1", "key_title": "Anthropic API Key - Meum", "cost_usd": 1.2}' \
+    >"$RESULTS/spend-replaced.jsonl"
+  run "$SCORE" "$RESULTS"
+  [ "$status" -eq 0 ]
+  grep -qxF '| Anthropic API Key - Meum | 1 | $1.20 |' "$RESULTS/report.md"
+  grep -qxF '| not recorded | 1 | $1.50 |' "$RESULTS/report.md"
 }
 
 @test "an extra row in decide-2 is wrong" {

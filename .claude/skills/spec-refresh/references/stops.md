@@ -10,7 +10,7 @@ issue title carry one.
 | --- | --- | --- |
 | `new-family` | An added operation needs a new command family | A family is a design Brett makes |
 | `missing-credential` | An operation needs a scope, credential, or client flow `xr` lacks | Only Brett can get a scope or a client flow from X |
-| `live-session` | An operation acts inside a live broadcast or call, or changes who is on air (inviting or removing a co-host, putting a speaker on air), even when it reads as roster admin | `AGENTS.md` § "Command grammar" |
+| `live-session` | An operation starts a broadcast or a call, acts inside a live one, or changes who is on air (inviting or removing a co-host, putting a speaker on air), even when it reads as creating a resource or as roster admin; a host's standing chat settings are admin | `AGENTS.md` § "Command grammar" |
 | `decision-needed` | A decision outside the precedent rule (`references/mode-2.md` § Agent-written decisions), an added operation that would stay a library shortcut with no command, a decision that would change, or a trigger that fired | Brett decides every endpoint without a precedent |
 | `unforced-contract-change` | A change renames, retypes, or removes an `xr` contract surface or an `xdk-rs` public item that X did not force | `RELEASES.md` § Versioning |
 | `break-without-replacement` | X forces an `xdk-rs` break and no replacement API exists | With a replacement, the run ships the break as a minor of `xdk-rs` |

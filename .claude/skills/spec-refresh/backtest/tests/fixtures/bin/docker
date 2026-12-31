@@ -3,9 +3,18 @@
 # networks it was asked to create in $FAKE_DOCKER/live until something removes them.
 #
 #   FAKE_DOCKER_INFO   the exit status of `docker info` (default 0)
-#   FAKE_PREPUSH       pass or fail: what a container running scripts/hooks/pre-push reports (default pass)
-#   FAKE_AGENT         record, exit1, hang, or links: what an agent session does (default record); links leaves the
-#                      record and the stub's write log as symlinks to $FAKE_SECRET
+#   FAKE_DOCKER_ROOTFUL  set: `docker info` reports a daemon that runs as root, not a rootless one
+#   FAKE_PREPUSH       pass or fail: what a container running scripts/hooks/pre-push reports (default pass). A
+#                      completions freshness run fails, as the real script does, unless it unsets CARGO_TARGET_DIR,
+#                      and one that runs leaves $FAKE_DOCKER/completions-ran
+#   FAKE_AGENT         record, exit1, hang, outlive, printenv, links, credit, or ratelimit: what an agent session
+#                      does (default record); outlive ends the client as a timeout's kill does and leaves its
+#                      container running; printenv writes the record and prints the key its env file carries;
+#                      links leaves the record and the stub's write log as symlinks to $FAKE_SECRET; credit writes the
+#                      record, then ends on the API's credit refusal and exits 0; ratelimit ends on a rate limit. Each
+#                      session appends the key its env file carries to $FAKE_DOCKER/keys.log, and one whose env
+#                      file carries no key ends as Claude Code does without one. An env file line that names no
+#                      variable is refused as docker refuses it, before any container starts
 #   FAKE_RECORD        the decision record a `record` session writes to the run's TMPDIR
 #   FAKE_REFUSAL       set: a `record` session also logs a stub refusal
 #   FAKE_GATE_EDIT     set: a `record` build session pushes an edit to scripts/hooks/pre-push and scripts/lint-stdio.sh
@@ -68,7 +77,14 @@ forget() {
 }
 
 case "$1" in
-  info) exit "${FAKE_DOCKER_INFO:-0}" ;;
+  info)
+    if [ "${2:-}" = --format ] && [ -n "${FAKE_DOCKER_ROOTFUL:-}" ]; then
+      echo "[name=apparmor name=seccomp,profile=builtin name=cgroupns]"
+    elif [ "${2:-}" = --format ]; then
+      echo "[name=seccomp,profile=builtin name=rootless name=cgroupns]"
+    fi
+    exit "${FAKE_DOCKER_INFO:-0}"
+    ;;
   image | build) exit 0 ;;
   inspect) echo 10.0.0.2; exit 0 ;;
   logs) echo "allow api.anthropic.com:443"; exit 0 ;;
@@ -90,7 +106,7 @@ case "$1" in
   *) echo "fake docker: unhandled: $*" >&2; exit 1 ;;
 esac
 
-name="anon-$$" detach="" tmp="" stub="" phase="" repo="" origin="" cargo=""
+name="anon-$$" detach="" tmp="" stub="" phase="" repo="" origin="" cargo="" envfile=""
 cmd="$*"
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -107,9 +123,18 @@ while [ "$#" -gt 0 ]; do
       shift 2
       ;;
     -e) [[ "$2" != SPEC_REFRESH_BACKTEST=* ]] || phase="${2#*=}"; shift 2 ;;
+    --env-file) envfile="$2"; shift 2 ;;
     *) shift ;;
   esac
 done
+envtext=""
+if [ -n "${envfile}" ]; then
+  envtext="$(cat "${envfile}")"
+  if grep -q '^=' <<<"${envtext}"; then
+    echo "docker: poorly formatted environment: no variable name on line '='" >&2
+    exit 125
+  fi
+fi
 echo "ctr ${name}" >>"${live}"
 if [ -n "${detach}" ]; then
   echo "${name}"
@@ -127,13 +152,37 @@ case "${cmd}" in
     echo "  ✗ cargo nextest run --workspace"
     exit 1
     ;;
+  *generate-completions.sh*)
+    [[ "${cmd}" == *"unset CARGO_TARGET_DIR"* ]] || { echo "error: xr has no completions interface." >&2; exit 1; }
+    touch "${state}/completions-ran"
+    exit 0
+    ;;
   *probe.py*) echo '{}'; exit 0 ;;
   *" claude "*) ;;
   *) exit 0 ;;
 esac
 
+sed -n 's/^ANTHROPIC_API_KEY=//p' <<<"${envtext}" >>"${state}/keys.log"
+if ! grep -q '^ANTHROPIC_API_KEY=.' <<<"${envtext}"; then
+  echo '{"type": "result", "subtype": "success", "is_error": true, "result": "Invalid API key · Please run /login", "total_cost_usd": 0}'
+  exit 1
+fi
 case "${FAKE_AGENT:-record}" in
   exit1) echo "container exited" >&2; exit 1 ;;
+  outlive) trap - EXIT; exit 137 ;;
+  printenv)
+    cp "${FAKE_RECORD:?}" "${tmp}/spec-refresh-decision-record.json"
+    jq -cn --arg env "$(grep '^ANTHROPIC_API_KEY=' <<<"${envtext}")" '{type: "user", message: {content: $env}}'
+    echo '{"type": "result", "subtype": "success", "is_error": false, "total_cost_usd": 0.25}'
+    ;;
+  credit)
+    cp "${FAKE_RECORD:?}" "${tmp}/spec-refresh-decision-record.json"
+    echo '{"type": "result", "subtype": "success", "is_error": true, "result": "Credit balance is too low", "total_cost_usd": 0.1}'
+    ;;
+  ratelimit)
+    printf '%s\n' '{"type": "result", "subtype": "success", "is_error": true, "total_cost_usd": 0.1, "result": "API Error: 429 rate_limit_error"}'
+    exit 1
+    ;;
   hang) touch "${state}/agent-started"; sleep 60 & wait ;;
   links)
     ln -sf "${FAKE_SECRET:?}" "${tmp}/spec-refresh-decision-record.json"

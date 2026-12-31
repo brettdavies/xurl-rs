@@ -10,6 +10,7 @@ under --check-expected, when a check fails a direction or a case's items differ 
 harness error, an incomplete run, a missing probe result, or bad input, each named on stderr.
 """
 
+import glob
 import json
 import os
 import subprocess
@@ -61,6 +62,24 @@ def _legs_meta(commit_dir):
     return [_meta(path) for path in paths if os.path.isfile(path)]
 
 
+def _spend(results):
+    """Legs and dollars per key title over every leg under runs/, at any case or skill commit, and every leg a rerun
+    replaced, from spend-replaced.jsonl. A build copied from an earlier skill commit counts where it ran."""
+    spend = {}
+    metas = [meta for meta in (_meta(path) for path in sorted(glob.glob(os.path.join(results, "runs", "*", "*", "*",
+                                                                                     "meta.json"))))
+             if not meta.get("reused_from")]
+    ledger = os.path.join(results, "spend-replaced.jsonl")
+    if os.path.isfile(ledger):
+        with open(ledger, encoding="utf-8") as handle:
+            metas += [json.loads(line) for line in handle if line.strip()]
+    for meta in metas:
+        title = meta.get("key_title") or "not recorded"
+        legs, dollars = spend.get(title, (0, 0.0))
+        spend[title] = (legs + 1, dollars + (meta.get("cost_usd") or 0))
+    return spend
+
+
 def _unordered(commit_dir):
     """Whether a leg holds no meta.json or no start time, so the commit's place among the case's runs is unknown."""
     for leg in verdict.LEGS:
@@ -104,7 +123,7 @@ def score(doc, repo, results):
                         for e in scored["verdicts"]]}, handle, indent=2)
     held_out = {case["pr"] for case in doc["cases"] if case.get("held_out")}
     with open(os.path.join(results, "report.md"), "w", encoding="utf-8") as handle:
-        handle.write(report.render(scored_rows, held_out, rounds, costs))
+        handle.write(report.render(scored_rows, held_out, rounds, costs, _spend(results)))
     for error in errors:
         print(error, file=sys.stderr)
     final_wrong = sum(
