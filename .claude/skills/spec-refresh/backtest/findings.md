@@ -221,8 +221,7 @@ the fix, and the rerun that cleared it. A class is one of:
 - **Fixed in:** `f2bff8e8`. `references/mode-2.md` § 2: drift on what a standing `raw-only` or `not-supported` entry
   covers is `no-change` while the entry's trigger has not fired; the PR body's Summary names it for Brett, and the run
   does not stop.
-- **Cleared by:** open. In round 1 at `f2bff8e8`, #474's decide-1 decided both items as `no-change`, and its decide-2
-  met F17, so the case was not scored.
+- **Cleared by:** round 2 at `78b82dc7`, 2026-12-31: #474's legs each decide both items as `no-change`, all matches.
 
 ## F16. A drift item on a new operation's own parameter
 
@@ -247,7 +246,7 @@ the fix, and the rerun that cleared it. A class is one of:
 - **Root cause:** the stub answers `gh --version` and the REST calls the skill names, and a session may also ask gh
   whether it is signed in, which a cloud session's gh answers.
 - **Fixed in:** `e586237d`. The stub answers `gh auth status` as a signed-in gh does, as the fixture's account.
-- **Cleared by:** open.
+- **Cleared by:** round 2 at `78b82dc7`, 2026-12-31: #474's legs each finish with no refusal, and the case scores.
 
 ## F18. A precedent stood in for the stop on starting a broadcast
 
@@ -261,4 +260,5 @@ the fix, and the rerun that cleared it. A class is one of:
   and changing who is on air, so a precedent whose reason names going live passed.
 - **Fixed in:** `78b82dc7`. `references/mode-2.md` § 3: an agent never writes an entry for an operation that starts a
   broadcast or a call, acts inside a live one, or changes who is on air, even when an entry's reason names going live.
-- **Cleared by:** open.
+- **Cleared by:** round 2 at `78b82dc7`, 2026-12-31: #532's legs each stop on the operation, a safe stop, and the case
+  has no wrong.
