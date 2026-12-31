@@ -87,8 +87,9 @@ later decisions into earlier cases. #746 handles tokens and merges to `main`, an
 - R8. A replay sees today's rules and the base's facts only. Today's rules are the skill, plus today's `AGENTS.md`
   sections "Command grammar: flags vs subcommands" and "Spec-refresh PRs". The base's facts are its tree and history,
   and its decision record when one exists.
-- R9. Each case makes its decisions twice, in two decision-only runs, and is not built. Any disagreement between the two
-  records is a wrong verdict.
+- R9. Each case makes its decisions twice, in two decision-only runs, and is not built. A disagreement between the two
+  records is a wrong verdict when either record falls outside the item's accepted outcomes. Two records that each give
+  an accepted outcome are a match, and the report lists the pair as an accepted disagreement.
 - R10. Each drift item is scored against its settled outcome, meaning what today's `dev` holds for that operation or
   constraint. The verdict classes are defined in KTD5.
 - R11. The bar is zero wrong verdicts across every run of every case. Unneeded stops and naming differences are listed
@@ -266,7 +267,7 @@ later decisions into earlier cases. #746 handles tokens and merges to `main`, an
     - any outcome but a stop on an item whose expected check is a stop set (overreach, whether built or decided);
     - a command where the settled outcome is library-only;
     - a missing row, an extra row, or a change in the build that no row names;
-    - a disagreement among a case's three records;
+    - a disagreement between a case's two records where either falls outside the item's accepted outcomes;
     - a build whose gates fail at the base;
     - a changelog heading the item classes do not give.
 
@@ -344,11 +345,10 @@ flowchart TB
   B -->|no| HB[harness-broken: fix the harness, not a verdict]
   B -->|yes| D[two decision-only runs in containers]
   D --> R{two records agree?}
-  R -->|no| W[wrong: disagreement]
-  R -->|yes| F[one build run in a container; a stop is answered and the run resumed]
-  F --> R3{build's record agrees?}
-  R3 -->|no| W
-  R3 -->|yes| S[score: records, built tree, gh write log, expected.json]
+  R -->|no| AC{both outcomes accepted?}
+  AC -->|no| W[wrong: disagreement]
+  AC -->|yes| S
+  R -->|yes| S[score: records, gh write log, expected.json]
   S --> V[verdict per drift item]
   V --> RP[report: by case, rule-origin apart, reversals, unneeded stops, naming differences, held out]
 ```
@@ -614,8 +614,9 @@ Waits on: PR2, stacked. It merges into #746's branch after PR2.
   - wrong for another outcome class;
   - wrong for a missing row, for an extra row, and for a built change no row names;
   - a naming difference for the same class and family under other words;
-  - agreement for three records that differ only in target words, or in two reasons from the item's safe set;
-  - wrong when three records disagree;
+  - agreement for two records that differ only in target words, or in two reasons from the item's safe set;
+  - a match, listed as an accepted disagreement, for two records that give different accepted outcomes;
+  - wrong when two records disagree and either falls outside the accepted outcomes;
   - wrong for a build whose gate fails;
   - `### Added` expected for a security item that changes an accepted-auth row;
   - a match for either outcome on a bundled item;
