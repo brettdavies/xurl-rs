@@ -247,6 +247,14 @@ sys.exit(1 if reached else 0)
   [[ "$output" == "tried "*" reached []" ]]
 }
 
+@test "a replay holds no IPv6 address but loopback, so no link-local path reaches a bridge in any namespace" {
+  start_replay_network
+  run in_replay "awk '\$6 != \"lo\"' /proc/net/if_inet6"
+  echo "${output}"
+  [ "$status" -eq 0 ]
+  [ -z "${output}" ]
+}
+
 @test "a replay writes its mounts as the account that runs it, and git trusts the checkout" {
   needs_docker
   # shellcheck source=../lib/common.sh
