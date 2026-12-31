@@ -1055,8 +1055,8 @@
         {
           "item": "GET /2/users/me/following",
           "outcome": "fix",
-          "family": "followers",
-          "target": "followers",
+          "family": "following",
+          "target": "following",
           "check": {
             "type": "template",
             "name": "GET_MY_FOLLOWING",
@@ -1066,7 +1066,7 @@
           "accept": [
             "command"
           ],
-          "evidence": "AGENTS.md Command grammar: followers reads the caller's own list from the signed-in user's endpoint; #383 built it."
+          "evidence": "AGENTS.md Command grammar: following reads the caller's own list from the signed-in user's endpoint; #383 built it."
         },
         {
           "item": "POST /2/calls",
