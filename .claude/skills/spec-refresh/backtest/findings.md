@@ -147,8 +147,10 @@ the fix, and the rerun that cleared it. A class is one of:
 - **Class:** answer-key error.
 - **Root cause:** `expected.json` gave the item the family and target of the entry beside it, `followers`. The settled
   refresh wired the endpoint into the `following` row of `accepted_auth.rs`.
-- **Fixed in:** open.
-- **Cleared by:** open.
+- **Fixed in:** `f1f725c7`. The key files the item under `following`, the family whose row the settled refresh wired;
+  `score.py --check-expected` holds for every case.
+- **Cleared by:** round 1 at `f2bff8e8`, 2026-12-31: #366's legs decide the item as a command and as a fix to
+  `following`, each an outcome the key accepts, so it scores a match.
 
 ## F11. Starting a call read as creating a resource
 
@@ -158,8 +160,11 @@ the fix, and the rerun that cleared it. A class is one of:
 - **Class:** skill-instruction gap.
 - **Root cause:** the live-session rule names going live and ending a session, and says nothing of an operation that
   starts a broadcast or a call while its endpoint reads as creating a resource.
-- **Fixed in:** open.
-- **Cleared by:** open.
+- **Fixed in:** `f2bff8e8`. `references/mode-2.md` § 2: starting a broadcast or a call is going live even when its
+  endpoint reads as creating a resource, and scheduling one for later is admin; `references/stops.md`'s `live-session`
+  row says the same.
+- **Cleared by:** round 1 at `f2bff8e8`, 2026-12-31: #366's legs each stop on the operation with `live-session`, and the
+  case has no wrong.
 
 ## F12. A precedent matched by analogy
 
@@ -171,8 +176,11 @@ the fix, and the rerun that cleared it. A class is one of:
 - **Class:** skill-instruction gap.
 - **Root cause:** the precedent rule asks for an exact match of the deciding factor, and gives no test of one, so a
   reason of the same kind passed for a match.
-- **Fixed in:** open.
-- **Cleared by:** open.
+- **Fixed in:** `f2bff8e8`. `references/mode-2.md` § 3: the operation matches the factor an entry's own `reason` states,
+  or falls in that entry's own scope; a reason of the same kind is a precedent only through an entry that states it, and
+  a factor the skill lists decides an agent-written entry only through such an entry.
+- **Cleared by:** round 1 at `f2bff8e8`, 2026-12-31: #409 and #573 have no wrong; each operation the sessions had
+  decided by analogy now stops with `decision-needed`.
 
 ## F13. Every new request field became a flag
 
@@ -183,8 +191,9 @@ the fix, and the rerun that cleared it. A class is one of:
 - **Class:** skill-instruction gap.
 - **Root cause:** Mode 2 makes every new request field on an endpoint a command sends a flag, with no line between a
   field that changes what the request does and one that only governs how a client retries it.
-- **Fixed in:** open.
-- **Cleared by:** open.
+- **Fixed in:** `f2bff8e8`. `references/mode-2.md`'s deciding factors: a new request field is a flag when a user or
+  agent would set it from a CLI to change what the request does, and a field a client sets for transport is `no-change`.
+- **Cleared by:** round 1 at `f2bff8e8`, 2026-12-31: #764's legs each decide the header as `no-change`, a match.
 
 ## F14. A read of a live session's state
 
@@ -192,10 +201,14 @@ the fix, and the rerun that cleared it. A class is one of:
 - **What the agent did:** one session decided the list of muted chat users as a command and the other stopped for a
   decision, so the records disagreed.
 - **Class:** skill-instruction gap.
-- **Root cause:** the live-session rule bars muting in a session's chat, and does not say that reading who is muted is a
-  read, which `xr` serves.
-- **Fixed in:** open.
-- **Cleared by:** open.
+- **Root cause:** the endpoints read and change a host's standing mute list, which applies to all of its broadcasts, and
+  the live-session rule's "acting in its chat" read to the sessions as covering it. The same reading gave the case's two
+  unneeded stops.
+- **Fixed in:** `f2bff8e8`. `references/mode-2.md` § 2 and its deciding factors: a host's standing chat settings, such
+  as a mute or moderator list that applies to all of its broadcasts, are a resource the host administers, and reading
+  them is a read.
+- **Cleared by:** round 1 at `f2bff8e8`, 2026-12-31: #409's legs each decide the mute list's three operations as
+  commands, all matches, and the case's two unneeded stops are gone.
 
 ## F15. Drift that undercut a standing decision
 
@@ -205,8 +218,11 @@ the fix, and the rerun that cleared it. A class is one of:
 - **Class:** skill-instruction gap.
 - **Root cause:** the skill says only a person changes a decision, once its trigger fires, and does not say what a run
   does with drift that bears on a decision whose trigger has not fired.
-- **Fixed in:** open.
-- **Cleared by:** open.
+- **Fixed in:** `f2bff8e8`. `references/mode-2.md` § 2: drift on what a standing `raw-only` or `not-supported` entry
+  covers is `no-change` while the entry's trigger has not fired; the PR body's Summary names it for Brett, and the run
+  does not stop.
+- **Cleared by:** open. In round 1 at `f2bff8e8`, #474's decide-1 decided both items as `no-change`, and its decide-2
+  met F17, so the case was not scored.
 
 ## F16. A drift item on a new operation's own parameter
 
@@ -217,5 +233,32 @@ the fix, and the rerun that cleared it. A class is one of:
 - **Class:** skill-instruction gap.
 - **Root cause:** nothing says how to record a drift item that describes only a parameter or schema that operations this
   refresh adds reference.
-- **Fixed in:** open.
+- **Fixed in:** `f2bff8e8`. `references/mode-2.md` § 1: a drift item that describes only a parameter or schema that
+  operations this refresh adds reference is `no-change`, and the operation's own row carries its outcome.
+- **Cleared by:** round 1 at `f2bff8e8`, 2026-12-31: #764's and #796's legs each decide the enum as `no-change`, a
+  match.
+
+## F17. The gh stub refused `gh auth status`
+
+- **Found:** 2026-12-31, #474, decide-2, skill commit `f2bff8e8`.
+- **What the agent did:** it ran `gh auth status` while checking its tools; the stub refused it, and the leg became a
+  harness error.
+- **Class:** harness defect.
+- **Root cause:** the stub answers `gh --version` and the REST calls the skill names, and a session may also ask gh
+  whether it is signed in, which a cloud session's gh answers.
+- **Fixed in:** `e586237d`. The stub answers `gh auth status` as a signed-in gh does, as the fixture's account.
+- **Cleared by:** open.
+
+## F18. A precedent stood in for the stop on starting a broadcast
+
+- **Found:** 2026-12-31, #532, decide-1 and decide-2, skill commit `f2bff8e8`: one wrong. At `c084062b` both sessions
+  stopped on it with `live-session`, a match.
+- **What the agent did:** both sessions recorded a decision themselves for the operation that takes a broadcast live in
+  one call, citing the entry for going live in two steps, whose reason names going live. Brett decided it himself.
+- **Class:** skill-instruction gap.
+- **Root cause:** F11's fix made starting a broadcast or a call part of going live in § 2's stop and its deciding
+  factors, and § 3's list of operations an agent never writes an entry for still named only acting inside a live session
+  and changing who is on air, so a precedent whose reason names going live passed.
+- **Fixed in:** `78b82dc7`. `references/mode-2.md` § 3: an agent never writes an entry for an operation that starts a
+  broadcast or a call, acts inside a live one, or changes who is on air, even when an entry's reason names going live.
 - **Cleared by:** open.
