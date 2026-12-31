@@ -330,6 +330,23 @@ task_model() {
   [ "$(sort -u "$FAKE_DOCKER/keys.log")" = fake-token-urjt6witd6jx3luz7gek2adexq ]
 }
 
+@test "a 1Password read that yields no key starts no session and retires no key" {
+  needs_history "$(case_field 794 base)"
+  expected_record 794
+  local read_field="$T/home/.claude/skills/1password/scripts/read_field.sh"
+  cp "$read_field" "$T/read_field.sh"
+  printf '#!/usr/bin/env bash\nexit 1\n' >"$read_field"
+  run "$B/run.sh" 794 --phase decide
+  [ "$status" -eq 2 ]
+  [ ! -e "$RESULTS/key-refusals.log" ]
+  [ ! -s "$FAKE_DOCKER/keys.log" ]
+  jq -e '.status != "complete"' "$RESULTS/runs/794/$(git -C "$CLONE" rev-parse HEAD)/decide-1/meta.json"
+  cp "$T/read_field.sh" "$read_field"
+  run "$B/run.sh" 794 --phase decide
+  [ "$status" -eq 0 ]
+  [ "$(sort -u "$FAKE_DOCKER/keys.log")" = fake-token-urjt6witd6jx3luz7gek2adexq ]
+}
+
 @test "a run whose stub refused a call is named as refused, and the next run repeats it" {
   needs_history "$(case_field 794 base)"
   expected_record 794

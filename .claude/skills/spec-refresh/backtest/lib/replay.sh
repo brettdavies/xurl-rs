@@ -86,14 +86,19 @@ stop_network() {
 current_key() {
   local i
   for i in "${!OP_ITEMS[@]}"; do
-    grep -qF "${OP_ITEMS[i]}" "${results}/key-refusals.log" 2>/dev/null || { printf '%s\n' "${i}"; return 0; }
+    grep -qF "${OP_ITEMS[i]}" "${results}/key-refusals.log" 2>/dev/null || {
+      printf '%s\n' "${i}"; return 0
+    }
   done
   return 1
 }
 
-# op_key_env <item>: the env-file line carrying the key the 1Password item holds.
+# op_key_env <item>: the env-file line carrying the key the 1Password item holds. A read that fails or yields nothing
+# gives a line that names no variable, which docker refuses before any container starts: a session with no key would
+# end on an authentication error, and that would retire a key the API never refused. The key stays in the pipe, out of
+# any variable that xtrace would print.
 op_key_env() {
-  "${op_scripts}/read_field.sh" "$1" "${OP_FIELD}" | sed 's/^/ANTHROPIC_API_KEY=/'
+  "${op_scripts}/read_field.sh" "$1" "${OP_FIELD}" | sed 's/^/ANTHROPIC_API_KEY=/' | grep . || echo '='
 }
 
 # api_failure <transcript>: how an API error ended a session: `key` when the API refused the key for credit, billing,
@@ -267,7 +272,9 @@ run_leg() {
           "${pr}" "${leg}" "${OP_TITLES[key]}"
         break
         ;;
-      api) status="api-error"; break ;;
+      api)
+        status="api-error"; break
+        ;;
     esac
     [ "${rc}" -eq 0 ] || break
     if [ "${n}" -eq 1 ]; then
