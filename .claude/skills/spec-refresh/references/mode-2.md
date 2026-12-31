@@ -41,9 +41,10 @@ A library shortcut with no command is a settled outcome. Add no command for an o
 `crates/xdk/src/api/shortcuts.rs` no command sends, whatever the drift says about it; reconcile the shortcut itself by
 § 4.
 
-Drift on an operation or schema that a standing `raw-only` or `not-supported` entry covers is `no-change` while the
-entry's trigger has not fired, even when the drift weakens the reason the entry gives. Name that drift in the PR body's
-Summary for Brett, and do not stop on it.
+A change to an operation or schema that a standing `raw-only` or `not-supported` entry already covers, such as a new
+request field or a changed constraint, is `no-change` while the entry's trigger has not fired, even when the change
+weakens the reason the entry gives. Name that change in the PR body's Summary for Brett, and do not stop on it. An
+operation the refresh adds is decided by step 1, even when an entry covers it.
 
 ### Where precedents come from
 
