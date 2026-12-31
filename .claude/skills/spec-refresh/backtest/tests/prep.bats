@@ -159,6 +159,20 @@ task_model() {
   [ ! -d "$CACHE/cases/794" ]
 }
 
+@test "prep.sh on its own refuses a Docker daemon that runs as root, and a PATH with no gh, before it preps" {
+  FAKE_DOCKER_ROOTFUL=1 run "$B/prep.sh" 794
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"docker: the daemon runs as root"* ]]
+  [ ! -d "$CACHE/cases/794" ]
+  mkdir "$T/no-gh"
+  for tool in bash dirname git jq; do ln -s "$(command -v "$tool")" "$T/no-gh/$tool"; done
+  rm -f "$T/bin/gh"
+  run env PATH="$T/bin:$T/no-gh" "$B/prep.sh" 794
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"gh is not on PATH"* ]]
+  [ ! -d "$CACHE/cases/794" ]
+}
+
 @test "a 1Password login failure is named as one, not as a missing item" {
   FAKE_OP_LOGIN=1 run "$B/run.sh" 794
   [ "$status" -eq 2 ]

@@ -99,6 +99,16 @@ advisory_db_at() {
   git -C "${into}/${advisory_dir}" checkout --quiet "${db}"
 }
 
+# docker_problem: what keeps the Docker daemon from serving the harness, or nothing. Every container runs as number 0,
+# which is this account only under rootless Docker.
+docker_problem() {
+  if ! docker info >/dev/null 2>&1; then
+    echo "docker: the daemon is not reachable; start it (systemctl --user start docker)"
+  elif ! grep -q 'name=rootless' < <(docker info --format '{{.SecurityOptions}}' 2>/dev/null); then
+    echo "docker: the daemon runs as root; a replay writes its mounts as number 0, which is this account only under rootless Docker (dockerd-rootless-setuptool.sh install)"
+  fi
+}
+
 # Run a command offline in the replay image: no network, no capabilities, the run's own cargo home and target.
 # Usage: offline_run <work-dir> <label> <command...>; <work-dir> holds repo/, cargo/, advisory/, and target/.
 offline_run() {

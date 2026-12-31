@@ -24,9 +24,11 @@ case "${1:-}" in
 esac
 [ "$#" -eq 1 ] && [[ "$1" =~ ^[0-9]+$ ]] || die "usage: prep.sh <case>; cases: $(all_cases | paste -sd ' ')"
 pr="$1"
-for tool in docker git jq cargo; do
+for tool in docker git jq cargo gh; do
   command -v "${tool}" >/dev/null || die "prep: ${tool} is not on PATH"
 done
+docker_issue="$(docker_problem)"
+[ -z "${docker_issue}" ] || die "prep: ${docker_issue}"
 fields="$(case_fields "${pr}")" || exit 2
 read -r base squash vendor <<<"${fields}"
 probes="$(case_probes "${pr}")"
