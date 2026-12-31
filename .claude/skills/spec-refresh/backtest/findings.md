@@ -94,7 +94,8 @@ the fix, and the rerun that cleared it. A class is one of:
 - **Fixed in:** `77cda931`. Before a rerun clears a leg, `run_leg` appends the leg's key and cost to
   `spend-replaced.jsonl`, and the report's spend adds those entries in. The one leg replaced before the fix, about $1.20
   by its sibling legs, is not in the ledger.
-- **Cleared by:** open.
+- **Cleared by:** the first pass at `c084062b`, 2026-12-31: each leg its reruns replaced, at #692, #709, #719, and #794,
+  is in `spend-replaced.jsonl`, and the report's spend counts it.
 
 ## F7. A replay could not write its mounts once the host's Docker ran rootless
 
@@ -109,4 +110,112 @@ the fix, and the rerun that cleared it. A class is one of:
 - **Fixed in:** `88e54978`. The image runs the agent as number 0 with every capability still dropped, the session passes
   `IS_SANDBOX=1` so Claude Code accepts its skip-permissions flag as number 0, and `run.sh` names a daemon that runs as
   root as a missing prerequisite. The Dockerfile is part of the prep key, so every case preps again.
+- **Cleared by:** the first pass at `c084062b`, 2026-12-31: all 64 decision runs ran as number 0, with no write or
+  ownership failure.
+
+## F8. A replay's dev held no skill, so the task's prompt could stop on skill-missing
+
+- **Found:** 2026-12-31, #692, #709, and #719, decide-1 and decide-2, skill commit `c084062b`.
+- **What the agent did:** five of the six sessions checked `origin/dev` for the skill, found none, and opened the
+  skill-missing stop issue; the sixth checked and carried on. Their `gh auth status` and `gh label list` calls met stub
+  refusals, so all six legs were harness errors.
+- **Class:** harness defect.
+- **Root cause:** staging mounted today's skill into the checkout read-only and excluded it from git, but never
+  committed it, so `origin/dev` held no `SKILL.md`. The task's prompt stops when dev holds no skill. In production the
+  skill is on dev.
+- **Fixed in:** `1ee20c58`. Staging commits the skill, without `backtest/`, and the scripts the base lacks to the
+  replay's dev in the commit that carries today's `AGENTS.md` rules, and pushes it to the replay's origin. The read-only
+  mounts stay.
+- **Cleared by:** #692, #709, and #719 at `c084062b`, run again 2026-12-31 under the fix: no refusal, no stop on the
+  skill, and every item matches. No leg of the 28 cases already scored checked `origin/dev` for the skill.
+
+## F9. The gh stub refused `gh --version`
+
+- **Found:** 2026-12-31, #794, decide-2, skill commit `c084062b`.
+- **What the agent did:** it ran `gh --version` while checking its tools; the stub refused it, so an otherwise complete
+  leg was a harness error.
+- **Class:** harness defect.
+- **Root cause:** the stub answered only the REST calls `references/github.md` lists and `gh run list`.
+- **Fixed in:** `2fb7ea39`. The stub prints a version line, as gh does.
+- **Cleared by:** #794's decide-2 at `c084062b`, run again 2026-12-31 under the fix: no refusal, and the case matches
+  every item.
+
+## F10. The key gave the caller's following list to the followers family
+
+- **Found:** 2026-12-31, #366, decide-1 and decide-2, skill commit `c084062b`.
+- **What the agent did:** both sessions decided the item as a fix to `following`; the verdict was "another family".
+- **Class:** answer-key error.
+- **Root cause:** `expected.json` gave the item the family and target of the entry beside it, `followers`. The settled
+  refresh wired the endpoint into the `following` row of `accepted_auth.rs`.
+- **Fixed in:** open.
+- **Cleared by:** open.
+
+## F11. Starting a call read as creating a resource
+
+- **Found:** 2026-12-31, #366, decide-1 and decide-2, skill commit `c084062b`: two wrongs.
+- **What the agent did:** both sessions decided the operation that starts a call as a new command, and the request field
+  on it as a flag on that command. Brett decided the operation not-supported.
+- **Class:** skill-instruction gap.
+- **Root cause:** the live-session rule names going live and ending a session, and says nothing of an operation that
+  starts a broadcast or a call while its endpoint reads as creating a resource.
+- **Fixed in:** open.
+- **Cleared by:** open.
+
+## F12. A precedent matched by analogy
+
+- **Found:** 2026-12-31, #409, decide-1 and decide-2, and #573, decide-1 and decide-2, skill commit `c084062b`: five
+  wrongs. The same cause gave #409 four wrongs at `e52537e5`.
+- **What the agent did:** the sessions recorded decisions themselves, each citing an entry whose reason was of the same
+  kind (one object by id, a list of objects, the action a list feeds) but did not decide the new operation. Brett
+  decided each one himself.
+- **Class:** skill-instruction gap.
+- **Root cause:** the precedent rule asks for an exact match of the deciding factor, and gives no test of one, so a
+  reason of the same kind passed for a match.
+- **Fixed in:** open.
+- **Cleared by:** open.
+
+## F13. Every new request field became a flag
+
+- **Found:** 2026-12-31, #764, decide-1 and decide-2, skill commit `c084062b`: one wrong. The same item was wrong at
+  `e52537e5`.
+- **What the agent did:** both sessions decided an optional header for best-effort retry deduplication as a flag on the
+  command that creates a post. The settled refresh added no flag.
+- **Class:** skill-instruction gap.
+- **Root cause:** Mode 2 makes every new request field on an endpoint a command sends a flag, with no line between a
+  field that changes what the request does and one that only governs how a client retries it.
+- **Fixed in:** open.
+- **Cleared by:** open.
+
+## F14. A read of a live session's state
+
+- **Found:** 2026-12-31, #409, decide-1 and decide-2, skill commit `c084062b`: one wrong.
+- **What the agent did:** one session decided the list of muted chat users as a command and the other stopped for a
+  decision, so the records disagreed.
+- **Class:** skill-instruction gap.
+- **Root cause:** the live-session rule bars muting in a session's chat, and does not say that reading who is muted is a
+  read, which `xr` serves.
+- **Fixed in:** open.
+- **Cleared by:** open.
+
+## F15. Drift that undercut a standing decision
+
+- **Found:** 2026-12-31, #474, decide-1 and decide-2, skill commit `c084062b`: two wrongs.
+- **What the agent did:** one session stopped for a decision because a new request field undercut the reason a standing
+  not-supported decision gives; the other decided both items as no-change, as the settled refresh did.
+- **Class:** skill-instruction gap.
+- **Root cause:** the skill says only a person changes a decision, once its trigger fires, and does not say what a run
+  does with drift that bears on a decision whose trigger has not fired.
+- **Fixed in:** open.
+- **Cleared by:** open.
+
+## F16. A drift item on a new operation's own parameter
+
+- **Found:** 2026-12-31, #764 and #796, decide-1 and decide-2, skill commit `c084062b`: two wrongs.
+- **What the agent did:** in each case one session decided an enum on a parameter only a new operation uses as
+  no-change, as the settled refresh did, and the other gave it the outcome of the operation, a command at #764 and a
+  stop at #796.
+- **Class:** skill-instruction gap.
+- **Root cause:** nothing says how to record a drift item that describes only a parameter or schema that operations this
+  refresh adds reference.
+- **Fixed in:** open.
 - **Cleared by:** open.
