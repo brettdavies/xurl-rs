@@ -95,3 +95,18 @@ the fix, and the rerun that cleared it. A class is one of:
   `spend-replaced.jsonl`, and the report's spend adds those entries in. The one leg replaced before the fix, about $1.20
   by its sibling legs, is not in the ledger.
 - **Cleared by:** open.
+
+## F7. A replay could not write its mounts once the host's Docker ran rootless
+
+- **Found:** 2026-12-31, before the first pass resumed at skill commit `c084062b`, after the host upgrade.
+- **What the harness did:** a replay container could not write the directories mounted into it
+  (`touch: cannot touch '/target/probe': Permission denied`), and git refused the staged checkout as dubious ownership,
+  so neither prep's gates nor a session could run.
+- **Class:** harness defect.
+- **Root cause:** the image ran its agent as uid 1000, which matched the account only while the host's account was uid
+  1000 and the daemon ran as root. The host's Docker is rootless now: number 0 in a container is the account, and every
+  other number is a subordinate ID that cannot write what the account owns.
+- **Fixed in:** `88e54978`. The image runs the agent as number 0 with every capability still dropped, the session passes
+  `IS_SANDBOX=1` so Claude Code accepts its skip-permissions flag as number 0, and `run.sh` names a daemon that runs as
+  root as a missing prerequisite. The Dockerfile is part of the prep key, so every case preps again.
+- **Cleared by:** open.
