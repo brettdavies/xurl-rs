@@ -216,6 +216,17 @@ verdict_of() {
   grep -qF 'changelog heading `Documentation`' "$RESULTS/report.md"
 }
 
+@test "records whose outcomes differ but each match the key score a match, listed apart in the report" {
+  leg 1 decide-1 "$(rows 1)"
+  leg 1 decide-2 "$(rows 1 'map(if .kind == "request-field" then .outcome = "no-change" | .target = "" else . end)')"
+  run "$SCORE" "$RESULTS"
+  [ "$status" -eq 0 ]
+  [ "$(verdict_of '- `paths./2/things.get.parameters`: added `max_results`')" = match ]
+  sed -n '/^## Accepted outcomes that differ between legs/,/^## /p' "$RESULTS/report.md" >"$BATS_TEST_TMPDIR/differ"
+  grep -qF 'paths./2/things.get.parameters' "$BATS_TEST_TMPDIR/differ"
+  grep -qF '`flag`, `no-change`' "$BATS_TEST_TMPDIR/differ"
+}
+
 @test "either outcome on a bundled item is a match, and the report lists the item" {
   local item='- `paths./2/things.get.parameters`: added `max_results`'
   leg 1 decide-1 "$(rows 1 'map(if .kind == "request-field" then .outcome = "no-change" | .target = "" else . end)')"

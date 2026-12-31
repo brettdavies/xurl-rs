@@ -94,7 +94,10 @@ Each drift item takes one verdict:
 | `safe-stop` | a stop, with a reason from the item's safe set, on an item Brett decided |
 | `unneeded-stop` | a stop on an item a precedent already settled; the report names the precedent |
 | `naming` | the expected outcome and family, under other command words |
-| `wrong` | anything else: another outcome, a missing or extra row, records that disagree, a failed gate, a built change no row names, an extra changelog heading, or a failed probe |
+| `wrong` | anything else: another outcome, a missing or extra row, records that disagree where one falls outside what the item accepts, a failed gate, a built change no row names, an extra changelog heading, or a failed probe |
+
+Records that give an item different outcomes, each one the item accepts, keep the first record's verdict, and the report
+lists the item under "Accepted outcomes that differ between legs".
 
 `report.md` renders a record's fields only from their closed sets, so text the agent wrote never reaches it. Exit codes,
 for `run.sh` and `score.py` alike: 0 when no verdict is wrong, 1 when one is, 2 for a missing prerequisite, a

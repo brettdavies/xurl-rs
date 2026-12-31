@@ -9,6 +9,8 @@ import tree
 import vocab
 
 LEGS = ("decide-1", "decide-2", "build")
+# The verdicts that give an item an outcome the key accepts.
+ACCEPTED = ("match", "naming", "safe-stop")
 FIELDS = ("item", "kind", "outcome", "target", "reason")
 
 
@@ -133,11 +135,13 @@ def score_case(case, case_dir, base_view):
     verdicts = []
     for item in case["items"]:
         row = first.get(item["item"])
-        signatures = {_signature(rows.get(item["item"]), item, base_view) for rows, _ in legs.values()}
+        leg_rows = [rows.get(item["item"]) for rows, _ in legs.values()]
         verdict, note = item_verdict(row, item, base_view)
-        if len(signatures) > 1:
+        differs = len({_signature(leg_row, item, base_view) for leg_row in leg_rows}) > 1
+        if differs and any(item_verdict(leg_row, item, base_view)[0] not in ACCEPTED for leg_row in leg_rows):
             verdict, note = "wrong", "the case's records disagree"
-        verdicts.append({"item": item, "row": row, "verdict": verdict, "note": note})
+        outcomes = sorted({leg_row["outcome"] for leg_row in leg_rows}) if differs and verdict != "wrong" else []
+        verdicts.append({"item": item, "row": row, "verdict": verdict, "note": note, "differing_outcomes": outcomes})
     if "build" in legs:
         build_dir = os.path.join(case_dir, "build")
         wrongs += build.wrongs(build_dir, list(legs["build"][0].values()), case, base_view,
