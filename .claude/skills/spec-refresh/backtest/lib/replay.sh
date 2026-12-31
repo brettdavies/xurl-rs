@@ -101,6 +101,14 @@ op_key_env() {
   "${op_scripts}/read_field.sh" "$1" "${OP_FIELD}" | sed 's/^/ANTHROPIC_API_KEY=/' | grep . || echo '='
 }
 
+# redact_keys <dir>: replace each Anthropic API key in the files under <dir>; succeeds when it replaced one. A session's
+# environment holds its key, so a transcript, record, or stub log carries it if the session printed that environment.
+redact_keys() {
+  local pattern='sk-ant-[A-Za-z0-9_-]{20,}' files
+  files="$(grep -rlE "${pattern}" "$1" 2>/dev/null)" || return 1
+  xargs -r -d '\n' sed -i -E "s/${pattern}/<redacted>/g" <<<"${files}"
+}
+
 # api_failure <transcript>: how an API error ended a session: `key` when the API refused the key for credit, billing,
 # or authentication, `api` for any other, such as a rate limit Claude Code stopped retrying; nothing without one.
 api_failure() {
@@ -307,6 +315,9 @@ run_leg() {
     head_checks "${work}" "${leg_dir}" "$(case_probes "${pr}")" "${base}" || status="gate-not-run"
   fi
   rm -rf "${work}"
+  if redact_keys "${leg_dir}"; then
+    status="key-in-output"
+  fi
   jq -n --arg status "${status}" --arg started "${started}" --argjson elapsed "${SECONDS}" --argjson cost "${cost}" \
     --arg commit "${commit}" --arg model "${model}" --argjson sessions "${sessions}" \
     --arg key_item "${OP_ITEMS[key]}" --arg key_title "${OP_TITLES[key]}" \

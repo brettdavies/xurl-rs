@@ -14,8 +14,10 @@ outcome and check per drift item. A run happens in a container that reaches only
 - The 1Password items whose `credential` fields hold the Anthropic API keys the replays bill to, in the order they
   serve: `Anthropic API Key - Meum` (UUID `urjt6witd6jx3luz7gek2adexq`), `Anthropic API Key - Streams`
   (`g6db544ogbatqdfpst3eszpu4i`), and `Anthropic API Key - Personal` (`hdxkialtxcleewsuzvijprybwq`). `run.sh` reads a
-  key through the 1password skill's `read_field.sh` and pipes it into each container's `ANTHROPIC_API_KEY`. It never
-  writes a key to disk or prints it. A key serves until the API refuses it for credit, billing, or authentication; then
+  key through the 1password skill's `read_field.sh` and pipes it into each container's `ANTHROPIC_API_KEY`; the harness
+  itself never writes a key to disk or prints it. A session can print its own environment, so a key found in a leg's
+  files is redacted there and the leg ends as a harness error, `key-in-output`, that the next run repeats. A read that
+  yields no key starts no session. A key serves until the API refuses it for credit, billing, or authentication; then
   later legs take the next one.
 - 60 GB free under `${XDG_CACHE_HOME:-~/.cache}/xurl-rs-backtest`, the cache. `run.sh` refuses to start below that, and
   pauses before a run while the disk stays below it.

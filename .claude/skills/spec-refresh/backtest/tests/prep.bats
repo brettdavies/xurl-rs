@@ -360,6 +360,23 @@ task_model() {
   [ "$agent" -lt "$network" ]
 }
 
+@test "a key a session printed is redacted from its leg, which ends as a harness error a rerun replaces" {
+  needs_history "$(case_field 794 base)"
+  expected_record 794
+  local key="sk-ant-api03-backtestfakekeybacktestfakekey0123456789"
+  printf '#!/usr/bin/env bash\necho "%s"\n' "$key" >"$T/home/.claude/skills/1password/scripts/read_field.sh"
+  FAKE_AGENT=printenv run "$B/run.sh" 794 --phase decide
+  [ "$status" -eq 2 ]
+  run ! grep -rqF "$key" "$RESULTS"
+  local leg
+  leg="$RESULTS/runs/794/$(git -C "$CLONE" rev-parse HEAD)/decide-1"
+  jq -e '.status == "key-in-output"' "$leg/meta.json"
+  grep -qF 'ANTHROPIC_API_KEY=<redacted>' "$leg/transcript-1.jsonl"
+  run "$B/run.sh" 794 --phase decide
+  [ "$status" -eq 0 ]
+  jq -e '.status == "complete"' "$leg/meta.json"
+}
+
 @test "a run whose stub refused a call is named as refused, and the next run repeats it" {
   needs_history "$(case_field 794 base)"
   expected_record 794
