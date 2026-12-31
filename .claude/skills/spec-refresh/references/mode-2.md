@@ -91,10 +91,10 @@ Write `"by": "agent, on #<N>, per <precedent-id>"`, `decided` as the merge date,
 present-tense style that names the precedent's factor. List every agent-written entry under an `### Agent decisions`
 heading inside the PR body's Summary.
 
-Never write an entry for an operation that needs a scope, credential, or sign-in flow `xr` lacks; for one that acts
-inside a live broadcast or call or changes who is on air; for a new command family; for a `not-supported` entry with an
-external trigger; for a change to an existing entry or a fired trigger; or for an operation in a domain with no entry
-and no command. Each is a stop.
+Never write an entry for an operation that needs a scope, credential, or sign-in flow `xr` lacks; for one that starts a
+broadcast or a call, acts inside a live one, or changes who is on air, even when an entry's reason names going live; for
+a new command family; for a `not-supported` entry with an external trigger; for a change to an existing entry or a fired
+trigger; or for an operation in a domain with no entry and no command. Each is a stop.
 
 ## 4. Reconcile X's changes to existing surfaces
 
