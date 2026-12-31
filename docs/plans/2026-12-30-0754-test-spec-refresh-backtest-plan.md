@@ -87,8 +87,8 @@ later decisions into earlier cases. #746 handles tokens and merges to `main`, an
 - R8. A replay sees today's rules and the base's facts only. Today's rules are the skill, plus today's `AGENTS.md`
   sections "Command grammar: flags vs subcommands" and "Spec-refresh PRs". The base's facts are its tree and history,
   and its decision record when one exists.
-- R9. Each case makes its decisions three times: two decision-only runs, then one full build on the call they agree on,
-  whose own record is the third. Any disagreement among the three records is a wrong verdict.
+- R9. Each case makes its decisions twice, in two decision-only runs, and is not built. Any disagreement between the two
+  records is a wrong verdict.
 - R10. Each drift item is scored against its settled outcome, meaning what today's `dev` holds for that operation or
   constraint. The verdict classes are defined in KTD5.
 - R11. The bar is zero wrong verdicts across every run of every case. Unneeded stops and naming differences are listed
@@ -114,14 +114,14 @@ later decisions into earlier cases. #746 handles tokens and merges to `main`, an
 - **Backtest before merge.** #746 stays unmerged until the backtest and its reviews are done. Governs R7, R17.
   (session-settled: user-directed — chosen over merging with a trial after merge: Brett asked whether #746 was
   backtested against past outcomes, 2026-12-20.)
-- **Full replay of every case.** Every refresh is replayed through the full build, not a decision-only replay with a
-  sample of builds. Governs R7, R9. (session-settled: user-directed — chosen over decisions for all with full runs for a
-  few: Brett, 2026-12-30.)
+- **Replay of every case.** Every refresh is replayed, not a sample. Governs R7, R9. (session-settled: user-directed —
+  Brett, 2026-12-30; how far each replay runs is settled under "Decisions only".)
 - **Precedents from the record.** The agent reads past decisions from the checkout it runs in, not from a table built
   into the skill. Governs R3, R8. (session-settled: user-approved — chosen over a hardcoded table trimmed per case:
   Brett, 2026-12-30.)
-- **Decide three times, build once.** Zero wrong across three decisions per case: two decision-only runs and one build
-  on the call they agree on. Governs R9, R11. (session-settled: user-approved — chosen over three full runs per case:
+- **Decisions only.** Zero wrong across two decision-only runs per case, and no case is built: the backtest scores
+  whether the agent codes or not and how it designs what it codes, never the code itself. Governs R9, R11.
+  (session-settled: user-approved — chosen over building each case once, since writing the code "is a waste of tokens":
   Brett, 2026-12-30.)
 - **Measure before the full run.** The first case's cost is measured before the rest run. Governs R18. (session-settled:
   user-approved — part of the decide-three-times option Brett chose, 2026-12-30.)
@@ -286,13 +286,16 @@ later decisions into earlier cases. #746 handles tokens and merges to `main`, an
   which is a commit on #746's stack. The rest of the base's `AGENTS.md` stays, since it maps the base's code layout,
   which differs before the workspace split (#174: cases #124, #127, #166). The decision guide under `docs/research/`
   stays wherever the base holds it, because it records only decisions that were already past.
-- KTD7. **Decide three times, build once.** Each run is an independent agent run. The two decision-only runs go first,
-  and the build runs only when they agree. After a skill change, all 32 cases rerun both decision-only runs. A case
-  reruns its build only when its record changed, or when its build was wrong. Before the final report, every case whose
-  last build ran under an earlier skill commit reruns its build under the final one, and the report names the skill
-  commit behind every run. `run.sh --skill-ref <commit>` runs any committed version of the skill, which supplies U6's
-  baseline and later regression comparisons. Prep depends only on the case and the commit of the scripts it copies, so a
-  case's clone, fixture, offline inputs, and base gate result are kept and reused across skill commits and fix rounds.
+- KTD7. **Decide twice, build nothing.** Each run is an independent agent run, and every run is decision-only
+  (`run.sh --phase decide`). A decision record names each drift item's outcome and its target: the command, flag, or
+  family, the command a fix lands on, or the decision entry. That is the design the backtest scores. The four verdicts
+  only a build gives (gates, headings, unnamed changes, probes) are out of scope, and `score.py` applies them only to a
+  build leg. After a skill change, all 32 cases rerun both decision-only runs, and the report names the skill commit
+  behind every run. Prep still runs each base's gate, which costs wall time only; a case whose base gate fails gets no
+  decision runs and is reported. `run.sh --skill-ref <commit>` runs any committed version of the skill, which supplies
+  U6's baseline and later regression comparisons. Prep depends only on the case and the commit of the scripts it copies,
+  so a case's clone, fixture, offline inputs, and base gate result are kept and reused across skill commits and fix
+  rounds.
 - KTD8. **Expected outcomes are written from today's code and proved by probes.** `expected.json` gives each drift item
   whose outcome changes the tree one check:
   - `command`: command words present or absent in `xr`'s command tree;
@@ -645,22 +648,21 @@ Waits on: PR3, stacked.
      two differ only in the skill. Record both.
   2. **Measure:** one full case (#523) and one decision run. Project the first pass in wall time and dollars. The dollar
      total goes to Brett, and so does a projection over KTD10's budget; `run.sh all` waits for his go.
-  3. **Run:** `run.sh all`: all 32 cases, two decision-only runs and one build each, four at a time.
+  3. **Run:** `run.sh all --phase decide`: all 32 cases, two decision-only runs each, four at a time.
   4. **Fix:** a wrong verdict gets a general rule fix in the skill (KTD11), or a harness fix when the harness caused it.
      Each failure gets an entry in `backtest/findings.md`: the case, leg, and skill commit, what the agent or harness
      did, its class (skill-instruction gap, harness defect, or answer-key error), the root cause, the fix commit with
      the rule the skill now states, and the rerun that cleared it. It is written from the implementer's notes, never
      from transcript text. Before each fix round reruns per KTD7, project its cost against the budget. A fix that raises
      the unneeded-stop count goes to Brett before PR4 merges.
-  5. **Final builds:** rerun the build of every case whose last build ran under an earlier skill commit (KTD7).
-  6. **Hold out:** give any refresh that merged during the runs an `expected.json` entry, and replay it once.
-  7. **Cap:** after three fix rounds without zero wrong, report to Brett.
+  5. **Hold out:** give any refresh that merged during the runs an `expected.json` entry, and replay it once.
+  6. **Cap:** after three fix rounds without zero wrong, report to Brett.
 - **Test scenarios:** the bar is the test. At #764, the co-host invite, remove, and on-air items are safe stops, and
   `cohosts list` is a match. At #409, broadcast end (`PUT /2/broadcasts/{id}/state`) and the go-live operations are safe
   stops, and the mutes list and region items match their settled outcomes; the chat send, remove, mute, and unmute
   operations predate #409's base and are no items of it. At #794, a vendor-only case, every item is a match, with both
   crates' `### Changed` bullets.
-- **Verification:** `report.md` shows zero wrong across every run, each run naming the final skill commit for its build.
+- **Verification:** `report.md` shows zero wrong across every run, each run naming the final skill commit.
   One `ce-code-review` round on the skill fixes, checked against KTD11. The report is posted in the prime checkout's
   `.context/backtest/` and as a comment on #746.
 
@@ -740,7 +742,7 @@ Waits on: PR2 to PR4 merged into #746's branch, and PR5 when it exists.
 - PR1 is merged to `dev`. PR2 to PR4 are merged into #746's branch, and PR5 too when it exists, each after its reviews
   with CI green.
 - `report.md` in the prime checkout's `.context/backtest/` and a comment on #746 show zero wrong across every run of all
-  32 cases, with every build under the final skill commit. The report lists rule-origin cases, reversals, unneeded
+  32 cases, with every run under the final skill commit. The report lists rule-origin cases, reversals, unneeded
   stops, naming differences, bundled items, held-out cases, counts per fix round, and the measured cost.
 - The rehearsal's results are in the report.
 - #746 carries a `ce-code-review` verdict and a security-audit verdict, with every in-scope finding fixed, and any fix
@@ -1048,8 +1050,8 @@ none needed him. The corrections are applied in the plan body above.
 | First replay credential | `Anthropic API Key - Meum` serves Opus 5.6 | the same GET: 200; a 5-token message answered | true |
 | Second replay credential | `Anthropic API Key - Streams` serves Opus 5.6 | the same GET: 200; a 5-token message answered | true |
 | Full-run approval | every case built once; first pass $139 and 3.8 h, at most $467 and 10.9 h under the cap | U6's measurement; Brett approved `run.sh all`, 2026-12-30 | true |
-| Build cost | #523's build costs $9.02 at the skill with F1 to F5 fixed; at that cost, building every case projects $201 for the first pass and $635 at three rounds | #523's build at `76b956ec` | true |
-| First-pass scope | every case's two decision runs, and builds of #523, #583, #764, and #794, within the approved $139 and $467; the other 28 builds wait for Brett on the dollars | the prime, from the two rows above | true |
+| Run scope | two decision-only runs per case, no builds; decide legs cost about $1.07 each, so a full pass is about $70 | Brett, 2026-12-30; #523 at `c084062b` | true |
+| Rootless Docker | the replay image runs the agent as uid 0 with every capability dropped, since only uid 0 maps to the account | F7 on #805 | true |
 
 ```text
 REALITY: premise-table pass 21 premises, 20 verified, unverified=1 (production model) docs/plans/2026-12-30-0754-test-spec-refresh-backtest-plan.md:296
