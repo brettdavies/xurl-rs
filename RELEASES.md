@@ -1045,9 +1045,10 @@ workflow opens one. Merge the refresh first, or fix the marker, then dispatch ag
 
 #### `unexpected-files`
 
-The release PR changes a file its refresh did not, beyond the version carriers (`Cargo.toml` and `Cargo.lock` at any
-depth), the changelogs, and `completions/`. A refresh release ships what its refresh merged into `dev` and nothing
-else. Drop the named files from the release branch, then dispatch again.
+The release PR changes a file its refresh did not, beyond the version carriers that `VERSION_CARRIERS` in
+`scripts/release/release.env` names (the manifests, the changelogs, and the skill's frontmatter), `Cargo.lock`, and
+`completions/`. A refresh release ships what its refresh merged into `dev` and nothing else. Drop the named files from
+the release branch, then dispatch again.
 
 #### `head-behind-main`
 

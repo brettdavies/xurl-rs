@@ -230,6 +230,16 @@ refused() {
   [ "$status" -eq 0 ]
 }
 
+@test "every carrier release.env's VERSION_CARRIERS names, the skill's frontmatter among them, is merge" {
+  # shellcheck source=/dev/null
+  carriers=$(. "$REPO_ROOT/scripts/release/release.env" && printf '%s' "$VERSION_CARRIERS")
+  [[ " $carriers " == *" crates/xurl-cli/skills/xurl-rs/SKILL.md "* ]]
+  "$JQ" --arg c "$carriers" '. + ($c | split(" ") | map(select(length > 0) | {filename: .}))' "$T/files.json" \
+    >"$T/f2.json" && mv "$T/f2.json" "$T/files.json"
+  decide
+  [ "$status" -eq 0 ]
+}
+
 @test "a source file the refresh did not touch refuses naming it" {
   "$JQ" '. + [{filename: "crates/xurl-cli/src/main.rs"}, {filename: ".github/workflows/ci.yml"}]' "$T/files.json" \
     >"$T/f2.json" && mv "$T/f2.json" "$T/files.json"

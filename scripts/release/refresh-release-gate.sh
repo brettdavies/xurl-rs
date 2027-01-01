@@ -47,9 +47,17 @@ DOCS="RELEASES.md"
 REFRESH_TITLE="refresh vendored X API spec"
 HEAD_RE='^release/v([0-9]+\.[0-9]+\.[0-9]+)-spec-refresh$'
 MARKER_RE='^<!-- spec-refresh-release: #([0-9]+) -->$'
-# The files a release adds to what its refresh changed: the version carriers,
-# the changelogs, and the completions the release regenerates.
-CARRIER_RE='(^|/)(Cargo\.toml|Cargo\.lock|CHANGELOG\.md)$|^completions/'
+# The files a release adds to what its refresh changed: release.env's
+# VERSION_CARRIERS (the manifests, the changelogs, and the skill's frontmatter),
+# the lockfile, and the completions the release regenerates.
+RELEASE_ENV="${BASH_SOURCE[0]%/*}/release.env"
+[[ -f "$RELEASE_ENV" ]] || {
+  echo "no such file: $RELEASE_ENV" >&2
+  exit 2
+}
+# shellcheck source=/dev/null
+. "$RELEASE_ENV"
+CARRIERS="$VERSION_CARRIERS Cargo.lock"
 
 usage() {
   sed -n '3,/^$/{s/^# \{0,1\}//;p}' "$0" >&2
@@ -212,12 +220,13 @@ decide_cmd() {
 
   local unexpected
   # shellcheck disable=SC2016  # $carriers and $refresh are jaq bindings
-  unexpected=$(jaq -r -n --arg carriers "$CARRIER_RE" \
+  unexpected=$(jaq -r -n --arg carriers "$CARRIERS" \
     --slurpfile refresh "$refresh_files" --slurpfile release "$files" '
       ($refresh[0] | map(.filename, (.previous_filename // empty))) as $allowed
+      | ($carriers | split(" ") | map(select(length > 0))) as $carriers
       | $release[0][]
       | .filename
-      | select((test($carriers) | not) and (. as $f | any($allowed[]; . == $f) | not))' | sort -u)
+      | select(. as $f | (startswith("completions/") or any($carriers[], $allowed[]; . == $f)) | not)' | sort -u)
   [[ -z "$unexpected" ]] || refuse unexpected-files \
     "PR #$number changes files refresh #$n did not, beyond the version carriers, changelogs, and completions: $(paste -sd' ' <<<"$unexpected")" \
     "drop those changes from the release branch; a refresh release ships only what its refresh merged into dev"
