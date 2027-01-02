@@ -48,13 +48,14 @@
 #   commit=TIME          the PR's newest commit
 #   needs_brett=URL...   the open issues and PRs that carry the label
 # `stalled` is reported only under --alarm, and only when CLAUDE_SPEC_REFRESH_TRIGGER_ID
-# is set, a refresh PR is open, nothing carries spec-refresh:needs-brett, no
-# release/v*-spec-refresh PR is open while the mode is not `full`, and the PR's
-# newest commit and newest marked claim or progress comment are both more than
-# eight hours old: the six-hourly backstop plus a margin, twice the abandonment.
-# Since nothing moves while a hold stands, the eight hours also count from the
-# newest end of a hold: a needs-brett issue closed, the label removed from the
-# refresh PR, or a spec-refresh release PR closed.
+# is set, a refresh PR from the spec-refresh branch is open, nothing carries
+# spec-refresh:needs-brett, no release/v*-spec-refresh PR is open while the mode
+# is not `full`, and the PR's newest commit and newest marked claim or progress
+# comment are both more than eight hours old: the six-hourly backstop plus a
+# margin, twice the abandonment. Since nothing moves while a hold stands, the
+# eight hours also count from the newest end of a hold: a needs-brett issue
+# closed, the label removed from the refresh PR, or a spec-refresh release PR
+# closed.
 #
 # Exit codes: 0 = the state is printed, 1 = --alarm found a stall, 2 = a usage
 # error or a GitHub read that failed.
@@ -142,8 +143,12 @@ api() {
 }
 
 # A repository variable's value, or nothing when it is unset or unreadable.
+# gh prints an error's JSON body on stdout, so the output counts only on success.
 variable() {
-  gh api "repos/$REPO/actions/variables/$1" --jq .value 2>/dev/null || true
+  local value
+  if value=$(gh api "repos/$REPO/actions/variables/$1" --jq .value 2>/dev/null); then
+    printf '%s\n' "$value"
+  fi
 }
 
 needs=$(api --paginate "repos/$REPO/issues?state=open&labels=spec-refresh:needs-brett&per_page=100" \
@@ -162,20 +167,23 @@ else
 fi
 
 number=""
+head_ref=""
 commit_time=""
 comments="[]"
 if [[ -n "$pr_json" ]]; then
   number=$(jaq -r .number <<<"$pr_json")
+  head_ref=$(jaq -r .head.ref <<<"$pr_json")
   head_sha=$(jaq -r .head.sha <<<"$pr_json")
   commit_time=$(api "repos/$REPO/commits/$head_sha" --jq .commit.committer.date)
   comments=$(api --paginate "repos/$REPO/issues/$number/comments?per_page=100" | jaq -s -c 'add // []')
 fi
 
 # The hold, from the marked comments LOGIN wrote, in the order they were posted.
+# They go in on stdin: anyone can comment, and Linux caps one argument at 128 KiB.
 # shellcheck disable=SC2016  # jaq program
-hold=$(jaq -n -c --argjson comments "$comments" --arg login "$LOGIN" \
+hold=$(jaq -c --arg login "$LOGIN" \
   --argjson now "$NOW" --argjson abandon "$ABANDON_SECS" '
-  [$comments[]
+  [.[]
     | select(.user.login == $login)
     | (.body // "" | capture("^<!-- spec-refresh:(?<kind>claim|progress|stop)(?: (?<arg>[a-z-]+))? -->")) as $m
     | {kind: $m.kind, arg: ($m.arg // ""), id, url: .html_url, at: .created_at, t: (.created_at | fromdateiso8601)}]
@@ -193,14 +201,15 @@ hold=$(jaq -n -c --argjson comments "$comments" --arg login "$LOGIN" \
              elif ($now - .last.t) > $abandon then "abandoned"
              else "held" end),
      claim: (if .claim == null then "" else "\(.claim.id) \(.claim.at) \(.claim.url)" end),
-     activity: ((.activity // {}).at // "")}')
+     activity: ((.activity // {}).at // "")}' <<<"$comments")
 state=$(jaq -r .state <<<"$hold")
 claim=$(jaq -r .claim <<<"$hold")
 activity=$(jaq -r .activity <<<"$hold")
 [[ -n "$number" ]] || state=free
 [[ -z "$needs" ]] || state="needs-brett"
 
-if [[ -n "$ALARM" && "$state" != needs-brett && "$state" != held && -n "$number" ]]; then
+# A refresh PR from another branch belongs to a person, and runs leave it alone.
+if [[ -n "$ALARM" && "$state" != needs-brett && "$state" != held && "$head_ref" == spec-refresh ]]; then
   [[ -n "$TRIGGER_GIVEN" ]] || TRIGGER=$(variable CLAUDE_SPEC_REFRESH_TRIGGER_ID)
   [[ -n "$MODE_GIVEN" ]] || MODE=$(variable SPEC_REFRESH_RELEASE)
   waiting=""
@@ -219,7 +228,7 @@ if [[ -n "$ALARM" && "$state" != needs-brett && "$state" != held && -n "$number"
       api --paginate "repos/$REPO/issues/$number/events?per_page=100" \
         --jq '.[] | select(.event == "unlabeled" and .label.name == "spec-refresh:needs-brett") | .created_at'
       api "repos/$REPO/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=20" \
-        --jq '.[] | select(.head.ref | test("^release/v[0-9.]+-spec-refresh$")) | .closed_at'
+        --jq ".[] | select((.head.ref | test(\"^release/v[0-9.]+-spec-refresh\$\")) and .head.repo.full_name == \"$REPO\") | .closed_at"
     } | sed '/^null$/d; /^$/d' | sort | tail -n 1
   )
   # shellcheck disable=SC2016  # jaq program

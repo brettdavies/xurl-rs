@@ -187,8 +187,8 @@ field() {
   [ "$status" -eq 0 ]
   api "repos/o/app/issues/734/events?per_page=100" <<<'[]'
   api "repos/o/app/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=20" \
-    <<<'[{"head": {"ref": "release/v4.9.3-spec-refresh"}, "closed_at": "2026-12-12T09:00:00Z"},
-         {"head": {"ref": "release/v4.9.2"}, "closed_at": "2026-12-12T11:00:00Z"}]'
+    <<<'[{"head": {"ref": "release/v4.9.3-spec-refresh", "repo": {"full_name": "o/app"}}, "closed_at": "2026-12-12T09:00:00Z"},
+         {"head": {"ref": "release/v4.9.2", "repo": {"full_name": "o/app"}}, "closed_at": "2026-12-12T11:00:00Z"}]'
   TRIGGER=trig hold --alarm
   [ "$status" -eq 0 ]
 }
@@ -263,6 +263,56 @@ field() {
   rm "$T/api/repos_o_app_actions_variables_CLAUDE_SPEC_REFRESH_TRIGGER_ID.json"
   run "$HOLD" --repo o/app --login brett --now "$NOW" --alarm
   [ "$status" -eq 0 ]
+}
+
+@test "comments past the size of one argument are read" {
+  # Linux caps one argument at 128 KiB, and anyone can comment on the PR.
+  "$JQ" -n '[range(3) | {id: ., user: {login: "mallory"}, created_at: "2026-12-12T09:00:00Z", html_url: "u",
+      body: ("x" * 65000)}]
+    + [{id: 9, user: {login: "owner"}, created_at: "2026-12-12T11:00:00Z", html_url: "c",
+      body: "<!-- spec-refresh:claim -->"}]' \
+    | api "repos/o/app/issues/734/comments?per_page=100"
+  run "$HOLD" --login owner --repo o/app --now "$NOW"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"state=held"* ]]
+}
+
+@test "a refresh PR from another branch belongs to a person, and is no stall" {
+  commit_at "2026-12-12T03:00:00Z"
+  api "repos/o/app/pulls?state=open&base=dev&per_page=100" <<'EOF'
+[{"number": 734, "title": "feat(spec): refresh vendored X API spec", "head": {"ref": "feat/spec-by-hand", "sha": "abc", "repo": {"full_name": "o/app"}}, "labels": []}]
+EOF
+  run "$HOLD" --login owner --repo o/app --now "$NOW" --alarm --mode full --trigger-id trig_1
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"state=stalled"* ]]
+}
+
+@test "a fork's closed release-named PR does not start the quiet period" {
+  commit_at "2026-12-12T03:00:00Z"
+  api "repos/o/app/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=20" <<'EOF'
+[{"number": 800, "closed_at": "2026-12-12T11:00:00Z", "head": {"ref": "release/v4.10.1-spec-refresh", "repo": {"full_name": "mallory/app"}}},
+ {"number": 801, "closed_at": "2026-12-12T11:00:00Z", "head": {"ref": "release/v4.10.2-spec-refresh", "repo": null}}]
+EOF
+  run "$HOLD" --login owner --repo o/app --now "$NOW" --alarm --mode full --trigger-id trig_1
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"state=stalled"* ]]
+}
+
+@test "a variable that is not set reads as unset, though gh prints the 404 body on stdout" {
+  commit_at "2026-12-12T03:00:00Z"
+  cat >"$T/bin/gh404" <<EOF
+#!/usr/bin/env bash
+case "\$*" in
+  *actions/variables/*) echo '{"message":"Not Found","status":"404"}'; echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
+esac
+exec "$T/bin/gh-real" "\$@"
+EOF
+  cp "$T/bin/gh" "$T/bin/gh-real"
+  cp "$T/bin/gh404" "$T/bin/gh"
+  chmod +x "$T"/bin/*
+  run "$HOLD" --login owner --repo o/app --now "$NOW" --alarm
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"state=stalled"* ]]
 }
 
 @test "a GitHub read that fails exits 2 naming it" {
