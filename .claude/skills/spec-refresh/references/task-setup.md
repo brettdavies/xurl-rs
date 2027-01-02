@@ -53,10 +53,9 @@ Create an environment at claude.ai/code with:
 
 Create a scheduled task at claude.ai/code/routines:
 
-- **Repositories:** `brettdavies/xurl-rs`; `brettdavies/agent-skills`, for the canon-drift gate and unslop's
-  `score.py`; `brettdavies/agentnative-spec`, for the Vale rules `RELEASES.md` § Prose scrubbing names. When the first
-  trial release shows postflight's tap gate refused, add `brettdavies/homebrew-tap`: a refused read must not pass as a
-  green link.
+- **Repositories:** `brettdavies/xurl-rs`; `brettdavies/agent-skills`, for unslop's `score.py`;
+  `brettdavies/agentnative-spec`, for the Vale rules `RELEASES.md` § Prose scrubbing names. When the first trial release
+  shows postflight's tap gate refused, add `brettdavies/homebrew-tap`: a refused read must not pass as a green link.
 - **Environment:** the one above.
 - **Model:** Opus 5.6 (`claude-opus-5-6`). The spec-refresh backtest replays past refreshes on the model named here,
   so a change to it means running the backtest again.

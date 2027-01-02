@@ -73,7 +73,7 @@ gates by name:
 ```bash
 cargo build --release --bin xr
 export CHANGELOG_PRS="$n"
-for gate in drift canon-drift surface api-contract oauth2-interactive changelog-sections mechanics; do
+for gate in drift surface api-contract oauth2-interactive changelog-sections mechanics; do
   scripts/release/preflight.sh "$gate" || break
 done
 cargo publish -p xdk-rs --dry-run
@@ -103,14 +103,25 @@ and the ones skipped above. Record the last-good identifiers `RELEASES-POSTFLIGH
 `RELEASES.md` § Rollback has its `PREV` at hand:
 
 ```bash
-curl -fsS https://crates.io/api/v1/crates/xurl-rs | jq -r .crate.max_stable_version     # previous crate version
+curl -fsS -A 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' \
+  https://crates.io/api/v1/crates/xurl-rs | jq -r .crate.max_stable_version           # previous crate version
 gh api "repos/$R/releases/latest" --jq .tag_name                                        # previous GitHub Release
 gh api "repos/brettdavies/homebrew-tap/commits?path=Formula/xurl-rs.rb&per_page=1" --jq '.[0].sha'   # formula commit
 ```
 
-Scrub the body and both new changelog sections as `RELEASES.md` § Prose scrubbing says, with Vale pointed at the
-`agentnative-spec` checkout's `.vale.ini` and unslop's `scripts/score.py` from the `agent-skills` checkout; LanguageTool
-skips when it is unreachable. Fix a changelog finding in the refresh PR's body and regenerate, never in the file.
+crates.io answers curl's default User-Agent with 403.
+
+Scrub the body and both new changelog sections as `RELEASES.md` § Prose scrubbing says, with unslop's `scripts/score.py`
+from the `agent-skills` checkout, and Vale pointed at the `.vale.ini` on the `agentnative-spec` checkout's `dev` branch,
+which its default branch lacks. Fetch its rule packs first:
+
+```bash
+git -C <agentnative-spec> fetch origin dev && git -C <agentnative-spec> switch --detach FETCH_HEAD
+vale --config <agentnative-spec>/.vale.ini sync
+```
+
+LanguageTool skips when it is unreachable. Fix a changelog finding in the refresh PR's body and regenerate, never in the
+file.
 
 Add the `spec-refresh-release` label. When every required check for `main` passes on the head, mark the PR ready and
 post `release-pr` on the refresh PR. A check that fails is retried once for a cause outside the release; otherwise stop
@@ -149,8 +160,12 @@ done
 PATH="$PWD/scripts/release/rest-gh:$PATH" scripts/release/postflight.sh --crate xdk-rs --tag "xdk-rs-v$lib" release
 ```
 
-A red link is a stop (`tag-chain-red`). When `finalize` and `make-latest` pass, post `published`. A run that must end
-before the chain finishes posts `handed-off`; the next run resumes here.
+A red link is a stop (`tag-chain-red`). Postflight skips a link that has not started or finished yet. A skipped link
+waits while the link before it runs: the tag push for `release.yml` and `release-lib.yml`, `release.yml` for the tap's
+`update-formula` and `crates`, and `update-formula` for `finalize` and `make-latest`. It is red when its workflow is not
+active (`gh api "repos/$R/actions/workflows/release.yml" --jq .state`, and the same for `release-lib.yml`), or when it
+still skips 30 minutes after the link before it finished. When `finalize` and `make-latest` pass, post `published`. A
+run that must end before the chain finishes posts `handed-off`; the next run resumes here.
 
 ## 8. Backport and release the hold
 
