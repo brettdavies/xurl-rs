@@ -42,8 +42,8 @@ use families::auth::AUTH_HELP;
 pub use families::auth::{AppCommands, AuthCommands, RedirectUriCommands};
 pub use families::bookmark_folders::BookmarkFoldersCommands;
 pub use families::broadcasts::{
-    BroadcastChatCommands, BroadcastsCommands, ModeratorsCommands, MutesCommands,
-    ScheduledBroadcastsCommands, SourcesCommands,
+    BroadcastChatCommands, BroadcastCohostsCommands, BroadcastsCommands, ModeratorsCommands,
+    MutesCommands, ScheduledBroadcastsCommands, SourcesCommands,
 };
 pub(crate) use families::calls::SCHEDULED_CALLS_PAGE_SIZE;
 pub use families::calls::{
@@ -1740,7 +1740,7 @@ pub enum Commands {
     },
 
     // ── Broadcasts ───────────────────────────────────────────────────
-    /// Your broadcasts, scheduled broadcasts, chat, moderators, and stream sources
+    /// Your broadcasts, scheduled broadcasts, chat, co-hosts, moderators, and stream sources
     #[command(after_help = families::broadcasts::root_page())]
     Broadcasts {
         /// `broadcasts` family subcommand.

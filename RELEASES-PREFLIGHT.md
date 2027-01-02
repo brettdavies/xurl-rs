@@ -1,4 +1,4 @@
-<!-- Canonical version: 2026.12.14 (generic) -->
+<!-- Canonical version: 2026.12.21 (generic) -->
 # Pre-release verification: `xurl-rs`
 
 Operational pre-flight checklist. Walk it before step 1 of
@@ -8,7 +8,7 @@ the committed release branch, because the mechanics checks read the bumped versi
 the drift gate itself before it branches. Each box is an explicit go/no-go. If any item is unchecked or red, hold the
 release.
 
-CI (fmt, clippy, test, cargo-deny, Windows-compat, package-check) catches mechanical regressions inside this repo. This
+CI (fmt, clippy, test, cargo-deny, Windows-compat, package-check) catches mechanical regressions inside the repo. This
 checklist covers what CI structurally can't:
 
 - Behavioral drift against the live X (Twitter) API. CI runs unit and integration tests against mocked HTTP, not the
@@ -22,36 +22,40 @@ checklist covers what CI structurally can't:
 
 ## Quick start: run the automated gates
 
-Most of this checklist runs from one script. Build `xr` first, then:
+Most of this checklist can run from one script. Build `xr` first, then:
 
 ```bash
 cargo build --release --bin xr
 scripts/release/preflight.sh all          # drift + canon-drift + surface + api-contract + smoke + multi-app + oauth2-interactive + changelog-sections + mechanics
 ```
 
-After `scripts/release/tag-release.sh` pushes the tags, run
-[`scripts/release/postflight.sh --tag <tag> all`](./RELEASES-POSTFLIGHT.md) for each to verify the downstream chain.
+`all` runs `canon-drift`, which needs `jaq`, `tar`, and `gh` logged in with read access to
+`brettdavies/agent-skills`.
 
-The script (`scripts/release/preflight.sh`) is **project-authored** on the github-repo-setup skill's skeleton: the
-shared scaffolding (gate helpers, 1Password reads, `shred -u` tempdir cleanup, subcommand dispatch, and the drift,
-surface, changelog-sections, and mechanics gates) is the skeleton's; the canon-drift, api-contract, smoke, multi-app,
-and oauth2-interactive gates and the seed recipe are this repo's. `all` runs the drift gate first, since nothing else
-matters while `main` holds changes `dev` never received, and canon-drift second. It exits non-zero if any gate fails;
-the checks a script does not run (a real browser sign-in against X, OAuth2 headless against X, 429 rate-limit) are
-skipped with a `⊝` and a pointer to the recipe below. Sub-commands let you re-run one gate group in isolation:
+The preflight script (`scripts/release/preflight.sh`) is **project-authored**: each repo owns its own gate
+implementations because the API surface, auth model, and smoke fixtures vary per project. It keeps the shared
+scaffolding of the github-repo-setup skill's starter skeleton (gate helpers, 1Password reads, `shred -u` tempdir
+cleanup, subcommand dispatch, and the drift, canon-drift, surface, changelog-sections, and mechanics gates); the
+api-contract, smoke, multi-app, and oauth2-interactive gates and the seed recipe are this repo's. `all` runs the drift
+gate first, since nothing else matters while `main` holds changes `dev` never received, and canon-drift second. It
+exits non-zero if any gate fails; the checks a script does not run (a real browser sign-in against X, OAuth2 headless
+against X, 429 rate-limit) are skipped with a `⊝` and a pointer to the recipe below. The recipes in the sections below
+document what each gate should verify and serve as the manual fallback when running by hand.
 
-| Sub-command          | What it runs                                                                                                                                                                                                              | Live API?                     |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| `drift`              | Commits on `main` since the last release whose changes `dev` lacks, `.github/` parity, `Cargo.lock` packages `main` resolves newer (delegated to `scripts/release/drift.sh`)                                              | no                            |
-| `canon-drift`        | Every vendored copy against agent-skills' template for it, through agent-skills' `check-canonical-drift.sh` run from a tarball of its `main`; fails on any drifted copy or any canon it could not read                    | no (reads via `gh`)           |
-| `surface`            | LAST_TAG resolution, commit/file/breaking-marker counts                                                                                                                                                                   | no                            |
-| `api-contract`       | `xr help` command surface diff vs LAST_TAG, `cargo semver-checks` on `xdk-rs` vs its last `xdk-rs-v*` tag, and any `required-update` override that tag has made stale                                                     | no (builds prev tag once)     |
-| `smoke`              | OAuth1 whoami, Bearer (env + stored), typed wire vocabulary (one post + one user read), media upload, all three error envelopes                                                                                           | yes                           |
-| `multi-app`          | OAuth1/Bearer/OAuth2 isolation, auto-detect, first-signed-in default, idempotence, auth-error envelope                                                                                                                    | yes                           |
-| `oauth2-interactive` | The release binary's interactive `xr auth oauth2` under a pty, with a fake browser and a stub for X: decoded, encoded, and refused state, denied consent, an idle connection; compares the previous release's `xr`        | no (stub on loopback)         |
+Sub-commands let you re-run one section in isolation:
+
+| Sub-command | What it checks | Live API? |
+| --- | --- | --- |
+| `drift` | Commits on `main` since the last release whose changes `dev` lacks, `.github/` parity, `Cargo.lock` packages `main` resolves newer (delegated to `scripts/release/drift.sh`) | no |
+| `canon-drift` | Every vendored copy against agent-skills' template for it, through agent-skills' `check-canonical-drift.sh` run from a tarball of its `main`; fails on any drifted copy or any canon it could not read | no (reads via `gh`) |
+| `surface` | Commits since the last release reached `dev`, files changed since the binary's last tag, breaking markers | no |
+| `api-contract` | `xr help` command surface diff vs LAST_TAG, `cargo semver-checks` on `xdk-rs` vs its last `xdk-rs-v*` tag, and any `required-update` override that tag has made stale | no (builds prev tag once) |
+| `smoke` | OAuth1 whoami, Bearer (env + stored), typed wire vocabulary (one post + one user read), media upload, all three error envelopes | yes |
+| `multi-app` | OAuth1/Bearer/OAuth2 isolation, auto-detect, first-signed-in default, idempotence, auth-error envelope | yes |
+| `oauth2-interactive` | The release binary's interactive `xr auth oauth2` under a pty, with a fake browser and a stub for X: decoded, encoded, and refused state, denied consent, an idle connection; compares the previous release's `xr` | no (stub on loopback) |
 | `changelog-sections` | No PR this release carries leaves its changelog entry to its title for want of a `## Changelog (<crate>)` section (`generate-changelog.py --audit-sections`, for `xurl-rs` and for `xdk-rs` while its release is pending) | no (reads PR bodies via `gh`) |
-| `mechanics`          | CLI crate version, lockfile presence, `xr --version` match, CHANGELOG match, toolchain quarantine, advisories, leak check, unguarded docs added to `main`, diff-B vs `origin/dev` (a site: the commit its stamp names)    | no                            |
-| `all`                | every above                                                                                                                                                                                                               | yes                           |
+| `mechanics` | CLI crate version, lockfile presence, `xr --version` match, CHANGELOG match, toolchain quarantine, advisories, leak check, unguarded docs added to `main`, diff-B vs `origin/dev` (a site: the commit its stamp names) | no |
+| `all` | Every above sequentially, drift first (skips a `surface-smoke.sh` the repo does not ship) | yes |
 
 Flags:
 
@@ -59,11 +63,12 @@ Flags:
   keeps at `~/.xurl/auth.yml`, instead of seeding one from 1Password. A PATH with no store at that path, a single-file
   store at `PATH/.xurl` included, exits 2 naming the path it read. It seeds nothing, and exit never shreds PATH.
   `--smoke-home "$HOME"` runs both gates against the production store.
-- `--no-cleanup`: keep the home a gate seeded after exit (useful for follow-up `xr` probes). Without it, exit shreds that
-  home. The stores and empty homes a gate makes for itself are shredded at exit either way, one that a failed gate,
-  SIGINT, or SIGTERM left included. The `api-contract` gate's scratch directory and the worktree of the previous tag in
-  it are removed at exit the same way, and leave no entry in `git worktree list`. A home that `--smoke-home` or an
-  exported `SMOKE_HOME` names is never shredded, with the flag or without it.
+- `--no-cleanup`: keep the home a gate seeded after exit (useful for follow-up `xr` probes). Without it, exit shreds
+  that home. A kept home holds its seeded credentials until you shred it, since a later run that names it with
+  `--smoke-home` never shreds it either. The stores and empty homes a gate makes for itself are shredded at exit either
+  way, one that a failed gate, SIGINT, or SIGTERM left included. The `api-contract` gate's scratch directory and the
+  worktree of the previous tag in it are removed at exit the same way, and leave no entry in `git worktree list`. A home
+  that `--smoke-home` or an exported `SMOKE_HOME` names is never shredded, with the flag or without it.
 - `--tag TAG`: override LAST_TAG auto-detection (default: the newest `v[0-9]*` tag, so an `xdk-rs-v*` tag never stands
   in for the CLI's)
 
@@ -78,9 +83,8 @@ fails.
 
 The script seeds an isolated `$SMOKE_HOME` from 1Password (`secrets-dev` vault) and **`shred -u`s** every tempdir that
 held credentials on exit (overwrites bytes with three passes before unlinking; falls back to `dd if=/dev/urandom + rm`
-if `shred` isn't on `PATH`; refuses to operate outside `/tmp` or `$HOME` as a path-typo guardrail). The detailed recipes
-in the gate sections below still document what the script does and serve as the manual fallback when 1Password is
-unavailable or you want to iterate on a single gate by hand.
+if `shred` isn't on `PATH`; refuses a path that does not resolve to somewhere below `/tmp` or `$HOME`, a path-typo
+guardrail).
 
 Against a store `--smoke-home` names, the gates edit it in three windows: `smoke` strips the prod app's OAuth2 logins,
 then points `default_app` at an app the store lacks, and `multi-app` strips the dev app's OAuth2 login and default user.
@@ -90,6 +94,9 @@ move it back over `auth.yml`. What `xr` writes in a call outside a window stays,
 Another `xr` command that writes the store during a window loses its write to the move, so run none while the gates
 run. Exit shreds the stores and empty homes a gate made and none a caller named, so a store `--smoke-home` names, `$HOME`
 itself in any spelling included, is still there after the run.
+
+After `scripts/release/tag-release.sh` pushes the tags, run
+[`scripts/release/postflight.sh --tag <tag> all`](./RELEASES-POSTFLIGHT.md) for each to verify the downstream chain.
 
 ## Establish the surface
 
@@ -178,8 +185,8 @@ gate compares each copy with the template agent-skills keeps for it. It reads th
 under `gh`'s own login (the repository is private), extracts that commit's tarball into a temporary directory that the
 script removes on exit, and runs that tree's `github-repo-setup/scripts/check-canonical-drift.sh --json` on this
 repository. The check runs with only `PATH`, `HOME`, and `TMPDIR`, so no token variable reaches it, but it runs as the
-caller with the caller's home: it can read what that home holds, `gh`'s stored login included, so the gate trusts
-agent-skills `main` as it trusts a checkout of it. The gate prints the canon commit it compared with.
+caller with the caller's home and network: it can read and write what that home holds, `gh`'s stored login included, so
+the gate trusts agent-skills `main` as it trusts a checkout of it. The gate prints the canon commit it compared with.
 
 - [ ] Every present copy is in sync, a skeleton, absent, or declared `canonical: repo-owned`.
 
@@ -198,8 +205,9 @@ agent-skills `main` as it trusts a checkout of it. The gate prints the canon com
   Four of canon's sources are files in the maintainer's home (the markdownlint config, the editorconfig, the
   gitattributes block, and the PR template), which the check reads from the machine it runs on, not from the tarball.
   A source it cannot find reports `source-missing`, which fails this gate although the check's own exit code does not.
-  A canon the gate could not fetch (not logged in to `gh`, no read access, no network), a tarball without the check, and
-  a check that cannot run each fail the gate with a `fix:` line.
+  A canon the gate could not fetch (not logged in to `gh`, no read access, no network, or a fetch still running after
+  `CANON_FETCH_TIMEOUT_SECONDS`, 60 by default, on a machine whose `timeout` or `gtimeout` accepts `--foreground`), a
+  tarball without the check, and a check that cannot run each fail the gate with a `fix:` line.
 
 ### Dependabot preflight
 
@@ -501,9 +509,6 @@ test`.
 - [ ] Last green run of `release.yml` (on this branch or a sibling) cross-compiled all seven targets listed in
   `RELEASES.md` § Tagging and publishing. If the workflow has changed since, dry-run with `cargo build --release
   --target <target>` for each.
-- [ ] In a clean container or fresh machine: download a prior release archive (`xurl-rs-<target>.tar.gz` or `.zip` for
-  Windows), run `xr --version` and one read-only shortcut. Confirms the archive layout (binary + completions + licenses)
-  still works without the project's toolchain.
 - [ ] `cargo install xurl-rs --version <new>` from a clean environment resolves and runs once the crates.io publish
   completes (post-tag check, see below).
 - [ ] Token-store roundtrip on a fresh machine: `xr auth` produces a `~/.xurl/auth.yml` YAML, subsequent `xr`
@@ -526,9 +531,12 @@ These items duplicate steps in `RELEASES.md` deliberately: easy to skip, expensi
   and, while a library release is pending, for `xdk-rs`. It reads the PRs from `dev`'s history since the previous
   release on the tag line, stacked PRs included, and names every one that never offered the crate's `## Changelog
   (<crate>)` section under a title the fallback would print. A section left empty on purpose passes: the generator reads
-  it as nothing for that crate.
-- [ ] `rust-toolchain.toml` last bumped ≥7 days ago (supply-chain quarantine). If a bump landed inside the window, hold
-  or revert it before tagging.
+  it as nothing for that crate. The audit runs through `scripts/release/changelog.py`, which also names any PR a run of
+  spec-refresh releases hid from the section the cut wrote (`--missed`; `RELEASES.md` § Spec-refresh releases), and on a
+  release that carries some PRs alone reads only the ones `CHANGELOG_PRS` names.
+- [ ] The pinned toolchain's release is ≥3 days old (supply-chain quarantine), counted from the release date of the
+  stable the pin names, not from the day the repo bumped it. The `mechanics` gate reads the `released YYYY-MM-DD`
+  comment in `rust-toolchain.toml`. If the pinned release is inside the window, hold or revert the pin before tagging.
 - [ ] No unmerged dependency advisories from `cargo deny check advisories`. The full local pre-push check
   (`scripts/hooks/pre-push`) mirrors CI; run it explicitly before pushing the release branch.
 - [ ] The `Release matrix check` run of the newest pull request merged to `dev` that ran the check is green.
@@ -598,14 +606,15 @@ exercises it until the tag exists, which is the wrong moment to find a packaging
 
 ### Post-tag verification
 
-Moved to [`RELEASES-POSTFLIGHT.md`](./RELEASES-POSTFLIGHT.md) because tagging happens **after** the release-branch cut
-and PR-to-main merge, so verification of the tag-triggered pipeline (release.yml → homebrew-tap → finalize-release →
-crates.io publish → fresh-machine install smokes) is post-flight, not pre-flight. Run `scripts/release/postflight.sh
---tag <tag> all` for each tag `scripts/release/tag-release.sh` pushed, as its `Next:` block prints.
+Post-tag verification lives in [`RELEASES-POSTFLIGHT.md`](./RELEASES-POSTFLIGHT.md): tagging happens **after** the
+release-branch cut and PR-to-main merge, so verification of the tag-triggered pipeline (`release.yml` → homebrew-tap →
+`finalize-release.yml` → crates.io publish → fresh-machine install smokes) is post-flight, not pre-flight. Run
+`scripts/release/postflight.sh --tag <tag> all` for each tag `scripts/release/tag-release.sh` pushed, as its `Next:`
+block prints.
 
 ## Related docs
 
-- [`RELEASES-POSTFLIGHT.md`](./RELEASES-POSTFLIGHT.md): runs AFTER the tag push to verify the downstream pipeline.
-- [`RELEASES.md`](./RELEASES.md): operational runbook this checklist gates.
-- [`RELEASES-RATIONALE.md`](./RELEASES-RATIONALE.md): release-flow rationale.
-- [`AGENTS.md`](./AGENTS.md): project structure, auth paths, output formats.
+- [`RELEASES-POSTFLIGHT.md`](./RELEASES-POSTFLIGHT.md). Runs AFTER the tag push to verify the downstream pipeline.
+- [`RELEASES.md`](./RELEASES.md). Operational runbook this checklist gates.
+- [`RELEASES-RATIONALE.md`](./RELEASES-RATIONALE.md). Release-flow rationale.
+- [`AGENTS.md`](./AGENTS.md). Project structure, auth paths, output formats.

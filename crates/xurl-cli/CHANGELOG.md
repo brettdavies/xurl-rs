@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.13.0] - 2027-01-02
+
+### Added
+
+- Add `xr broadcasts cohosts list <BROADCAST_ID>`, which lists the co-hosts of one of your broadcasts: each one's user id, whether they accepted the invite, and whether they are on air. `xr schema broadcasts cohosts list` and `xr validate --schema broadcast-cohosts` describe the answer. by @brettdavies in [#764](https://github.com/brettdavies/xurl-rs/pull/764)
+
+### Fixed
+
+- Fix account arguments refusing a username of 16 to 20 characters, which X now accepts; `invalid-username` and the account help say 1 to 20. by @brettdavies in [#764](https://github.com/brettdavies/xurl-rs/pull/764)
+
+**Full Changelog**: [v4.12.0...v4.13.0](https://github.com/brettdavies/xurl-rs/compare/v4.12.0...v4.13.0)
+
 ## [4.12.0] - 2026-12-17
 
 ### Breaking changes

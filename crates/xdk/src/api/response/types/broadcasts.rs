@@ -246,6 +246,46 @@ pub struct ChatModeratorsResult {
     pub extra: BTreeMap<String, Value>,
 }
 
+/// A user invited to co-host one of the caller's broadcasts. A removed
+/// co-host is not listed.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, JsonSchema)]
+pub struct BroadcastCohost {
+    /// The co-host's user id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_id: Option<String>,
+    /// `invited` until the user accepts the invite, then `accepted`. Only an
+    /// accepted co-host can go on air.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+    /// Whether the co-host is on air; before the broadcast starts, whether
+    /// they go on air when it starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_air: Option<bool>,
+    /// Forward-compatibility bucket for fields the spec adds later.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
+}
+
+/// Whether a user is invited to co-host a broadcast.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, JsonSchema)]
+pub struct CohostInvitedResult {
+    /// Whether the user is invited.
+    pub invited: bool,
+    /// Forward-compatibility bucket for fields the spec adds later.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
+}
+
+/// Whether a broadcast co-host is on air after it was put on or taken off.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, JsonSchema)]
+pub struct CohostOnAirResult {
+    /// Whether the co-host is on air after the change.
+    pub on_air: bool,
+    /// Forward-compatibility bucket for fields the spec adds later.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
+}
+
 // ── Broadcast stream sources ────────────────────────────────────────
 
 /// A persistent RTMP and RTMPS ingest point for the account's broadcasts,

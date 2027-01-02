@@ -447,9 +447,11 @@ failure message carries a `Cause:` line) is named here, and no document lists th
 - A renamed command word gets a row in `crates/xurl-cli/src/cli/retired_verbs.rs`, so the old word refuses naming its
   replacement rather than running as an alias.
 - A command is an admin shortcut or a read: it adds, updates, removes, or cancels a resource, or reads one. No command
-  acts inside a live broadcast or call, such as going live, ending one, or sending, removing, or muting in its chat; that
-  belongs to the app that drives the session. The library keeps its shortcuts for those endpoints in
-  `crates/xdk/src/api/shortcuts.rs` for an embedder that drives a session, and raw mode reaches them.
+  acts inside a live broadcast or call, such as going live, ending one, or sending, removing, or muting in its chat;
+  that belongs to the app that drives the session. So does an action X allows during a live broadcast or call that can
+  change who is on air, even when it reads as roster admin: inviting or removing a co-host, and putting a speaker on
+  air. The library keeps its shortcuts for these endpoints in `crates/xdk/src/api/shortcuts.rs` for an embedder that
+  drives a session, and raw mode reaches them.
 
 Routing a new endpoint: when an existing family noun owns it (an API-namespace sibling), add a subcommand there; when it
 stands alone in the core domain, add a top-level command; never add an endpoint-selecting flag to an existing command.
@@ -539,7 +541,7 @@ is library, and opening the browser and printing the paste-the-URL advice is bin
 - Cross-platform: Linux, macOS, Windows (MSVC). Pre-push and CI both run a Windows compatibility check.
 
 The pinned toolchain (`rust-toolchain.toml`) is the supply-chain anchor. Rustup verifies component SHA256s from the
-distribution manifest; the pin is effectively a SHA pin. Toolchain bumps land via reviewed PR after ≥7-day quarantine.
+distribution manifest; the pin is effectively a SHA pin. Bump via reviewed PR only after a new stable has aged ≥3 days.
 
 ## Testing
 
@@ -590,8 +592,8 @@ reads the same file and leaves a gate's tests out of its `cargo nextest run` whe
 hand run runs everything. `crates/xurl-cli/tests/all/gated_tests_guard.rs` fails, naming `.config/nextest.toml` and
 `scripts/gated-tests`, when the `ci` profile's `default-filter` is anything but `not (<filterset>)` for each line, joined
 by ` and `, so a line cannot leave tests running in `Tests` and a leftover exclusion cannot leave tests running nowhere.
-Each case reads a copy of the four files `check` needs, not every schema of the repository, because the script spawns
-one `jq` per schema file for each tree; only `surface_reads_commands_flags_values_and_schema_leaves` reads them all.
+Each case reads a copy of the files `check` needs, not every schema of the repository, because the script spawns one
+`jq` per schema file for each tree; only `surface_reads_commands_flags_values_and_schema_leaves` reads them all.
 
 A development build run by hand moves a single-file `~/.xurl` into the directory layout like any other `xr`, and a
 released `xr` 4.3.0 or earlier cannot read the store afterwards. Set `XURL_TOKEN_STORE` to a scratch path for a manual
@@ -668,6 +670,12 @@ build only through `tests/skill/xr-sandbox.sh`, which isolates the store and sen
 binary contradicts, and move the harness rows with the text. `metadata.xr-version` in `SKILL.md`'s frontmatter is the
 one place the skill names a release, and `skill_bundle_tests` fails when it differs from the crate version.
 
+On `dev`, `.claude/skills/spec-refresh/backtest/run.sh <case> --phase decide` replays a past spec refresh through the
+spec-refresh skill in an isolated container and scores the run's decisions against what the refresh settled on; its
+`README.md` gives the prerequisites and how to read the report. Commit a change to the skill, or to the task's model
+that `references/task-setup.md` names, then replay a case it bears on. `run.sh all` replays every case and takes the
+host for hours, so it starts only when no other build runs.
+
 ### `pre-push/missing-tool`
 
 `scripts/hooks/pre-push` runs the tests through nextest, and `cargo nextest show-config version` exited 101, because
@@ -740,9 +748,13 @@ dispatches `release.yml` onto `main`, and the library's tag runs `release-lib.ym
 
 ### Spec-refresh PRs
 
-The spec-drift workflow opens PRs to `dev` (head `spec-refresh`) whose body is an agent runbook. Invoke the reconciling
-agent as "Triage and fix PR #N". The workflow finds the open refresh PR by the phrase "refresh vendored X API spec" in
-its title, so a retitled PR keeps that phrase.
+The spec-drift workflow checks X's published spec hourly and opens or updates one PR to `dev` (head `spec-refresh`),
+whose body carries the drift and points at the procedure, the `spec-refresh` skill in `.claude/skills/spec-refresh/` on
+`dev`. When a scheduled run changes the PR, the workflow starts the spec-refresh task, a Claude cloud task that follows
+that skill unattended: it reconciles the refresh, merges it to `dev`, releases it alone, and stops for Brett on what the
+skill reserves for him. To run it by hand, invoke the reconciling agent in a `dev` checkout as "Triage and fix PR #N"
+with that skill. The workflow finds the open refresh PR by the phrase "refresh vendored X API spec" in its title, so a
+retitled PR keeps that phrase.
 
 A refresh adds a command only where one fits `xr`: the endpoint belongs to a family `xr` has or a domain it serves, uses
 a credential `xr` holds, and is a read or an action a user or agent would run from a CLI. An endpoint that acts inside a
@@ -750,25 +762,29 @@ live broadcast or call fails the test, as § "Command grammar" says. `xr` suppor
 fully, in part, or not at all. Full support is a command for every operation. Partial support is a family where some
 operations have commands and others stay raw by decision, as `xr calls` leaves the live-call endpoints. No support is a
 feature with no command at all, such as XChat, whose encryption needs keys `xr` does not hold. Raw mode reaches every
-endpoint in each case. The reconciling agent builds the commands that fit and proposes an `endpoint-decisions.json`
-entry for each endpoint that does not; only a person adds it.
+endpoint in each case. The reconciling agent builds the commands that fit. For an endpoint that does not, it records an
+`endpoint-decisions.json` entry itself only when the endpoint matches an existing entry's deciding factor exactly, by the
+skill's precedent rule, copying that entry's status and `revisit_when` and marking the entry
+`"by": "agent, on #<N>, per <precedent-id>"`; every other decision it proposes, and a person makes.
 
 `endpoint-decisions.json` records what was decided for every spec operation without a shortcut command: the
 operations, the status, the reason, and who decided and when. `raw-only` and `not-supported` mean no command until
 `revisit_when` fires (`never`, a GitHub pull request merging, or a crate being published); `planned` names a command
-family to build, and its entry goes when the command ships. A refresh PR's runbook lists the added operations a decision
-covers, so none is proposed again, and the daily run's summary reports each trigger as fired or holding
+family to build, and its entry goes when the command ships. A refresh PR's body lists the added operations a decision
+covers, so none is decided again, and the daily run's summary reports each trigger as fired or holding
 (`scripts/endpoint-decisions.sh triggers`). Only a person changes a decision, and a `raw-only` or `not-supported` one
-only once its trigger has fired. `crates/xdk/tests/all/endpoint_decisions.rs` fails for a spec operation with neither a
-shortcut nor a decision, for an entry naming an operation the spec lacks, and for a decision covering one that has a
-shortcut.
+only once its trigger has fired. `jaq '.decisions[] | select(.by | startswith("agent"))' endpoint-decisions.json` lists
+the entries an agent recorded; a person approves one by putting their name in its `by`.
+`crates/xdk/tests/all/endpoint_decisions.rs` fails for a spec operation with neither a shortcut nor a decision, for an
+entry naming an operation the spec lacks, and for a decision covering one that has a shortcut.
 
-A refresh PR's Changelog lists what a user of `xr` or an embedder of `xdk-rs` can observe, such as a command added,
-behavior fixed because X changed something, or a type that changed, each under its usual heading in each crate whose
-surface it touches. A refresh with none of those, as when X edits only prose, adds no bullet when another PR in the same
-`xdk-rs` release already records the spec moving. Otherwise its `xdk-rs` block takes one `### Changed` bullet, since the
-public `API_SPEC_*` constants move with nothing else to explain them; its `xurl-rs` block stays empty, because `xr`
-reports none of them.
+Every refresh ships alone, as at least a patch of `xr` and of `xdk-rs` (`RELEASES.md` § Spec-refresh releases), so
+each refresh PR's Changelog carries its own bullets. Its `xurl-rs` block takes one `### Changed` bullet that the vendored
+spec moved: the upstream revision, and what the refresh changes for an `xr` user, such as the operations raw mode now
+reaches, or that nothing a command sends or reads changed. Its `xdk-rs` block takes one `### Changed` bullet that the
+public `API_SPEC_*` constants follow the new content. Anything else a user of `xr` or an embedder of `xdk-rs` can
+observe, such as a command added, behavior fixed because X changed something, or a type that changed, adds its own
+entry under its usual heading in each crate whose surface it touches.
 
 ### Rate card job
 

@@ -439,6 +439,7 @@ xr broadcasts scheduled add --source 9012345678901234567 --start 2026-11-02T16:0
 xr broadcasts scheduled update 1850000000000000001 --start 2026-11-02T17:00:00Z --end 2026-11-02T18:00:00Z
 xr broadcasts scheduled cancel 1850000000000000001 # Cancel (asks first)
 xr broadcasts chat history 1YqKDqWqdPLGV           # A broadcast's chat
+xr broadcasts cohosts list 1YqKDqWqdPLGV           # Who co-hosts a broadcast, and who is on air
 xr broadcasts moderators list                      # Who moderates your broadcast chats
 xr broadcasts moderators add @helper               # Add a chat moderator
 xr broadcasts mutes list                           # Who is muted in every chat of your broadcasts
@@ -478,8 +479,9 @@ refuses it for a broadcast that was deleted or moderated.
 `xr broadcasts remove` deletes a scheduled or ended broadcast with its replay, and X refuses a running one. It asks
 first, and `--force` skips the prompt.
 
-`xr` manages broadcasts and reads them, and takes no part in one that is live: ending a broadcast and sending, removing,
-or muting in its chat belong to the app that drives it. Raw mode reaches those endpoints.
+`xr` manages broadcasts and reads them, and takes no part in one that is live: ending a broadcast, inviting, removing,
+or putting a co-host on or off air, and sending, removing, or muting in its chat belong to the app that drives it. Raw
+mode reaches those endpoints.
 
 ### Calls
 

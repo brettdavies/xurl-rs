@@ -1,14 +1,16 @@
 //! The `broadcasts` family: the caller's broadcasts, their chat moderators,
 //! the people muted in their chats, and the RTMP and RTMPS stream sources
 //! the caller broadcasts from, with the ingest region to create one in. The
-//! scheduled broadcasts and a broadcast's chat have modules of their own.
+//! scheduled broadcasts, a broadcast's chat, and its co-hosts have modules of
+//! their own.
 
 use serde_json::json;
 
 use super::{
-    Checked, DryRun, Invalid, Run, act_on_user, broadcast_chat, broadcast_scheduled, checked,
-    list_paged, make_client, no_checks, send_confirmed, send_or_report, send_to_accounts,
-    send_validated, valid_window, validate_account, with_flags, without_unset,
+    Checked, DryRun, Invalid, Run, act_on_user, broadcast_chat, broadcast_cohosts,
+    broadcast_scheduled, checked, list_paged, make_client, no_checks, send_confirmed,
+    send_or_report, send_to_accounts, send_validated, valid_window, validate_account, with_flags,
+    without_unset,
 };
 use crate::cli::failure::CommandResult;
 use crate::cli::{BroadcastsCommands, ModeratorsCommands, MutesCommands, SourcesCommands};
@@ -144,6 +146,7 @@ pub(super) async fn run(target: BroadcastsCommands, run: Run<'_>) -> CommandResu
         }
         BroadcastsCommands::Scheduled { action } => broadcast_scheduled::run(action, run).await?,
         BroadcastsCommands::Chat { action } => broadcast_chat::run(action, run).await?,
+        BroadcastsCommands::Cohosts { action } => broadcast_cohosts::run(action, run).await?,
     }
     Ok(())
 }

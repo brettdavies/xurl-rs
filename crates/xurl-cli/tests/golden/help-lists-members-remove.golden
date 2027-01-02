@@ -13,7 +13,7 @@ Arguments:
           List ID, as `xr lists list` prints it
 
   <ACCOUNT>
-          The account to remove from the list. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.
+          The account to remove from the list. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.
 
 Options:
       --auth <AUTH_TYPE>

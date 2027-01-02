@@ -22,8 +22,8 @@ use crate::cli::commands::auth::{AppStatusEntry, RedirectUriGetResponse, Redirec
 use xdk::api::{
     AccountActivitySubscriptionCount, AccountActivitySubscriptions, ApiResponse, ArticleDraft,
     ArticlePublished, BlockingResult, BookmarkFolder, BookmarkFolderPost, BookmarkedResult,
-    Broadcast, BroadcastChatMessage, BroadcastUpdated, ChatModeratorsResult, ChatMute,
-    ChatMutedResult, Community, DeletedResult, DmBlockResult, DmEvent, DmSentResult,
+    Broadcast, BroadcastChatMessage, BroadcastCohost, BroadcastUpdated, ChatModeratorsResult,
+    ChatMute, ChatMutedResult, Community, DeletedResult, DmBlockResult, DmEvent, DmSentResult,
     FollowingResult, HiddenResult, IngestRegion, LikedResult, List, ListMemberResult,
     ListUpdatedResult, Media, MediaAnalytics, MediaMetadataResult, MediaSubtitlesResult,
     MutingResult, NewsStory, Note, NoteCreated, NoteEvaluation, NotesQuota, PersonalizedTrend,
@@ -169,6 +169,11 @@ const SCHEMA_ENTRIES: &[SchemaEntry] = &[
         commands: &["broadcasts chat history"],
         type_name: "ApiResponse<Vec<BroadcastChatMessage>>",
         schema: generate::<ApiResponse<Vec<BroadcastChatMessage>>>,
+    },
+    SchemaEntry {
+        commands: &["broadcasts cohosts list"],
+        type_name: "ApiResponse<Vec<BroadcastCohost>>",
+        schema: generate::<ApiResponse<Vec<BroadcastCohost>>>,
     },
     SchemaEntry {
         commands: &["broadcasts mutes add", "broadcasts mutes remove"],
@@ -551,6 +556,7 @@ pub const SCHEMA_LESS_COMMANDS: &[&str] = &[
     "bookmark-folders",
     "broadcasts",
     "broadcasts chat",
+    "broadcasts cohosts",
     "broadcasts moderators",
     "broadcasts mutes",
     "broadcasts scheduled",

@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.14.0] - 2027-01-02
+
+### Added
+
+- Add `Client::get_broadcast_cohosts`, which reads the co-hosts of one of the caller's broadcasts as `BroadcastCohost` records, and `Client::invite_broadcast_cohost`, `Client::remove_broadcast_cohost`, and `Client::set_broadcast_cohost_on_air`, which invite a co-host, remove one, and put one on or off air, answering `CohostInvitedResult`, `DeletedResult`, and `CohostOnAirResult`. The endpoint constants are `GET_BROADCAST_COHOSTS`, `INVITE_BROADCAST_COHOST`, `REMOVE_BROADCAST_COHOST`, and `SET_BROADCAST_COHOST_ON_AIR`. by @brettdavies in [#764](https://github.com/brettdavies/xurl-rs/pull/764)
+
+### Changed
+
+- Change `API_SPEC_SHA256` and `API_SPEC_DATE` to follow the vendored spec's new content; `API_SPEC_VERSION` stays 2.175. by @brettdavies in [#764](https://github.com/brettdavies/xurl-rs/pull/764)
+
+### Fixed
+
+- Fix `shortcuts::validate_username` refusing a username of 16 to 20 characters, which the spec's pattern now accepts. by @brettdavies in [#764](https://github.com/brettdavies/xurl-rs/pull/764)
+
+**Full Changelog**: [xdk-rs-v0.13.0...xdk-rs-v0.14.0](https://github.com/brettdavies/xurl-rs/compare/xdk-rs-v0.13.0...xdk-rs-v0.14.0)
+
 ## [0.13.0] - 2026-12-17
 
 ### Added

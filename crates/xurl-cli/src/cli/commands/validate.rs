@@ -18,8 +18,8 @@ use crate::cli::output::OutputConfig;
 use xdk::api::{
     AccountActivitySubscriptionCount, AccountActivitySubscriptions, ApiResponse, ArticleDraft,
     ArticlePublished, BlockingResult, BookmarkFolder, BookmarkFolderPost, BookmarkedResult,
-    Broadcast, BroadcastChatMessage, BroadcastUpdated, ChatModeratorsResult, ChatMute,
-    ChatMutedResult, Community, DeletedResult, DmBlockResult, DmEvent, DmSentResult,
+    Broadcast, BroadcastChatMessage, BroadcastCohost, BroadcastUpdated, ChatModeratorsResult,
+    ChatMute, ChatMutedResult, Community, DeletedResult, DmBlockResult, DmEvent, DmSentResult,
     FollowingResult, HiddenResult, IngestRegion, LikedResult, List, ListMemberResult,
     ListUpdatedResult, Media, MediaAnalytics, MediaMetadataResult, MediaSubtitlesResult,
     MutingResult, NewsStory, Note, NoteCreated, NoteEvaluation, NotesQuota, PersonalizedTrend,
@@ -134,6 +134,7 @@ const SCHEMA_ALIASES: &[SchemaAlias] = &[
     typed_alias::<ScheduledBroadcast>("scheduled-broadcast"),
     typed_alias::<Vec<ScheduledBroadcast>>("scheduled-broadcasts"),
     typed_alias::<Vec<BroadcastChatMessage>>("chat-messages"),
+    typed_alias::<Vec<BroadcastCohost>>("broadcast-cohosts"),
     typed_alias::<ChatMutedResult>("chat-muted"),
     typed_alias::<Vec<ChatMute>>("chat-mutes"),
     typed_alias::<List>("list"),

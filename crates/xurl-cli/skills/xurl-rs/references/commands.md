@@ -43,7 +43,7 @@ take `--force` on the live call; `unfollow`, `dm-block`, `lists members remove`,
   confirmed, as `scripts/dry-run-gate.sh --yes -- xr broadcasts sources add … | jaq -r .data.stream_key | <program>`
   (a piped gate has no terminal to ask at), and `stream-key`, a read, as
   `xr broadcasts sources stream-key <id> --output json | jaq -r .data.stream_key | <program>`.
-  `moderators list` and `sources list` are one page.
+  `cohosts list`, `moderators list`, and `sources list` are one page.
 - `xr calls`: a preview whose requests and scopes may change. The join secret is `id` from `calls get`,
   `call_id` from `calls scheduled`, and `join_url` from either.
   Scheduling emails the invitees unless `--no-notify`. A login X refuses here lacks the calls scopes: sign in again.
