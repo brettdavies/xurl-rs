@@ -524,9 +524,10 @@ built. U8 packages the setup that the rollout uses. All of them ship in the one 
      - The release PR's body opens with `<!-- spec-refresh-release: #<n> -->`, naming its refresh. The gate refuses
        unless #n merged into `dev` from `spec-refresh` with "refresh vendored X API spec" in its title, so the
        agent-written body cannot point the file check at another PR.
-     - It refuses, naming the paths, when the PR changes any file outside #n's files and the release carriers
-       (`Cargo.toml` and `Cargo.lock` at any depth, the crate changelogs, the completions), so a release PR cannot ship
-       code its refresh did not merge (R8).
+     - It refuses, naming the paths, when the PR changes any file outside #n's files and the release carriers (the paths
+       `VERSION_CARRIERS` in `release.env` names, the root `Cargo.lock`, and the completions), so a release PR cannot
+       ship code its refresh did not merge (R8). A carrier the PR adds, or renames from a path outside that set, is
+       refused, and the skill's `SKILL.md` passes only when its patch changes nothing but the `xr-version:` line.
      - `tag-only` answers a PR that is already merged when its merge commit is `main`'s head and `v<version>` is not on
        the remote: the merge succeeded and `tag-release.sh` failed, as a `runners-busy` past its retries does, since the
        runner check reads every repository the account owns. A merged PR whose merge commit is not `main`'s head refuses
