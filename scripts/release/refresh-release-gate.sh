@@ -55,9 +55,17 @@ RELEASE_ENV="${BASH_SOURCE[0]%/*}/release.env"
   echo "no such file: $RELEASE_ENV" >&2
   exit 2
 }
+# Read in a subshell, so the file cannot reset this script's own settings.
 # shellcheck source=/dev/null
-. "$RELEASE_ENV"
+VERSION_CARRIERS=$(. "$RELEASE_ENV" && printf '%s' "${VERSION_CARRIERS:-}")
+[[ -n "$VERSION_CARRIERS" ]] || {
+  echo "$RELEASE_ENV: VERSION_CARRIERS is not set" >&2
+  exit 2
+}
 CARRIERS="$VERSION_CARRIERS Cargo.lock"
+# SKILL.md ships inside xr, and `xr skill install` writes it where agents read
+# it as instructions, so a release may move only its frontmatter's version line.
+SKILL_VERSION_LINE_RE='^[+-]  xr-version: "[^"]*"$'
 
 usage() {
   sed -n '3,/^$/{s/^# \{0,1\}//;p}' "$0" >&2
@@ -219,14 +227,21 @@ decide_cmd() {
   fi
 
   local unexpected
+  # A release edits carriers and never creates one, and a rename is judged by
+  # both its paths.
   # shellcheck disable=SC2016  # $carriers and $refresh are jaq bindings
-  unexpected=$(jaq -r -n --arg carriers "$CARRIERS" \
+  unexpected=$(jaq -r -n --arg carriers "$CARRIERS" --arg skill_line "$SKILL_VERSION_LINE_RE" \
     --slurpfile refresh "$refresh_files" --slurpfile release "$files" '
+      def version_only: (.patch // "") | split("\n") | map(select(test("^[+-]")))
+        | length > 0 and all(.[]; test($skill_line));
       ($refresh[0] | map(.filename, (.previous_filename // empty))) as $allowed
       | ($carriers | split(" ") | map(select(length > 0))) as $carriers
       | $release[0][]
-      | .filename
-      | select(. as $f | (startswith("completions/") or any($carriers[], $allowed[]; . == $f)) | not)' | sort -u)
+      | . as $entry
+      | (.filename, (.previous_filename // empty))
+      | select(. as $f | (startswith("completions/") or any($allowed[]; . == $f)
+          or (any($carriers[]; . == $f) and $entry.status != "added"
+            and (($f | endswith("/SKILL.md") | not) or ($entry | version_only)))) | not)' | sort -u)
   [[ -z "$unexpected" ]] || refuse unexpected-files \
     "PR #$number changes files refresh #$n did not, beyond the version carriers, changelogs, and completions: $(paste -sd' ' <<<"$unexpected")" \
     "drop those changes from the release branch; a refresh release ships only what its refresh merged into dev"

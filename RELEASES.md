@@ -1047,7 +1047,9 @@ workflow opens one. Merge the refresh first, or fix the marker, then dispatch ag
 
 The release PR changes a file its refresh did not, beyond the version carriers that `VERSION_CARRIERS` in
 `scripts/release/release.env` names (the manifests, the changelogs, and the skill's frontmatter), `Cargo.lock`, and
-`completions/`. A refresh release ships what its refresh merged into `dev` and nothing else. Drop the named files from
+`completions/`. A carrier passes only when the release edits it, never when the release adds it, and `SKILL.md` only
+when every line it changes is its `xr-version:` line, since the file ships inside `xr`. A renamed file is judged by its
+old path as well. A refresh release ships what its refresh merged into `dev` and nothing else. Drop the named files from
 the release branch, then dispatch again.
 
 #### `head-behind-main`
