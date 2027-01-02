@@ -24,14 +24,24 @@ setup() {
 
   release_pr open
   cat >"$T/files.json" <<'EOF'
-[{"filename": "crates/xdk/vendor/x-api-openapi.json"}, {"filename": "crates/xdk/vendor/spec-metadata.json"},
- {"filename": "crates/xurl-cli/Cargo.toml"}, {"filename": "crates/xdk/Cargo.toml"}, {"filename": "Cargo.toml"},
- {"filename": "Cargo.lock"}, {"filename": "crates/xurl-cli/CHANGELOG.md"}, {"filename": "crates/xdk/CHANGELOG.md"}]
+[{"filename": "crates/xdk/vendor/x-api-openapi.json", "status": "modified", "sha": "5bec"},
+ {"filename": "crates/xdk/vendor/spec-metadata.json", "status": "modified", "sha": "3e7a", "patch": "@@ -1 +1 @@\n-a\n+b"},
+ {"filename": "crates/xurl-cli/Cargo.toml", "status": "modified", "sha": "c1",
+  "patch": "@@ -3 +3 @@\n name = \"xurl-rs\"\n-version = \"4.10.0\"\n+version = \"4.10.1\""},
+ {"filename": "crates/xdk/Cargo.toml", "status": "modified", "sha": "c2",
+  "patch": "@@ -3 +3 @@\n-version = \"0.11.0\"\n+version = \"0.11.1\""},
+ {"filename": "Cargo.toml", "status": "modified", "sha": "c3",
+  "patch": "@@ -9 +9 @@\n-xdk-rs = { version = \"0.11.0\", path = \"crates/xdk\" }\n+xdk-rs = { version = \"0.11.1\", path = \"crates/xdk\" }"},
+ {"filename": "Cargo.lock", "status": "modified", "sha": "c4",
+  "patch": "@@ -7 +7 @@\n-version = \"0.11.0\"\n+version = \"0.11.1\"\n@@ -20 +20 @@\n-version = \"4.10.0\"\n+version = \"4.10.1\""},
+ {"filename": "crates/xurl-cli/CHANGELOG.md", "status": "modified", "sha": "c5", "patch": "@@ -1 +1,2 @@\n+## [4.10.1]"},
+ {"filename": "crates/xdk/CHANGELOG.md", "status": "modified", "sha": "c6", "patch": "@@ -1 +1,2 @@\n+## [0.11.1]"}]
 EOF
   refresh_pr 734 '"2026-12-09T14:22:03Z"' dev spec-refresh "feat(spec): refresh vendored X API spec to upstream 2.175"
   cat >"$T/refresh-files.json" <<'EOF'
-[{"filename": "crates/xdk/vendor/x-api-openapi.json"}, {"filename": "crates/xdk/vendor/spec-metadata.json"},
- {"filename": "crates/xdk/vendor/README.md"}]
+[{"filename": "crates/xdk/vendor/x-api-openapi.json", "status": "modified", "sha": "5bec"},
+ {"filename": "crates/xdk/vendor/spec-metadata.json", "status": "modified", "sha": "3e7a", "patch": "@@ -1 +1 @@\n-a\n+b"},
+ {"filename": "crates/xdk/vendor/README.md", "status": "modified", "sha": "4ead", "patch": "@@ -1 +1 @@\n-c\n+d"}]
 EOF
   cat >"$T/rules.json" <<'EOF'
 [{"type": "deletion"},
@@ -42,6 +52,7 @@ EOF
   checks success success
   echo '[{"context": "Guard main docs", "state": "success", "updated_at": "2026-12-12T00:00:00Z", "id": 1}]' >"$T/statuses.json"
   echo '{"behind_by": 0, "ahead_by": 1}' >"$T/compare.json"
+  echo '[]' >"$T/holds.json"
   printf 'v4.10.0\nxdk-rs-v0.11.0\n' >"$T/tags.txt"
 }
 
@@ -74,10 +85,24 @@ checks() {
     {check_runs: [run(1; "Tests (1/4)"; $a), run(2; "Release scripts"; $b), run(3; "Lint"; "failure")]}' >"$T/checks.json"
 }
 
+# add_files FILE ENTRIES: append the JSON array ENTRIES to the file list FILE.
+add_files() {
+  "$JQ" --argjson add "$2" '. + $add' "$1" >"$1.new" && mv "$1.new" "$1"
+}
+
+# patch_of FILE PATCH: replace the patch the release's file list gives FILE.
+patch_of() {
+  "$JQ" --arg f "$1" --arg patch "$2" 'map(if .filename == $f then .patch = $patch else . end)' "$T/files.json" \
+    >"$T/f2.json" && mv "$T/f2.json" "$T/files.json"
+}
+
+# The PR counts the files listed, unless CHANGED_FILES says otherwise.
 decide() {
+  "$JQ" --argjson n "${CHANGED_FILES:-$("$JQ" length "$T/files.json")}" '.changed_files = $n' "$T/pr.json" \
+    >"$T/pr2.json" && mv "$T/pr2.json" "$T/pr.json"
   run "$GATE" decide --ref "${REF:-refs/heads/main}" --pr "$T/pr.json" --files "$T/files.json" \
     --checks "$T/checks.json" --statuses "$T/statuses.json" --rules "$T/rules.json" --compare "$T/compare.json" \
-    --refresh "$T/refresh.json" --refresh-files "$T/refresh-files.json" --mode "${MODE-full}" \
+    --refresh "$T/refresh.json" --refresh-files "$T/refresh-files.json" --holds "$T/holds.json" --mode "${MODE-full}" \
     --manual "${MANUAL:-false}" --main-head "$MAIN" --remote-tags "$T/tags.txt"
 }
 
@@ -236,8 +261,10 @@ refused() {
   carriers=$(. "$REPO_ROOT/scripts/release/release.env" && printf '%s' "$VERSION_CARRIERS")
   [[ " $carriers " == *" crates/xurl-cli/skills/xurl-rs/SKILL.md "* ]]
   "$JQ" --arg c "$carriers" --arg patch "$SKILL_VERSION_PATCH" '
-    . + ($c | split(" ") | map(select(length > 0) | {filename: .}
-      | if .filename | endswith("/SKILL.md") then .patch = $patch else . end))' "$T/files.json" \
+    map(.filename) as $listed
+    | . + ($c | split(" ") | map(select(length > 0) | select(. as $f | any($listed[]; . == $f) | not)
+      | {filename: ., status: "modified", patch: (if endswith("/SKILL.md") then $patch
+          else "@@ -1 +1 @@\n-version = \"4.10.0\"\n+version = \"4.10.1\"" end)}))' "$T/files.json" \
     >"$T/f2.json" && mv "$T/f2.json" "$T/files.json"
   decide
   [ "$status" -eq 0 ]
@@ -279,27 +306,142 @@ refused() {
   decide
   [ "$status" -eq 2 ]
   [[ "$output" == *"release.env: VERSION_CARRIERS is not set"* ]]
-  printf '%s\n' 'VERSION_CARRIERS="Cargo.toml"' "HEAD_RE='.*'" >"$T/g/release.env"
+  printf '%s\n' 'RELEASE_MANIFEST="Cargo.toml"' 'VERSION_CARRIERS="Cargo.toml"' "HEAD_RE='.*'" >"$T/g/release.env"
   release_pr open null feature/elsewhere
   decide
   refused wrong-head
 }
 
 @test "a source file the refresh did not touch refuses naming it" {
-  "$JQ" '. + [{filename: "crates/xurl-cli/src/main.rs"}, {filename: ".github/workflows/ci.yml"}]' "$T/files.json" \
+  "$JQ" '. + [{filename: "crates/xurl-cli/src/main.rs"}, {filename: "AGENTS.md"}]' "$T/files.json" \
     >"$T/f2.json" && mv "$T/f2.json" "$T/files.json"
   decide
   refused unexpected-files
-  [[ "$output" == *".github/workflows/ci.yml crates/xurl-cli/src/main.rs"* ]]
+  [[ "$output" == *"AGENTS.md crates/xurl-cli/src/main.rs"* ]]
+}
+
+@test "a refresh's file the release changes another way refuses naming it" {
+  add_files "$T/refresh-files.json" '[{"filename": "crates/xdk/src/api/shortcuts.rs", "status": "modified", "sha": "aa",
+    "patch": "@@ -10 +10 @@\n-old\n+new"}]'
+  add_files "$T/files.json" '[{"filename": "crates/xdk/src/api/shortcuts.rs", "status": "modified", "sha": "bb",
+    "patch": "@@ -10 +10,2 @@\n-old\n+new\n+extra"}]'
+  decide
+  refused unexpected-files
+  [[ "$output" == *"crates/xdk/src/api/shortcuts.rs"* ]]
+}
+
+@test "a refresh's change passes on the same lines at another place, or on the same blob with no patch" {
+  add_files "$T/refresh-files.json" '[{"filename": "crates/xdk/src/api/shortcuts.rs", "status": "modified", "sha": "aa",
+    "patch": "@@ -10 +10 @@ fn a\n ctx\n-old\n+new"}]'
+  add_files "$T/files.json" '[{"filename": "crates/xdk/src/api/shortcuts.rs", "status": "modified", "sha": "bb",
+    "patch": "@@ -7 +7 @@ fn b\n other\n-old\n+new"}]'
+  decide
+  [ "$status" -eq 0 ]
+  # The spec's diff is often past the size the API gives a patch for.
+  "$JQ" 'map(if .filename | endswith("openapi.json") then .sha = "0ther" else . end)' "$T/files.json" >"$T/f2.json" \
+    && mv "$T/f2.json" "$T/files.json"
+  decide
+  refused unexpected-files
+  [[ "$output" == *"crates/xdk/vendor/x-api-openapi.json"* ]]
+}
+
+@test "a manifest or lockfile change beyond its version lines refuses, unless the refresh made it" {
+  local dep=$'@@ -3 +3 @@\n-version = "0.11.0"\n+version = "0.11.1"\n@@ -30 +30,2 @@\n+evil = "1"'
+  patch_of crates/xdk/Cargo.toml "$dep"
+  decide
+  refused unexpected-files
+  [[ "$output" == *"crates/xdk/Cargo.toml"* ]]
+  add_files "$T/refresh-files.json" '[{"filename": "crates/xdk/Cargo.toml", "status": "modified", "sha": "aa",
+    "patch": "@@ -30 +30,2 @@\n+evil = \"1\""}]'
+  decide
+  [ "$status" -eq 0 ]
+  patch_of Cargo.lock $'@@ -7 +7 @@\n-version = "1.0.0"\n-checksum = "aa"\n+version = "0.9.0"\n+checksum = "bb"'
+  decide
+  refused unexpected-files
+  [[ "$output" == *"Cargo.lock"* ]]
+}
+
+@test "a workflow, a script, a cargo config, or the toolchain refuses even when the refresh changed it" {
+  local path
+  for path in .github/workflows/release.yml scripts/release/tag-release.sh .cargo/config.toml rust-toolchain.toml; do
+    cp "$T/files.json" "$T/keep-files.json"
+    cp "$T/refresh-files.json" "$T/keep-refresh.json"
+    add_files "$T/files.json" "[{\"filename\": \"$path\", \"status\": \"modified\", \"sha\": \"aa\"}]"
+    add_files "$T/refresh-files.json" "[{\"filename\": \"$path\", \"status\": \"modified\", \"sha\": \"aa\"}]"
+    decide
+    refused unexpected-files
+    [[ "$output" == *"$path"* ]]
+    mv "$T/keep-files.json" "$T/files.json"
+    mv "$T/keep-refresh.json" "$T/refresh-files.json"
+  done
+}
+
+@test "an empty or cut-off file list refuses with both counts" {
+  CHANGED_FILES=9 decide
+  refused unexpected-files
+  [[ "$output" == *"lists 8 of PR #750's 9 changed files"* ]]
+  echo '[]' >"$T/files.json"
+  decide
+  refused unexpected-files
+}
+
+@test "a manifest that does not move to the branch's version refuses naming both" {
+  patch_of crates/xurl-cli/Cargo.toml $'@@ -3 +3 @@\n-version = "4.10.0"\n+version = "4.11.0"'
+  decide
+  refused wrong-head
+  [[ "$output" == *"crates/xurl-cli/Cargo.toml"* ]]
+  [[ "$output" == *"4.10.1"* ]]
+}
+
+@test "an open needs-brett issue or PR refuses naming it, in every mode and on the tag-only path" {
+  echo '[{"number": 9, "html_url": "https://github.com/o/app/issues/9"}]' >"$T/holds.json"
+  decide
+  refused needs-brett
+  [[ "$output" == *"https://github.com/o/app/issues/9"* ]]
+  MODE=trial MANUAL=true decide
+  refused needs-brett
+  release_pr closed '"2026-12-12T02:00:00Z"'
+  decide
+  refused needs-brett
+}
+
+@test "a ruleset that requires no checks refuses" {
+  echo '[{"type": "deletion"}]' >"$T/rules.json"
+  checks failure failure
+  decide
+  refused check-not-green
+  [[ "$output" == *"requires no checks"* ]]
+}
+
+@test "a check the ruleset pins to an app counts only from that app" {
+  "$JQ" -n '[{type: "required_status_checks", parameters: {required_status_checks:
+    [{context: "Tests (1/4)", integration_id: 15368}]}}]' >"$T/rules.json"
+  "$JQ" -n 'def run($id; $app; $c): {id: $id, name: "Tests (1/4)", app: {id: $app}, status: "completed",
+      started_at: "2026-12-12T00:00:0\($id)Z", conclusion: $c};
+    {check_runs: [run(1; 15368; "failure"), run(2; 99; "success")]}' >"$T/checks.json"
+  decide
+  refused check-not-green
+  [[ "$output" == *"Tests (1/4) (failure)"* ]]
+  "$JQ" '.check_runs |= map(select(.app.id == 99))' "$T/checks.json" >"$T/c2.json" && mv "$T/c2.json" "$T/checks.json"
+  decide
+  refused check-not-green
+  [[ "$output" == *"no run on the head: Tests (1/4)"* ]]
 }
 
 @test "a merged PR whose merge commit is main's head, with no tag on the remote, is tag-only" {
   release_pr closed '"2026-12-12T02:00:00Z"'
-  checks failure failure
   decide
   [ "$status" -eq 0 ]
   [[ "$output" == decision=tag-only* ]]
   [[ "$output" == *"tag=v4.10.1"* ]]
+}
+
+@test "a merged PR whose required checks are not green is not tagged" {
+  release_pr closed '"2026-12-12T02:00:00Z"'
+  checks failure success
+  decide
+  refused check-not-green
+  [[ "$output" == *"Tests (1/4) (failure)"* ]]
 }
 
 @test "a merged PR after main moved refuses with main-moved; with its tag present, already-tagged" {

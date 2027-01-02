@@ -6,7 +6,10 @@
 # (.claude/skills/spec-refresh/) dispatches it once a release PR from
 # release/v<version>-spec-refresh is open, labeled spec-refresh-release, and green.
 # While the SPEC_REFRESH_RELEASE variable is not `full`, it runs only from a
-# dispatch with manual=true, which a person sets and the skill never does.
+# dispatch with manual=true, which a person sets and the skill never does. The task
+# dispatches as the same account a person does, so nothing here can tell the two
+# apart: the trial rests on the skill's rule. An open issue or PR labeled
+# spec-refresh:needs-brett stops a dispatch from either.
 #
 # scripts/release/refresh-release-gate.sh decides from what this reads over the
 # REST API: `merge` for an open PR that passes every check, `tag-only` for a PR
@@ -14,7 +17,8 @@
 # tag-release.sh failed), or a named refusal. RELEASES.md § Spec-refresh releases
 # lists the refusals.
 #
-# Tokens:
+# Tokens, the first two from the `spec-refresh-release` environment, which only main
+# deploys to, so a workflow pushed to another branch cannot read them:
 #   RELEASE_TAG_TOKEN   fine-grained, this repository only: Contents R+W, Pull
 #                       requests R+W, and Actions, Checks, and Commit statuses
 #                       read. It reads the PR, its checks, and main's rules,
@@ -23,8 +27,9 @@
 #                       does.
 #   RUNNER_CHECK_TOKEN  fine-grained, every repository the owner has: Actions read
 #                       and Metadata read, for tag-release.sh's runner check.
-#   GITHUB_TOKEN        comments on the PR and opens the issue on a failure, so
-#                       the issue notifies its assignee.
+#   GITHUB_TOKEN        reads the open holds, which RELEASE_TAG_TOKEN has no Issues
+#                       permission for, and on a failure comments on the PR and
+#                       opens the issue, so the issue notifies its assignee.
 name: Spec Refresh Release
 
 on:
@@ -53,6 +58,7 @@ jobs:
   release:
     name: Merge and tag the refresh release
     runs-on: ubuntu-latest
+    environment: spec-refresh-release
     timeout-minutes: 45
     permissions:
       contents: read
@@ -84,6 +90,7 @@ jobs:
           version="$(bash scripts/tool-version.sh jaq)"
           curl -fsSL -o "$RUNNER_TEMP/jaq" \
             "https://github.com/01mf02/jaq/releases/download/v${version}/jaq-x86_64-unknown-linux-gnu"
+          echo "$(bash scripts/tool-version.sh "jaq-${version}-sha256")  $RUNNER_TEMP/jaq" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/jaq"
           mkdir -p "$RUNNER_TEMP/bin"
           mv "$RUNNER_TEMP/jaq" "$RUNNER_TEMP/bin/jaq"
@@ -94,6 +101,7 @@ jobs:
         id: read
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TAG_TOKEN }}
+          ISSUES_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p "$GATE_DIR"
@@ -113,6 +121,8 @@ jobs:
           gh api --paginate "repos/$repo/pulls/$refresh/files?per_page=100" | jaq -s 'add' > "$GATE_DIR/refresh-files.json"
           gh api "repos/$repo/branches/main" --jq .commit.sha > "$GATE_DIR/main-head.txt"
           git ls-remote --tags --refs origin | sed 's|.*refs/tags/||' > "$GATE_DIR/tags.txt"
+          GH_TOKEN="$ISSUES_TOKEN" gh api --paginate "repos/$repo/issues?state=open&labels=spec-refresh:needs-brett&per_page=100" \
+            | jaq -s 'add // []' > "$GATE_DIR/holds.json"
 
       - name: Gate
         id: gate
@@ -125,6 +135,7 @@ jobs:
             --checks "$GATE_DIR/checks.json" --statuses "$GATE_DIR/statuses.json" \
             --rules "$GATE_DIR/rules.json" --compare "$GATE_DIR/compare.json" \
             --refresh "$GATE_DIR/refresh.json" --refresh-files "$GATE_DIR/refresh-files.json" \
+            --holds "$GATE_DIR/holds.json" \
             --mode "$MODE" --manual "$MANUAL" \
             --main-head "$(cat "$GATE_DIR/main-head.txt")" --remote-tags "$GATE_DIR/tags.txt" \
             | tee -a "$GITHUB_OUTPUT"
@@ -224,16 +235,22 @@ jobs:
             redo="${redo} -f manual=true"
           fi
           if [ -n "${MERGED}" ] || [ "${DECISION}" = tag-only ]; then
-            state="The PR merged to main and the tags are missing. Once the cause is fixed, \`${redo}\` takes the tag-only path."
+            state="The PR merged to main and the tags are missing. The next dispatch takes the tag-only path."
           else
-            state="Nothing merged and nothing was tagged."
+            state="This run merged nothing and tagged nothing."
+          fi
+          # A dispatch a hold refused opens no issue, which would be a second hold to clear.
+          if [ "${reason}" = needs-brett ]; then
+            clear="The open hold named below stops the release. Once it is cleared, run \`${redo}\`."
+          else
+            clear="The issue \`spec-refresh stop: ${reason} (#${PR})\` holds all spec-refresh work, and this workflow releases nothing while it is open. Once the cause is fixed, close that issue, then run \`${redo}\`."
           fi
           body="$(mktemp)"
           {
             echo "<!-- spec-refresh-release:failure -->"
             echo "The spec-refresh release workflow stopped on #${PR}: ${RUN_URL}"
             echo ""
-            echo "${state}"
+            echo "${state} ${clear}"
             [ -z "${token_line}" ] || { echo ""; echo "${token_line}"; }
             echo ""
             echo '```text'
@@ -241,6 +258,7 @@ jobs:
             echo '```'
           } > "${body}"
           gh api -X POST "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments" -F body=@"${body}" > /dev/null || true
+          [ "${reason}" != needs-brett ] || exit 0
           gh api -X POST "repos/${GITHUB_REPOSITORY}/issues" \
             -f title="spec-refresh stop: ${reason} (#${PR})" \
             -F body=@"${body}" -f "assignees[]=${OWNER}" -f "labels[]=spec-refresh:needs-brett" \

@@ -7,17 +7,17 @@
 #   scripts/release/refresh-release-gate.sh refresh --pr FILE
 #   scripts/release/refresh-release-gate.sh decide --ref REF --pr FILE --files FILE
 #       --checks FILE --statuses FILE --rules FILE --compare FILE --refresh FILE
-#       --refresh-files FILE --mode MODE --manual true|false --main-head SHA
-#       --remote-tags FILE
+#       --refresh-files FILE --holds FILE --mode MODE --manual true|false
+#       --main-head SHA --remote-tags FILE
 #
 # `refresh` prints the number of the refresh PR the release PR's body names in
 # its first line, `<!-- spec-refresh-release: #<n> -->`.
 #
 # `decide` prints `key=value` lines for $GITHUB_OUTPUT: `decision` (`merge` or
 # `tag-only`), `version`, `tag`, `refresh`, and `head_sha`. `merge` answers an
-# open PR that every check below passes; `tag-only` answers a PR that already
-# merged as main's head while its tag is missing from the remote, which is a
-# merge whose tag-release.sh failed.
+# open PR that every check below passes; `tag-only` answers a PR that passes them
+# and already merged as main's head while its tag is missing from the remote,
+# which is a merge whose tag-release.sh failed.
 #
 # Inputs, each a file the workflow wrote from the API:
 #   --ref REF            The ref the workflow runs on ($GITHUB_REF).
@@ -29,6 +29,8 @@
 #   --compare FILE       compare/main...{head}: how far the head is behind main.
 #   --refresh FILE       pulls/{n} of the refresh PR the body names.
 #   --refresh-files FILE Its changed files, as for --files.
+#   --holds FILE         The open issues and PRs labeled spec-refresh:needs-brett,
+#                        as one JSON array.
 #   --mode MODE          The SPEC_REFRESH_RELEASE variable: `full`, or `trial` or
 #                        empty, which mean trial.
 #   --manual BOOL        The dispatch's `manual` input.
@@ -63,9 +65,22 @@ VERSION_CARRIERS=$(. "$RELEASE_ENV" && printf '%s' "${VERSION_CARRIERS:-}")
   exit 2
 }
 CARRIERS="$VERSION_CARRIERS Cargo.lock"
+# shellcheck source=/dev/null
+RELEASE_MANIFEST=$(. "$RELEASE_ENV" && printf '%s' "${RELEASE_MANIFEST:-}")
+[[ -n "$RELEASE_MANIFEST" ]] || {
+  echo "$RELEASE_ENV: RELEASE_MANIFEST is not set" >&2
+  exit 2
+}
 # SKILL.md ships inside xr, and `xr skill install` writes it where agents read
 # it as instructions, so a release may move only its frontmatter's version line.
 SKILL_VERSION_LINE_RE='^[+-]  xr-version: "[^"]*"$'
+# The lines a release moves in a manifest or the lockfile: a package's version,
+# and the CLI's bound on the library. A dependency's lockfile entry also carries a
+# checksum line, so its version cannot move under this.
+MANIFEST_VERSION_LINE_RE='^[+-](version = "[^"]*"|xdk-rs = \{ version = "[^"]*", path = "crates/xdk" \})$'
+# What the next release runs from main, or builds with. No refresh release ships
+# a change to these, even one its refresh merged into dev.
+REFUSED_RE='^(\.github|scripts)/|(^|/)(\.cargo/|rust-toolchain(\.toml)?$)'
 
 usage() {
   sed -n '3,/^$/{s/^# \{0,1\}//;p}' "$0" >&2
@@ -122,7 +137,7 @@ refresh_cmd() {
 }
 
 decide_cmd() {
-  local ref="" pr="" files="" checks="" statuses="" rules="" compare="" refresh="" refresh_files=""
+  local ref="" pr="" files="" checks="" statuses="" rules="" compare="" refresh="" refresh_files="" holds=""
   local mode="" manual="" main_head="" remote_tags=""
   while [[ $# -gt 0 ]]; do
     [[ $# -ge 2 ]] || usage
@@ -136,6 +151,7 @@ decide_cmd() {
       --compare) compare="$2" ;;
       --refresh) refresh="$2" ;;
       --refresh-files) refresh_files="$2" ;;
+      --holds) holds="$2" ;;
       --mode) mode="$2" ;;
       --manual) manual="$2" ;;
       --main-head) main_head="$2" ;;
@@ -145,7 +161,7 @@ decide_cmd() {
     shift 2
   done
   local flag
-  for flag in ref pr files checks statuses rules compare refresh refresh_files manual main_head remote_tags; do
+  for flag in ref pr files checks statuses rules compare refresh refresh_files holds manual main_head remote_tags; do
     [[ -n "${!flag}" ]] || {
       echo "decide: --${flag//_/-} is required" >&2
       exit 2
@@ -159,6 +175,7 @@ decide_cmd() {
   json_file --compare "$compare"
   json_file --refresh "$refresh"
   json_file --refresh-files "$refresh_files"
+  json_file --holds "$holds"
   [[ -f "$remote_tags" ]] || {
     echo "--remote-tags: no such file: $remote_tags" >&2
     exit 2
@@ -181,6 +198,11 @@ decide_cmd() {
   [[ "$ref" == refs/heads/main ]] || refuse wrong-ref \
     "the workflow ran on $ref; it merges and tags only from refs/heads/main" \
     "dispatch it with --ref main"
+  local held
+  held=$(jaq -r '.[].html_url' "$holds" | paste -sd' ')
+  [[ -z "$held" ]] || refuse needs-brett \
+    "spec-refresh:needs-brett holds the work, so nothing merges or tags: $held" \
+    "settle what it asks, close the issue or take the label off the PR, then dispatch again"
   if [[ "$state" != open && "$merged" != true ]]; then
     refuse pr-not-open "PR #$number is $state and never merged" \
       "open a new release PR for the refresh, or reopen this one, then dispatch again"
@@ -226,54 +248,76 @@ decide_cmd() {
       "merge the refresh into dev first, or name the refresh this release carries in the body's first line"
   fi
 
+  local changed listed
+  changed=$(jaq -r '.changed_files // 0' "$pr")
+  listed=$(jaq -r length "$files")
+  [[ "$listed" -gt 0 && "$listed" == "$changed" ]] || refuse unexpected-files \
+    "the API lists $listed of PR #$number's $changed changed files, so the rest cannot be checked" \
+    "dispatch again; if the counts still differ, release by hand (RELEASES.md § Tagging and publishing)"
+
+  local refused
+  # shellcheck disable=SC2016  # $re is a jaq binding
+  refused=$(jaq -r --arg re "$REFUSED_RE" \
+    '.[] | (.filename, (.previous_filename // empty)) | select(test($re))' "$files" | sort -u)
+  [[ -z "$refused" ]] || refuse unexpected-files \
+    "PR #$number changes files no refresh release ships, whether or not refresh #$n changed them: $(paste -sd' ' <<<"$refused")" \
+    "release this refresh by hand (RELEASES.md § Tagging and publishing), or drop those changes from the release branch"
+
   local unexpected
   # A release edits carriers and never creates one, and a rename is judged by
   # both its paths.
   # shellcheck disable=SC2016  # $carriers and $refresh are jaq bindings
   unexpected=$(jaq -r -n --arg carriers "$CARRIERS" --arg skill_line "$SKILL_VERSION_LINE_RE" \
-    --slurpfile refresh "$refresh_files" --slurpfile release "$files" '
-      def version_only: (.patch // "") | split("\n") | map(select(test("^[+-]")))
-        | length > 0 and all(.[]; test($skill_line));
-      ($refresh[0] | map(.filename, (.previous_filename // empty))) as $allowed
-      | ($carriers | split(" ") | map(select(length > 0))) as $carriers
+    --arg manifest_line "$MANIFEST_VERSION_LINE_RE" --slurpfile refresh "$refresh_files" --slurpfile release "$files" '
+      def changes: (.patch // "") | split("\n") | map(select(test("^[+-]")));
+      # The pick keeps the changed lines when main and dev differ around them, and
+      # the whole blob when it takes the refresh side of a vendored file. The API
+      # gives no patch for a large diff, which leaves the blob alone to compare.
+      def same_as($r): .previous_filename == $r.previous_filename
+        and ((.sha != null and .sha == $r.sha)
+          or (.patch != null and $r.patch != null and changes == ($r | changes)));
+      def version_bump($f; $r): .status != "added" and .previous_filename == null
+        and (($f | endswith("/CHANGELOG.md"))
+          or ((if $f | endswith("/SKILL.md") then $skill_line else $manifest_line end) as $line
+            | .patch != null and (changes | map(select(test($line) | not)))
+              == ($r | changes | map(select(test($line) | not)))));
+      ($carriers | split(" ") | map(select(length > 0))) as $carriers
+      | $refresh[0] as $refresh
       | $release[0][]
-      | . as $entry
-      | (.filename, (.previous_filename // empty))
-      | select(. as $f | (startswith("completions/") or any($allowed[]; . == $f)
-          or (any($carriers[]; . == $f) and $entry.status != "added"
-            and (($f | endswith("/SKILL.md") | not) or ($entry | version_only)))) | not)' | sort -u)
+      | .filename as $f
+      | ([$refresh[] | select(.filename == $f)] | first) as $r
+      | select((
+          (($f | startswith("completions/")) and ((.previous_filename // $f) | startswith("completions/")))
+          or ($r != null and same_as($r))
+          or (any($carriers[]; . == $f) and version_bump($f; $r // {}))) | not)
+      | ($f, (.previous_filename // empty))' | sort -u)
   [[ -z "$unexpected" ]] || refuse unexpected-files \
-    "PR #$number changes files refresh #$n did not, beyond the version carriers, changelogs, and completions: $(paste -sd' ' <<<"$unexpected")" \
+    "PR #$number changes files in a way refresh #$n did not, beyond the version lines, changelogs, and completions a release moves: $(paste -sd' ' <<<"$unexpected")" \
     "drop those changes from the release branch; a refresh release ships only what its refresh merged into dev"
 
-  if [[ "$merged" == true ]]; then
-    [[ "$merge_sha" == "$main_head" ]] || refuse main-moved \
-      "PR #$number merged as ${merge_sha:0:12}, and main's head is now ${main_head:0:12}" \
-      "tag the release by hand from its merge commit (RELEASES.md § Tagging and publishing), or cut a new refresh release"
-    if grep -qxF "$tag" "$remote_tags"; then
-      refuse already-tagged "PR #$number merged and $tag is already on the remote" \
-        "nothing to release; the release chain runs from the tag (RELEASES.md § What the tags start)"
-    fi
-    printf 'decision=tag-only\nversion=%s\ntag=%s\nrefresh=%s\nhead_sha=%s\n' "$version" "$tag" "$n" "$head_sha"
-    return 0
-  fi
+  # tag-release.sh tags the version main's manifest carries, not the branch's.
+  # shellcheck disable=SC2016  # $m and $line are jaq bindings
+  jaq -e --arg m "$RELEASE_MANIFEST" --arg line "+version = \"$version\"" \
+    'any(.[] | select(.filename == $m) | (.patch // "") | split("\n")[]; . == $line)' "$files" >/dev/null || refuse wrong-head \
+    "PR #$number's branch names $version, and its $RELEASE_MANIFEST does not move to that version" \
+    "cut the release branch again so its name and its manifest carry the same version"
 
-  local behind
-  behind=$(jaq -r '.behind_by // 0' "$compare")
-  [[ "$behind" == 0 ]] || refuse head-behind-main \
-    "PR #$number's head ${head_sha:0:12} is $behind commit(s) behind main" \
-    "cut the release branch again from origin/main, or rebase it, then dispatch again"
-
-  local required context verdict missing=() failing=()
+  local required context app verdict missing=() failing=()
   # shellcheck disable=SC2016  # jaq program
-  required=$(jaq -r '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] | unique | .[]' "$rules")
-  while IFS= read -r context; do
-    [[ -n "$context" ]] || continue
+  required=$(jaq -r '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]
+    | [.context, (.integration_id // "")]] | unique | .[] | @tsv' "$rules")
+  [[ -n "$required" ]] || refuse check-not-green \
+    "main's ruleset requires no checks, so nothing vouches for PR #$number's head ${head_sha:0:12}" \
+    "restore the required checks on main's ruleset, then dispatch again"
+  while IFS=$'\t' read -r context app; do
     # The newest check run of that name, else the newest status of that context.
-    # shellcheck disable=SC2016  # $c is a jaq binding
-    verdict=$(jaq -r -n --arg c "$context" --slurpfile runs "$checks" --slurpfile statuses "$statuses" '
-      ([$runs[0].check_runs[]? | select(.name == $c)] | sort_by([.started_at // "", .id]) | last) as $run
-      | ([$statuses[0][]? | select(.context == $c)] | sort_by([.updated_at // "", .id]) | last) as $status
+    # A check the ruleset pins to an app counts only from it, and a status names
+    # no app.
+    # shellcheck disable=SC2016  # $c and $app are jaq bindings
+    verdict=$(jaq -r -n --arg c "$context" --arg app "$app" --slurpfile runs "$checks" --slurpfile statuses "$statuses" '
+      ([$runs[0].check_runs[]? | select(.name == $c and ($app == "" or "\(.app.id)" == $app))]
+        | sort_by([.started_at // "", .id]) | last) as $run
+      | ([$statuses[0][]? | select(.context == $c and $app == "")] | sort_by([.updated_at // "", .id]) | last) as $status
       | if $run != null then
           (if $run.status != "completed" then $run.status
            elif any(("success", "neutral", "skipped"); . == $run.conclusion) then "ok"
@@ -294,6 +338,24 @@ decide_cmd() {
     refuse check-not-green "the checks main's ruleset requires are not all green on PR #$number's head ${head_sha:0:12}; ${detail%, }" \
       "wait for the checks to pass, or fix the release branch, then dispatch again"
   fi
+
+  if [[ "$merged" == true ]]; then
+    [[ "$merge_sha" == "$main_head" ]] || refuse main-moved \
+      "PR #$number merged as ${merge_sha:0:12}, and main's head is now ${main_head:0:12}" \
+      "tag the release by hand from its merge commit (RELEASES.md § Tagging and publishing), or cut a new refresh release"
+    if grep -qxF "$tag" "$remote_tags"; then
+      refuse already-tagged "PR #$number merged and $tag is already on the remote" \
+        "nothing to release; the release chain runs from the tag (RELEASES.md § What the tags start)"
+    fi
+    printf 'decision=tag-only\nversion=%s\ntag=%s\nrefresh=%s\nhead_sha=%s\n' "$version" "$tag" "$n" "$head_sha"
+    return 0
+  fi
+
+  local behind
+  behind=$(jaq -r '.behind_by // 0' "$compare")
+  [[ "$behind" == 0 ]] || refuse head-behind-main \
+    "PR #$number's head ${head_sha:0:12} is $behind commit(s) behind main" \
+    "cut the release branch again from origin/main, or rebase it, then dispatch again"
 
   printf 'decision=merge\nversion=%s\ntag=%s\nrefresh=%s\nhead_sha=%s\n' "$version" "$tag" "$n" "$head_sha"
 }

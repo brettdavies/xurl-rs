@@ -974,12 +974,13 @@ reached `dev`: wait for the task's next run to merge it, or run `scripts/sync-de
 PR. The task waits in turn while an open release PR from any other `release/*` branch is in flight.
 
 Three labels steer the task. `spec-refresh:agent-running` marks the refresh PR a run holds; the drift workflow leaves
-that PR alone while it is there. `spec-refresh:needs-brett` marks a stop, on exactly one object: the refresh PR when
-the run stopped before that PR merged, otherwise the stop's issue. Every run and the drift workflow's scheduled path
-wait until the label is removed or that issue closes, and the stop's message names which one to clear. An issue labeled
-`spec-refresh:needs-brett` is also the off switch, which pauses all of it. `spec-refresh-release` marks a release PR the
-refresh release workflow may merge. The trial setting, `SPEC_REFRESH_RELEASE=trial`, is narrower than the off switch:
-runs go on, and only the merge to `main` and the tags wait for a person's dispatch.
+that PR alone while it is there. `spec-refresh:needs-brett` marks a stop, on exactly one object: the refresh PR when the
+run stopped before that PR merged, otherwise the stop's issue. Every run, the drift workflow's scheduled path, and the
+refresh release workflow wait until the label comes off that PR or that issue closes, and the stop's message names which
+one to clear. Close an issue rather than take its label off: the stall alarm counts its eight hours from the close. An
+issue labeled `spec-refresh:needs-brett` is also the off switch, which pauses all of it. `spec-refresh-release` marks a
+release PR the refresh release workflow may merge. The trial setting, `SPEC_REFRESH_RELEASE=trial`, is narrower than the
+off switch: runs go on, and only the merge to `main` and the tags wait for a person's dispatch.
 
 ### The refresh release workflow
 
@@ -993,24 +994,34 @@ gh workflow run spec-refresh-release.yml --ref main -f pr=<release PR> [-f manua
 
 The repository variable `SPEC_REFRESH_RELEASE` sets the mode. `full` lets the spec-refresh skill dispatch it; `trial`,
 or the variable unset, runs it only from a dispatch with `manual=true`, which a person gives and the skill never does.
-The workflow reads the release PR, its files, the checks on its head, the rules `main`'s rulesets apply, and the refresh
-PR its body names, over the REST API, and `scripts/release/refresh-release-gate.sh` decides. `merge` squash-merges the
-PR with `RELEASE_TAG_TOKEN`, refusing if the head moved after the gate read it. `tag-only` answers a PR that already
-merged as `main`'s head while `v<version>` is missing from the remote: a merge whose tagging failed. Either way the job
-checks out `main` at its merge commit and runs `tag-release.sh --note "spec-refresh-release: #<n>"`, retrying
-`runners-busy` three times, five minutes apart.
+The task dispatches as the same account, so the trial rests on that rule and not on anything the workflow can check. The
+workflow reads the release PR, its files, the checks on its head, the rules `main`'s rulesets apply, the refresh PR its
+body names, and the open `spec-refresh:needs-brett` holds, over the REST API, and
+`scripts/release/refresh-release-gate.sh` decides. `merge` squash-merges the PR with `RELEASE_TAG_TOKEN`, refusing if
+the head moved after the gate read it. `tag-only` answers a PR that already merged as `main`'s head while `v<version>`
+is missing from the remote: a merge whose tagging failed. Either way the job checks out `main` at its merge commit and
+runs `tag-release.sh --note "spec-refresh-release: #<n>"`, retrying `runners-busy` three times, five minutes apart.
 
 The token that merges also bypasses `main`'s required checks, which the ruleset's admin bypass covers along with the
 review, so the gate checks them itself, from the live ruleset rather than a copied list, and refuses a head behind
 `main`. A refusal or a failed step comments on the release PR and opens an issue assigned to the owner, titled
 `spec-refresh stop: <code> (#<release PR>)` and labeled `spec-refresh:needs-brett`, which holds every spec-refresh run
-until it closes. A failure after the merge says the PR merged and the tags are missing, with the dispatch that takes
-the `tag-only` path. A gate refusal prints `error[<code>]:`, `next:`, and `see:` lines; the codes are below.
+and every later dispatch until it closes; its text says so and gives the dispatch to run then. A `needs-brett` refusal
+opens no issue, since a hold is already open. A failure after the merge says the PR merged and the tags are missing, so
+the next dispatch takes the `tag-only` path. A gate refusal prints `error[<code>]:`, `next:`, and `see:` lines; the
+codes are below.
 
 #### `wrong-ref`
 
 The workflow ran on another ref than `refs/heads/main`. Dispatch it with `--ref main`: the scripts it runs and the
 `main` it merges into are the ones the release ships from.
+
+#### `needs-brett`
+
+An open issue or PR carries `spec-refresh:needs-brett`, the hold that pauses all spec-refresh work, so the workflow
+merges and tags nothing, in trial as in full. The message lists each one. Settle what it asks, then clear the hold by
+closing the issue, or by taking the label off the refresh PR, and dispatch again. The issue this workflow opens when it
+fails carries the label too, so close that one before the next dispatch.
 
 #### `pr-not-open`
 
@@ -1024,7 +1035,9 @@ The release PR targets a branch other than `main`. Retarget it to `main`, then d
 
 The release PR's head is not a `release/v<version>-spec-refresh` branch of this repository. Only a spec-refresh
 release goes through the workflow; release any other branch by hand, as § Tagging and publishing says. A PR from a fork
-can carry any branch name, so the gate also refuses one whose head lives in another repository.
+can carry any branch name, so the gate also refuses one whose head lives in another repository. It refuses a branch
+whose version is not the one the PR moves `RELEASE_MANIFEST` in `scripts/release/release.env` to, since
+`tag-release.sh` tags the manifest's version. Cut that branch again.
 
 #### `missing-label`
 
@@ -1046,12 +1059,18 @@ workflow opens one. Merge the refresh first, or fix the marker, then dispatch ag
 
 #### `unexpected-files`
 
-The release PR changes a file its refresh did not, beyond the version carriers that `VERSION_CARRIERS` in
-`scripts/release/release.env` names (the manifests, the changelogs, and the skill's frontmatter), `Cargo.lock`, and
-`completions/`. A carrier passes only when the release edits it, never when the release adds it, and `SKILL.md` only
-when every line it changes is its `xr-version:` line, since the file ships inside `xr`. A renamed file is judged by its
-old path as well. A refresh release ships what its refresh merged into `dev` and nothing else. Drop the named files from
-the release branch, then dispatch again.
+The release PR ships something its refresh did not merge into `dev`. The gate compares content, not names alone:
+
+- **A file the refresh changed** passes when the release gives it the same content, or removes and adds the same lines.
+- **A version carrier** that `VERSION_CARRIERS` in `scripts/release/release.env` names, or `Cargo.lock`, passes when the
+  release edits it and moves only its version lines beyond what the refresh changed. In a manifest those are `version`
+  and the bound on `xdk-rs`; in `SKILL.md`, which ships inside `xr`, `xr-version`. A changelog passes whatever it says.
+- **`completions/`** passes, since a required check regenerates it.
+- **`.github/`, `scripts/`, `.cargo/`, and the toolchain file** never pass, even when the refresh changed them: the next
+  release runs or builds with them from `main`. Release such a refresh by hand (§ Tagging and publishing).
+
+A renamed file is judged by its old path as well. The gate also refuses when the API lists fewer files than the PR
+counts, because it cannot check the rest. Otherwise drop the named changes from the release branch, then dispatch again.
 
 #### `head-behind-main`
 
@@ -1062,7 +1081,9 @@ would skip that rule, so the gate holds it. Cut the release branch again from `o
 
 A check `main`'s rulesets require has not passed on the release PR's head: it is pending, it failed, or no run or status
 of that name exists on the head. The gate reads the list from `repos/{owner}/{repo}/rules/branches/main`; a skipped or
-neutral run counts as passed, and the newest run of a name decides. Wait for the checks, or fix the branch, then
+neutral run counts as passed, and the newest run of a name decides, among the runs of the app the ruleset pins the check
+to, if any. A PR that already merged is held to the same checks before it is tagged. When the rulesets require no check
+at all, nothing vouches for the head, so the gate refuses until they do. Wait for the checks, or fix the branch, then
 dispatch again.
 
 #### `main-moved`
@@ -1117,6 +1138,10 @@ Subsequent releases use the OIDC flow built into `release.yml` and `release-lib.
 | `RUNNER_CHECK_TOKEN` | Fine-grained PAT on every repository of the owner, Actions read and Metadata read. `spec-refresh-release.yml` gives it to `tag-release.sh` for the runner check. | Rotated annually. 1Password vault: `secrets-dev`. |
 | `CLAUDE_SPEC_REFRESH_TOKEN` | The bearer token of the spec-refresh scheduled task's API trigger. `spec-drift.yml` starts the task with it. | Regenerated with the task's trigger. |
 | `CARGO_REGISTRY_TOKEN` | crates.io API token. Required only for the first publish. | Removed after Trusted Publishing was enforced. |
+
+`RELEASE_TAG_TOKEN` and `RUNNER_CHECK_TOKEN` are secrets of the `spec-refresh-release` environment, which only `main`
+deploys to, so a workflow pushed to another branch cannot read them. Set each with `gh secret set <NAME> --env
+spec-refresh-release`; the spec-refresh skill's `references/task-setup.md` § 2 creates the environment.
 
 The rate card job reads `RATES_APP_PRIVATE_KEY`, its App's private key, and the `RATES_APP_CLIENT_ID` variable from the
 `rates` environment, which only `main` deploys to. The job mints a token per run from them.
