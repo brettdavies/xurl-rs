@@ -1363,6 +1363,9 @@ Approval readiness: PASS (D1, D2, D3: auto-decisions recorded above; corrections
   each finding's disposition are on the PR.
 - 2027-01-01: PR5 (#806) `ce-code-review` round 1 ended: ready, P0 0, P1 0, P2 0, P3 2. The verdict and each finding's
   disposition are on the PR.
+- 2027-01-01: U8, #746 `ce-code-review` round 1 started, on its full diff against `dev` at 875824a9.
+- 2027-01-01: U8, #746 security audit round 1 started, at 875824a9, on the release workflow's merge token and the
+  untrusted text the workflows and the task read.
 
 ## GSTACK REVIEW REPORT
 
