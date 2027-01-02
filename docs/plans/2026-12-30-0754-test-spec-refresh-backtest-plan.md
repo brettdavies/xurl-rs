@@ -1366,6 +1366,11 @@ Approval readiness: PASS (D1, D2, D3: auto-decisions recorded above; corrections
 - 2027-01-01: U8, #746 `ce-code-review` round 1 started, on its full diff against `dev` at 875824a9.
 - 2027-01-01: U8, #746 security audit round 1 started, at 875824a9, on the release workflow's merge token and the
   untrusted text the workflows and the task read.
+- 2027-01-01: U8, #746 security audit round 1 ended: not ready, P0 0, P1 2, P2 6, P3 5. The P1s: the skill's
+  untrusted-text rule leaves out X's spec, which the drift workflow copies into a body the task's own account posts, and
+  the release gate checks a release's file names, not their content.
+- 2027-01-01: U8, #746 `ce-code-review` round 1 ended: ready with fixes, P0 0, P1 0, P2 7, P3 8. Of the 2026-12-12
+  review's findings, #1, #4, and #6 are fixed, #2, #3, and #5 partly, and #7 not.
 
 ## GSTACK REVIEW REPORT
 
