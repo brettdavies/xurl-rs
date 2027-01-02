@@ -715,8 +715,10 @@ Waits on: PR2 to PR4 merged into #746's branch, and PR5 when it exists.
 - **Approach:**
   - A fresh slot on `--pr 746` runs one `ce-code-review` round on #746's full diff.
   - It also runs a security audit: a headless Opus session in a throwaway review clone, given a plain prompt.
-  - Findings are fixed in place on #746's branch. A fix that touches `.claude/skills/spec-refresh/` reruns the backtest
-    per KTD7 before the verdicts are posted as PR comments.
+  - Findings are fixed in place on #746's branch. A fix that touches `.claude/skills/spec-refresh/` reruns #409 and
+    #583, both decision runs each, at the final skill commit before the verdicts are posted as PR comments. This departs
+    from KTD7's rerun of all 32 cases, because U8's skill fixes change how a run starts, merges, releases, and treats
+    the spec's text, not how it classifies a drift item. #764 is left out on cost.
 - **Test scenarios:** Test expectation: none. This is a review unit, and its findings carry their own tests.
 - **Verification:** both verdicts are posted on #746, every in-scope finding is fixed with CI green, and a skill fix's
   rerun still shows zero wrong.
@@ -1372,6 +1374,11 @@ Approval readiness: PASS (D1, D2, D3: auto-decisions recorded above; corrections
 - 2027-01-01: U8, #746 `ce-code-review` round 1 ended: ready with fixes, P0 0, P1 0, P2 7, P3 8. Of the 2026-12-12
   review's findings, #1, #4, and #6 are fixed, #2, #3, and #5 partly, and #7 not.
 - 2027-01-01: U8, #746 security audit round 2 started, at 2229d1f1, on the fixes since 875824a9 and round 1's two P1s.
+- 2027-01-01: U8, #746 security audit round 2 ended, at 2229d1f1: pass, P0 0, P1 0, P2 4, P3 4. Both round-1 P1s are
+  fixed. Six of its findings are fixed in 21394396. F4, a release token any branch can read, and F7, a release that
+  names a refresh already shipped, close before `SPEC_REFRESH_RELEASE=full`.
+- 2027-01-01: U8, the skill fixes' rerun, at 21394396: #409 and #583, two decision runs each, 0 wrong, $4.22 on
+  `Anthropic API Key - Streams`. It covers two cases, not KTD7's 32, as U8 says.
 
 ## GSTACK REVIEW REPORT
 
