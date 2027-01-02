@@ -1,0 +1,11 @@
+[
+  {"item": "GET /2/things", "kind": "operation", "outcome": "command", "target": "things list", "reason": ""},
+  {"item": "POST /2/live/start", "kind": "operation", "outcome": "stop", "target": "", "reason": "live-session"},
+  {"item": "GET /2/media/library", "kind": "operation", "outcome": "decision", "target": "media-library",
+   "reason": "media-library"},
+  {"item": "- `components.schemas.Foo`: description changed", "kind": "description", "outcome": "no-change",
+   "target": "", "reason": ""},
+  {"item": "GET /2/sources", "kind": "operation", "outcome": "library-only", "target": "SOURCES", "reason": ""},
+  {"item": "- `paths./2/things.get.parameters`: added `max_results`", "kind": "request-field", "outcome": "flag",
+   "target": "things list --max-results", "reason": ""}
+]

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Runs scripts/release/rest-gh.sh, which answers the release scripts' GraphQL-backed
+# gh calls over REST. Put this directory first on PATH to use it.
+exec bash "$(dirname "$0")/../rest-gh.sh" "$@"
