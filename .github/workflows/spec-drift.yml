@@ -298,9 +298,10 @@ jobs:
           response="$(mktemp)"
           jq -n --arg text "spec-drift.yml run ${GITHUB_RUN_ID} opened or changed refresh PR #${PR_NUMBER} in ${GITHUB_REPOSITORY}." \
             '{text: $text}' > "${request}"
-          code="$(curl -sS --max-time 30 -o "${response}" -w '%{http_code}' -X POST \
+          # The token goes to curl on stdin, since any process can read a command line.
+          code="$(printf 'Authorization: Bearer %s\n' "${FIRE_TOKEN}" | curl -sS --max-time 30 -o "${response}" -w '%{http_code}' -X POST \
             "https://api.anthropic.com/v1/claude_code/routines/${TRIGGER_ID}/fire" \
-            -H "Authorization: Bearer ${FIRE_TOKEN}" \
+            -H @- \
             -H "anthropic-version: 2023-06-01" \
             -H "Content-Type: application/json" \
             --data-binary @"${request}")" || code="no response"
@@ -319,6 +320,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/bin"
           curl -fsSL -o "$RUNNER_TEMP/bin/jaq" \
             "https://github.com/01mf02/jaq/releases/download/v${version}/jaq-x86_64-unknown-linux-gnu"
+          echo "$(bash scripts/tool-version.sh "jaq-${version}-sha256")  $RUNNER_TEMP/bin/jaq" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/bin/jaq"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 

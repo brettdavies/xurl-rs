@@ -67,9 +67,10 @@ fn read(relative: &str) -> String {
         .unwrap_or_else(|e| panic!("read {relative}: {e}"))
 }
 
+/// The tools the list names, without the checksum lines.
 fn parse_list(text: &str) -> BTreeMap<String, String> {
     text.lines()
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .filter(|line| !line.is_empty() && !line.starts_with('#') && !line.contains("-sha256="))
         .map(|line| {
             let (name, version) = line
                 .split_once('=')
@@ -619,11 +620,37 @@ fn the_list_holds_one_exact_version_per_tool() {
     let mut seen = std::collections::BTreeSet::new();
     for line in read(LIST)
         .lines()
-        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .filter(|l| !l.is_empty() && !l.starts_with('#') && !l.contains("-sha256="))
     {
         assert!(exact.is_match(line), "{LIST}: {line:?} is not `name=x.y.z`");
         let (name, _) = line.split_once('=').expect("checked above");
         assert!(seen.insert(name.to_string()), "{LIST} names {name} twice");
+    }
+}
+
+/// A version raised without its checksum would fail only where the download is
+/// checked, in a scheduled workflow or a cloud environment's setup.
+#[test]
+fn each_checksum_is_for_the_version_the_list_names() {
+    let checksum =
+        Regex::new(r"^(?<tool>[a-z0-9-]+)-(?<version>\d+\.\d+\.\d+)-sha256=[0-9a-f]{64}$")
+            .expect("valid pattern");
+    let text = read(LIST);
+    let list = parse_list(&text);
+    for line in text
+        .lines()
+        .filter(|l| !l.starts_with('#') && l.contains("-sha256="))
+    {
+        let Some(found) = checksum.captures(line) else {
+            panic!("{LIST}: {line:?} is not `name-x.y.z-sha256=<64 hex digits>`");
+        };
+        assert_eq!(
+            list.get(&found["tool"]).map(String::as_str),
+            Some(&found["version"]),
+            "{LIST}: {line:?} is not the checksum of the version the list names for {}. Hash that \
+             release's Linux x86_64 download and replace the line.",
+            &found["tool"]
+        );
     }
 }
 

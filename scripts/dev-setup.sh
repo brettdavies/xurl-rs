@@ -241,7 +241,7 @@ fi
 # rest of the list.
 while IFS='=' read -r tool version <&3; do
   case "$tool" in
-    '' | '#'*) continue ;;
+    '' | '#'* | *-sha256) continue ;;
   esac
   ensure_tool "$tool" "$version"
 done 3<.github/tool-versions

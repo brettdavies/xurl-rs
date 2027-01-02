@@ -21,8 +21,11 @@
 set -euo pipefail
 
 BINSTALL_VERSION=1.29.0
+BINSTALL_SHA256=c8e8f2b51819b8b58603d38419898a610b9e571182a3344afe5e728004c62609
 YQ_VERSION=4.47.1
+YQ_SHA256=0fb28c6680193c41b364193d0c0fc4a03177aecde51cfc04d506b1517158c2fb
 VALE_VERSION=3.12.0
+VALE_SHA256=3f4ea05cd1f2291b660ecf11a77cbb6b544b0f3b780604ad183f63285611321b
 UV_VERSION=0.13.14
 SEMVER_CHECKS_VERSION=0.52.0
 
@@ -82,7 +85,16 @@ has() {
   grep -qF "$want" < <("$@" 2>/dev/null)
 }
 
-fetch() { curl -fsSL --retry 3 -o "$2" "$1"; }
+# fetch URL FILE [SHA256]: download a file. One whose checksum differs is removed,
+# since `step` runs an install without `set -e` and the next command would use it.
+fetch() {
+  curl -fsSL --retry 3 -o "$2" "$1" || return 1
+  [[ $# -eq 3 ]] || return 0
+  echo "$3  $2" | sha256sum -c --quiet - || {
+    rm -f "$2"
+    return 1
+  }
+}
 
 rust() {
   command -v rustup >/dev/null || {
@@ -97,7 +109,7 @@ rust() {
 binstall() {
   has "$BINSTALL_VERSION" cargo binstall -V && return 0
   fetch "https://github.com/cargo-bins/cargo-binstall/releases/download/v${BINSTALL_VERSION}/cargo-binstall-x86_64-unknown-linux-musl.tgz" \
-    "$WORK/binstall.tgz"
+    "$WORK/binstall.tgz" "$BINSTALL_SHA256"
   tar -xzf "$WORK/binstall.tgz" -C "$HOME/.cargo/bin"
 }
 
@@ -113,7 +125,8 @@ ripgrep() {
   local v
   v="$(pin ripgrep)"
   has "$v" rg --version && return 0
-  fetch "https://github.com/BurntSushi/ripgrep/releases/download/${v}/ripgrep-${v}-x86_64-unknown-linux-musl.tar.gz" "$WORK/rg.tgz"
+  fetch "https://github.com/BurntSushi/ripgrep/releases/download/${v}/ripgrep-${v}-x86_64-unknown-linux-musl.tar.gz" \
+    "$WORK/rg.tgz" "$(pin "ripgrep-${v}-sha256")"
   tar -xzf "$WORK/rg.tgz" -C "$WORK"
   install -m 0755 "$WORK/ripgrep-${v}-x86_64-unknown-linux-musl/rg" "$BIN/rg"
 }
@@ -122,7 +135,8 @@ jaq() {
   local v
   v="$(pin jaq)"
   has "$v" command jaq --version && return 0
-  fetch "https://github.com/01mf02/jaq/releases/download/v${v}/jaq-x86_64-unknown-linux-gnu" "$WORK/jaq"
+  fetch "https://github.com/01mf02/jaq/releases/download/v${v}/jaq-x86_64-unknown-linux-gnu" "$WORK/jaq" \
+    "$(pin "jaq-${v}-sha256")"
   install -m 0755 "$WORK/jaq" "$BIN/jaq"
 }
 
@@ -130,7 +144,8 @@ shellcheck() {
   local v
   v="$(pin shellcheck)"
   has "$v" command shellcheck --version && return 0
-  fetch "https://github.com/koalaman/shellcheck/releases/download/v${v}/shellcheck-v${v}.linux.x86_64.tar.xz" "$WORK/sc.txz"
+  fetch "https://github.com/koalaman/shellcheck/releases/download/v${v}/shellcheck-v${v}.linux.x86_64.tar.xz" \
+    "$WORK/sc.txz" "$(pin "shellcheck-${v}-sha256")"
   tar -xJf "$WORK/sc.txz" -C "$WORK"
   install -m 0755 "$WORK/shellcheck-v${v}/shellcheck" "$BIN/shellcheck"
 }
@@ -139,7 +154,8 @@ actionlint() {
   local v
   v="$(pin actionlint)"
   has "$v" command actionlint --version && return 0
-  fetch "https://github.com/rhysd/actionlint/releases/download/v${v}/actionlint_${v}_linux_amd64.tar.gz" "$WORK/al.tgz"
+  fetch "https://github.com/rhysd/actionlint/releases/download/v${v}/actionlint_${v}_linux_amd64.tar.gz" \
+    "$WORK/al.tgz" "$(pin "actionlint-${v}-sha256")"
   tar -xzf "$WORK/al.tgz" -C "$WORK" actionlint
   install -m 0755 "$WORK/actionlint" "$BIN/actionlint"
 }
@@ -148,7 +164,8 @@ bats() {
   local v
   v="$(pin bats-core)"
   has "$v" command bats --version && return 0
-  fetch "https://github.com/bats-core/bats-core/archive/refs/tags/v${v}.tar.gz" "$WORK/bats.tgz"
+  fetch "https://github.com/bats-core/bats-core/archive/refs/tags/v${v}.tar.gz" "$WORK/bats.tgz" \
+    "$(pin "bats-core-${v}-sha256")"
   tar -xzf "$WORK/bats.tgz" -C "$WORK"
   "$WORK/bats-core-${v}/install.sh" "$(dirname "$BIN")" >/dev/null
 }
@@ -162,7 +179,7 @@ markdownlint() {
 
 yq() {
   has "$YQ_VERSION" command yq --version && return 0
-  fetch "https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_linux_amd64" "$WORK/yq"
+  fetch "https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_linux_amd64" "$WORK/yq" "$YQ_SHA256"
   install -m 0755 "$WORK/yq" "$BIN/yq"
 }
 
@@ -173,7 +190,8 @@ uv() {
 
 vale() {
   has "$VALE_VERSION" command vale --version && return 0
-  fetch "https://github.com/errata-ai/vale/releases/download/v${VALE_VERSION}/vale_${VALE_VERSION}_Linux_64-bit.tar.gz" "$WORK/vale.tgz"
+  fetch "https://github.com/errata-ai/vale/releases/download/v${VALE_VERSION}/vale_${VALE_VERSION}_Linux_64-bit.tar.gz" \
+    "$WORK/vale.tgz" "$VALE_SHA256"
   tar -xzf "$WORK/vale.tgz" -C "$WORK" vale
   install -m 0755 "$WORK/vale" "$BIN/vale"
 }
