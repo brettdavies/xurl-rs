@@ -18,9 +18,10 @@ use super::request::{Call, Client, RequestOptions, RequestTarget};
 use super::response::types::{
     AccountActivitySubscriptionCount, AccountActivitySubscriptions, ApiResponse, ArticleDraft,
     ArticlePublished, BlockingResult, BookmarkFolder, BookmarkFolderPost, BookmarkedResult,
-    Broadcast, BroadcastChatMessage, BroadcastEnded, BroadcastUpdated, ChatModeratorsResult,
-    ChatMute, ChatMutedResult, ChatSentResult, Community, DeletedResult, DmBlockResult, DmEvent,
-    DmSentResult, FollowingResult, HiddenResult, IngestRegion, LikedResult, List, ListMemberResult,
+    Broadcast, BroadcastChatMessage, BroadcastCohost, BroadcastEnded, BroadcastUpdated,
+    ChatModeratorsResult, ChatMute, ChatMutedResult, ChatSentResult, CohostInvitedResult,
+    CohostOnAirResult, Community, DeletedResult, DmBlockResult, DmEvent, DmSentResult,
+    FollowingResult, HiddenResult, IngestRegion, LikedResult, List, ListMemberResult,
     ListUpdatedResult, Media, MediaAnalytics, MediaMetadataResult, MediaSubtitlesResult,
     MutingResult, NewsStory, Note, NoteCreated, NoteEvaluation, NotesQuota, PersonalizedTrend,
     PinnedResult, Post, PostAnalytics, PostCount, PostDraft, PostDraftCreated, ProvisionedResult,
@@ -666,14 +667,14 @@ pub fn validate_lookup_ids<S: AsRef<str>>(ids: &[S]) -> std::result::Result<(), 
 }
 
 /// Validates a username against the spec's pattern, a leading `@` aside:
-/// 1 to 15 letters, digits, or underscores.
+/// 1 to 20 letters, digits, or underscores.
 ///
 /// # Errors
 /// Returns `invalid-username` for anything else.
 pub fn validate_username(input: &str) -> std::result::Result<(), &'static str> {
     let name = resolve_username(input);
     let allowed = |c: char| c.is_ascii_alphanumeric() || c == '_';
-    if name.is_empty() || name.chars().count() > 15 || !name.chars().all(allowed) {
+    if name.is_empty() || name.chars().count() > 20 || !name.chars().all(allowed) {
         return Err("invalid-username");
     }
     Ok(())
@@ -2771,6 +2772,79 @@ impl Client {
                 Vec::new(),
             ),
             &body,
+        )
+    }
+
+    /// Fetches the co-hosts of one of the caller's broadcasts: who is
+    /// invited, whether each accepted, and whether each is on air.
+    pub fn get_broadcast_cohosts(&self, id: &str) -> Call<ApiResponse<Vec<BroadcastCohost>>> {
+        self.call(
+            endpoints::GET_BROADCAST_COHOSTS.method,
+            template(
+                endpoints::GET_BROADCAST_COHOSTS.path,
+                id_param(id),
+                vec![(
+                    "broadcast_cohost.fields".to_string(),
+                    "on_air,state,user_id".to_string(),
+                )],
+            ),
+        )
+    }
+
+    /// Invites a user, by id, to co-host one of the caller's broadcasts,
+    /// before it starts or while it is live. The user must accept before
+    /// they can go on air, and X takes only a user who follows the host.
+    pub fn invite_broadcast_cohost(
+        &self,
+        id: &str,
+        user_id: &str,
+    ) -> Call<ApiResponse<CohostInvitedResult>> {
+        self.post_json(
+            template(
+                endpoints::INVITE_BROADCAST_COHOST.path,
+                id_param(id),
+                Vec::new(),
+            ),
+            &serde_json::json!({ "user_id": user_id }),
+        )
+    }
+
+    /// Removes a co-host, by user id, from one of the caller's broadcasts,
+    /// which takes them off air. They must be invited and accept again to
+    /// go back on air.
+    pub fn remove_broadcast_cohost(
+        &self,
+        id: &str,
+        user_id: &str,
+    ) -> Call<ApiResponse<DeletedResult>> {
+        self.call(
+            endpoints::REMOVE_BROADCAST_COHOST.method,
+            template(
+                endpoints::REMOVE_BROADCAST_COHOST.path,
+                id_and(id, "user_id", user_id.to_string()),
+                Vec::new(),
+            ),
+        )
+    }
+
+    /// Puts a co-host, by user id, of one of the caller's broadcasts on air
+    /// or takes them off. Before the broadcast starts, it sets whether they
+    /// go on air when it starts. X refuses a co-host who has not accepted
+    /// the invite with a 409.
+    pub fn set_broadcast_cohost_on_air(
+        &self,
+        id: &str,
+        user_id: &str,
+        on_air: bool,
+    ) -> Call<ApiResponse<CohostOnAirResult>> {
+        self.json_call(
+            endpoints::SET_BROADCAST_COHOST_ON_AIR.method,
+            template(
+                endpoints::SET_BROADCAST_COHOST_ON_AIR.path,
+                id_and(id, "user_id", user_id.to_string()),
+                Vec::new(),
+            ),
+            &serde_json::json!({ "on_air": on_air }),
         )
     }
 

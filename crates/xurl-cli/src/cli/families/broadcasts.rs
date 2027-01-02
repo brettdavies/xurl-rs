@@ -79,6 +79,10 @@ pub fn root_page() -> String {
         "A broadcast's chat, JSON envelope",
         &[Example::json(&broadcast_chat::HISTORY)],
     )];
+    const COHOSTS: &[Section<'static>] = &[(
+        "Who co-hosts one of your broadcasts, JSON envelope",
+        &[Example::json(&broadcast_cohosts::LIST)],
+    )];
     page_of(&[
         (&broadcasts_own::FAMILY, YOURS),
         (&broadcasts_scheduled::FAMILY, SCHEDULED),
@@ -86,6 +90,7 @@ pub fn root_page() -> String {
         (&broadcast_mutes::FAMILY, MUTES),
         (&broadcast_sources::FAMILY, SOURCES),
         (&broadcast_chat::FAMILY, CHAT),
+        (&broadcast_cohosts::FAMILY, COHOSTS),
     ])
 }
 
@@ -228,6 +233,37 @@ pub mod broadcast_chat {
         const SECTIONS: &[Section<'static>] = &[
             ("A broadcast's chat (text)", &[Example::text(&HISTORY)]),
             ("As a JSON envelope", &[Example::json(&HISTORY)]),
+        ];
+        FAMILY.page(SECTIONS)
+    }
+}
+
+/// The `xr broadcasts cohosts` family.
+pub mod broadcast_cohosts {
+    use super::{Example, Family, Section, Verb};
+
+    /// The family every page below belongs to.
+    pub const FAMILY: Family = Family {
+        path: "broadcasts cohosts",
+    };
+
+    /// `xr broadcasts cohosts list`.
+    pub const LIST: Verb = Verb {
+        name: "list",
+        example_args: "1YqKDqWqdPLGV",
+        text_caption: "Who co-hosts a broadcast, and who is on air (text)",
+        json_caption: "As a JSON envelope",
+    };
+
+    /// The page under `xr broadcasts cohosts --help`.
+    #[must_use]
+    pub fn page() -> String {
+        const SECTIONS: &[Section<'static>] = &[
+            (
+                "Who co-hosts a broadcast, and who is on air (text)",
+                &[Example::text(&LIST)],
+            ),
+            ("As a JSON envelope", &[Example::json(&LIST)]),
         ];
         FAMILY.page(SECTIONS)
     }
@@ -501,6 +537,13 @@ pub enum BroadcastsCommands {
         #[command(subcommand)]
         action: BroadcastChatCommands,
     },
+    /// Read who co-hosts one of your broadcasts
+    #[command(after_help = broadcast_cohosts::page())]
+    Cohosts {
+        /// `cohosts` verb to dispatch.
+        #[command(subcommand)]
+        action: BroadcastCohostsCommands,
+    },
     /// Manage who moderates your broadcast chats
     #[command(after_help = moderators_page())]
     Moderators {
@@ -633,6 +676,23 @@ pub enum BroadcastChatCommands {
         /// Number of results (1-100). Overrides global `--limit` when set.
         #[arg(short = 'n', long = "max-results")]
         max_results: Option<i32>,
+        /// Shortcut flags shared with every other shortcut command.
+        #[command(flatten)]
+        common: CommonFlags,
+    },
+}
+
+/// `xr broadcasts cohosts` verbs.
+#[derive(Subcommand, Debug)]
+pub enum BroadcastCohostsCommands {
+    /// List the co-hosts of one of your broadcasts: who accepted, and who is on air
+    ///
+    /// X lists each co-host by user id, and leaves out a co-host who was removed.
+    #[command(after_help = broadcast_cohosts::FAMILY.verb_page(&broadcast_cohosts::LIST))]
+    List {
+        /// Broadcast ID, as `xr broadcasts list` prints it
+        #[arg(value_name = "BROADCAST_ID")]
+        broadcast_id: String,
         /// Shortcut flags shared with every other shortcut command.
         #[command(flatten)]
         common: CommonFlags,

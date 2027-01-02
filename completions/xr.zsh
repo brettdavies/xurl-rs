@@ -689,7 +689,7 @@ never\:"Never emit ANSI color escapes"))' \
 '--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
-'*::accounts -- The accounts to look up, 1 to 100\: all usernames or all user ids. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
+'*::accounts -- The accounts to look up, 1 to 100\: all usernames or all user ids. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
 && ret=0
 ;;
 (user-posts)
@@ -731,7 +731,7 @@ never\:"Never emit ANSI color escapes"))' \
 '--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
-':target_username -- The account whose posts to read. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
+':target_username -- The account whose posts to read. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
 && ret=0
 ;;
 (posts)
@@ -1744,7 +1744,7 @@ never\:"Never emit ANSI color escapes"))' \
 '--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
-':target_username -- The account to follow. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
+':target_username -- The account to follow. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
 && ret=0
 ;;
 (unfollow)
@@ -1784,14 +1784,14 @@ never\:"Never emit ANSI color escapes"))' \
 '--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
-':target_username -- The account to unfollow. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
+':target_username -- The account to unfollow. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
 && ret=0
 ;;
 (following)
 _arguments "${_arguments_options[@]}" : \
 '-n+[Number of results (1-100). Overrides global \`--limit\` when set]:MAX_RESULTS:_default' \
 '--max-results=[Number of results (1-100). Overrides global \`--limit\` when set]:MAX_RESULTS:_default' \
-'--of=[The account to list following for (default\: you). A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.]:ACCOUNT:_default' \
+'--of=[The account to list following for (default\: you). A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.]:ACCOUNT:_default' \
 '--auth=[Authentication type (this command accepts\: oauth2, oauth1; with --of\: oauth2, oauth1, app). Unset, xr uses the first of these it holds a credential for]:AUTH_TYPE:_default' \
 '-u+[\`OAuth2\` login to act as, by the name it is stored under\: its username, or the name given to \`xr auth oauth2\`]:USERNAME:_default' \
 '--username=[\`OAuth2\` login to act as, by the name it is stored under\: its username, or the name given to \`xr auth oauth2\`]:USERNAME:_default' \
@@ -1833,7 +1833,7 @@ never\:"Never emit ANSI color escapes"))' \
 _arguments "${_arguments_options[@]}" : \
 '-n+[Number of results (1-100). Overrides global \`--limit\` when set]:MAX_RESULTS:_default' \
 '--max-results=[Number of results (1-100). Overrides global \`--limit\` when set]:MAX_RESULTS:_default' \
-'--of=[The account to list followers for (default\: you). A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.]:ACCOUNT:_default' \
+'--of=[The account to list followers for (default\: you). A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.]:ACCOUNT:_default' \
 '--auth=[Authentication type (this command accepts\: oauth2, oauth1; with --of\: oauth2, oauth1, app). Unset, xr uses the first of these it holds a credential for]:AUTH_TYPE:_default' \
 '-u+[\`OAuth2\` login to act as, by the name it is stored under\: its username, or the name given to \`xr auth oauth2\`]:USERNAME:_default' \
 '--username=[\`OAuth2\` login to act as, by the name it is stored under\: its username, or the name given to \`xr auth oauth2\`]:USERNAME:_default' \
@@ -1908,7 +1908,7 @@ never\:"Never emit ANSI color escapes"))' \
 '--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
-':target_username -- The account to mute. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
+':target_username -- The account to mute. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
 && ret=0
 ;;
 (unmute)
@@ -1948,7 +1948,7 @@ never\:"Never emit ANSI color escapes"))' \
 '--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
-':target_username -- The account to unmute. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
+':target_username -- The account to unmute. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
 && ret=0
 ;;
 (muted)
@@ -2029,7 +2029,7 @@ never\:"Never emit ANSI color escapes"))' \
 '--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
-':target_username -- The account to block. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
+':target_username -- The account to block. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
 && ret=0
 ;;
 (unblock)
@@ -2069,7 +2069,7 @@ never\:"Never emit ANSI color escapes"))' \
 '--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
-':target_username -- The account to unblock. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
+':target_username -- The account to unblock. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
 && ret=0
 ;;
 (blocked)
@@ -2264,7 +2264,7 @@ never\:"Never emit ANSI color escapes"))' \
 '--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
-':target_username -- The account to message. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
+':target_username -- The account to message. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
 ':text -- Message text:_default' \
 && ret=0
 ;;
@@ -2348,7 +2348,7 @@ never\:"Never emit ANSI color escapes"))' \
 '--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
-'*::participants -- The people to start it with besides you, 2 to 49. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
+'*::participants -- The people to start it with besides you, 2 to 49. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
 && ret=0
 ;;
 (send)
@@ -2473,7 +2473,7 @@ never\:"Never emit ANSI color escapes"))' \
 '--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
-':target_username -- The other person. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
+':target_username -- The other person. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
 && ret=0
 ;;
 (help)
@@ -2708,7 +2708,7 @@ never\:"Never emit ANSI color escapes"))' \
 '--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
-':target_username -- The account to block from sending you direct messages. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
+':target_username -- The account to block from sending you direct messages. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
 && ret=0
 ;;
 (dm-unblock)
@@ -2748,7 +2748,7 @@ never\:"Never emit ANSI color escapes"))' \
 '--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
-':target_username -- The account to unblock. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
+':target_username -- The account to unblock. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
 && ret=0
 ;;
 (dms)
@@ -2838,7 +2838,7 @@ never\:"Never emit ANSI color escapes"))' \
 _arguments "${_arguments_options[@]}" : \
 '-n+[Number of results (1-100). Overrides global \`--limit\` when set]:MAX_RESULTS:_default' \
 '--max-results=[Number of results (1-100). Overrides global \`--limit\` when set]:MAX_RESULTS:_default' \
-'--of=[The account whose own lists to read (default\: you). A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.]:ACCOUNT:_default' \
+'--of=[The account whose own lists to read (default\: you). A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.]:ACCOUNT:_default' \
 '--auth=[Authentication type (this command accepts\: oauth2, oauth1; with --of\: oauth2, oauth1, app). Unset, xr uses the first of these it holds a credential for]:AUTH_TYPE:_default' \
 '-u+[\`OAuth2\` login to act as, by the name it is stored under\: its username, or the name given to \`xr auth oauth2\`]:USERNAME:_default' \
 '--username=[\`OAuth2\` login to act as, by the name it is stored under\: its username, or the name given to \`xr auth oauth2\`]:USERNAME:_default' \
@@ -2880,7 +2880,7 @@ never\:"Never emit ANSI color escapes"))' \
 _arguments "${_arguments_options[@]}" : \
 '-n+[Number of results (1-100). Overrides global \`--limit\` when set]:MAX_RESULTS:_default' \
 '--max-results=[Number of results (1-100). Overrides global \`--limit\` when set]:MAX_RESULTS:_default' \
-'--of=[The account whose followed lists to read (default\: you). A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.]:ACCOUNT:_default' \
+'--of=[The account whose followed lists to read (default\: you). A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.]:ACCOUNT:_default' \
 '--auth=[Authentication type (this command accepts\: oauth2, oauth1; with --of\: oauth2, oauth1, app). Unset, xr uses the first of these it holds a credential for]:AUTH_TYPE:_default' \
 '-u+[\`OAuth2\` login to act as, by the name it is stored under\: its username, or the name given to \`xr auth oauth2\`]:USERNAME:_default' \
 '--username=[\`OAuth2\` login to act as, by the name it is stored under\: its username, or the name given to \`xr auth oauth2\`]:USERNAME:_default' \
@@ -2922,7 +2922,7 @@ never\:"Never emit ANSI color escapes"))' \
 _arguments "${_arguments_options[@]}" : \
 '-n+[Number of results (1-100). Overrides global \`--limit\` when set]:MAX_RESULTS:_default' \
 '--max-results=[Number of results (1-100). Overrides global \`--limit\` when set]:MAX_RESULTS:_default' \
-'--of=[The account whose list memberships to read (default\: you). A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.]:ACCOUNT:_default' \
+'--of=[The account whose list memberships to read (default\: you). A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.]:ACCOUNT:_default' \
 '--auth=[Authentication type (this command accepts\: oauth2, oauth1; with --of\: oauth2, oauth1, app). Unset, xr uses the first of these it holds a credential for]:AUTH_TYPE:_default' \
 '-u+[\`OAuth2\` login to act as, by the name it is stored under\: its username, or the name given to \`xr auth oauth2\`]:USERNAME:_default' \
 '--username=[\`OAuth2\` login to act as, by the name it is stored under\: its username, or the name given to \`xr auth oauth2\`]:USERNAME:_default' \
@@ -3245,7 +3245,7 @@ never\:"Never emit ANSI color escapes"))' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
 ':list_id -- List ID, as `xr lists list` prints it:_default' \
-':target_username -- The account to add to the list. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
+':target_username -- The account to add to the list. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
 && ret=0
 ;;
 (remove)
@@ -3286,7 +3286,7 @@ never\:"Never emit ANSI color escapes"))' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
 ':list_id -- List ID, as `xr lists list` prints it:_default' \
-':target_username -- The account to remove from the list. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
+':target_username -- The account to remove from the list. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
 && ret=0
 ;;
 (help)
@@ -4195,7 +4195,7 @@ never\:"Never emit ANSI color escapes"))' \
 '--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
-'*::accounts -- The accounts whose Spaces to read, 1 to 100, in any mix. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
+'*::accounts -- The accounts whose Spaces to read, 1 to 100, in any mix. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
 && ret=0
 ;;
 (posts)
@@ -5937,6 +5937,116 @@ esac
     ;;
 esac
 ;;
+(cohosts)
+_arguments "${_arguments_options[@]}" : \
+'-v+[Print request and response lines, and a note for each key X sent in its legacy post vocabulary]::VERBOSE:(true false)' \
+'--verbose=[Print request and response lines, and a note for each key X sent in its legacy post vocabulary]::VERBOSE:(true false)' \
+'--app=[Use a specific registered app (overrides default). A name the store does not hold is refused]:APP:_default' \
+'--output=[Output format. text (default), json, jsonl, ndjson (alias of jsonl), yaml (alias \`yml\`), csv, tsv. Any other value (toml, xml) is refused at exit 2 with a JSON envelope whose reason is \`invalid-args\` \[env\: XURL_OUTPUT\]]:OUTPUT:((text\:"Default\: colored, human-readable"
+json\:"Machine-readable JSON, no color"
+jsonl\:"JSON Lines (useful for streaming)"
+ndjson\:"Newline-delimited JSON; alias of \`jsonl\`. Same wire shape, different name"
+yaml\:"YAML document (best-effort serialization of the JSON shape)"
+csv\:"Comma-separated values (best-effort flattening of the top-level shape)"
+tsv\:"Tab-separated values (best-effort flattening of the top-level shape)"))' \
+'--raw=[Emit unstyled, compact output. Strips ANSI in text mode; prints \`json\` output on one line, as \`jsonl\` and \`ndjson\` always are]::RAW:(true false)' \
+'-q+[Suppress all non-essential output (errors still go to stderr)]::QUIET:(true false)' \
+'--quiet=[Suppress all non-essential output (errors still go to stderr)]::QUIET:(true false)' \
+'--no-interactive=[Disable interactive prompts; fail with error instead]::NO_INTERACTIVE:(true false)' \
+'--timeout=[Request timeout in seconds]:TIMEOUT:_default' \
+'--wait-on-rate-limit=[Wait out a rate limit and retry once, instead of failing with \`rate-limited\`]::WAIT_ON_RATE_LIMIT:(true false)' \
+'--rate-limit-max-wait=[Longest \`--wait-on-rate-limit\` waits before its retry, in seconds]:SECS:_default' \
+'--color=[Colorize output\: auto (TTY-aware), always, or never]:COLOR:((auto\:"Enable color when stderr is a TTY and \`NO_COLOR\` is unset"
+always\:"Always emit ANSI color escapes (still suppressed by \`NO_COLOR\`)"
+never\:"Never emit ANSI color escapes"))' \
+'--dry-run=[Check inputs and credentials offline, and send nothing]::DRY_RUN:(true false)' \
+'--limit=[Page size for every command that takes \`-n/--max-results\`, when \`-n\` is not given; other commands and raw requests ignore it]:LIMIT:_default' \
+'--cursor=[The \`meta.next_token\` of the previous page, for every command whose endpoint pages; other commands and raw requests ignore it \[env\: XURL_CURSOR\]]:TOKEN:_default' \
+'(--cursor)--page=[Documented alias for \`--cursor\`]:N:_default' \
+'(--page)--after=[Documented alias for \`--cursor\` \[env\: XURL_AFTER\]]:TOKEN:_default' \
+'--json[Shorthand for \`--output json\` \[env\: XURL_JSON\]]' \
+'--jsonl[Shorthand for \`--output jsonl\` \[env\: XURL_JSONL\]]' \
+'--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
+'-h[Print help (see more with '\''--help'\'')]' \
+'--help[Print help (see more with '\''--help'\'')]' \
+":: :_xr__subcmd__broadcasts__subcmd__cohosts_commands" \
+"*::: :->cohosts" \
+&& ret=0
+
+    case $state in
+    (cohosts)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:xr-broadcasts-cohosts-command-$line[1]:"
+        case $line[1] in
+            (list)
+_arguments "${_arguments_options[@]}" : \
+'--auth=[Authentication type (this command accepts\: oauth2, oauth1). Unset, xr uses the first of these it holds a credential for]:AUTH_TYPE:_default' \
+'-u+[\`OAuth2\` login to act as, by the name it is stored under\: its username, or the name given to \`xr auth oauth2\`]:USERNAME:_default' \
+'--username=[\`OAuth2\` login to act as, by the name it is stored under\: its username, or the name given to \`xr auth oauth2\`]:USERNAME:_default' \
+'-v+[Print request and response lines, and a note for each key X sent in its legacy post vocabulary]::VERBOSE:(true false)' \
+'--verbose=[Print request and response lines, and a note for each key X sent in its legacy post vocabulary]::VERBOSE:(true false)' \
+'--app=[Use a specific registered app (overrides default). A name the store does not hold is refused]:APP:_default' \
+'--output=[Output format. text (default), json, jsonl, ndjson (alias of jsonl), yaml (alias \`yml\`), csv, tsv. Any other value (toml, xml) is refused at exit 2 with a JSON envelope whose reason is \`invalid-args\` \[env\: XURL_OUTPUT\]]:OUTPUT:((text\:"Default\: colored, human-readable"
+json\:"Machine-readable JSON, no color"
+jsonl\:"JSON Lines (useful for streaming)"
+ndjson\:"Newline-delimited JSON; alias of \`jsonl\`. Same wire shape, different name"
+yaml\:"YAML document (best-effort serialization of the JSON shape)"
+csv\:"Comma-separated values (best-effort flattening of the top-level shape)"
+tsv\:"Tab-separated values (best-effort flattening of the top-level shape)"))' \
+'--raw=[Emit unstyled, compact output. Strips ANSI in text mode; prints \`json\` output on one line, as \`jsonl\` and \`ndjson\` always are]::RAW:(true false)' \
+'-q+[Suppress all non-essential output (errors still go to stderr)]::QUIET:(true false)' \
+'--quiet=[Suppress all non-essential output (errors still go to stderr)]::QUIET:(true false)' \
+'--no-interactive=[Disable interactive prompts; fail with error instead]::NO_INTERACTIVE:(true false)' \
+'--timeout=[Request timeout in seconds]:TIMEOUT:_default' \
+'--wait-on-rate-limit=[Wait out a rate limit and retry once, instead of failing with \`rate-limited\`]::WAIT_ON_RATE_LIMIT:(true false)' \
+'--rate-limit-max-wait=[Longest \`--wait-on-rate-limit\` waits before its retry, in seconds]:SECS:_default' \
+'--color=[Colorize output\: auto (TTY-aware), always, or never]:COLOR:((auto\:"Enable color when stderr is a TTY and \`NO_COLOR\` is unset"
+always\:"Always emit ANSI color escapes (still suppressed by \`NO_COLOR\`)"
+never\:"Never emit ANSI color escapes"))' \
+'--dry-run=[Check inputs and credentials offline, and send nothing]::DRY_RUN:(true false)' \
+'--limit=[Page size for every command that takes \`-n/--max-results\`, when \`-n\` is not given; other commands and raw requests ignore it]:LIMIT:_default' \
+'--cursor=[The \`meta.next_token\` of the previous page, for every command whose endpoint pages; other commands and raw requests ignore it \[env\: XURL_CURSOR\]]:TOKEN:_default' \
+'(--cursor)--page=[Documented alias for \`--cursor\`]:N:_default' \
+'(--page)--after=[Documented alias for \`--cursor\` \[env\: XURL_AFTER\]]:TOKEN:_default' \
+'-t[Add X-B3-Flags trace header]' \
+'--trace[Add X-B3-Flags trace header]' \
+'--json[Shorthand for \`--output json\` \[env\: XURL_JSON\]]' \
+'--jsonl[Shorthand for \`--output jsonl\` \[env\: XURL_JSONL\]]' \
+'--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
+'-h[Print help (see more with '\''--help'\'')]' \
+'--help[Print help (see more with '\''--help'\'')]' \
+':broadcast_id -- Broadcast ID, as `xr broadcasts list` prints it:_default' \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+":: :_xr__subcmd__broadcasts__subcmd__cohosts__subcmd__help_commands" \
+"*::: :->help" \
+&& ret=0
+
+    case $state in
+    (help)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:xr-broadcasts-cohosts-help-command-$line[1]:"
+        case $line[1] in
+            (list)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+        esac
+    ;;
+esac
+;;
 (moderators)
 _arguments "${_arguments_options[@]}" : \
 '-v+[Print request and response lines, and a note for each key X sent in its legacy post vocabulary]::VERBOSE:(true false)' \
@@ -6055,7 +6165,7 @@ never\:"Never emit ANSI color escapes"))' \
 '--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
-':target_username -- The account to add. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
+':target_username -- The account to add. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
 && ret=0
 ;;
 (remove)
@@ -6095,7 +6205,7 @@ never\:"Never emit ANSI color escapes"))' \
 '--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
-':target_username -- The account to remove. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
+':target_username -- The account to remove. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
 && ret=0
 ;;
 (help)
@@ -6221,7 +6331,7 @@ never\:"Never emit ANSI color escapes"))' \
 _arguments "${_arguments_options[@]}" : \
 '--until=[When the mute ends (RFC 3339 with a zone); for good when unset]:TIME:_default' \
 '--broadcast=[A live (\`RUNNING\`) broadcast you moderate\: mute them in its host'\''s chats]:BROADCAST_ID:_default' \
-'(--broadcast)--host=[A host you moderate, live or not\: mute them in that host'\''s chats. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @. A host'\''s user id does not start with 0.]:ACCOUNT:_default' \
+'(--broadcast)--host=[A host you moderate, live or not\: mute them in that host'\''s chats. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @. A host'\''s user id does not start with 0.]:ACCOUNT:_default' \
 '--auth=[Authentication type (this command accepts\: oauth2, oauth1). Unset, xr uses the first of these it holds a credential for]:AUTH_TYPE:_default' \
 '-u+[\`OAuth2\` login to act as, by the name it is stored under\: its username, or the name given to \`xr auth oauth2\`]:USERNAME:_default' \
 '--username=[\`OAuth2\` login to act as, by the name it is stored under\: its username, or the name given to \`xr auth oauth2\`]:USERNAME:_default' \
@@ -6257,13 +6367,13 @@ never\:"Never emit ANSI color escapes"))' \
 '--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
-':target_username -- The account to mute. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
+':target_username -- The account to mute. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
 && ret=0
 ;;
 (remove)
 _arguments "${_arguments_options[@]}" : \
 '--broadcast=[A live (\`RUNNING\`) broadcast you moderate\: unmute them in its host'\''s chats]:BROADCAST_ID:_default' \
-'(--broadcast)--host=[A host you moderate, live or not\: unmute them in that host'\''s chats. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @. A host'\''s user id does not start with 0.]:ACCOUNT:_default' \
+'(--broadcast)--host=[A host you moderate, live or not\: unmute them in that host'\''s chats. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @. A host'\''s user id does not start with 0.]:ACCOUNT:_default' \
 '--auth=[Authentication type (this command accepts\: oauth2, oauth1). Unset, xr uses the first of these it holds a credential for]:AUTH_TYPE:_default' \
 '-u+[\`OAuth2\` login to act as, by the name it is stored under\: its username, or the name given to \`xr auth oauth2\`]:USERNAME:_default' \
 '--username=[\`OAuth2\` login to act as, by the name it is stored under\: its username, or the name given to \`xr auth oauth2\`]:USERNAME:_default' \
@@ -6299,7 +6409,7 @@ never\:"Never emit ANSI color escapes"))' \
 '--no-pager[Documented no-op. \`xr\` writes directly to stdout and never invokes \`\$PAGER\`; this flag is advertised so agents can pass \`--no-pager\` unconditionally without xr rejecting it]' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
-':target_username -- The account to unmute. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
+':target_username -- The account to unmute. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
 && ret=0
 ;;
 (help)
@@ -6797,6 +6907,26 @@ _arguments "${_arguments_options[@]}" : \
     ;;
 esac
 ;;
+(cohosts)
+_arguments "${_arguments_options[@]}" : \
+":: :_xr__subcmd__broadcasts__subcmd__help__subcmd__cohosts_commands" \
+"*::: :->cohosts" \
+&& ret=0
+
+    case $state in
+    (cohosts)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:xr-broadcasts-help-cohosts-command-$line[1]:"
+        case $line[1] in
+            (list)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
 (moderators)
 _arguments "${_arguments_options[@]}" : \
 ":: :_xr__subcmd__broadcasts__subcmd__help__subcmd__moderators_commands" \
@@ -7122,7 +7252,7 @@ _arguments "${_arguments_options[@]}" : \
 '--title=[The title invitees see (100 characters at most)]:TITLE:_default' \
 '--description=[What the call is about (1000 characters at most)]:DESCRIPTION:_default' \
 '--duration=[How long the call lasts, in minutes (at most 44640, 31 days); X assumes 30]:MINUTES:_default' \
-'*--invite=[Someone to invite; repeat for each person. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.]:ACCOUNT:_default' \
+'*--invite=[Someone to invite; repeat for each person. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.]:ACCOUNT:_default' \
 '--recurrence=[The RFC 5545 RRULE to repeat the call by, such as FREQ=WEEKLY;BYDAY=MO]:RRULE:_default' \
 '--time-zone=[The IANA time zone the recurrence follows, such as America/Chicago]:ZONE:_default' \
 '--auth=[Authentication type (this command accepts\: oauth2, oauth1). Unset, xr uses the first of these it holds a credential for]:AUTH_TYPE:_default' \
@@ -7169,7 +7299,7 @@ _arguments "${_arguments_options[@]}" : \
 '--title=[The title invitees see (100 characters at most)]:TITLE:_default' \
 '--description=[What the call is about (1000 characters at most)]:DESCRIPTION:_default' \
 '--duration=[How long the call lasts, in minutes (at most 44640, 31 days); X assumes 30]:MINUTES:_default' \
-'*--invite=[Someone to invite; repeat for each person. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.]:ACCOUNT:_default' \
+'*--invite=[Someone to invite; repeat for each person. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.]:ACCOUNT:_default' \
 '--recurrence=[The RFC 5545 RRULE to repeat the call by, such as FREQ=WEEKLY;BYDAY=MO]:RRULE:_default' \
 '--time-zone=[The IANA time zone the recurrence follows, such as America/Chicago]:ZONE:_default' \
 '--scope=[Which occurrences, counted from \`--occurrence\`\: X assumes \`all\` without it and \`this\` with it]:SCOPE:((all\:"Every occurrence"
@@ -7866,7 +7996,7 @@ never\:"Never emit ANSI color escapes"))' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
 ':webhook_id -- Webhook ID, as `xr webhooks list` prints it:_default' \
-':account -- The subscribed account, by username or by the user id `subscriptions list` prints. A username is 1 to 15 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
+':account -- The subscribed account, by username or by the user id `subscriptions list` prints. A username is 1 to 20 letters, digits, or underscores, with or without a leading @. A user id is 1 to 19 digits. An account made only of digits is a user id, so an all-digit username takes its @.:_default' \
 && ret=0
 ;;
 (help)
@@ -9862,7 +9992,7 @@ never\:"Never emit ANSI color escapes"))' \
 ;;
 (validate)
 _arguments "${_arguments_options[@]}" : \
-'--schema=[Schema name to validate against (\`post\`, \`thread\`, \`posts\`, \`user\`, \`users\`, \`dm\`, \`dms\`, \`dm-event\`, \`dm-block\`, \`usage\`, \`credits\`, \`envelope\`, \`like\`, \`hide\`, \`post-counts\`, \`analytics\`, \`media\`, \`media-analytics\`, \`spaces\`, \`stream-rules\`, \`stream-rules-update\`, \`stream-rule-counts\`, \`article-draft\`, \`article-published\`, \`note-created\`, \`note-evaluation\`, \`notes-quota\`, \`notes\`, \`drafts\`, \`draft-created\`, \`broadcast\`, \`broadcasts\`, \`broadcast-updated\`, \`scheduled-broadcast\`, \`scheduled-broadcasts\`, \`chat-messages\`, \`chat-muted\`, \`chat-mutes\`, \`list\`, \`lists\`, \`list-updated\`, \`list-member\`, \`pinned\`, \`communities\`, \`community\`, \`news\`, \`news-story\`, \`trends\`, \`trend-locations\`, \`personalized-trends\`, \`follow\`, \`delete\`, \`repost\`, \`bookmark\`, \`bookmark-folders\`, \`bookmark-folder\`, \`bookmark-folder-posts\`, \`mute\`, \`block\`, \`moderators\`, \`alt-text\`, \`subtitles\`, \`webhook\`, \`webhooks\`, \`webhook-validation\`, \`webhook-replay\`, \`subscription-count\`, \`subscriptions\`, \`subscribed\`, \`stream-links\`, \`stream-link\`, \`stream-sources\`, \`stream-source\`, \`stream-source-created\`, \`stream-source-deleted\`, \`stream-source-key\`, \`ingest-region\`, \`call\`, \`scheduled-calls\`, \`scheduled-call\`, \`scheduled-call-updated\`, \`scheduled-call-cancelled\`, \`rsvp\`). Omit for auto-detection]:NAME:_default' \
+'--schema=[Schema name to validate against (\`post\`, \`thread\`, \`posts\`, \`user\`, \`users\`, \`dm\`, \`dms\`, \`dm-event\`, \`dm-block\`, \`usage\`, \`credits\`, \`envelope\`, \`like\`, \`hide\`, \`post-counts\`, \`analytics\`, \`media\`, \`media-analytics\`, \`spaces\`, \`stream-rules\`, \`stream-rules-update\`, \`stream-rule-counts\`, \`article-draft\`, \`article-published\`, \`note-created\`, \`note-evaluation\`, \`notes-quota\`, \`notes\`, \`drafts\`, \`draft-created\`, \`broadcast\`, \`broadcasts\`, \`broadcast-updated\`, \`scheduled-broadcast\`, \`scheduled-broadcasts\`, \`chat-messages\`, \`broadcast-cohosts\`, \`chat-muted\`, \`chat-mutes\`, \`list\`, \`lists\`, \`list-updated\`, \`list-member\`, \`pinned\`, \`communities\`, \`community\`, \`news\`, \`news-story\`, \`trends\`, \`trend-locations\`, \`personalized-trends\`, \`follow\`, \`delete\`, \`repost\`, \`bookmark\`, \`bookmark-folders\`, \`bookmark-folder\`, \`bookmark-folder-posts\`, \`mute\`, \`block\`, \`moderators\`, \`alt-text\`, \`subtitles\`, \`webhook\`, \`webhooks\`, \`webhook-validation\`, \`webhook-replay\`, \`subscription-count\`, \`subscriptions\`, \`subscribed\`, \`stream-links\`, \`stream-link\`, \`stream-sources\`, \`stream-source\`, \`stream-source-created\`, \`stream-source-deleted\`, \`stream-source-key\`, \`ingest-region\`, \`call\`, \`scheduled-calls\`, \`scheduled-call\`, \`scheduled-call-updated\`, \`scheduled-call-cancelled\`, \`rsvp\`). Omit for auto-detection]:NAME:_default' \
 '-v+[Print request and response lines, and a note for each key X sent in its legacy post vocabulary]::VERBOSE:(true false)' \
 '--verbose=[Print request and response lines, and a note for each key X sent in its legacy post vocabulary]::VERBOSE:(true false)' \
 '--app=[Use a specific registered app (overrides default). A name the store does not hold is refused]:APP:_default' \
@@ -10620,6 +10750,26 @@ _arguments "${_arguments_options[@]}" : \
     ;;
 esac
 ;;
+(cohosts)
+_arguments "${_arguments_options[@]}" : \
+":: :_xr__subcmd__help__subcmd__broadcasts__subcmd__cohosts_commands" \
+"*::: :->cohosts" \
+&& ret=0
+
+    case $state in
+    (cohosts)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:xr-help-broadcasts-cohosts-command-$line[1]:"
+        case $line[1] in
+            (list)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
 (moderators)
 _arguments "${_arguments_options[@]}" : \
 ":: :_xr__subcmd__help__subcmd__broadcasts__subcmd__moderators_commands" \
@@ -11161,7 +11311,7 @@ _xr_commands() {
 'articles:Write and publish long-form X Articles' \
 'notes:Write Community Notes through X'\''s AI Note Writer API' \
 'trends:Trends for a place, and your personalized trends' \
-'broadcasts:Your broadcasts, scheduled broadcasts, chat, moderators, and stream sources' \
+'broadcasts:Your broadcasts, scheduled broadcasts, chat, co-hosts, moderators, and stream sources' \
 'calls:X calls, and the calls on your calendar (preview)' \
 'webhooks:Webhook registration, subscriptions, stream links, a local listener, and replay' \
 'auth:Authentication management' \
@@ -11580,6 +11730,7 @@ _xr__subcmd__broadcasts_commands() {
 'remove:Delete one of your broadcasts and its replay' \
 'scheduled:Schedule broadcasts and change or cancel them' \
 'chat:Read a broadcast'\''s chat' \
+'cohosts:Read who co-hosts one of your broadcasts' \
 'moderators:Manage who moderates your broadcast chats' \
 'mutes:Mute people in every chat of your broadcasts' \
 'sources:Manage the RTMP and RTMPS ingest points you stream to' \
@@ -11618,6 +11769,37 @@ _xr__subcmd__broadcasts__subcmd__chat__subcmd__history_commands() {
     local commands; commands=()
     _describe -t commands 'xr broadcasts chat history commands' commands "$@"
 }
+(( $+functions[_xr__subcmd__broadcasts__subcmd__cohosts_commands] )) ||
+_xr__subcmd__broadcasts__subcmd__cohosts_commands() {
+    local commands; commands=(
+'list:List the co-hosts of one of your broadcasts\: who accepted, and who is on air' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'xr broadcasts cohosts commands' commands "$@"
+}
+(( $+functions[_xr__subcmd__broadcasts__subcmd__cohosts__subcmd__help_commands] )) ||
+_xr__subcmd__broadcasts__subcmd__cohosts__subcmd__help_commands() {
+    local commands; commands=(
+'list:List the co-hosts of one of your broadcasts\: who accepted, and who is on air' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'xr broadcasts cohosts help commands' commands "$@"
+}
+(( $+functions[_xr__subcmd__broadcasts__subcmd__cohosts__subcmd__help__subcmd__help_commands] )) ||
+_xr__subcmd__broadcasts__subcmd__cohosts__subcmd__help__subcmd__help_commands() {
+    local commands; commands=()
+    _describe -t commands 'xr broadcasts cohosts help help commands' commands "$@"
+}
+(( $+functions[_xr__subcmd__broadcasts__subcmd__cohosts__subcmd__help__subcmd__list_commands] )) ||
+_xr__subcmd__broadcasts__subcmd__cohosts__subcmd__help__subcmd__list_commands() {
+    local commands; commands=()
+    _describe -t commands 'xr broadcasts cohosts help list commands' commands "$@"
+}
+(( $+functions[_xr__subcmd__broadcasts__subcmd__cohosts__subcmd__list_commands] )) ||
+_xr__subcmd__broadcasts__subcmd__cohosts__subcmd__list_commands() {
+    local commands; commands=()
+    _describe -t commands 'xr broadcasts cohosts list commands' commands "$@"
+}
 (( $+functions[_xr__subcmd__broadcasts__subcmd__get_commands] )) ||
 _xr__subcmd__broadcasts__subcmd__get_commands() {
     local commands; commands=()
@@ -11632,6 +11814,7 @@ _xr__subcmd__broadcasts__subcmd__help_commands() {
 'remove:Delete one of your broadcasts and its replay' \
 'scheduled:Schedule broadcasts and change or cancel them' \
 'chat:Read a broadcast'\''s chat' \
+'cohosts:Read who co-hosts one of your broadcasts' \
 'moderators:Manage who moderates your broadcast chats' \
 'mutes:Mute people in every chat of your broadcasts' \
 'sources:Manage the RTMP and RTMPS ingest points you stream to' \
@@ -11650,6 +11833,18 @@ _xr__subcmd__broadcasts__subcmd__help__subcmd__chat_commands() {
 _xr__subcmd__broadcasts__subcmd__help__subcmd__chat__subcmd__history_commands() {
     local commands; commands=()
     _describe -t commands 'xr broadcasts help chat history commands' commands "$@"
+}
+(( $+functions[_xr__subcmd__broadcasts__subcmd__help__subcmd__cohosts_commands] )) ||
+_xr__subcmd__broadcasts__subcmd__help__subcmd__cohosts_commands() {
+    local commands; commands=(
+'list:List the co-hosts of one of your broadcasts\: who accepted, and who is on air' \
+    )
+    _describe -t commands 'xr broadcasts help cohosts commands' commands "$@"
+}
+(( $+functions[_xr__subcmd__broadcasts__subcmd__help__subcmd__cohosts__subcmd__list_commands] )) ||
+_xr__subcmd__broadcasts__subcmd__help__subcmd__cohosts__subcmd__list_commands() {
+    local commands; commands=()
+    _describe -t commands 'xr broadcasts help cohosts list commands' commands "$@"
 }
 (( $+functions[_xr__subcmd__broadcasts__subcmd__help__subcmd__get_commands] )) ||
 _xr__subcmd__broadcasts__subcmd__help__subcmd__get_commands() {
@@ -12599,7 +12794,7 @@ _xr__subcmd__help_commands() {
 'articles:Write and publish long-form X Articles' \
 'notes:Write Community Notes through X'\''s AI Note Writer API' \
 'trends:Trends for a place, and your personalized trends' \
-'broadcasts:Your broadcasts, scheduled broadcasts, chat, moderators, and stream sources' \
+'broadcasts:Your broadcasts, scheduled broadcasts, chat, co-hosts, moderators, and stream sources' \
 'calls:X calls, and the calls on your calendar (preview)' \
 'webhooks:Webhook registration, subscriptions, stream links, a local listener, and replay' \
 'auth:Authentication management' \
@@ -12782,6 +12977,7 @@ _xr__subcmd__help__subcmd__broadcasts_commands() {
 'remove:Delete one of your broadcasts and its replay' \
 'scheduled:Schedule broadcasts and change or cancel them' \
 'chat:Read a broadcast'\''s chat' \
+'cohosts:Read who co-hosts one of your broadcasts' \
 'moderators:Manage who moderates your broadcast chats' \
 'mutes:Mute people in every chat of your broadcasts' \
 'sources:Manage the RTMP and RTMPS ingest points you stream to' \
@@ -12799,6 +12995,18 @@ _xr__subcmd__help__subcmd__broadcasts__subcmd__chat_commands() {
 _xr__subcmd__help__subcmd__broadcasts__subcmd__chat__subcmd__history_commands() {
     local commands; commands=()
     _describe -t commands 'xr help broadcasts chat history commands' commands "$@"
+}
+(( $+functions[_xr__subcmd__help__subcmd__broadcasts__subcmd__cohosts_commands] )) ||
+_xr__subcmd__help__subcmd__broadcasts__subcmd__cohosts_commands() {
+    local commands; commands=(
+'list:List the co-hosts of one of your broadcasts\: who accepted, and who is on air' \
+    )
+    _describe -t commands 'xr help broadcasts cohosts commands' commands "$@"
+}
+(( $+functions[_xr__subcmd__help__subcmd__broadcasts__subcmd__cohosts__subcmd__list_commands] )) ||
+_xr__subcmd__help__subcmd__broadcasts__subcmd__cohosts__subcmd__list_commands() {
+    local commands; commands=()
+    _describe -t commands 'xr help broadcasts cohosts list commands' commands "$@"
 }
 (( $+functions[_xr__subcmd__help__subcmd__broadcasts__subcmd__get_commands] )) ||
 _xr__subcmd__help__subcmd__broadcasts__subcmd__get_commands() {

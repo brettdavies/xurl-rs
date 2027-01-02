@@ -178,7 +178,7 @@ reads `message` and the `next_step`:
 | `empty-alt-text`        | `media alt-text`                                                          | The text is empty or only whitespace                                                 |
 | `invalid-media-id`      | `media alt-text`, `media subtitles …`                                     | A media, video, or subtitles id that is not 1 to 19 digits                           |
 | `invalid-language-code` | `media subtitles add` / `remove`                                          | `--language` is not two letters, either case (`en`, not `eng`)                       |
-| `invalid-username`      | `block`, `follow`, `mute`, `dm`, and the other verbs that take an account | A handle that is not 1 to 15 letters, digits, or underscores (a leading `@` is fine) |
+| `invalid-username`      | `block`, `follow`, `mute`, `dm`, and the other verbs that take an account | A handle that is not 1 to 20 letters, digits, or underscores (a leading `@` is fine) |
 | `empty-username`        | the same verbs                                                            | The handle is empty                                                                  |
 
 The live call refuses the same input before any request as an error envelope: `reason: "validation"`, exit `1`, `rule`

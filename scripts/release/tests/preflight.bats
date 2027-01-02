@@ -37,6 +37,11 @@ if [[ -n "${STUB_XR_HANG:-}" && "$line" == $STUB_XR_HANG ]]; then
   : >"$STUB_XR_LOG.hung"
   exec sleep 30
 fi
+# Makes a link to STUB_XR_LINK_TO where the smoke gate's empty home was, once
+# that gate has shredded it.
+if [[ -n "${STUB_XR_LINK_AT:-}" && "$line" == $STUB_XR_LINK_AT ]]; then
+  ln -s "$STUB_XR_LINK_TO" "$(sed -n 's|^store=\(.*/xr-smoke-empty-[^/]*\)/.*|\1|p' "$STUB_XR_LOG" | head -n 1)"
+fi
 app=""
 args=("$@")
 for ((i = 0; i < ${#args[@]}; i++)); do
@@ -207,10 +212,38 @@ named_store() {
   [ -z "$(find "$T/home/tmp" -maxdepth 1 -name 'xr-preflight-*')" ]
 }
 
-@test "a store the gate seeds is shredded when the seed fails before it is written" {
-  STUB_OP_FAIL=1 preflight smoke
-  [ "$status" -ne 0 ]
+@test "a seed 1Password cannot serve skips the gate with the reason, makes no home, and calls no xr" {
+  for gate in smoke multi-app; do
+    : >"$T/op.log"
+    STUB_OP_FAIL=1 preflight "$gate"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"$gate gates: 1Password gave no value for the seed's dev_cid"* ]]
+    [ "$(grep -c . "$T/op.log")" -eq 12 ]
+  done
   [ -z "$(find "$T/home/tmp" -maxdepth 1 -name 'xr-preflight-*')" ]
+  [ ! -s "$T/xr.log" ]
+}
+
+@test "a seed on a machine without the 1password skill skips, naming where it looked" {
+  rm "$T/op/read_field.sh"
+  preflight smoke
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"smoke gates: 1Password gave no value for the seed's dev_cid: read_field.sh names why above, or no 1password skill is installed at $T/op"* ]]
+  [ ! -s "$T/xr.log" ]
+}
+
+@test "under --smoke-home, a 1Password read that comes back empty skips its own checks and the rest run" {
+  named_store "$T/home"
+  STUB_OP_FAIL=1 preflight --smoke-home "$T/home" smoke
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Bearer env one-shot: 1Password gave no value for the dev app's bearer token"* ]]
+  [[ "$output" == *"✓ Bearer stored (per-app)"* ]]
+  STUB_OP_FAIL=1 preflight --smoke-home "$T/home" multi-app
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"First-registered default and promotion idempotence: 1Password gave no value for the fresh store's dev_cid"* ]]
+  [[ "$output" == *"✓ Auth-error envelope surfaces TokenNotFound"* ]]
+  [ -z "$(find "$T/home/tmp" -maxdepth 1 \( -name 'xr-smoke-empty-*' -o -name 'xr-multi-fresh-*' \))" ]
+  refute_in "args=auth " "$T/xr.log"
 }
 
 # gate_dirs_left: the directories a gate made under TMPDIR that no gate removed.
@@ -332,22 +365,25 @@ worktrees_left() {
   [ "$(worktrees_left)" -eq 0 ]
 }
 
-# TMPDIR outside /tmp and $HOME is where macOS keeps it. Each home a gate made
-# is read from the stub's log: a count under TMPDIR proves nothing once the
-# homes sit elsewhere.
-@test "every directory a gate makes is removed on exit when TMPDIR sits outside /tmp and \$HOME, and a --smoke-home survives" {
+# TMPDIR outside /tmp and $HOME is where macOS keeps it, and a TMPDIR under
+# $HOME can be a link that resolves outside both. Each home a gate made is read
+# from the stub's log: a count under TMPDIR proves nothing once the homes sit
+# elsewhere.
+@test "every directory a gate makes is removed on exit when TMPDIR resolves outside /tmp and \$HOME, and a --smoke-home survives" {
   OUTSIDE_TMP=$(mktemp -d /var/tmp/xr-preflight-bats-XXXXXX)
-  PF_TMPDIR="$OUTSIDE_TMP"
-  for gate in smoke multi-app; do
-    rm -f "$T/xr.log"
-    preflight "$gate"
-    [[ "$output" != *"refusing to shred"* ]]
-    [ "$status" -eq 0 ]
-    homes=$(grep -oE 'store=[^ ]+/\.xurl/auth\.yml' "$T/xr.log" | sed -e 's/^store=//' -e 's|/\.xurl/auth\.yml$||' | sort -u)
-    [ "$(printf '%s\n' "$homes" | wc -l)" -eq 2 ]
-    while IFS= read -r home; do
-      [ ! -e "$home" ]
-    done <<<"$homes"
+  ln -s "$OUTSIDE_TMP" "$T/home/tmp-link"
+  for PF_TMPDIR in "$OUTSIDE_TMP" "$T/home/tmp-link"; do
+    for gate in smoke multi-app; do
+      rm -f "$T/xr.log"
+      preflight "$gate"
+      [[ "$output" != *"refusing to shred"* ]]
+      [ "$status" -eq 0 ]
+      homes=$(grep -oE 'store=[^ ]+/\.xurl/auth\.yml' "$T/xr.log" | sed -e 's/^store=//' -e 's|/\.xurl/auth\.yml$||' | sort -u)
+      [ "$(printf '%s\n' "$homes" | wc -l)" -eq 2 ]
+      while IFS= read -r home; do
+        [ ! -e "$home" ]
+      done <<<"$homes"
+    done
   done
   named_store "$T/home/named"
   echo keep >"$T/home/named/notes.txt"
@@ -356,6 +392,28 @@ worktrees_left() {
   [ "$status" -eq 0 ]
   cmp "$T/before.yml" "$T/home/named/.xurl/auth.yml"
   [ "$(cat "$T/home/named/notes.txt")" = keep ]
+}
+
+# The exit trap keeps one directory per line, so a newline in TMPDIR would split
+# a record into a directory the run never made.
+@test "a TMPDIR whose name holds a newline leaves the directory its first line names" {
+  mkdir -p "$T/home/a" "$T/home/a"$'\n'"b"
+  echo keep >"$T/home/a/notes.txt"
+  PF_TMPDIR="$T/home/a"$'\n'"b" preflight smoke
+  [ "$status" -eq 0 ]
+  [ "$(cat "$T/home/a/notes.txt")" = keep ]
+}
+
+# A gate's directory stays in the exit trap's record after the gate shreds it,
+# and another user can make a link under that name in a shared /tmp.
+@test "a link made where a gate's shredded directory was is not followed at exit" {
+  mkdir -p "$T/home/victim"
+  echo keep >"$T/home/victim/notes.txt"
+  STUB_XR_LINK_AT='* search rust --max-results 1 --auth app --app bird_dev *' STUB_XR_LINK_TO="$T/home/victim" \
+    preflight smoke
+  [ "$status" -eq 0 ]
+  [ -n "$(find "$T/home/tmp" -maxdepth 1 -type l -name 'xr-smoke-empty-*')" ]
+  [ "$(cat "$T/home/victim/notes.txt")" = keep ]
 }
 
 @test "a --smoke-home survives exit without --no-cleanup, and the live test gets its store" {
@@ -427,9 +485,12 @@ EOF
   cat >"$T/bin/gh" <<EOF
 #!/usr/bin/env bash
 echo "gh \$*" >>"$T/gh.log"
+ps -o pgid= -p \$\$ >"$T/gh.pgid"
 [ -z "\${STUB_GH_FAIL:-}" ] || { echo "gh: HTTP 404: Not Found" >&2; exit 1; }
+[ -z "\${STUB_GH_KILLED:-}" ] || exit 137
+[[ -z "\${STUB_GH_STALL:-}" || "\$*" != *"\$STUB_GH_STALL"* ]] || exec sleep 5
 case "\$*" in
-  "api repos/brettdavies/agent-skills/commits/main --jq .sha") echo $SHA ;;
+  "api repos/brettdavies/agent-skills/commits/heads/main --jq .sha") echo $SHA ;;
   "api repos/brettdavies/agent-skills/tarball/$SHA") tar -czf - -C "$T/canon" "$top" ;;
   *) echo "stub gh: \$*" >&2; exit 1 ;;
 esac
@@ -438,7 +499,7 @@ EOF
 }
 
 canon_tree_left() {
-  find "$T/home/tmp" -maxdepth 1 -name 'xr-canon-*'
+  find "$T/home/tmp" -maxdepth 1 -name 'preflight-canon-*'
 }
 
 @test "canon-drift passes when every copy is in sync, names the canon commit, and hands the check no token variable" {
@@ -472,6 +533,38 @@ $DRIFTED" 1
   preflight canon-drift
   [ "$status" -eq 1 ]
   [[ "$output" == *".editorconfig: source-missing, copy stamp none, canon stamp none"* ]]
+  [[ "$output" == *"fix: for each source-missing file, put the source its message names on this machine"*"do not declare the copy repo-owned"* ]]
+}
+
+@test "canon-drift fails when the check prints something other than JSON records" {
+  canon_fixture "not json" 0
+  preflight canon-drift
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"the check's output is not JSON records"*"fix: run github-repo-setup/scripts/check-canonical-drift.sh"* ]]
+  [ -z "$(canon_tree_left)" ]
+}
+
+# The script exits between making the canon tree's directory and filling it,
+# and that directory cannot be removed. A failing command in the exit trap
+# would end the trap under set -e and turn the exit status into its own.
+@test "a canon tree that cannot be removed does not end the exit trap" {
+  local real_mkdir real_rm
+  real_mkdir="$(command -v mkdir)"
+  real_rm="$(command -v rm)"
+  cat >"$T/bin/mkdir" <<EOF
+#!/usr/bin/env bash
+[[ "\${!#}" != */preflight-canon-*/tree ]] || exit 7
+exec "$real_mkdir" "\$@"
+EOF
+  cat >"$T/bin/rm" <<EOF
+#!/usr/bin/env bash
+[[ "\${!#}" != */preflight-canon-* ]] || exit 1
+exec "$real_rm" "\$@"
+EOF
+  chmod +x "$T/bin/mkdir" "$T/bin/rm"
+  canon_fixture "$IN_SYNC" 0
+  preflight canon-drift
+  [ "$status" -eq 7 ]
 }
 
 @test "canon-drift fails when canon cannot be fetched, runs no check, and says how to log in" {
@@ -483,6 +576,77 @@ $DRIFTED" 1
   [[ "$output" == *"fix: check gh auth status"* ]]
   [ ! -e "$T/check.log" ]
   [ -z "$(canon_tree_left)" ]
+}
+
+@test "canon-drift fails a commit read or a tarball fetch that outlasts the bound, naming the variable" {
+  command -v timeout >/dev/null || command -v gtimeout >/dev/null || skip "no timeout or gtimeout"
+  local stalled
+  canon_fixture "$IN_SYNC" 0
+  for stalled in "/commits/=could not read the current commit of brettdavies/agent-skills main" \
+    "/tarball/=could not fetch and extract the tarball of brettdavies/agent-skills at $SHA"; do
+    STUB_GH_STALL="${stalled%%=*}" CANON_FETCH_TIMEOUT_SECONDS=1 preflight canon-drift
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"${stalled#*=}: the fetch did not finish in 1s"* ]]
+    [[ "$output" == *"fix: check that this machine reaches api.github.com; if the fetch is only slow, rerun as CANON_FETCH_TIMEOUT_SECONDS=3 scripts/release/preflight.sh canon-drift"* ]]
+    [ ! -e "$T/check.log" ]
+    [ -z "$(canon_tree_left)" ]
+  done
+}
+
+@test "canon-drift keeps the slow-fetch suggestion inside the range it accepts" {
+  # A bound above 333333 s cannot expire in a test, so an exported timeout function
+  # advances the script's clock past the bound and reports the kill.
+  timeout() {
+    [[ "$*" != "--foreground 1 true" ]] || return 0
+    SECONDS=$((SECONDS + 400000))
+    return 124
+  }
+  export -f timeout
+  canon_fixture "$IN_SYNC" 0
+  CANON_FETCH_TIMEOUT_SECONDS=400000 preflight canon-drift
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"the fetch did not finish in 400000s"* ]]
+  [[ "$output" == *"rerun as CANON_FETCH_TIMEOUT_SECONDS=999999 scripts/release/preflight.sh canon-drift"* ]]
+  [ -z "$(canon_tree_left)" ]
+}
+
+@test "canon-drift does not read a kill before the bound as a timeout" {
+  canon_fixture "$IN_SYNC" 0
+  STUB_GH_KILLED=1 preflight canon-drift
+  [ "$status" -eq 1 ]
+  [[ "$output" != *"did not finish in"* ]]
+  [[ "$output" == *"fix: check gh auth status"* ]]
+  [ -z "$(canon_tree_left)" ]
+}
+
+@test "canon-drift fails a bound that is not a whole number of seconds from 1 to 999999, naming it and the range" {
+  local value
+  canon_fixture "$IN_SYNC" 0
+  for value in 2m 1.5 0 abc 18446744073709551615 1000000; do
+    CANON_FETCH_TIMEOUT_SECONDS=$value preflight canon-drift
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"CANON_FETCH_TIMEOUT_SECONDS is '$value', not a whole number of seconds from 1 to 999999"* ]]
+    [[ "$output" == *"fix: unset it for the 60s default"* ]]
+  done
+  [ ! -e "$T/gh.log" ]
+}
+
+@test "canon-drift fetches unbounded where timeout has no --foreground" {
+  local tool
+  canon_fixture "$IN_SYNC" 0
+  for tool in timeout gtimeout; do
+    printf '#!/usr/bin/env bash\necho "unrecognized option: --foreground" >&2\nexit 1\n' >"$T/bin/$tool"
+    chmod +x "$T/bin/$tool"
+  done
+  preflight canon-drift
+  [ "$status" -eq 0 ]
+}
+
+@test "canon-drift keeps gh in the script's process group, so Ctrl-C reaches it" {
+  canon_fixture "$IN_SYNC" 0
+  preflight canon-drift
+  [ "$status" -eq 0 ]
+  [ "$(tr -d ' ' <"$T/gh.pgid")" = "$(ps -o pgid= -p "$BASHPID" | tr -d ' ')" ]
 }
 
 @test "canon-drift fails when the tarball is not a tree with the check in it" {

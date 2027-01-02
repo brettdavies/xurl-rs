@@ -1,7 +1,7 @@
 args: ["--help"]
 store: empty
 exit_code: 0
-stdout_len: 18008
+stdout_len: 18018
 stderr_len: 0
 --- stdout ---
 A command-line tool for making authenticated requests to the X API.
@@ -104,7 +104,7 @@ Commands:
   articles          Write and publish long-form X Articles
   notes             Write Community Notes through X's AI Note Writer API
   trends            Trends for a place, and your personalized trends
-  broadcasts        Your broadcasts, scheduled broadcasts, chat, moderators, and stream sources
+  broadcasts        Your broadcasts, scheduled broadcasts, chat, co-hosts, moderators, and stream sources
   calls             X calls, and the calls on your calendar (preview)
   webhooks          Webhook registration, subscriptions, stream links, a local listener, and replay
   auth              Authentication management

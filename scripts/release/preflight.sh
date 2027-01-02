@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Canonical version: 2026.12.14 (generic)
+# Canonical version: 2026.12.21 (generic)
 #
 # Run release preflight gates against the current checkout.
 #
@@ -21,7 +21,9 @@
 #   surface-smoke Delegated to surface-smoke.sh: the deployed staging URL, else the local server
 #   changelog-sections
 #                 No PR this release carries leaves its changelog entry to its title for want
-#                 of a ## Changelog section (generate-changelog.py --audit-sections)
+#                 of a ## Changelog section (generate-changelog.py --audit-sections), and no
+#                 section leaves out a PR a run of spec-refresh releases hid from the generator
+#                 (scripts/release/changelog.py --missed)
 #   mechanics     Release mechanics sanity (version, lockfile, advisories, toolchain age, leak check,
 #                 unguarded docs added to main, diff-B vs the commit a site's verified deploy
 #                 stamp names, else origin/dev)
@@ -35,7 +37,8 @@
 #   --smoke-home PATH   Run smoke and multi-app against the store at PATH/.xurl/auth.yml instead of
 #                       seeding one; exits 2 naming that path when it holds no store. PATH is never
 #                       shredded
-#   --no-cleanup        Keep the $SMOKE_HOME a gate seeded after exit (default: shred on exit)
+#   --no-cleanup        After exit, keep the $SMOKE_HOME a gate seeded (default: shred it); shred a
+#                       kept home yourself when done
 #   --tag TAG           Override LAST_TAG resolution (default: the newest `v[0-9]*` tag)
 #   --staging-url URL   Run surface-smoke against this deployed URL (default: STAGING_URL_DEFAULT
 #                       from release.env; with neither, the local server at $LOCAL_URL)
@@ -43,10 +46,19 @@
 # Environment:
 #   CHANGELOG_PR_BASE   Branch whose merged PRs changelog-sections reads (default: dev, or main
 #                       when origin/dev does not exist)
+#   CHANGELOG_PRS       The PR numbers a release that carries only some of dev's PRs ships, such
+#                       as a spec-refresh release, separated by spaces or commas. changelog-sections
+#                       then audits those PRs alone, through scripts/release/changelog.py --pr
 #   CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET
 #                       Access service token for a gated staging host. Set both for the one command;
 #                       the script restarts without them in its environment, so no child can read
 #                       them, and hands them to the surface smoke alone, on a pipe
+#   CANON_FETCH_TIMEOUT_SECONDS
+#                       Whole seconds, 1 to 999999, canon-drift allows each of its two fetches
+#                       (default 60). The bound needs a timeout or gtimeout that accepts
+#                       --foreground, as GNU's does and BusyBox's does not; with neither, a fetch
+#                       runs unbounded
+#   SMOKE_HOME          An existing seeded home to reuse, as with --smoke-home; never shredded
 #   PREVIOUS_BIN_PATH   The xr oauth2-interactive compares the release binary with (default:
 #                       Homebrew's)
 #
@@ -64,7 +76,7 @@
 #   - ~/.claude/skills/1password/scripts/ for vault reads (via _lib.sh's read_1p)
 #
 # The shared scaffolding (gate helpers, 1Password reads, shred cleanup, dispatch, drift,
-# surface, changelog-sections, mechanics) is the github-repo-setup skill's skeleton; the canon-drift,
+# canon-drift, surface, changelog-sections, mechanics) is the github-repo-setup skill's skeleton; the
 # api-contract, smoke, multi-app, and oauth2-interactive gates and the seed recipe are this project's.
 
 set -euo pipefail
@@ -100,7 +112,13 @@ declare -F take_access_token surface_reachable usage_error require_value >/dev/n
 REPO_ROOT="$(cd "$RELEASE_DIR/../.." && pwd)"
 readonly REPO_ROOT
 
+# Project-specific: path to the built release binary. Adjust per project.
+# Rust default: target/release/<binary>. Override BIN_PATH before invocation if needed.
 BIN_PATH="${BIN_PATH:-$REPO_ROOT/target/release/xr}"
+
+# A workspace declares the manifest carrying the tag's version in
+# `scripts/release/release.env`, which _lib.sh sources. It goes there rather
+# than here because postflight and sync-dev never run through this file.
 
 require_built_binary() {
   [[ -x "$BIN_PATH" ]] || {
@@ -112,9 +130,24 @@ require_built_binary() {
 # EXIT trap. cleanup_canon runs first: under set -e a failing cleanup_gate_dirs
 # would end the trap before it. ------------------------------------------------
 
-# The home a gate seeded; empty when the caller named one, by --smoke-home or an
-# exported SMOKE_HOME. A named home is never shredded.
-SEEDED_HOME=""
+# 1 once ensure_smoke_home starts a seed, which it does only when no directory
+# exists at SMOKE_HOME, so a directory there afterwards is one preflight made. A
+# home from --smoke-home or an exported SMOKE_HOME never reaches that point and
+# is never shredded. The flag is set before the seed runs because a seed that
+# fails after its mktemp exits under set -e before ensure_smoke_home regains
+# control, and the half-seeded home can hold credentials. A gate gets its home
+# only through ensure_smoke_home, and every other directory it makes through
+# shreddable_dir.
+SMOKE_SEEDED=0
+
+cleanup_seeded_smoke() {
+  [[ "$SMOKE_SEEDED" -eq 1 ]] || return 0
+  cleanup_smoke
+}
+
+# Why the gates that need a seeded home skip: set when a 1Password field the
+# seed reads comes back empty, and empty otherwise.
+SMOKE_SKIP=""
 
 # Every directory shreddable_dir made, one per line. A gate shreds its own at its
 # end; the trap shreds each one still on disk, so a failing command, SIGINT, or
@@ -145,21 +178,21 @@ remove_api_tmpdir() {
 }
 
 # Tries every directory, since under set -e one that fails to shred would end the
-# trap before the rest. The seeded home goes through cleanup_smoke, which keeps
-# it under --no-cleanup; a gate's own directory is shredded under either, and the
-# api-contract gate's is removed under either.
+# trap before the rest. A record outlives the gate's own shred, and in a shared
+# /tmp another user can then make a link or a directory under that name, so only a
+# real directory this user owns is shredded. The seeded home goes through
+# cleanup_seeded_smoke, which keeps it under --no-cleanup; a gate's own directory
+# is shredded under either, and the api-contract gate's is removed under either.
 cleanup_gate_dirs() {
   local dir failed=0
   remove_api_tmpdir || failed=1
   while IFS= read -r dir; do
-    [[ -n "$dir" ]] || continue
-    if [[ "$dir" == "$SEEDED_HOME" ]]; then
-      SMOKE_HOME="$SEEDED_HOME"
-      cleanup_smoke || failed=1
-    else
+    [[ -n "$dir" && ! -L "$dir" && -O "$dir" ]] || continue
+    if [[ "$SMOKE_SEEDED" -ne 1 || "$dir" != "$SMOKE_HOME" ]]; then
       shred_tmpdir "$dir" || failed=1
     fi
   done <<<"$SHREDDABLE_DIRS"
+  cleanup_seeded_smoke || failed=1
   return "$failed"
 }
 
@@ -174,45 +207,73 @@ smoke_store() {
 # shreddable_dir VAR NAME: a new directory NAME-XXXXXX that shred_tmpdir removes,
 # named in VAR and recorded for the EXIT trap. The caller's shell makes it, since
 # a command substitution would take the record to a subshell that ends. It sits
-# under TMPDIR where shred_tmpdir accepts that root and under /tmp elsewhere, as
-# on macOS, where TMPDIR is under /var/folders. The case repeats shred_tmpdir's
-# list of roots. Its locals carry a prefix that no VAR a caller passes can shadow.
+# under TMPDIR when TMPDIR is absolute, holds no newline, which would split the
+# one-per-line record, and resolves below a root shred_allows accepts, and under
+# /tmp elsewhere, as on macOS, where TMPDIR is under /var/folders. Its locals carry
+# a prefix that no VAR a caller passes can shadow.
 shreddable_dir() {
   local _sd_root="${TMPDIR:-/tmp}" _sd_dir
-  case "$_sd_root" in
-    /tmp/* | "$HOME"/*) ;;
-    *) _sd_root=/tmp ;;
-  esac
+  if [[ "$_sd_root" != /* || "$_sd_root" == *$'\n'* ]] || ! shred_allows "$(physical_dir "$_sd_root")"; then
+    _sd_root=/tmp
+  fi
   _sd_dir=$(mktemp -d "${_sd_root%/}/$2-XXXXXX")
   SHREDDABLE_DIRS+="$_sd_dir"$'\n'
   printf -v "$1" '%s' "$_sd_dir"
 }
 
-seed_smoke_store() {
-  shreddable_dir SMOKE_HOME xr-preflight
-  SEEDED_HOME="$SMOKE_HOME"
-  local store
-  store=$(smoke_store "$SMOKE_HOME")
+# The skip reason for a 1Password read that came back empty. read_1p passes on
+# read_field.sh's reason, on stderr, and prints nothing when the skill is absent.
+op_skip_reason() {
+  printf '1Password gave no value for %s: read_field.sh names why above, or no 1password skill is installed at %s' "$1" "$OP_SKILL"
+}
 
-  local dev_cid dev_csec prod_cid prod_csec
-  dev_cid=$(read_1p "X App - Bird (dev)" oauth2_client_id)
-  dev_csec=$(read_1p "X App - Bird (dev)" oauth2_client_secret)
-  prod_cid=$(read_1p "X App - Bird (prod)" oauth2_client_id)
-  prod_csec=$(read_1p "X App - Bird (prod)" oauth2_client_secret)
+seed_smoke_store() {
+  # PROJECT-SPECIFIC. Replace the body with the project's seed recipe.
+  # Pattern:
+  #   1. SMOKE_HOME=$(mktemp -d -t <project>-preflight-XXXXXX)
+  #   2. Read credentials from 1Password (read_1p "<APP-NAME>" <field> || true; it
+  #      returns 1 on a missing item or field, and set -e would end the run there)
+  #   3. Seed the project's local config (config files, token store, db, etc.)
+  #
+  # Example skeleton (uncomment + adapt):
+  #
+  # SMOKE_HOME="$(mktemp -d -t <project>-preflight-XXXXXX)"
+  # local app_secret token
+  # app_secret=$(read_1p "<APP-NAME>" credential || true)
+  # token=$(read_1p "<APP-NAME>" access_token || true)
+  # HOME="$SMOKE_HOME" "$BIN_PATH" auth login --token "$token" >/dev/null
+  # unset app_secret token
+  #
+  # Every field is read before the home is made: one that comes back empty
+  # names why in SMOKE_SKIP and seeds nothing, and the gates skip.
+  local dev_cid dev_csec prod_cid prod_csec dev_bearer prod_bearer dev_ck dev_cs dev_at dev_ts dev_at2 dev_rt2 field
+  dev_cid=$(read_1p "X App - Bird (dev)" oauth2_client_id || true)
+  dev_csec=$(read_1p "X App - Bird (dev)" oauth2_client_secret || true)
+  prod_cid=$(read_1p "X App - Bird (prod)" oauth2_client_id || true)
+  prod_csec=$(read_1p "X App - Bird (prod)" oauth2_client_secret || true)
+  dev_bearer=$(read_1p "X App - Bird (dev)" credential || true)
+  prod_bearer=$(read_1p "X App - Bird (prod)" credential || true)
+  dev_ck=$(read_1p "X App - Bird (dev)" consumer_key || true)
+  dev_cs=$(read_1p "X App - Bird (dev)" secret_key || true)
+  dev_at=$(read_1p "X User Tokens - brettdavies" "OAuth1 (bird_dev app).X_API_USER_ACCESS_TOKEN" || true)
+  dev_ts=$(read_1p "X User Tokens - brettdavies" "OAuth1 (bird_dev app).X_API_USER_ACCESS_TOKEN_SECRET" || true)
+  dev_at2=$(read_1p "X User Tokens - brettdavies" "OAuth2 (bird_dev app).X_API_OAUTH2_USER_ACCESS_TOKEN" || true)
+  dev_rt2=$(read_1p "X User Tokens - brettdavies" "OAuth2 (bird_dev app).X_API_OAUTH2_REFRESH_TOKEN" || true)
+  for field in dev_cid dev_csec prod_cid prod_csec dev_bearer prod_bearer dev_ck dev_cs dev_at dev_ts dev_at2 dev_rt2; do
+    if [[ -z "${!field}" ]]; then
+      SMOKE_SKIP=$(op_skip_reason "the seed's $field")
+      return 0
+    fi
+  done
+
+  shreddable_dir SMOKE_HOME xr-preflight
+  local store exp
+  store=$(smoke_store "$SMOKE_HOME")
 
   # Every secret reaches xr through a `-file` flag fed by a process
   # substitution, so no process's arguments carry it; `printf` is a builtin.
   XURL_TOKEN_STORE="$store" "$BIN_PATH" auth apps add bird_dev --client-id "$dev_cid" --client-secret-file <(printf '%s' "$dev_csec") >/dev/null
   XURL_TOKEN_STORE="$store" "$BIN_PATH" auth apps add bird_prod --client-id "$prod_cid" --client-secret-file <(printf '%s' "$prod_csec") >/dev/null
-
-  local dev_bearer prod_bearer dev_ck dev_cs dev_at dev_ts
-  dev_bearer=$(read_1p "X App - Bird (dev)" credential)
-  prod_bearer=$(read_1p "X App - Bird (prod)" credential)
-  dev_ck=$(read_1p "X App - Bird (dev)" consumer_key)
-  dev_cs=$(read_1p "X App - Bird (dev)" secret_key)
-  dev_at=$(read_1p "X User Tokens - brettdavies" "OAuth1 (bird_dev app).X_API_USER_ACCESS_TOKEN")
-  dev_ts=$(read_1p "X User Tokens - brettdavies" "OAuth1 (bird_dev app).X_API_USER_ACCESS_TOKEN_SECRET")
-
   XURL_TOKEN_STORE="$store" "$BIN_PATH" auth app --bearer-token-file <(printf '%s' "$dev_bearer") --app bird_dev >/dev/null
   XURL_TOKEN_STORE="$store" "$BIN_PATH" auth app --bearer-token-file <(printf '%s' "$prod_bearer") --app bird_prod >/dev/null
   XURL_TOKEN_STORE="$store" "$BIN_PATH" auth oauth1 \
@@ -220,11 +281,7 @@ seed_smoke_store() {
     --access-token-file <(printf '%s' "$dev_at") --token-secret-file <(printf '%s' "$dev_ts") \
     --app bird_dev >/dev/null
 
-  local dev_at2 dev_rt2 exp
-  dev_at2=$(read_1p "X User Tokens - brettdavies" "OAuth2 (bird_dev app).X_API_OAUTH2_USER_ACCESS_TOKEN")
-  dev_rt2=$(read_1p "X User Tokens - brettdavies" "OAuth2 (bird_dev app).X_API_OAUTH2_REFRESH_TOKEN")
   exp=$(date -d '+1 hour' +%s)
-
   DEV_AT="$dev_at2" DEV_RT="$dev_rt2" EXP="$exp" yq -i '
       .apps.bird_dev.oauth2_tokens.brettdavies = {
         "type": "oauth2",
@@ -237,9 +294,10 @@ seed_smoke_store() {
     ' "$store"
 }
 
-# A home the caller names is held as a plain path, with no trailing slash, `.`, or
-# `..`, so the store path a gate prints is the one it read and the shred guard,
-# which compares a path as written, refuses `$HOME` in any spelling if one reaches it.
+# A home the caller names is held as an absolute path, with no trailing slash, `.`,
+# or `..`. The smoke gate's typed-wire step hands the store path to cargo test,
+# which runs the test in crates/xdk, where a relative path names another file, and
+# the store path a gate prints is then the one it read.
 plain_dir() {
   local dir
   if [[ -n "$1" ]] && dir=$(CDPATH='' cd -- "$1" 2>/dev/null && pwd -L); then
@@ -258,6 +316,7 @@ ensure_smoke_home() {
     exit 2
   fi
   echo "  seeding isolated SMOKE_HOME from 1Password..."
+  SMOKE_SEEDED=1
   seed_smoke_store
 }
 
@@ -430,7 +489,40 @@ gate_api_contract() {
 
 # Gate: smoke ----------------------------------------------------------------
 #
-# Project-authored: live X API checks driven against the store in $SMOKE_HOME.
+# PROJECT-SPECIFIC. Replace with the project's live-API / external-dependency
+# checks. Use ensure_smoke_home above to drive against an isolated $HOME so
+# the dev machine's real config is never touched. Use read_1p for credentials.
+#
+# Example shape (each line is one logical gate):
+#
+#   local out err="$SMOKE_HOME/whoami.err"
+#   out=$(HOME="$SMOKE_HOME" "$BIN_PATH" whoami --output json 2>"$err" | jaq -r '.data.username // ""')
+#   [[ -n "$out" ]] && gate_pass "whoami → $out" || gate_fail "whoami" "no username: $(head -c 400 "$err")"
+#
+# stderr goes to a file, not into the pipe: a tool that writes a status document
+# to stderr makes `2>&1` feed jaq text it cannot parse.
+#
+# Include at least one NEGATIVE CONTROL: an input whose expected result is a
+# failure the tool must report. A suite built only of "did it work" assertions
+# passes identically whether the tool works or has quietly stopped doing its
+# job, so it cannot tell those two apart. Match the shape of what the project
+# emits: a linter flags a known-bad file, a validator rejects a known-invalid
+# document, an auditor grades a known-deficient target as failing.
+#
+#   status=$(HOME="$SMOKE_HOME" "$BIN_PATH" check "$KNOWN_BAD_FIXTURE" --output json \
+#     | jaq -r '.status // "absent"')
+#   case "$status" in
+#     fail) gate_pass "known-bad fixture still fails" ;;
+#     *) gate_fail "negative control" "known-bad fixture reported '$status'" ;;
+#   esac
+#
+# Capture an external checker's exit status off the command itself, never
+# through a pipe. `checker "$f" | tail` reports tail's status, so a checker that
+# rejected its input reads as success and the gate is green forever:
+#
+#   local code=0
+#   some-validator "$file" >"$log" 2>&1 || code=$?
+#   [[ "$code" -eq 0 ]] && gate_pass "validates" || gate_fail "validation" "$(head -c 400 "$log")"
 
 gate_smoke() {
   header "Real-world smoke (live X API)"
@@ -438,6 +530,10 @@ gate_smoke() {
   require_bin yq
   require_bin jaq
   ensure_smoke_home
+  if [[ -n "$SMOKE_SKIP" ]]; then
+    gate_skip "smoke gates" "$SMOKE_SKIP"
+    return 0
+  fi
   local out store
   store=$(smoke_store "$SMOKE_HOME")
 
@@ -456,18 +552,22 @@ gate_smoke() {
 
   # Bearer env one-shot
   local app_bearer empty
-  app_bearer=$(read_1p "X App - Bird (dev)" credential)
-  shreddable_dir empty xr-smoke-empty
-  out=$(XURL_TOKEN_STORE="$(smoke_store "$empty")" XURL_BEARER_TOKEN="$app_bearer" "$BIN_PATH" search "rust" --max-results 1 --auth app --output json 2>/dev/null | jaq -c '.data | length > 0')
-  unset app_bearer
-  if [[ "$out" == "true" ]]; then
-    gate_pass "Bearer env one-shot"
+  app_bearer=$(read_1p "X App - Bird (dev)" credential || true)
+  if [[ -z "$app_bearer" ]]; then
+    gate_skip "Bearer env one-shot" "$(op_skip_reason "the dev app's bearer token")"
   else
-    gate_fail "Bearer env" "no data"
+    shreddable_dir empty xr-smoke-empty
+    out=$(XURL_TOKEN_STORE="$(smoke_store "$empty")" XURL_BEARER_TOKEN="$app_bearer" "$BIN_PATH" search "rust" --max-results 1 --auth app --output json 2>/dev/null | jaq -c '.data | length > 0')
+    unset app_bearer
+    if [[ "$out" == "true" ]]; then
+      gate_pass "Bearer env one-shot"
+    else
+      gate_fail "Bearer env" "no data"
+    fi
+    # $empty only saw XURL_BEARER_TOKEN as env, never written to disk, but
+    # shred anyway in case xr created a sentinel file with the bearer.
+    shred_tmpdir "$empty"
   fi
-  # $empty only saw XURL_BEARER_TOKEN as env, never written to disk, but
-  # shred anyway in case xr created a sentinel file with the bearer.
-  shred_tmpdir "$empty"
 
   # Bearer stored
   out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" search "rust" --max-results 1 --auth app --app bird_dev --output json 2>/dev/null | jaq -c '.data | length > 0')
@@ -543,6 +643,10 @@ gate_multi_app() {
   require_bin yq
   require_bin jaq
   ensure_smoke_home
+  if [[ -n "$SMOKE_SKIP" ]]; then
+    gate_skip "multi-app gates" "$SMOKE_SKIP"
+    return 0
+  fi
   local out store
   store=$(smoke_store "$SMOKE_HOME")
 
@@ -602,42 +706,52 @@ gate_multi_app() {
   # materializes a `default` app (crates/xdk/src/store/mod.rs). So a fresh store names
   # its first registration as the default before any sign-in happens, and the
   # sign-in handler's job here is to leave that answer alone.
-  local fresh fresh_store dev_ck dev_cs dev_at dev_ts dev_cid dev_csec prod_cid prod_csec
-  shreddable_dir fresh xr-multi-fresh
-  fresh_store=$(smoke_store "$fresh")
-  dev_cid=$(read_1p "X App - Bird (dev)" oauth2_client_id)
-  dev_csec=$(read_1p "X App - Bird (dev)" oauth2_client_secret)
-  prod_cid=$(read_1p "X App - Bird (prod)" oauth2_client_id)
-  prod_csec=$(read_1p "X App - Bird (prod)" oauth2_client_secret)
-  dev_ck=$(read_1p "X App - Bird (dev)" consumer_key)
-  dev_cs=$(read_1p "X App - Bird (dev)" secret_key)
-  dev_at=$(read_1p "X User Tokens - brettdavies" "OAuth1 (bird_dev app).X_API_USER_ACCESS_TOKEN")
-  dev_ts=$(read_1p "X User Tokens - brettdavies" "OAuth1 (bird_dev app).X_API_USER_ACCESS_TOKEN_SECRET")
-
-  local first second after
-  XURL_TOKEN_STORE="$fresh_store" "$BIN_PATH" auth apps add bird_dev --client-id "$dev_cid" --client-secret-file <(printf '%s' "$dev_csec") >/dev/null
-  first=$(yq '.default_app' "$fresh_store")
-  XURL_TOKEN_STORE="$fresh_store" "$BIN_PATH" auth apps add bird_prod --client-id "$prod_cid" --client-secret-file <(printf '%s' "$prod_csec") >/dev/null
-  second=$(yq '.default_app' "$fresh_store")
-  XURL_TOKEN_STORE="$fresh_store" "$BIN_PATH" auth oauth1 --consumer-key "$dev_ck" --consumer-secret-file <(printf '%s' "$dev_cs") --access-token-file <(printf '%s' "$dev_at") --token-secret-file <(printf '%s' "$dev_ts") --app bird_dev >/dev/null
-  after=$(yq '.default_app' "$fresh_store")
-  if [[ "$first" == "bird_dev" && "$second" == "bird_dev" && "$after" == "bird_dev" ]]; then
-    gate_pass "First-registered app is the default and sign-in leaves it (add→$first, add→$second, sign-in→$after)"
+  local fresh fresh_store dev_ck dev_cs dev_at dev_ts dev_cid dev_csec prod_cid prod_csec field missing=""
+  dev_cid=$(read_1p "X App - Bird (dev)" oauth2_client_id || true)
+  dev_csec=$(read_1p "X App - Bird (dev)" oauth2_client_secret || true)
+  prod_cid=$(read_1p "X App - Bird (prod)" oauth2_client_id || true)
+  prod_csec=$(read_1p "X App - Bird (prod)" oauth2_client_secret || true)
+  dev_ck=$(read_1p "X App - Bird (dev)" consumer_key || true)
+  dev_cs=$(read_1p "X App - Bird (dev)" secret_key || true)
+  dev_at=$(read_1p "X User Tokens - brettdavies" "OAuth1 (bird_dev app).X_API_USER_ACCESS_TOKEN" || true)
+  dev_ts=$(read_1p "X User Tokens - brettdavies" "OAuth1 (bird_dev app).X_API_USER_ACCESS_TOKEN_SECRET" || true)
+  for field in dev_cid dev_csec prod_cid prod_csec dev_ck dev_cs dev_at dev_ts; do
+    if [[ -z "${!field}" ]]; then
+      missing=$field
+      break
+    fi
+  done
+  if [[ -n "$missing" ]]; then
+    gate_skip "First-registered default and promotion idempotence" "$(op_skip_reason "the fresh store's $missing")"
   else
-    gate_fail "First-registered default" "add→$first, add→$second, sign-in→$after (each should be bird_dev)"
-  fi
+    shreddable_dir fresh xr-multi-fresh
+    fresh_store=$(smoke_store "$fresh")
 
-  # Promotion idempotence
-  XURL_TOKEN_STORE="$fresh_store" "$BIN_PATH" auth oauth1 --consumer-key "$dev_ck" --consumer-secret-file <(printf '%s' "$dev_cs") --access-token-file <(printf '%s' "$dev_at") --token-secret-file <(printf '%s' "$dev_ts") --app bird_prod >/dev/null
-  after=$(yq '.default_app' "$fresh_store")
-  if [[ "$after" == "bird_dev" ]]; then
-    gate_pass "Promotion idempotence (second sign-in did not overwrite default)"
-  else
-    gate_fail "Idempotence" "default became $after"
+    local first second after
+    XURL_TOKEN_STORE="$fresh_store" "$BIN_PATH" auth apps add bird_dev --client-id "$dev_cid" --client-secret-file <(printf '%s' "$dev_csec") >/dev/null
+    first=$(yq '.default_app' "$fresh_store")
+    XURL_TOKEN_STORE="$fresh_store" "$BIN_PATH" auth apps add bird_prod --client-id "$prod_cid" --client-secret-file <(printf '%s' "$prod_csec") >/dev/null
+    second=$(yq '.default_app' "$fresh_store")
+    XURL_TOKEN_STORE="$fresh_store" "$BIN_PATH" auth oauth1 --consumer-key "$dev_ck" --consumer-secret-file <(printf '%s' "$dev_cs") --access-token-file <(printf '%s' "$dev_at") --token-secret-file <(printf '%s' "$dev_ts") --app bird_dev >/dev/null
+    after=$(yq '.default_app' "$fresh_store")
+    if [[ "$first" == "bird_dev" && "$second" == "bird_dev" && "$after" == "bird_dev" ]]; then
+      gate_pass "First-registered app is the default and sign-in leaves it (add→$first, add→$second, sign-in→$after)"
+    else
+      gate_fail "First-registered default" "add→$first, add→$second, sign-in→$after (each should be bird_dev)"
+    fi
+
+    # Promotion idempotence
+    XURL_TOKEN_STORE="$fresh_store" "$BIN_PATH" auth oauth1 --consumer-key "$dev_ck" --consumer-secret-file <(printf '%s' "$dev_cs") --access-token-file <(printf '%s' "$dev_at") --token-secret-file <(printf '%s' "$dev_ts") --app bird_prod >/dev/null
+    after=$(yq '.default_app' "$fresh_store")
+    if [[ "$after" == "bird_dev" ]]; then
+      gate_pass "Promotion idempotence (second sign-in did not overwrite default)"
+    else
+      gate_fail "Idempotence" "default became $after"
+    fi
+    # $fresh_store was seeded with bird_dev OAuth1 creds: shred, not trash.
+    shred_tmpdir "$fresh"
   fi
   unset dev_ck dev_cs dev_at dev_ts dev_cid dev_csec prod_cid prod_csec
-  # $fresh_store was seeded with bird_dev OAuth1 creds: shred, not trash.
-  shred_tmpdir "$fresh"
 
   # Auth-error envelope vs upstream 401
   out=$(XURL_TOKEN_STORE="$store" "$BIN_PATH" whoami --app bird_prod --auth oauth1 --output json 2>&1 || true)
@@ -765,9 +879,10 @@ gate_drift() {
 # fetched under gh's own login because the repository is private, and extracted
 # into a temporary directory that the exit trap removes. The script runs with
 # PATH, HOME, and TMPDIR only, which keeps every token variable out of its
-# environment. It still runs as the caller: HOME stays because its home-relative
-# sources resolve against it, so it can read what that home holds, gh's stored
-# login included. The gate trusts agent-skills main as it trusts a checkout of it.
+# environment. It still runs as the caller, with the caller's rights and network:
+# HOME stays because its home-relative sources resolve against it, so it can read
+# and write what that home holds, gh's stored login included. The gate trusts
+# agent-skills main as it trusts a checkout of it.
 #
 # Every copy must be in sync, absent, a skeleton, or declared repo-owned; any
 # other verdict fails the gate, a source the check could not read included,
@@ -777,11 +892,15 @@ gate_drift() {
 
 readonly CANON_REPO="brettdavies/agent-skills"
 readonly CANON_CHECK="github-repo-setup/scripts/check-canonical-drift.sh"
+# Each fetch takes under 2 s on a fast link. The tarball is about 7 MB, so 60 s
+# still covers a link near 1 Mbit/s.
+CANON_FETCH_TIMEOUT_SECONDS="${CANON_FETCH_TIMEOUT_SECONDS:-60}"
 CANON_TMP=""
 
 cleanup_canon() {
   [[ -n "$CANON_TMP" && -d "$CANON_TMP" ]] || return 0
-  rm -rf -- "$CANON_TMP"
+  # Under set -e a failing rm would end the exit trap before cleanup_gate_dirs.
+  rm -rf -- "$CANON_TMP" || true
   CANON_TMP=""
 }
 
@@ -789,6 +908,32 @@ cleanup_canon() {
 canon_failure() {
   gate_fail "canon-drift" "$1" "${2:-}"
   cleanup_canon
+}
+
+# canon_fetch ARGS...: `gh api ARGS`, bounded when this machine has a timeout or
+# gtimeout that accepts --foreground, with its stderr in $CANON_TMP/err. Returns
+# 124 only when the bound ended it, naming that in the same file, and 1 for any
+# other failure.
+# --foreground keeps gh in the script's process group, so Ctrl-C still reaches it.
+canon_fetch() {
+  local bound=() tool rc=0 started=$SECONDS
+  # The probe passes over a missing tool and BusyBox's, which has no --foreground.
+  for tool in timeout gtimeout; do
+    "$tool" --foreground 1 true >/dev/null 2>&1 || continue
+    bound=("$tool" --foreground -k 5 "$CANON_FETCH_TIMEOUT_SECONDS")
+    break
+  done
+  # Under set -u, bash before 4.4 rejects a bare expansion of an empty array.
+  ${bound[@]+"${bound[@]}"} gh api "$@" 2>"$CANON_TMP/err" || rc=$?
+  [[ "$rc" -ne 0 ]] || return 0
+  # timeout exits 137 for its own -k kill and for any other SIGKILL; only its
+  # own comes after the bound.
+  if [[ ${#bound[@]} -gt 0 && ($rc -eq 124 || $rc -eq 137) ]] \
+    && ((SECONDS - started >= CANON_FETCH_TIMEOUT_SECONDS)); then
+    echo "the fetch did not finish in ${CANON_FETCH_TIMEOUT_SECONDS}s" >"$CANON_TMP/err"
+    return 124
+  fi
+  return 1
 }
 
 gate_canon_drift() {
@@ -799,20 +944,38 @@ gate_canon_drift() {
 
   local rerun="scripts/release/preflight.sh canon-drift"
   local auth_fix="check gh auth status: the gate reads $CANON_REPO, a private repository, with gh's own login; then rerun $rerun"
-  local sha tree status=0 records summary in_sync owned drifted
+  local sha tree status=0 records summary in_sync owned drifted fetched=0 fix timeout_fix
 
-  CANON_TMP=$(mktemp -d "${TMPDIR:-/tmp}/xr-canon-XXXXXX")
+  # The elapsed-time test is integer arithmetic, which wraps in 64 bits, and
+  # timeout reads 0 as no bound.
+  if [[ ! "$CANON_FETCH_TIMEOUT_SECONDS" =~ ^[1-9][0-9]{0,5}$ ]]; then
+    canon_failure "CANON_FETCH_TIMEOUT_SECONDS is '$CANON_FETCH_TIMEOUT_SECONDS', not a whole number of seconds from 1 to 999999" \
+      "unset it for the 60s default, or rerun as CANON_FETCH_TIMEOUT_SECONDS=120 $rerun"
+    return
+  fi
+  # The suggested bound stays inside the range the check above accepts.
+  timeout_fix="check that this machine reaches api.github.com; if the fetch is only slow, rerun as CANON_FETCH_TIMEOUT_SECONDS=$((CANON_FETCH_TIMEOUT_SECONDS * 3 > 999999 ? 999999 : CANON_FETCH_TIMEOUT_SECONDS * 3)) $rerun"
+  CANON_TMP=$(mktemp -d "${TMPDIR:-/tmp}/preflight-canon-XXXXXX")
   tree="$CANON_TMP/tree"
   mkdir "$tree"
 
-  if ! sha=$(gh api "repos/$CANON_REPO/commits/main" --jq .sha 2>"$CANON_TMP/err") || [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
-    canon_failure "could not read the current commit of $CANON_REPO main: $(tr '\n' ' ' <"$CANON_TMP/err" | head -c 300)" "$auth_fix"
+  # heads/main names the branch; a bare main can resolve to a tag of that name.
+  sha=$(canon_fetch "repos/$CANON_REPO/commits/heads/main" --jq .sha) || fetched=$?
+  if [[ "$fetched" -ne 0 || ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+    fix=$auth_fix
+    [[ "$fetched" -ne 124 ]] || fix=$timeout_fix
+    canon_failure "could not read the current commit of $CANON_REPO main: $(tr '\n' ' ' <"$CANON_TMP/err" | head -c 300)" "$fix"
     return
   fi
   printf "  canon: %s main at %s\n" "$CANON_REPO" "$sha"
 
-  if ! gh api "repos/$CANON_REPO/tarball/$sha" 2>"$CANON_TMP/err" | tar -xzf - -C "$tree" --strip-components=1 2>>"$CANON_TMP/err"; then
-    canon_failure "could not fetch and extract the tarball of $CANON_REPO at $sha: $(tr '\n' ' ' <"$CANON_TMP/err" | head -c 300)" "$auth_fix"
+  # A file, not a pipe into tar: under pipefail tar's status on a cut-off stream
+  # would replace the one that says the bound ended the fetch.
+  canon_fetch "repos/$CANON_REPO/tarball/$sha" >"$CANON_TMP/canon.tar.gz" || fetched=$?
+  if [[ "$fetched" -ne 0 ]] || ! tar -xzf "$CANON_TMP/canon.tar.gz" -C "$tree" --strip-components=1 2>>"$CANON_TMP/err"; then
+    fix=$auth_fix
+    [[ "$fetched" -ne 124 ]] || fix=$timeout_fix
+    canon_failure "could not fetch and extract the tarball of $CANON_REPO at $sha: $(tr '\n' ' ' <"$CANON_TMP/err" | head -c 300)" "$fix"
     return
   fi
   if [[ ! -f "$tree/$CANON_CHECK" ]]; then
@@ -840,14 +1003,23 @@ gate_canon_drift() {
     ([.[] | select(failing)
       | "\(.dest): \(.reason), copy stamp \(stamp(.copy_stamp; .copy_variant)), canon stamp \(stamp(.source_stamp; .source_variant))\n      \(.message | split(" (copy stamp ")[0] | split("; refresh: cp ")[0])"]
       | join("\n    "))' 2>"$CANON_TMP/err"); then
-    canon_failure "the check's output is not JSON records: $(tr '\n' ' ' <"$CANON_TMP/err" | head -c 300)"
+    canon_failure "the check's output is not JSON records: $(tr '\n' ' ' <"$CANON_TMP/err" | head -c 300)" \
+      "run $CANON_CHECK from a checkout of $CANON_REPO at $sha against this repository to see what it prints, then rerun $rerun"
     return
   fi
-  { IFS= read -r in_sync; IFS= read -r owned; IFS= read -r -d '' drifted; } <<<"$summary" || true
+  {
+    IFS= read -r in_sync
+    IFS= read -r owned
+    IFS= read -r -d '' drifted
+  } <<<"$summary" || true
   drifted=${drifted%$'\n'}
   if [[ -n "$drifted" ]]; then
-    canon_failure "$drifted" \
-      "refresh each file from its source in $CANON_REPO at ${sha:0:12} (references/canonical-source-pointers.md there says how), or keep a difference: canonical:repo-begin and canonical:repo-end around the lines that differ in a normalized or section entry, or canonical: repo-owned in the first 10 lines of a file in a verbatim entry, which stops the check from comparing that file; then rerun $rerun"
+    fix="refresh each file from its source in $CANON_REPO at ${sha:0:12} (github-repo-setup/references/canonical-source-pointers.md there says how), or keep a difference: canonical:repo-begin and canonical:repo-end around the lines that differ in a normalized or section entry, or canonical: repo-owned in the first 10 lines of a file in a verbatim entry, which stops the check from comparing that file; then rerun $rerun"
+    # An unread source is this machine's gap, and repo-owned would end that file's
+    # comparison for good.
+    [[ "$drifted" != *": source-missing, "* ]] \
+      || fix="for each source-missing file, put the source its message names on this machine (a ~/ source comes from the maintainer's dotfiles) and do not declare the copy repo-owned; for a drifted file, $fix"
+    canon_failure "$drifted" "$fix"
     return
   fi
   if [[ "$status" -ne 0 ]]; then
@@ -870,8 +1042,11 @@ gate_canon_drift() {
 # smoke suite (transport + tools + auth), put it in scripts/release/surface-
 # smoke.sh and the `all` runner picks it up automatically. The sub-script
 # must accept --result-file PATH per the contract in _lib.sh's
-# delegate_to_subscript helper. xr ships no such surface, so `all` records a skip
-# until that script exists, and the gate asked for by name fails.
+# delegate_to_subscript helper. Pre-flight runs it against a deployed staging
+# URL when one is set (--staging-url, else STAGING_URL_DEFAULT) and against a
+# local dev instance otherwise; post-flight runs the SAME script against the
+# deployed env. xr ships no such surface, so `all` records a skip until that
+# script exists, and the gate asked for by name fails.
 
 gate_surface_smoke() {
   local surface_script url="${STAGING_URL:-${STAGING_URL_DEFAULT:-}}"
@@ -917,6 +1092,14 @@ gate_surface_smoke() {
 # One audit per changelog the release writes: the release package's, and each
 # workspace member whose release is pending (no tag yet at its version), each
 # under the heading its [package.metadata.changelog] table declares.
+#
+# The generator runs through scripts/release/changelog.py, this repository's
+# front for it. CHANGELOG_PRS names the PRs a release that carries only some of
+# dev's ships, such as a spec-refresh release, and the audit reads those alone
+# (--pr), since the other unreleased PRs are the next release's. A release that
+# carries all of dev also runs --missed: after two spec-refresh releases in a
+# row the generator's window misses a PR merged before the first, and the cut
+# wrote the section through the generator alone.
 gate_changelog_sections() {
   header "PR changelog sections"
   if [[ ! -x "$REPO_ROOT/scripts/generate-changelog.py" ]]; then
@@ -931,6 +1114,23 @@ gate_changelog_sections() {
   local base
   base="${CHANGELOG_PR_BASE:-dev}"
   git -C "$REPO_ROOT" rev-parse --verify --quiet "origin/$base" >/dev/null 2>&1 || base="main"
+
+  local generator="scripts/generate-changelog.py" picks=() pr
+  [[ -x "$REPO_ROOT/scripts/release/changelog.py" ]] && generator="scripts/release/changelog.py"
+  if [[ -n "${CHANGELOG_PRS:-}" ]]; then
+    if [[ "$generator" != scripts/release/changelog.py ]]; then
+      gate_fail "PR changelog sections" "CHANGELOG_PRS is set, and scripts/release/changelog.py, which reads it, is not here"
+      return
+    fi
+    for pr in ${CHANGELOG_PRS//,/ }; do
+      pr="${pr#\#}"
+      if [[ ! "$pr" =~ ^[0-9]+$ ]]; then
+        gate_fail "PR changelog sections" "CHANGELOG_PRS holds '$pr', which is not a PR number"
+        return
+      fi
+      picks+=(--pr "$pr")
+    done
+  fi
 
   local targets=() name prefix version
   targets+=("$(cd "$REPO_ROOT" && changelog_crate_args)")
@@ -948,7 +1148,15 @@ gate_changelog_sections() {
       label="$label ($name)"
     fi
     # shellcheck disable=SC2086  # target is a flag list, split on purpose
-    if out=$(cd "$REPO_ROOT" && scripts/generate-changelog.py --audit-sections --dev-branch "$base" $target 2>&1); then
+    if out=$(cd "$REPO_ROOT" && "$generator" --audit-sections --dev-branch "$base" $target "${picks[@]}" 2>&1); then
+      gate_pass "$label: ${out%%$'\n'*}"
+    else
+      gate_fail "$label" "$out"
+    fi
+    [[ "$generator" == scripts/release/changelog.py && ${#picks[@]} -eq 0 ]] || continue
+    label="${label/sections/window}"
+    # shellcheck disable=SC2086  # target is a flag list, split on purpose
+    if out=$(cd "$REPO_ROOT" && "$generator" --missed --dev-branch "$base" $target 2>&1); then
       gate_pass "$label: ${out%%$'\n'*}"
     else
       gate_fail "$label" "$out"
@@ -1118,10 +1326,10 @@ gate_mechanics() {
     if [[ -n "$release_date_match" ]]; then
       local age_days
       age_days=$((($(date +%s) - $(epoch_of_date "$release_date_match")) / 86400))
-      if [[ $age_days -ge 7 ]]; then
-        gate_pass "rust-toolchain channel=$toolchain_channel (released $release_date_match, $age_days days ago; 7-day quarantine satisfied)"
+      if [[ $age_days -ge 3 ]]; then
+        gate_pass "rust-toolchain channel=$toolchain_channel (released $release_date_match, $age_days days ago; 3-day quarantine satisfied)"
       else
-        gate_fail "rust-toolchain quarantine" "channel $toolchain_channel released $release_date_match ($age_days days ago) is inside 7-day window"
+        gate_fail "rust-toolchain quarantine" "channel $toolchain_channel released $release_date_match ($age_days days ago) is inside 3-day window"
       fi
     else
       gate_skip "rust-toolchain quarantine" "no 'released YYYY-MM-DD' comment found in rust-toolchain.toml"

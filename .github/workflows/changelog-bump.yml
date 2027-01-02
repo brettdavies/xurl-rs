@@ -1,9 +1,9 @@
-# Canonical version: 2026.11.04 (rust)
+# Canonical version: 2026.12.14 (rust)
 #
-# Fails a pull request whose `## Changelog (xurl-rs)` block uses a heading
-# outside the six, or whose `xr` surface grows or shrinks without what that
-# change needs; scripts/check-surface-bump.sh names what it compares and what
-# it leaves to review.
+# Fails a pull request whose changelog block uses a heading outside the six, or
+# whose CLI surface grows or shrinks without what that change needs;
+# scripts/check-surface-bump.sh names what it compares and what it leaves to
+# review. Copy to .github/workflows/changelog-bump.yml beside that script.
 #
 # `edited` is a trigger because the verdict depends on the PR body: fixing the
 # section re-runs the check without a push. PRs to main are release PRs, whose
@@ -18,8 +18,9 @@ on:
 permissions:
   contents: read
 
-# A literal token leads the key: a key built only from context is one the
-# called workflow also produces, and its queue would cancel this run.
+# A literal token leads the key, so it cannot match a group a reusable workflow
+# builds from context. rust-changelog-bump.yml declares none, so this is the
+# only group.
 concurrency:
   group: changelog-bump-${{ github.ref }}
   cancel-in-progress: true
