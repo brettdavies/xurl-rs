@@ -1355,6 +1355,9 @@ Approval readiness: PASS (D1, D2, D3: auto-decisions recorded above; corrections
 - 2026-12-31: PR4 (#805) security audit round 1 ended: ready with fixes, P0 0, P1 0, P2 1, P3 6. Egress reaches only the
   proxy's one host, writes stay in the container's layer and its work directory's mounts, and the key appears in no
   process list, log, layer, or record. The verdict is on the PR.
+- 2027-01-01: PR5 (#806) `ce-code-review` round 1 started, at 25cb6ca5.
+- 2027-01-01: PR5 (#806) security audit round 1 started, at 25cb6ca5, on the release gate's file check and the
+  `release.env` it now sources.
 
 ## GSTACK REVIEW REPORT
 
