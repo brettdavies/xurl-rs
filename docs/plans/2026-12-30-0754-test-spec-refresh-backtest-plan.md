@@ -1371,6 +1371,7 @@ Approval readiness: PASS (D1, D2, D3: auto-decisions recorded above; corrections
   the release gate checks a release's file names, not their content.
 - 2027-01-01: U8, #746 `ce-code-review` round 1 ended: ready with fixes, P0 0, P1 0, P2 7, P3 8. Of the 2026-12-12
   review's findings, #1, #4, and #6 are fixed, #2, #3, and #5 partly, and #7 not.
+- 2027-01-01: U8, #746 security audit round 2 started, at 2229d1f1, on the fixes since 875824a9 and round 1's two P1s.
 
 ## GSTACK REVIEW REPORT
 
