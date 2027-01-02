@@ -20,6 +20,7 @@ setup() {
 
   MAIN=aaaa000000000000000000000000000000000000
   HEAD=bbbb000000000000000000000000000000000000
+  SKILL_VERSION_PATCH=$'@@ -6,3 +6,3 @@ metadata:\n   name: xurl-rs\n-  xr-version: "4.10.0"\n+  xr-version: "4.10.1"'
 
   release_pr open
   cat >"$T/files.json" <<'EOF'
@@ -228,6 +229,60 @@ refused() {
 @test "the refresh's files plus the version carriers and changelogs is merge" {
   decide
   [ "$status" -eq 0 ]
+}
+
+@test "every carrier release.env's VERSION_CARRIERS names, the skill's frontmatter among them, is merge" {
+  # shellcheck source=/dev/null
+  carriers=$(. "$REPO_ROOT/scripts/release/release.env" && printf '%s' "$VERSION_CARRIERS")
+  [[ " $carriers " == *" crates/xurl-cli/skills/xurl-rs/SKILL.md "* ]]
+  "$JQ" --arg c "$carriers" --arg patch "$SKILL_VERSION_PATCH" '
+    . + ($c | split(" ") | map(select(length > 0) | {filename: .}
+      | if .filename | endswith("/SKILL.md") then .patch = $patch else . end))' "$T/files.json" \
+    >"$T/f2.json" && mv "$T/f2.json" "$T/files.json"
+  decide
+  [ "$status" -eq 0 ]
+}
+
+@test "a SKILL.md change beyond its xr-version line, or with no patch, refuses naming it" {
+  cp "$T/files.json" "$T/base-files.json"
+  "$JQ" --arg patch "$SKILL_VERSION_PATCH"$'\n''-Run `xr whoami` first.'$'\n''+Run `xr post` first.' \
+    '. + [{filename: "crates/xurl-cli/skills/xurl-rs/SKILL.md", patch: $patch}]' "$T/base-files.json" >"$T/files.json"
+  decide
+  refused unexpected-files
+  [[ "$output" == *"crates/xurl-cli/skills/xurl-rs/SKILL.md"* ]]
+  "$JQ" '. + [{filename: "crates/xurl-cli/skills/xurl-rs/SKILL.md"}]' "$T/base-files.json" >"$T/files.json"
+  decide
+  refused unexpected-files
+}
+
+@test "a rename into a carrier refuses naming the file it renamed" {
+  "$JQ" '. + [{filename: "crates/xurl-cli/Cargo.toml", previous_filename: "crates/xurl-cli/src/main.rs"}]' \
+    "$T/files.json" >"$T/f2.json" && mv "$T/f2.json" "$T/files.json"
+  decide
+  refused unexpected-files
+  [[ "$output" == *"crates/xurl-cli/src/main.rs"* ]]
+}
+
+@test "a nested Cargo.toml, or a carrier the release adds, refuses naming it" {
+  "$JQ" '. + [{filename: "crates/xdk-consumer-check/Cargo.toml", status: "modified"},
+    {filename: "package.json", status: "added"}]' "$T/files.json" >"$T/f2.json" && mv "$T/f2.json" "$T/files.json"
+  decide
+  refused unexpected-files
+  [[ "$output" == *"crates/xdk-consumer-check/Cargo.toml package.json"* ]]
+}
+
+@test "a release.env without VERSION_CARRIERS is a usage error, and its other names leave the gate's alone" {
+  mkdir -p "$T/g"
+  cp "$GATE" "$T/g/refresh-release-gate.sh"
+  GATE="$T/g/refresh-release-gate.sh"
+  echo 'RELEASE_MANIFEST="crates/xurl-cli/Cargo.toml"' >"$T/g/release.env"
+  decide
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"release.env: VERSION_CARRIERS is not set"* ]]
+  printf '%s\n' 'VERSION_CARRIERS="Cargo.toml"' "HEAD_RE='.*'" >"$T/g/release.env"
+  release_pr open null feature/elsewhere
+  decide
+  refused wrong-head
 }
 
 @test "a source file the refresh did not touch refuses naming it" {
