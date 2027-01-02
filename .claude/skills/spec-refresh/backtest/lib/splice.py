@@ -1,5 +1,5 @@
 #!/usr/bin/env -S python3 -B
-"""Print a base's AGENTS.md with today's spec-refresh rules spliced in by heading (KTD6).
+"""Print a base's AGENTS.md with today's spec-refresh rules spliced in by heading.
 
 Usage: splice.py <base AGENTS.md> <skill-ref AGENTS.md>
 

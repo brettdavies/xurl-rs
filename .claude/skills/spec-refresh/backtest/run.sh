@@ -178,7 +178,7 @@ complete() {
 }
 
 # reuse_build <pr>: copy an earlier skill commit's build when its decision record matches this commit's and it scored
-# no wrong verdict (KTD7).
+# no wrong verdict.
 reuse_build() {
   local pr="$1" earlier dir dest
   for dir in "${results}/runs/${pr}"/*/; do

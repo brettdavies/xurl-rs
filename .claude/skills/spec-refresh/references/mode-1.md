@@ -80,7 +80,9 @@ Scrub the body as `RELEASES.md` § Prose scrubbing says before saving it: its Ch
 2. Watch the required checks for `dev` (`references/github.md` § Checks). A check that fails is retried once when it
    failed for a reason outside the refresh, such as a runner that lost its connection; a second failure, or any failure
    the refresh caused, is a stop (`check-failed`).
-3. Post `reconciled` with the decision record, mark the PR ready, and enable auto-merge. When it merges, post `merged`.
+3. Post `reconciled` with the decision record, then run `spec-refresh-hold.sh` again. On `state=needs-brett`, Brett
+   paused the work while this run was under way: merge nothing, post `handed-off`, and end the run. Otherwise mark the
+   PR ready and enable auto-merge. When it merges, post `merged`.
 
 Merge in the same run that reconciled: a drift run that vendors newer content rewrites the body, and the hold keeps the
 scheduled runs off the PR only while the run holds it.

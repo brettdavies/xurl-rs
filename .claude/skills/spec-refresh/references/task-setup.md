@@ -2,8 +2,7 @@
 
 What Brett sets up once, in this order, after the change that adds this skill reaches `main` through a normal release:
 the scheduled workflows, the release scripts, and the release branch the task cuts all run from `main`. Every secret is
-saved with `gh secret set <NAME> --repo brettdavies/xurl-rs`, which reads the value from stdin, so it never appears on
-a command line.
+saved with `gh secret set`, which reads the value from stdin, so it never appears on a command line.
 
 ## 1. Labels
 
@@ -18,6 +17,18 @@ gh label create spec-refresh-release --repo brettdavies/xurl-rs --color 0E8A16 \
 
 ## 2. Tokens and the trial setting
 
+Both tokens go in the `spec-refresh-release` environment, which only `main` deploys to, so a workflow pushed to another
+branch cannot read them. Create it with its branch policy before saving either, since a run that names a missing
+environment creates one open to every branch:
+
+```bash
+gh api -X PUT repos/brettdavies/xurl-rs/environments/spec-refresh-release \
+  -F "deployment_branch_policy[protected_branches]=false" -F "deployment_branch_policy[custom_branch_policies]=true"
+gh api -X POST repos/brettdavies/xurl-rs/environments/spec-refresh-release/deployment-branch-policies -f name=main
+gh secret set RELEASE_TAG_TOKEN --repo brettdavies/xurl-rs --env spec-refresh-release
+gh secret set RUNNER_CHECK_TOKEN --repo brettdavies/xurl-rs --env spec-refresh-release
+```
+
 - `RELEASE_TAG_TOKEN`: a fine-grained token on `xurl-rs` only, with Contents read and write, Pull requests read and
   write, and Actions, Checks, and Commit statuses read, owned by an account whose admin role bypasses `main`'s ruleset.
   The release workflow reads and merges the release PR and pushes its tags with it. Whether a fine-grained token passes
@@ -25,7 +36,8 @@ gh label create spec-refresh-release --repo brettdavies/xurl-rs --color 0E8A16 \
   implementer, since the fix is a ruleset change.
 - `RUNNER_CHECK_TOKEN`: a fine-grained token on all of Brett's repositories, with Actions read and Metadata read, for
   `tag-release.sh`'s runner check.
-- `SPEC_REFRESH_RELEASE`: `gh variable set SPEC_REFRESH_RELEASE --repo brettdavies/xurl-rs --body trial`.
+- `SPEC_REFRESH_RELEASE`: `gh variable set SPEC_REFRESH_RELEASE --repo brettdavies/xurl-rs --body trial`. The task
+  dispatches as Brett's account, so the trial rests on the skill's rule never to pass `manual=true`.
 
 ## 3. The cloud environment
 
@@ -42,10 +54,11 @@ Create an environment at claude.ai/code with:
   agentnative, cargo-semver-checks, ripgrep, jaq, shellcheck, actionlint, bats-core, markdownlint-cli2, yq, uv, and Vale,
   and fetches the workspace's locked dependencies. It installs no X credentials.
 
-- **Network allowlist:** `api.x.com` for the spec fetch; `github.com`, `api.github.com`, `codeload.github.com`, and
-  `objects.githubusercontent.com` for the repositories and the tool downloads; `static.rust-lang.org` and
-  `sh.rustup.rs` for the toolchain; `crates.io`, `index.crates.io`, and `static.crates.io` for the crates;
-  `registry.npmjs.org` for markdownlint-cli2; `pypi.org` and `files.pythonhosted.org` for uv.
+- **Network allowlist:** `api.x.com` for the spec fetch; `github.com`, `api.github.com`, `codeload.github.com`,
+  `objects.githubusercontent.com`, and `release-assets.githubusercontent.com` for the repositories and the tool
+  downloads; `static.rust-lang.org` and `sh.rustup.rs` for the toolchain; `crates.io`, `index.crates.io`, and
+  `static.crates.io` for the crates; `registry.npmjs.org` for markdownlint-cli2; `pypi.org` and `files.pythonhosted.org`
+  for uv.
 
 - **No environment variables or secrets.** The task acts as Brett's GitHub account and needs no token of its own.
 
@@ -119,6 +132,8 @@ The answer names the new session's URL. Each trigger accepts up to 30 starts an 
 
 ## Pausing the work
 
-Open an issue labeled `spec-refresh:needs-brett`. It holds every run and the drift workflow's scheduled path until it
-closes, and silences the stall alarm. `SPEC_REFRESH_RELEASE=trial` is narrower: runs go on, and only the merge to `main`
-and the tags wait for Brett.
+Open an issue labeled `spec-refresh:needs-brett`. Until it closes it holds every run, the release workflow, and the
+drift workflow's scheduled path, and silences the stall alarm. A run already under way checks for it before it merges
+and before it dispatches. End the pause by closing the issue rather than taking its label off: the stall alarm counts
+its eight hours from the close. `SPEC_REFRESH_RELEASE=trial` is narrower: runs go on, and only the merge to `main` and
+the tags wait for Brett.

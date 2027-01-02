@@ -95,12 +95,17 @@ Gates a cloud session skips, and why:
 ## 5. The release PR
 
 Push the branch and open the PR to `main` as a draft, titled `release: v<version>`. Its body's first line names the
-refresh, `<!-- spec-refresh-release: #<n> -->`: the release workflow reads it, refuses a PR whose marker names no refresh
-merged into `dev` from `spec-refresh`, and refuses any file the refresh did not change beyond the version carriers, the
-changelogs, and `completions/`. Then the template, filled the way #639's body is: the Summary names the versions and
-what the refresh changes; both Changelog sections say "See `<crate>/CHANGELOG.md`."; Testing lists the gates that ran
-and the ones skipped above. Record the last-good identifiers `RELEASES-POSTFLIGHT.md` asks for, so a rollback under
-`RELEASES.md` § Rollback has its `PREV` at hand:
+refresh, `<!-- spec-refresh-release: #<n> -->`: the release workflow reads it, refuses a PR whose marker names no
+refresh merged into `dev` from `spec-refresh`, and compares content. It refuses any change the refresh did not merge
+into `dev` beyond the version lines of the carriers, the changelogs, and `completions/`, and any change under
+`.github/`, `scripts/`, or `.cargo/` or to the toolchain file even when the refresh made it (`RELEASES.md` §
+`unexpected-files`). When the refresh changed one of those paths, stop (`release-gate-failed`) rather than open a PR the
+workflow refuses.
+
+After that line comes the template, filled the way #639's body is: the Summary names the versions and what the refresh
+changes; both Changelog sections say "See `<crate>/CHANGELOG.md`."; Testing lists the gates that ran and the ones
+skipped above. Record the last-good identifiers `RELEASES-POSTFLIGHT.md` asks for, so a rollback under `RELEASES.md` §
+Rollback has its `PREV` at hand:
 
 ```bash
 curl -fsS -A 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' \
@@ -142,11 +147,13 @@ gh workflow run spec-refresh-release.yml --ref main -f pr=<release PR> -f manual
 and says the next run backports the release once it publishes, so there is nothing else to run. Post `handed-off` on the
 refresh PR and end the run. The next run waits while the release PR is open and finishes from § 7 once its tags exist.
 
-**Full.** Dispatch `spec-refresh-release.yml` for the release PR (`references/github.md` § Workflows) and post
-`dispatched`. Watch its run. It merges the PR, tags, and starts the release chain, or it refuses or fails: then it has
-commented on the release PR and opened an issue labeled `spec-refresh:needs-brett`, and the run stops
-(`release-workflow-failed`), naming that issue rather than opening another. A tagging step that meets busy runners
-tries three times, five minutes apart, so it can wait about ten minutes.
+**Full.** Run `spec-refresh-hold.sh` again. On `state=needs-brett`, Brett paused the work while this run was under way:
+dispatch nothing, post `handed-off`, and end the run. Otherwise dispatch `spec-refresh-release.yml` for the release PR
+(`references/github.md` § Workflows) and post `dispatched`. Watch its run. It merges the PR, tags, and starts the
+release chain, or it refuses or fails: then it has commented on the release PR and opened an issue labeled
+`spec-refresh:needs-brett`, and the run stops (`release-workflow-failed`), naming that issue rather than opening
+another. A refusal with the code `needs-brett` opens no issue, since a hold is already open: post `handed-off` and end
+the run. A tagging step that meets busy runners tries three times, five minutes apart, so it can wait about ten minutes.
 
 ## 7. Publish
 

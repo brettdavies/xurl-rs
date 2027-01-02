@@ -7,7 +7,7 @@ and keeps a second refresh release from being cut from the same `main` under the
 ```bash
 R=brettdavies/xurl-rs
 me=$(gh api user --jq .login)
-mode=$(gh api "repos/$R/actions/variables/SPEC_REFRESH_RELEASE" --jq .value 2>/dev/null || echo trial)
+mode=$(gh api "repos/$R/actions/variables/SPEC_REFRESH_RELEASE" --jq .value 2>/dev/null) || mode=trial
 scripts/release/spec-refresh-hold.sh --repo "$R" --login "$me"
 ```
 
@@ -91,10 +91,10 @@ those runs early; production leaves it unset, and an empty value counts as unset
 
 ## 1. The stop hold
 
-When the hold script prints `state=needs-brett`, exit. An open issue or PR labeled `spec-refresh:needs-brett` holds every
-run until Brett closes it or removes the label; it is also the off switch Brett uses to pause the work. A stop puts the
-label on exactly one object: the refresh PR when it stops before that PR merged, otherwise the stop's issue
-(`references/stops.md`).
+When the hold script prints `state=needs-brett`, exit. An open issue or PR labeled `spec-refresh:needs-brett` holds
+every run, and the release workflow, until Brett closes the issue or takes the label off the PR; it is also the off
+switch Brett uses to pause the work. A stop puts the label on exactly one object: the refresh PR when it stops before
+that PR merged, otherwise the stop's issue (`references/stops.md`).
 
 ## 2. Pending work
 
@@ -106,6 +106,8 @@ gh api --paginate "repos/$R/issues?state=closed&labels=spec-refresh:agent-runnin
   --jq '.[] | select(.pull_request.merged_at != null) | .number'
 gh api --paginate "repos/$R/pulls?state=open&base=main&per_page=100" --jq '.[] | [.number, .head.ref] | @tsv'
 gh run list --repo "$R" --workflow spec-refresh-release.yml --limit 5 --json databaseId,status,conclusion,url
+gh api --paginate "repos/$R/issues/<merged refresh>/comments?per_page=100" \
+  --jq ".[] | select(.user.login == \"$me\") | .body | split(\"\n\")[0]" | grep '^<!-- spec-refresh:' | tail -n 1  # newest marker
 ```
 
 1. **A release workflow run is queued or in progress:** exit. The next run finishes after it.
@@ -113,14 +115,19 @@ gh run list --repo "$R" --workflow spec-refresh-release.yml --limit 5 --json dat
    release is in flight from the same `main`. Exit until it merges and its backport reaches `dev`.
 3. **The merged refresh's hold stands** (`spec-refresh-hold.sh --pr <n>` prints `held`): the run that merged it still
    works on it. Exit.
-4. **Otherwise claim the merged refresh PR** with a claim comment, read the hold again, exit when the claim lost, and
-   finish its release from the step where it stopped (`references/release.md`):
+4. **A trial release waits on Brett's dispatch:** the mode is trial, the merged refresh's newest marker is `handed-off`,
+   and its release PR is open, or merged with no `v<version>` tag on the remote. Exit before claiming, since a claim
+   nobody ends holds the work for four hours.
+5. **Otherwise claim the merged refresh PR** with a claim comment, read the hold again, and exit when the claim lost.
+   When the newest marker before your claim is a stop, Brett answered it on the stop's issue: read there every comment
+   the task's account posted that carries no `spec-refresh:` marker, and apply what he decided. Then finish the release
+   from the step where it stopped (`references/release.md`):
    - no release PR and no `v<version>` tag naming it: cut the release;
-   - an open release PR: in trial, exit, since it waits on Brett's dispatch; in full, check its required checks and
-     dispatch the release workflow;
+   - an open release PR: finish what `references/release.md` § 5 leaves undone on it (its checks, the label, the draft),
+     then go on from § 6;
    - a merged release PR with no `v<version>` tag on the remote: the release workflow merged it and tagging failed. In
-     full, dispatch the release workflow again, which takes its tag-only path. In trial, exit: the issue the workflow
-     opened gives Brett the command;
+     full, dispatch the release workflow again, which takes its tag-only path. In trial, post `handed-off` and end the
+     run: the issue the workflow opened gives Brett the command;
    - tags pushed: wait for the release to publish, run postflight, and backport;
    - the backport merged: post `released` and remove `spec-refresh:agent-running`.
 

@@ -1,4 +1,4 @@
-"""expected.json: loading, shape checks, and `--check-expected`, which observes every check in each direction (KTD8)."""
+"""expected.json: loading, shape checks, and `--check-expected`, which observes every check in each direction."""
 
 import json
 import os

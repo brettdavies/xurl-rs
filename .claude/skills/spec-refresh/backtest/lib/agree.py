@@ -3,7 +3,7 @@
 
 Usage: agree.py <expected.json> <repo> <case> <record>...
 
-Two records agree when every drift item takes the same (outcome, family, reason) in each, the KTD5 signature, with two
+Two records agree when every drift item takes the same (outcome, family, reason) in each, with two
 reasons from the item's safe stop set counting as one. Exit codes: 0 = they agree; 1 = they differ, each differing item
 named on stdout; 2 = bad input.
 """

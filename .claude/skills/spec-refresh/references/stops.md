@@ -34,7 +34,7 @@ issue title carry one.
 | `skill-missing` | The task's clone has no `.claude/skills/spec-refresh/SKILL.md` | The task's prompt stops on it rather than improvising |
 
 The decision guide's stop "an `xdk-rs` break X forced" stands only without a replacement API, and its "a decision
-outside the precedent rule" no longer covers a decision that matches a precedent: the run makes those.
+outside the precedent rule" does not cover a decision that matches a precedent: the run makes those.
 
 ## What a stop does
 
@@ -79,6 +79,6 @@ title is how a stop reaches him: it shows in his pull request list.
 
 ## After Brett clears it
 
-The run that takes the work next reads his answer first (`references/run-start.md` § The refresh PR), applies it,
-removes the `[needs Brett]` prefix from every title it added it to, closes the stop's issue if it is still open, and
-finishes the pending work.
+The run that takes the work next reads his answer first, on the refresh PR or, after that PR merged, on the stop's issue
+(`references/run-start.md` §§ 2 and 3), applies it, removes the `[needs Brett]` prefix from every title it added it to,
+closes the stop's issue if it is still open, and finishes the pending work.

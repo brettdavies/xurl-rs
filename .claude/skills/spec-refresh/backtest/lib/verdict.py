@@ -1,4 +1,4 @@
-"""Verdicts for one case's runs (KTD5): each drift item's verdict and the case's own wrongs."""
+"""Verdicts for one case's runs: each drift item's verdict and the case's own wrongs."""
 
 import json
 import os
