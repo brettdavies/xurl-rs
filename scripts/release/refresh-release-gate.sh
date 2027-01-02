@@ -73,11 +73,14 @@ RELEASE_MANIFEST=$(. "$RELEASE_ENV" && printf '%s' "${RELEASE_MANIFEST:-}")
 }
 # SKILL.md ships inside xr, and `xr skill install` writes it where agents read
 # it as instructions, so a release may move only its frontmatter's version line.
-SKILL_VERSION_LINE_RE='^[+-]  xr-version: "[^"]*"$'
+SKILL_VERSION_LINE_RE='^[+-]  xr-version: "[0-9]+\.[0-9]+\.[0-9]+"$'
 # The lines a release moves in a manifest or the lockfile: a package's version,
 # and the CLI's bound on the library. A dependency's lockfile entry also carries a
 # checksum line, so its version cannot move under this.
-MANIFEST_VERSION_LINE_RE='^[+-](version = "[^"]*"|xdk-rs = \{ version = "[^"]*", path = "crates/xdk" \})$'
+MANIFEST_VERSION_LINE_RE='^[+-](version = "[0-9]+\.[0-9]+\.[0-9]+"|xdk-rs = \{ version = "[0-9]+\.[0-9]+\.[0-9]+", path = "crates/xdk" \})$'
+# The scripts a required check regenerates and compares. Every release archive
+# carries the whole completions/ directory, so no other file there passes.
+COMPLETION_RE='^completions/xr\.(bash|elvish|fish|powershell|zsh)$'
 # What the next release runs from main, or builds with. No refresh release ships
 # a change to these, even one its refresh merged into dev.
 REFUSED_RE='^(\.github|scripts)/|(^|/)(\.cargo/|rust-toolchain(\.toml)?$)'
@@ -254,6 +257,13 @@ decide_cmd() {
   [[ "$listed" -gt 0 && "$listed" == "$changed" ]] || refuse unexpected-files \
     "the API lists $listed of PR #$number's $changed changed files, so the rest cannot be checked" \
     "dispatch again; if the counts still differ, release by hand (RELEASES.md § Tagging and publishing)"
+  # The PR and its files are separate reads, and the head can move between them. A
+  # removed file's entry names the parent commit, so it proves nothing here.
+  # shellcheck disable=SC2016  # $sha is a jaq binding
+  jaq -e --arg sha "$head_sha" \
+    'all(.[] | select(.status != "removed"); (.contents_url // "") | endswith("?ref=" + $sha))' "$files" >/dev/null || refuse unexpected-files \
+    "the files read are not those of PR #$number's head ${head_sha:0:12}, which moved while the workflow read it" \
+    "dispatch again once nothing pushes to the release branch"
 
   local refused
   # shellcheck disable=SC2016  # $re is a jaq binding
@@ -268,15 +278,17 @@ decide_cmd() {
   # both its paths.
   # shellcheck disable=SC2016  # $carriers and $refresh are jaq bindings
   unexpected=$(jaq -r -n --arg carriers "$CARRIERS" --arg skill_line "$SKILL_VERSION_LINE_RE" \
-    --arg manifest_line "$MANIFEST_VERSION_LINE_RE" --slurpfile refresh "$refresh_files" --slurpfile release "$files" '
+    --arg manifest_line "$MANIFEST_VERSION_LINE_RE" --arg completion "$COMPLETION_RE" --slurpfile refresh "$refresh_files" --slurpfile release "$files" '
       def changes: (.patch // "") | split("\n") | map(select(test("^[+-]")));
-      # The pick keeps the changed lines when main and dev differ around them, and
-      # the whole blob when it takes the refresh side of a vendored file. The API
-      # gives no patch for a large diff, which leaves the blob alone to compare.
-      def same_as($r): .previous_filename == $r.previous_filename
+      # A change with the lines around it, since the same line can do something else
+      # in another place. Its line numbers differ where main and dev do.
+      def hunks: .patch | split("\n") | map(if startswith("@@") then "@@" else . end);
+      # A pick that takes the refresh side of a vendored file keeps the whole blob,
+      # and the API gives no patch for a large diff, which leaves the blob to compare.
+      def same_as($r): .status == $r.status and .previous_filename == $r.previous_filename
         and ((.sha != null and .sha == $r.sha)
-          or (.patch != null and $r.patch != null and changes == ($r | changes)));
-      def version_bump($f; $r): .status != "added" and .previous_filename == null
+          or (.patch != null and $r.patch != null and hunks == ($r | hunks)));
+      def version_bump($f; $r): .status == "modified" and .previous_filename == null
         and (($f | endswith("/CHANGELOG.md"))
           or ((if $f | endswith("/SKILL.md") then $skill_line else $manifest_line end) as $line
             | .patch != null and (changes | map(select(test($line) | not)))
@@ -287,12 +299,12 @@ decide_cmd() {
       | .filename as $f
       | ([$refresh[] | select(.filename == $f)] | first) as $r
       | select((
-          (($f | startswith("completions/")) and ((.previous_filename // $f) | startswith("completions/")))
+          (.status == "modified" and ($f | test($completion)))
           or ($r != null and same_as($r))
           or (any($carriers[]; . == $f) and version_bump($f; $r // {}))) | not)
       | ($f, (.previous_filename // empty))' | sort -u)
   [[ -z "$unexpected" ]] || refuse unexpected-files \
-    "PR #$number changes files in a way refresh #$n did not, beyond the version lines, changelogs, and completions a release moves: $(paste -sd' ' <<<"$unexpected")" \
+    "PR #$number changes files in a way refresh #$n did not, beyond the version lines, changelogs, and completion scripts a release moves: $(paste -sd' ' <<<"$unexpected")" \
     "drop those changes from the release branch; a refresh release ships only what its refresh merged into dev"
 
   # tag-release.sh tags the version main's manifest carries, not the branch's.

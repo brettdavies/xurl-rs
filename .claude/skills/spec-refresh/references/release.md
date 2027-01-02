@@ -97,7 +97,7 @@ Gates a cloud session skips, and why:
 Push the branch and open the PR to `main` as a draft, titled `release: v<version>`. Its body's first line names the
 refresh, `<!-- spec-refresh-release: #<n> -->`: the release workflow reads it, refuses a PR whose marker names no
 refresh merged into `dev` from `spec-refresh`, and compares content. It refuses any change the refresh did not merge
-into `dev` beyond the version lines of the carriers, the changelogs, and `completions/`, and any change under
+into `dev` beyond the version lines of the carriers, the changelogs, and the completion scripts, and any change under
 `.github/`, `scripts/`, or `.cargo/` or to the toolchain file even when the refresh made it (`RELEASES.md` §
 `unexpected-files`). When the refresh changed one of those paths, stop (`release-gate-failed`) rather than open a PR the
 workflow refuses.

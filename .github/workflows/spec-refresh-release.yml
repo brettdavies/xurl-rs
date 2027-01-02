@@ -181,6 +181,7 @@ jobs:
         if: steps.gate.outputs.decision == 'merge' || steps.gate.outputs.decision == 'tag-only'
         env:
           GH_TOKEN: ${{ secrets.RUNNER_CHECK_TOKEN }}
+          ISSUES_TOKEN: ${{ github.token }}
           REFRESH: ${{ steps.gate.outputs.refresh }}
         run: |
           set -euo pipefail
@@ -188,6 +189,13 @@ jobs:
           # since an hourly drift run can overlap; three tries, five minutes apart.
           attempt=1
           while :; do
+            # The tags publish, which nothing undoes, so a hold opened since the gate stops them.
+            held="$(GH_TOKEN="$ISSUES_TOKEN" gh api --paginate --jq '.[].html_url' \
+              "repos/$GITHUB_REPOSITORY/issues?state=open&labels=spec-refresh:needs-brett&per_page=100" 2>> "$FAILURE" | paste -sd' ')"
+            if [ -n "$held" ]; then
+              echo "error[needs-brett]: spec-refresh:needs-brett holds the work, so nothing was tagged: $held" | tee -a "$FAILURE" >&2
+              exit 1
+            fi
             status=0
             scripts/release/tag-release.sh --note "spec-refresh-release: #${REFRESH}" 2> "$RUNNER_TEMP/tag.err" || status=$?
             cat "$RUNNER_TEMP/tag.err" >&2

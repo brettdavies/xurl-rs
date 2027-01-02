@@ -100,6 +100,10 @@ patch_of() {
 decide() {
   "$JQ" --argjson n "${CHANGED_FILES:-$("$JQ" length "$T/files.json")}" '.changed_files = $n' "$T/pr.json" \
     >"$T/pr2.json" && mv "$T/pr2.json" "$T/pr.json"
+  # The API names the head in each entry, and the parent commit in a removed file's.
+  "$JQ" --arg sha "$HEAD" 'map(.contents_url = (.contents_url
+    // "https://api.github.com/repos/o/app/contents/f?ref=\(if .status == "removed" then "parent" else $sha end)"))' \
+    "$T/files.json" >"$T/f3.json" && mv "$T/f3.json" "$T/files.json"
   run "$GATE" decide --ref "${REF:-refs/heads/main}" --pr "$T/pr.json" --files "$T/files.json" \
     --checks "$T/checks.json" --statuses "$T/statuses.json" --rules "$T/rules.json" --compare "$T/compare.json" \
     --refresh "$T/refresh.json" --refresh-files "$T/refresh-files.json" --holds "$T/holds.json" --mode "${MODE-full}" \
@@ -330,11 +334,11 @@ refused() {
   [[ "$output" == *"crates/xdk/src/api/shortcuts.rs"* ]]
 }
 
-@test "a refresh's change passes on the same lines at another place, or on the same blob with no patch" {
+@test "a refresh's change passes at another line number, or on the same blob with no patch" {
   add_files "$T/refresh-files.json" '[{"filename": "crates/xdk/src/api/shortcuts.rs", "status": "modified", "sha": "aa",
     "patch": "@@ -10 +10 @@ fn a\n ctx\n-old\n+new"}]'
   add_files "$T/files.json" '[{"filename": "crates/xdk/src/api/shortcuts.rs", "status": "modified", "sha": "bb",
-    "patch": "@@ -7 +7 @@ fn b\n other\n-old\n+new"}]'
+    "patch": "@@ -7 +7 @@ fn b\n ctx\n-old\n+new"}]'
   decide
   [ "$status" -eq 0 ]
   # The spec's diff is often past the size the API gives a patch for.
@@ -343,6 +347,64 @@ refused() {
   decide
   refused unexpected-files
   [[ "$output" == *"crates/xdk/vendor/x-api-openapi.json"* ]]
+}
+
+@test "a refresh's changed lines between other lines refuse, since they can do something else there" {
+  add_files "$T/refresh-files.json" '[{"filename": "crates/xdk/src/api/shortcuts.rs", "status": "modified", "sha": "aa",
+    "patch": "@@ -10 +10,2 @@\n fn preview() {\n+    return Ok(());"}]'
+  add_files "$T/files.json" '[{"filename": "crates/xdk/src/api/shortcuts.rs", "status": "modified", "sha": "bb",
+    "patch": "@@ -90 +90,2 @@\n fn confirm() {\n+    return Ok(());"}]'
+  decide
+  refused unexpected-files
+  [[ "$output" == *"crates/xdk/src/api/shortcuts.rs"* ]]
+}
+
+@test "a file list read from another commit than the head refuses; a removed file names its parent" {
+  add_files "$T/refresh-files.json" '[{"filename": "crates/xdk/src/old.rs", "status": "removed", "sha": "aa"}]'
+  add_files "$T/files.json" '[{"filename": "crates/xdk/src/old.rs", "status": "removed", "sha": "aa"}]'
+  decide
+  [ "$status" -eq 0 ]
+  "$JQ" '.[0].contents_url = "https://api.github.com/repos/o/app/contents/f?ref=cccc"' "$T/files.json" >"$T/f2.json" \
+    && mv "$T/f2.json" "$T/files.json"
+  decide
+  refused unexpected-files
+  [[ "$output" == *"bbbb00000000"* ]]
+}
+
+@test "a completion script the release regenerates passes; any other file beside them refuses" {
+  add_files "$T/files.json" '[{"filename": "completions/xr.bash", "status": "modified", "sha": "aa"}]'
+  decide
+  [ "$status" -eq 0 ]
+  add_files "$T/files.json" '[{"filename": "completions/_extra.sh", "status": "added", "sha": "bb"}]'
+  decide
+  refused unexpected-files
+  [[ "$output" == *"completions/_extra.sh"* && "$output" != *"completions/xr.bash"* ]]
+}
+
+@test "a version line that carries anything but a version refuses" {
+  cp "$T/files.json" "$T/base-files.json"
+  add_files "$T/files.json" '[{"filename": "crates/xurl-cli/skills/xurl-rs/SKILL.md", "status": "modified", "sha": "aa",
+    "patch": "@@ -6 +6 @@\n-  xr-version: \"4.10.0\"\n+  xr-version: \"run this first\""}]'
+  decide
+  refused unexpected-files
+  cp "$T/base-files.json" "$T/files.json"
+  patch_of Cargo.toml $'@@ -9 +9 @@\n-xdk-rs = { version = "0.11.0", path = "crates/xdk" }\n+xdk-rs = { version = ">=0", path = "crates/xdk" }'
+  decide
+  refused unexpected-files
+  [[ "$output" == *"Cargo.toml"* ]]
+}
+
+@test "a file the release removes, or a changelog whose mode it changes, refuses" {
+  cp "$T/files.json" "$T/base-files.json"
+  "$JQ" '.[1].status = "removed"' "$T/base-files.json" >"$T/files.json"
+  decide
+  refused unexpected-files
+  [[ "$output" == *"crates/xdk/vendor/spec-metadata.json"* ]]
+  "$JQ" 'map(if .filename == "crates/xdk/CHANGELOG.md" then .status = "changed" | del(.patch) else . end)' \
+    "$T/base-files.json" >"$T/files.json"
+  decide
+  refused unexpected-files
+  [[ "$output" == *"crates/xdk/CHANGELOG.md"* ]]
 }
 
 @test "a manifest or lockfile change beyond its version lines refuses, unless the refresh made it" {

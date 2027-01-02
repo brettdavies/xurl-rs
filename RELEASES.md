@@ -1019,9 +1019,10 @@ The workflow ran on another ref than `refs/heads/main`. Dispatch it with `--ref 
 #### `needs-brett`
 
 An open issue or PR carries `spec-refresh:needs-brett`, the hold that pauses all spec-refresh work, so the workflow
-merges and tags nothing, in trial as in full. The message lists each one. Settle what it asks, then clear the hold by
-closing the issue, or by taking the label off the refresh PR, and dispatch again. The issue this workflow opens when it
-fails carries the label too, so close that one before the next dispatch.
+merges and tags nothing, in trial as in full. It reads the holds again before each tagging try, so one opened after the
+merge leaves `main` merged and untagged, and the next dispatch takes the `tag-only` path. The message lists each one.
+Settle what it asks, then clear the hold by closing the issue, or by taking the label off the refresh PR, and dispatch
+again. The issue this workflow opens when it fails carries the label too, so close that one before the next dispatch.
 
 #### `pr-not-open`
 
@@ -1061,16 +1062,20 @@ workflow opens one. Merge the refresh first, or fix the marker, then dispatch ag
 
 The release PR ships something its refresh did not merge into `dev`. The gate compares content, not names alone:
 
-- **A file the refresh changed** passes when the release gives it the same content, or removes and adds the same lines.
+- **A file the refresh changed** passes when the release gives it the same content, or makes the same changes between
+  the same surrounding lines. It fails when the release adds or removes a file the refresh only edited.
 - **A version carrier** that `VERSION_CARRIERS` in `scripts/release/release.env` names, or `Cargo.lock`, passes when the
   release edits it and moves only its version lines beyond what the refresh changed. In a manifest those are `version`
-  and the bound on `xdk-rs`; in `SKILL.md`, which ships inside `xr`, `xr-version`. A changelog passes whatever it says.
-- **`completions/`** passes, since a required check regenerates it.
+  and the bound on `xdk-rs`; in `SKILL.md`, which ships inside `xr`, `xr-version`. Each has to read `x.y.z`. A changelog
+  passes whatever it says.
+- **The five scripts in `completions/`** pass, since a required check regenerates them. Another file there does not,
+  because every release archive carries the directory.
 - **`.github/`, `scripts/`, `.cargo/`, and the toolchain file** never pass, even when the refresh changed them: the next
   release runs or builds with them from `main`. Release such a refresh by hand (§ Tagging and publishing).
 
 A renamed file is judged by its old path as well. The gate also refuses when the API lists fewer files than the PR
-counts, because it cannot check the rest. Otherwise drop the named changes from the release branch, then dispatch again.
+counts, because it cannot check the rest, and when the files it read belong to another commit than the PR's head. In
+either case dispatch again. Otherwise drop the named changes from the release branch first.
 
 #### `head-behind-main`
 
