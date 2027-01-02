@@ -1358,6 +1358,11 @@ Approval readiness: PASS (D1, D2, D3: auto-decisions recorded above; corrections
 - 2027-01-01: PR5 (#806) `ce-code-review` round 1 started, at 25cb6ca5.
 - 2027-01-01: PR5 (#806) security audit round 1 started, at 25cb6ca5, on the release gate's file check and the
   `release.env` it now sources.
+- 2027-01-01: PR5 (#806) security audit round 1 ended: no P0 or P1, P2 1, P3 3. The P2: the gate accepted any change to
+  the skill's `SKILL.md`, which ships inside `xr`, where a release moves only its `xr-version` line. The verdict and
+  each finding's disposition are on the PR.
+- 2027-01-01: PR5 (#806) `ce-code-review` round 1 ended: ready, P0 0, P1 0, P2 0, P3 2. The verdict and each finding's
+  disposition are on the PR.
 
 ## GSTACK REVIEW REPORT
 
