@@ -223,6 +223,18 @@ list_active_runs() {
 }
 export -f list_active_runs
 
+# What a failed GitHub read printed. That text can name a private repository, and
+# inside Actions anyone can read the log of a public one, so there only the HTTP
+# status goes out.
+read_error() {
+  if [[ "${GITHUB_ACTIONS:-}" != true ]]; then
+    tr '\n' ' ' <"$check_err"
+    return
+  fi
+  printf 'the error is withheld inside Actions'
+  grep -oE 'HTTP [0-9]{3}' "$check_err" | sort -u | sed 's/^/, /' | tr -d '\n' || true
+}
+
 if [[ -n "$FORCE" ]]; then
   gate_skip "account runners" "not checked (--force)"
 else
@@ -231,12 +243,12 @@ else
   # One line per repository: its full name, then true when it is private.
   if ! repos=$(gh api --paginate 'user/repos?type=owner&per_page=100' \
     --jq '.[] | select(.archived | not) | "\(.full_name) \(.private == true)"' 2>"$check_err"); then
-    refuse runner-check-failed 2 "could not list the account's repositories: $(tr '\n' ' ' <"$check_err")" \
+    refuse runner-check-failed 2 "could not list the account's repositories: $(read_error)" \
       "gh auth status, then run this again; or pass --force to push without the check"
   fi
   # shellcheck disable=SC2016  # $1 and $2 expand in the child bash, not here
   if ! active=$(printf '%s\n' "$repos" | xargs -r -P 8 -n 2 bash -c 'list_active_runs "$1" "$2"' _ 2>"$check_err"); then
-    refuse runner-check-failed 2 "could not read the runs and jobs of every repository: $(tr '\n' ' ' <"$check_err")" \
+    refuse runner-check-failed 2 "could not read the runs and jobs of every repository: $(read_error)" \
       "gh auth status, then run this again; or pass --force to push without the check"
   fi
   held=$(awk -F'\t' '$1 == "hold" { print substr($0, 6) }' <<<"$active")

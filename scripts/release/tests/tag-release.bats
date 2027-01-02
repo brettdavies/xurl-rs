@@ -392,6 +392,24 @@ local_tags() { "$REAL_GIT" -C "$W" tag --list | tr '\n' ' '; }
   [ "$status" -eq 0 ]
 }
 
+@test "inside Actions, a failed read of a private repository's run refuses without its name" {
+  run_record o/secret queued push 25
+  cd "$W" && GITHUB_ACTIONS=true GITHUB_REPOSITORY=o/app GITHUB_RUN_ID=99 STUB_JOBS_FAIL=1 PATH="$T/bin:$PATH" \
+    run bash scripts/release/tag-release.sh --dry-run
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"error[runner-check-failed]"*"withheld inside Actions"* ]]
+  [[ "$output" != *"o/secret"* ]]
+  [[ "$output" != *"refused by the test"* ]]
+}
+
+@test "inside Actions, a rejected token keeps its HTTP status, which the release workflow reads" {
+  cd "$W" && GITHUB_ACTIONS=true GITHUB_REPOSITORY=o/app GITHUB_RUN_ID=99 STUB_GH_FAIL=1 PATH="$T/bin:$PATH" \
+    run bash scripts/release/tag-release.sh --dry-run
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"error[runner-check-failed]"*"HTTP 401"* ]]
+  [[ "$output" != *"Bad credentials"* ]]
+}
+
 @test "an unreadable runner check refuses, and the next run after it clears succeeds" {
   STUB_GH_FAIL=1 tag_release
   [ "$status" -eq 2 ]

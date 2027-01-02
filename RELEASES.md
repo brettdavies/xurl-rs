@@ -509,6 +509,7 @@ remote is no refusal: the library did not move, and only `v<version>` is pushed.
 
 `gh` could not list the account's repositories, one repository's runs, or the jobs of a queued run 24 hours old or more,
 usually because its sign-in expired. Run `gh auth status`, then the script again; `--force` pushes without the check.
+Inside Actions the message gives only the HTTP status, because `gh`'s error can name a private repository.
 
 #### `runners-busy`
 
